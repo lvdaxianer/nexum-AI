@@ -1108,7 +1108,13 @@ async function registerSkill(
     const data = await skillRegistry.register({ name: payload.name.trim(), path: payload.path.trim() })
     await publishSkillUpdate({ change: "registered", skillID: data.id, status: data.status, sourceKind: data.sourceKind })
     return jsonResponse({ data }, traceId)
-  } catch {
+  } catch (error) {
+    if (error instanceof NexumSkillRegistryError && error.code === "managed_root_not_configured") {
+      return errorResponse(503, "NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", error.message, traceId)
+    }
+    if (error instanceof NexumSkillRegistryError && error.code === "managed_root_invalid") {
+      return errorResponse(500, "NEXUM_SKILL_MANAGED_ROOT_INVALID", error.message, traceId)
+    }
     return errorResponse(400, "NEXUM_SKILL_REGISTER_FAILED", "Skill 地址无法注册", traceId)
   }
 }
@@ -1132,6 +1138,8 @@ async function updateSkill(
     return jsonResponse({ data }, traceId)
   } catch (error) {
     if (error instanceof NexumSkillRegistryError && error.code === "builtin") return errorResponse(409, "NEXUM_SKILL_BUILTIN", error.message, traceId)
+    if (error instanceof NexumSkillRegistryError && error.code === "managed_root_not_configured") return errorResponse(503, "NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", error.message, traceId)
+    if (error instanceof NexumSkillRegistryError && error.code === "managed_root_invalid") return errorResponse(500, "NEXUM_SKILL_MANAGED_ROOT_INVALID", error.message, traceId)
     return errorResponse(400, "NEXUM_SKILL_UPDATE_FAILED", "Skill 更新失败", traceId)
   }
 }
@@ -1188,6 +1196,9 @@ async function unregisterSkill(
   } catch (error) {
     if (error instanceof NexumSkillRegistryError && error.code === "builtin") {
       return errorResponse(409, "NEXUM_SKILL_BUILTIN", error.message, traceId)
+    }
+    if (error instanceof NexumSkillRegistryError && error.code === "source_remove_failed") {
+      return errorResponse(500, "NEXUM_SKILL_SOURCE_DELETE_FAILED", error.message, traceId)
     }
     if (error instanceof NexumSkillRegistryError && error.code === "persistence_failed") {
       return errorResponse(500, "NEXUM_SKILL_REGISTRY_STORAGE_FAILED", error.message, traceId)
@@ -1469,6 +1480,12 @@ function ensureSkillMention(text: string, skillID: string): string {
  * @date 2026-11-20
  */
 function skillInvocationErrorResponse(error: unknown, traceId: string): Response {
+  if (error instanceof NexumSkillRegistryError && error.code === "managed_root_not_configured") {
+    return errorResponse(503, "NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", error.message, traceId)
+  }
+  if (error instanceof NexumSkillRegistryError && error.code === "managed_root_invalid") {
+    return errorResponse(500, "NEXUM_SKILL_MANAGED_ROOT_INVALID", error.message, traceId)
+  }
   if (!(error instanceof NexumSkillInvocationError)) {
     return errorResponse(500, "NEXUM_SKILL_ACTIVATION_FAILED", "Skill 激活失败", traceId)
   }

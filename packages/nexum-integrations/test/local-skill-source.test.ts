@@ -4,6 +4,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createLocalSkillSource } from "../src/local-skill-source.ts"
 
+test("requires an absolute managed Skill root", () => {
+  expect(() => createLocalSkillSource({ roots: [], skillRoot: "./skill-root" })).toThrow("绝对路径")
+})
+
 test("removes only a real direct-child Skill directory under a configured root", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-local-skill-root-"))
   const skill = join(root, "skill")

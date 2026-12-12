@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { cp, lstat, mkdir, readFile, readdir, rename, rm } from "node:fs/promises"
 import type { Dirent } from "node:fs"
-import { basename, dirname, join, posix, resolve, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, posix, resolve, sep } from "node:path"
 import { redactNexumSensitiveText } from "@nexum/core"
 import type {
   NexumSkillCandidate,
@@ -28,7 +28,7 @@ export interface LocalSkillSourceOptions {
 
 /** 创建本地 Skill 目录来源。 */
 export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumSkillSource {
-  const managedRoot = options.skillRoot ? resolve(options.skillRoot) : undefined
+  const managedRoot = options.skillRoot === undefined ? undefined : requireManagedRoot(options.skillRoot)
   const roots = [...new Set([
     ...options.roots.map((root) => resolve(root)),
     ...(managedRoot ? [join(managedRoot, "global", "builtin")] : []),
@@ -146,6 +146,11 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
     const normalizedCandidate = resolve(candidate)
     return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(`${normalizedRoot}${sep}`)
   }
+}
+
+function requireManagedRoot(value: string): string {
+  if (!value.trim() || !isAbsolute(value)) throw new Error("Skill managed root 必须是绝对路径")
+  return resolve(value)
 }
 
 interface ParsedFrontmatter {

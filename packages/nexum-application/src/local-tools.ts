@@ -352,7 +352,7 @@ function mcpToolName(toolName: string): string {
 
 const skillRegistryDefinition: ModelToolDefinition = {
   name: "skill_registry",
-  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 必须是 Runtime Server 可访问的本地 Skill 目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
+  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 必须是 Runtime Server 可访问的本地 Skill 目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Global 和 Session 注册都要求 Runtime 配置绝对路径的 skillRoot，并复制到受控目录，否则返回受控目录配置错误。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
   parameters: {
     type: "object",
     properties: {
@@ -758,6 +758,8 @@ function skillRegistryErrorOutput(error: NexumSkillRegistryError): string {
     source_not_removable: ["NEXUM_SKILL_SOURCE_NOT_REMOVABLE", "只有内置 Skill 支持删除源目录"],
     source_remove_failed: ["NEXUM_SKILL_SOURCE_DELETE_FAILED", "源目录删除失败，注册记录已保留"],
     persistence_failed: ["NEXUM_SKILL_REGISTRY_STORAGE_FAILED", "注册状态保存失败，源目录未改动"],
+    managed_root_not_configured: ["NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", "当前 Runtime 未配置 Global/Session Skill 受控目录"],
+    managed_root_invalid: ["NEXUM_SKILL_MANAGED_ROOT_INVALID", "Skill 受控目录必须是绝对路径"],
   }[error.code]
   return `Skill 注册表操作失败：${details[0]}，${details[1]}`
 }

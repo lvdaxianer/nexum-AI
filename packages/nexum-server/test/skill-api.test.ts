@@ -19,12 +19,16 @@ test("exposes safe Skill management and activation routes", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-api-"))
   temporaryDirectories.push(root)
   const skillRoot = join(root, "example-skill")
+  const registeredSource = join(root, "registered-skill")
+  const managedRoot = join(root, "managed")
   await mkdir(skillRoot)
+  await mkdir(registeredSource)
   await writeFile(
     join(skillRoot, "SKILL.md"),
     "---\nname: example-skill\ndescription: Example test skill\nversion: 0.1.0\n---\n\n# Test instructions\n",
   )
-  const registry = createNexumSkillRegistry({ roots: [root], filePath: join(root, ".nexum", "skills.json") })
+  await writeFile(join(registeredSource, "SKILL.md"), "---\nname: registered-skill\ndescription: Registered test skill\n---\n\n# Registered\n")
+  const registry = createNexumSkillRegistry({ roots: [root], skillRoot: managedRoot, filePath: join(root, ".nexum", "skills.json") })
   await registry.refresh()
   const permission = createNexumPermissionBroker()
   const sessions = createNexumSessionService()
@@ -43,7 +47,7 @@ test("exposes safe Skill management and activation routes", async () => {
   const registerResponse = await fetch(new URL("/api/nexum/skills/register", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "example-skill", path: skillRoot }),
+    body: JSON.stringify({ name: "registered-skill", path: registeredSource }),
   })
   const validateResponse = await fetch(new URL("/api/nexum/skills/validate", server.url), {
     method: "POST",
@@ -59,7 +63,7 @@ test("exposes safe Skill management and activation routes", async () => {
   const pending = (await permission.list(session.sessionID))[0]!
   await permission.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "allow_once" })
   const activateResponse = await activateRequest
-  const unregisterResponse = await fetch(new URL("/api/nexum/skills/example-skill", server.url), { method: "DELETE" })
+  const unregisterResponse = await fetch(new URL("/api/nexum/skills/registered-skill", server.url), { method: "DELETE" })
   const removeResponse = await fetch(new URL("/api/nexum/skills/example-skill/source", server.url), { method: "DELETE" })
 
   expect(listResponse.status).toBe(200)
@@ -69,8 +73,10 @@ test("exposes safe Skill management and activation routes", async () => {
   expect(registerResponse.status).toBe(200)
   expect(validateResponse.status).toBe(200)
   expect(activateResponse.status).toBe(200)
-  expect(unregisterResponse.status).toBe(409)
-  expect(await unregisterResponse.json()).toMatchObject({ errorCode: "NEXUM_SKILL_BUILTIN" })
+  expect(unregisterResponse.status).toBe(200)
+  expect(await unregisterResponse.json()).toMatchObject({ data: { id: "registered-skill", deleted: true } })
+  expect(await Bun.file(join(registeredSource, "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(managedRoot, "global", "registered", "registered-skill", "SKILL.md")).exists()).toBe(false)
   expect(removeResponse.status).toBe(200)
   expect(await removeResponse.json()).toMatchObject({ data: { id: "example-skill", deleted: true, sourceDeleted: true } })
   expect(await Bun.file(join(skillRoot, "SKILL.md")).exists()).toBe(false)
@@ -85,7 +91,7 @@ test("uses name as the stable Skill identity during registration", async () => {
   const source = join(root, "source")
   await mkdir(source)
   await writeFile(join(source, "SKILL.md"), "---\nname: actual-name\ndescription: identity\n---\n")
-  const registry = createNexumSkillRegistry({ roots: [], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [], skillRoot: join(root, "managed"), filePath: join(root, ".nexum", "skills.json") })
   const server = await startNexumServer({ port: 0, skillRegistry: registry })
   servers.push(server)
 
@@ -149,7 +155,7 @@ test("lists, enables, disables and isolates Session Skills", async () => {
   const skillRoot = join(root, "session-skill")
   await mkdir(skillRoot)
   await writeFile(join(skillRoot, "SKILL.md"), "---\nname: session-skill\ndescription: session\n---\n\n# Session Skill\n")
-  const registry = createNexumSkillRegistry({ roots: [root], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [root], skillRoot: join(root, "managed"), filePath: join(root, ".nexum", "skills.json") })
   await registry.refresh()
   const permission = createNexumPermissionBroker()
   const sessions = createNexumSessionService()
@@ -186,13 +192,14 @@ test("lists, enables, disables and isolates Session Skills", async () => {
   expect(await final.json()).toMatchObject({ data: [] })
 })
 
-test("unregisters an external Skill without deleting its source", async () => {
+test("removes a registered Global copy without deleting its source", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-external-api-"))
   temporaryDirectories.push(root)
   const skillRoot = join(root, "external-skill")
+  const managedRoot = join(root, "managed")
   await mkdir(skillRoot)
   await writeFile(join(skillRoot, "SKILL.md"), "---\nname: external-skill\ndescription: external\n---\n")
-  const registry = createNexumSkillRegistry({ roots: [], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [], skillRoot: managedRoot, filePath: join(root, ".nexum", "skills.json") })
   const server = await startNexumServer({ port: 0, skillRegistry: registry })
   servers.push(server)
 
@@ -204,11 +211,12 @@ test("unregisters an external Skill without deleting its source", async () => {
   const removeResponse = await fetch(new URL("/api/nexum/skills/external-skill/source", server.url), { method: "DELETE" })
   const response = await fetch(new URL("/api/nexum/skills/external-skill", server.url), { method: "DELETE" })
 
-  expect(removeResponse.status).toBe(409)
-  expect(await removeResponse.json()).toMatchObject({ errorCode: "NEXUM_SKILL_SOURCE_NOT_REMOVABLE" })
+  expect(removeResponse.status).toBe(200)
+  expect(await removeResponse.json()).toMatchObject({ data: { id: "external-skill", deleted: true, sourceDeleted: true } })
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ data: { id: "external-skill", deleted: true } })
   expect(await Bun.file(join(skillRoot, "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(managedRoot, "global", "registered", "external-skill", "SKILL.md")).exists()).toBe(false)
 })
 
 test("deletes Session Skill bindings with a non-SQLite Session", async () => {
@@ -217,7 +225,7 @@ test("deletes Session Skill bindings with a non-SQLite Session", async () => {
   const skillRoot = join(root, "deletable-skill")
   await mkdir(skillRoot)
   await writeFile(join(skillRoot, "SKILL.md"), "---\nname: deletable-skill\ndescription: delete\n---\n\n# Delete\n")
-  const registry = createNexumSkillRegistry({ roots: [root], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [root], skillRoot: join(root, "managed"), filePath: join(root, ".nexum", "skills.json") })
   await registry.refresh()
   const permission = createNexumPermissionBroker()
   const runtime = createEmbeddedRuntime({
@@ -248,7 +256,7 @@ test("keeps a built-in registration when source deletion fails", async () => {
   const skillRoot = join(root, "failed-delete-skill")
   await mkdir(skillRoot)
   await writeFile(join(skillRoot, "SKILL.md"), "---\nname: failed-delete-skill\ndescription: failure\n---\n")
-  const registry = createNexumSkillRegistry({ roots: [root], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [root], skillRoot: join(root, "managed"), filePath: join(root, ".nexum", "skills.json") })
   const server = await startNexumServer({ port: 0, skillRegistry: registry })
   servers.push(server)
 
@@ -265,10 +273,11 @@ test("revalidates the registered source before returning validation status", asy
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-validate-"))
   temporaryDirectories.push(root)
   const skillRoot = join(root, "mutable-skill")
+  const managedRoot = join(root, "managed")
   await mkdir(skillRoot)
   const skillFile = join(skillRoot, "SKILL.md")
   await writeFile(skillFile, "---\nname: mutable-skill\ndescription: valid\n---\n")
-  const registry = createNexumSkillRegistry({ roots: [], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [], skillRoot: managedRoot, filePath: join(root, ".nexum", "skills.json") })
   const server = await startNexumServer({ port: 0, skillRegistry: registry })
   servers.push(server)
 
@@ -279,7 +288,7 @@ test("revalidates the registered source before returning validation status", asy
   })
   expect(registerResponse.status).toBe(200)
 
-  await writeFile(skillFile, "---\nname: mutable-skill\n---\n")
+  await writeFile(join(managedRoot, "global", "registered", "mutable-skill", "SKILL.md"), "---\nname: mutable-skill\n---\n")
   const validateResponse = await fetch(new URL("/api/nexum/skills/validate", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -295,9 +304,10 @@ test("publishes a safe Skill registry event to the Session stream", async () => 
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-event-"))
   temporaryDirectories.push(root)
   const skillRoot = join(root, "event-skill")
+  const managedRoot = join(root, "managed")
   await mkdir(skillRoot)
   await writeFile(skillRoot + "/SKILL.md", "---\nname: event-skill\ndescription: event test\n---\n")
-  const registry = createNexumSkillRegistry({ roots: [], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [], skillRoot: managedRoot, filePath: join(root, ".nexum", "skills.json") })
   const sessions = createNexumSessionService()
   const session = await sessions.create({ directory: root })
   const eventHub = createNexumEventHub()
@@ -353,7 +363,7 @@ test("publishes refresh, validation, and unregister Skill events in order", asyn
   await mkdir(skillRoot)
   const skillFile = join(skillRoot, "SKILL.md")
   await writeFile(skillFile, "---\nname: event-sequence-skill\ndescription: event test\n---\n")
-  const registry = createNexumSkillRegistry({ roots: [], filePath: join(root, ".nexum", "skills.json") })
+  const registry = createNexumSkillRegistry({ roots: [], skillRoot: join(root, "managed"), filePath: join(root, ".nexum", "skills.json") })
   const sessions = createNexumSessionService()
   const session = await sessions.create({ directory: root })
   const eventHub = createNexumEventHub()

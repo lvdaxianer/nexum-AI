@@ -140,7 +140,8 @@ test("restores Global summaries from metadata without scanning until activation"
   const registrationStore = createInMemorySkillRegistrationStore()
   const metadataStore = createInMemorySkillMetadataStore()
   let scans = 0
-  const baseSource = createLocalSkillSource({ roots: [] })
+  const managedRoot = join(root, "managed")
+  const baseSource = createLocalSkillSource({ roots: [], skillRoot: managedRoot })
   const source = { ...baseSource, scan: async (registration: Parameters<typeof baseSource.scan>[0]) => { scans += 1; return baseSource.scan(registration) } }
   const first = createNexumSkillRegistry({ source, registrationStore, metadataStore })
   await first.register(sourceRoot)

@@ -32,6 +32,12 @@ Skill 内容由 Core 的注册、校验和权限流程控制；目录中的说�
 - `path` 必须是 Runtime Server 可访问的本地 Skill 源目录绝对路径，只在注册或更新时使用；目录中必须包含 `SKILL.md`。
 - `path` 不支持相对路径、URL 或 `SKILL.md` 文件路径。Runtime Tool 不会把相对路径自动解析到当前 Session 工作目录。
 - `name` 注册后不可通过普通更新修改；改名必须作为独立迁移操作处理。
+
+Global 和 Session 注册都要求 Runtime 配置 `skillRoot`，且必须是绝对路径。注册的
+Global Skill 会复制到 `<skillRoot>/global/registered/<name>`；内置 Skill 位于
+`<skillRoot>/global/builtin`，Session Skill 位于
+`<skillRoot>/sessions/<session_id>/skills/<name>`。未配置受控目录或传入相对路径时，
+注册会直接失败。
 - 注册时 `name` 与源目录中的 Skill name 不一致会被拒绝。
 - 相同 `name` 和相同内容重复注册是幂等操作；相同 `name` 但内容不同必须调用更新接口。
 

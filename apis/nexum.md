@@ -1040,11 +1040,12 @@ observe the matching event, and refresh state after a protocol error.
 
 Skill operations use safe summaries and never return absolute source paths,
 secrets, or raw command output. The server's `skillRoot` option controls the
-managed Session storage location; the default is the Runtime data directory.
-Built-ins can be discovered under `<skillRoot>/global/builtin`, while private
-Session copies are stored under `<skillRoot>/sessions/<sessionID>/skills`. A
-registered Global source remains owned by its caller; its path is kept only in
-internal metadata and never returned by the API.
+managed Skill storage location and must be an absolute path; the default is the
+Runtime data directory. Built-ins are discovered under
+`<skillRoot>/global/builtin`, registered Global copies are stored under
+`<skillRoot>/global/registered`, and private Session copies are stored under
+`<skillRoot>/sessions/<sessionID>/skills`. The original source is used only
+during registration or update and is never used for later activation.
 
 | Operation | Purpose |
 | --- | --- |
@@ -1054,8 +1055,8 @@ internal metadata and never returned by the API.
 | refresh | Rescan the source and update the digest/status |
 | validate | Check the source without activating it |
 | activate | Use a ready Skill for a Session after Permission |
-| unregister | Remove an external registry entry without deleting source files; built-in entries return `NEXUM_SKILL_BUILTIN` |
-| remove | Delete the real direct-child source directory of a configured-root built-in Skill; external entries return `NEXUM_SKILL_SOURCE_NOT_REMOVABLE` |
+| unregister | Remove an external registry entry and its controlled Global copy; leave the original import source untouched; built-in entries return `NEXUM_SKILL_BUILTIN` |
+| remove | Delete a registered Global controlled copy or the real direct-child source directory of a configured-root built-in Skill; unsupported entries return `NEXUM_SKILL_SOURCE_NOT_REMOVABLE` |
 
 `ready`, `invalid`, and `conflict` are distinct states. A duplicate Skill ID
 is not silently selected. Activation emits `skill.activated` or `skill.failed`.
@@ -1115,21 +1116,23 @@ Use `GET /api/nexum/session/<SESSION_ID>/skills/<SKILL_ID>` for one binding or
 Replace a private source with `PATCH /api/nexum/session/<SESSION_ID>/skills/review`
 and `{ "name": "review", "path": "/workspace/skills/review-v2" }`; the directory swap is
 atomic and the existing binding is retained. `DELETE` removes the Session
-binding and private source. `DELETE /api/nexum/skills/{id}` only unregisters an
-external Global source, while `DELETE /source` is reserved for built-ins.
+binding and private source. `DELETE /api/nexum/skills/{id}` unregisters an external
+Global source and removes its controlled copy, while `DELETE /source` remains the
+destructive operation for built-ins.
 
 ### `DELETE /api/nexum/skills/{id}/source`
 
-This destructive endpoint is only for a `builtin` Skill discovered from a
-configured root. It deletes the real direct-child source directory, never the
-root itself, a root-outside directory, or a symlink. Callers must use the same
+This destructive endpoint deletes a registered Global controlled copy or a `builtin`
+Skill discovered from a configured root. For a registered Global it never deletes the
+original import source. For a built-in it deletes the real direct-child source directory,
+never the root itself, a root-outside directory, or a symlink. Callers must use the same
 authentication and trace headers described above; the `{id}` path segment must
 be URL-encoded.
 
 On success the response is `{ "data": { "id": "example-skill", "deleted": true, "sourceDeleted": true } }`
 and a `skill.updated` event with `change: "removed"` is published. A built-in
 unregister request returns `409 NEXUM_SKILL_BUILTIN`; attempting this endpoint
-for an external Skill returns `409 NEXUM_SKILL_SOURCE_NOT_REMOVABLE`; an
+for an unknown or unsupported Skill returns `409 NEXUM_SKILL_SOURCE_NOT_REMOVABLE`; an
 unknown Skill returns `404 NEXUM_SKILL_NOT_FOUND`. Clients should keep the
 current row and offer retry when a destructive request fails. A filesystem
 failure that leaves the registration intact returns `500

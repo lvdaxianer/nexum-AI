@@ -4,7 +4,7 @@
 
 **Goal:** 实现统一 managed root 下的全局/Session Skill 物理隔离、持久化 metadata catalog、完整 CRUD、惰性 Tool Provider、Session Tool 优先和 Fork 继承。
 
-**Architecture:** 内置 Global Skill 使用 `global/builtin`，外部注册的 Global Skill 由 metadata 索引来源地址，Session Skill 使用 `sessions/<sessionID>/skills` 受控副本。Metadata index 负责轻量查询和模型 catalog；激活时才读取完整 Skill 文件，Tool Provider 只在当前 Session catalog 解析时惰性加载。REST、Runtime Tool、Session 创建和 Fork 统一调用 Application Skill service。
+**Architecture:** 内置 Global Skill 使用 `global/builtin`，外部注册的 Global Skill 使用 `global/registered` 受控副本，Session Skill 使用 `sessions/<sessionID>/skills` 受控副本。Metadata index 负责轻量查询和模型 catalog；激活时才读取完整 Skill 文件，Tool Provider 只在当前 Session catalog 解析时惰性加载。REST、Runtime Tool、Session 创建和 Fork 统一调用 Application Skill service。
 
 **Tech Stack:** Bun、TypeScript、Nexum Core/Application/Server、File/SQLite/Postgres Persistence、OpenSpec。
 
@@ -26,9 +26,8 @@
   stores、Session controlled copy/update/delete、metadata-only catalog、REST
   and Runtime Tool CRUD、Session create initialization、Session Tool priority、
   HTTP/subagent Fork、delete cascade 和文档验证。
-- Global 外部注册源保持调用方拥有；只有 Session source 在注册/创建时复制到
-  managed root。这是对“多场景来源”的明确边界，避免把 Global unregister
-  误解为删除调用方目录。
+- Global/Session 外部注册源在注册/创建时都复制到 managed root；原始目录只作为
+  导入源，后续激活不再依赖。Global 和 Session 注册都要求绝对路径的 managed root。
 - Client codegen：当前仓库没有 `packages/nexum-client` 的 `generate` script；
   已尝试执行并记录为仓库基础设施缺口，现有 Client source 已完成同步。
 

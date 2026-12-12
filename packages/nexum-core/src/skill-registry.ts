@@ -167,7 +167,7 @@ export interface NexumSkillSource {
   readonly managed?: NexumManagedSkillSource
 }
 
-export type NexumSkillRegistryErrorCode = "builtin" | "source_not_removable" | "source_remove_failed" | "persistence_failed"
+export type NexumSkillRegistryErrorCode = "builtin" | "source_not_removable" | "source_remove_failed" | "persistence_failed" | "managed_root_not_configured" | "managed_root_invalid"
 
 /**
  * Skill Registry 生命周期错误，供控制面映射稳定公共错误。

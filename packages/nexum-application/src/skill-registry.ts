@@ -19,6 +19,7 @@ import {
 import { createFileSkillRegistrationStore } from "@nexum/persistence-file"
 import { createInMemorySkillMetadataStore, createInMemorySkillRegistrationStore } from "@nexum/persistence-memory"
 import { createLocalSkillSource } from "@nexum/integrations"
+import { isAbsolute } from "node:path"
 
 /** Skill Registry 的可替换来源和注册存储配置。 */
 export interface NexumSkillRegistryOptions {
@@ -271,25 +272,40 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   async function registerSource(address: string, expectedID?: string): Promise<NexumSkillSummary> {
     await ensureLoaded()
     const normalizedAddress = source.normalizeAddress(address)
-    if (expectedID) {
-      const inspected = await source.scan({
-        address: normalizedAddress,
-        sourceType: localSourceType,
-        sourceKind: "registered",
-        skillID: expectedID,
-        registeredAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      })
-      if (inspected.id !== expectedID) throw new Error("Skill name 与源目录不匹配")
-    }
-    const previous = registrations.get(normalizedAddress)
-    const sourceKind = sourceKindForAddress(normalizedAddress, previous)
-    registrations.set(normalizedAddress, createRegistration(normalizedAddress, previous, sourceKind))
-    await registrationsStore.save(registrations.get(normalizedAddress)!)
-    await refreshSkills()
-    const candidate = findCandidateByAddress(normalizedAddress)
+    const managed = requireManagedSource()
+    const now = new Date().toISOString()
+    const inspected = await source.scan({
+      address: normalizedAddress,
+      sourceType: localSourceType,
+      sourceKind: "registered",
+      ...(expectedID ? { skillID: expectedID } : {}),
+      registeredAt: now,
+      updatedAt: now,
+    })
+    const skillID = expectedID ?? inspected.id
+    if (expectedID && inspected.id !== expectedID) throw new Error("Skill name 与源目录不匹配")
+    const target = await managed.copyToManaged({ namespace: "global" }, normalizedAddress, skillID)
+    const obsolete = [...registrations.entries()]
+      .filter(([entryAddress, registration]) => entryAddress !== target && (registration.skillID === skillID || candidates.get(skillID)?.address === entryAddress))
+      .map(([entryAddress]) => entryAddress)
+    await removeRegistrations(obsolete)
+    const previous = registrations.get(target) ?? (obsolete.length > 0 ? registrations.get(obsolete[0]!) : undefined)
+    obsolete.forEach((entryAddress) => registrations.delete(entryAddress))
+    registrations.set(target, { ...createRegistration(target, previous, "registered", now), skillID })
+    await registrationsStore.save(registrations.get(target)!)
+    await refreshSkills(skillID)
+    const candidate = candidates.get(skillID)
     if (!candidate) throw new Error("Skill 注册失败")
     return copySummary(candidate)
+  }
+
+  function requireManagedSource() {
+    const managed = source.managed
+    if (!managed) throw new NexumSkillRegistryError("managed_root_not_configured", "Skill managed root 未配置")
+    if (!managed.managedRoot || !isAbsolute(managed.managedRoot)) {
+      throw new NexumSkillRegistryError("managed_root_invalid", "Skill managed root 必须是绝对路径")
+    }
+    return managed
   }
 
   async function refreshSkills(id?: string): Promise<void> {
@@ -340,7 +356,15 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     if (addresses.some((address) => registrations.get(address)?.sourceKind === "builtin")) {
       throw new NexumSkillRegistryError("builtin", "内置 Skill 不能取消注册，请删除 root 下的 Skill 目录")
     }
+    const managed = requireManagedSource()
+    const registrationsToRestore = addresses.map((address) => registrations.get(address)!)
     await removeRegistrations(addresses)
+    try {
+      await managed.removeOwned({ namespace: "global" }, id)
+    } catch {
+      await restoreRegistrations(registrationsToRestore)
+      throw new NexumSkillRegistryError("source_remove_failed", "受控 Global Skill 删除失败，注册记录已保留")
+    }
     addresses.forEach((address) => registrations.delete(address))
     candidates.delete(id)
     await metadataStore?.remove({ namespace: "global" }, id)
@@ -364,6 +388,23 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     }
     const current = candidates.get(id)
     if (current?.status === "conflict") throw new NexumSkillRegistryError("source_not_removable", "冲突 Skill 不能按 ID 删除源目录")
+    const registered = addresses.every((address) => registrations.get(address)?.sourceKind === "registered")
+    if (registered) {
+      const managed = requireManagedSource()
+      const registrationsToRestore = addresses.map((address) => registrations.get(address)!)
+      await removeRegistrations(addresses)
+      try {
+        await managed.removeOwned({ namespace: "global" }, id)
+      } catch {
+        await restoreRegistrations(registrationsToRestore)
+        throw new NexumSkillRegistryError("source_remove_failed", "受控 Global Skill 删除失败，注册记录已保留")
+      }
+      addresses.forEach((address) => registrations.delete(address))
+      candidates.delete(id)
+      await metadataStore?.remove({ namespace: "global" }, id)
+      await refreshSkills()
+      return
+    }
     const remove = source.remove
     if (addresses.some((address) => registrations.get(address)?.sourceKind !== "builtin") || !remove) {
       throw new NexumSkillRegistryError("source_not_removable", "只有内置 Skill 支持删除源目录")
@@ -438,10 +479,6 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     if (previous?.sourceKind) return previous.sourceKind
     if (source.isConfiguredAddress?.(address)) return "builtin"
     return "registered"
-  }
-
-  function findCandidateByAddress(address: string): NexumSkillCandidate | undefined {
-    return [...candidates.values()].find((candidate) => candidate.address === address)
   }
 
   /**

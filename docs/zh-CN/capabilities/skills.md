@@ -42,12 +42,13 @@ Application 负责把 Integration 的 `NexumSkillSource` 和 Persistence 的注�
 
 服务首次加载且没有已有注册记录时，会扫描配置的 roots，将其中所有一级子目录作为候选并持久化发现结果；后续启动会恢复已持久化的源地址并重新校验。默认独立服务入口的 root 是当前工作目录下的 `skills/`。
 
-配置 `skillRoot` 后，内置 Skill 可以从 `global/builtin` 发现，会话私有
-Skill 位于 `sessions/<sessionID>/skills`。注册的全局源路径仍由调用方管理，
-内部元数据只保存其路径，不会通过 API 返回。元数据索引保存 Skill ID、描述、
+配置绝对路径 `skillRoot` 后，内置 Skill 位于 `global/builtin`，注册的全局 Skill
+复制到 `global/registered`，会话私有 Skill 位于 `sessions/<sessionID>/skills`。
+Global/Session 注册都要求受控目录已配置且为绝对路径；原始路径只在注册或更新时
+读取，后续激活使用受控副本。元数据索引保存 Skill ID、描述、
 摘要、状态、摘要 digest 和受控路径；列表和目录注入只读元数据，真正激活时才读取 Skill 文件。
 
-运行期间新加入 root 的 Skill 目录不会被自动监听或自动发现。外部产品应在新增 Skill 后调用 name/path 注册接口；重复注册同一 `name` 且内容 digest 不变是幂等的。配置 root 直接子目录归类为 `builtin`，只能通过删除源目录操作移除；外部来源归类为 `registered`，取消注册只删除注册记录和 Registry 条目，不删除 Skill 源目录。删除源目录只允许操作配置 root 的真实直接子目录，不允许删除 root 本身、root 外目录或符号链接。
+运行期间新加入 root 的 Skill 目录不会被自动监听或自动发现。外部产品应在新增 Skill 后调用 name/path 注册接口；重复注册同一 `name` 且内容 digest 不变是幂等的。配置 root 直接子目录归类为 `builtin`，只能通过删除源目录操作移除；外部来源归类为 `registered`，取消注册会删除受控目录中的副本和 Registry 条目，但不会删除调用方提供的原始 Skill 源目录。删除源目录只允许操作配置 root 的真实直接子目录，不允许删除 root 本身、root 外目录或符号链接。
 
 ```text
 内置 Skill：服务启动时扫描配置 root

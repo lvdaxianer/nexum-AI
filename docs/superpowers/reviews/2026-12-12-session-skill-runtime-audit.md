@@ -21,9 +21,8 @@ Session ownership 校验保护。REST 入口由 Server 的统一鉴权/trace 边
 - 当前仓库没有 `packages/nexum-client` 的 `generate` script，因此无法按约定
   重新生成 Client；本次只更新了现有 canonical Client source，并在交付中保留
   该证据。后续若补齐 codegen，应把这些手写 surface 迁移回生成流程。
-- Global 外部注册源仍由调用方持有，Session 源才复制到受控目录；如果未来要
-  对 Global 注册源也做物理托管，需要新增 sourceRef/ownership 元数据和 Global
-  managed-copy 删除策略，不能直接复用 Session 路径。
+- 当前实现已统一将 Global/Session 外部注册源复制到受控目录；Global 使用
+  `global/registered`，Session 使用 `sessions/<sessionID>/skills`。
 
 ## 可靠性检查
 

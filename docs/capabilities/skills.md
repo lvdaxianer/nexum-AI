@@ -24,10 +24,11 @@ directory's `skills/` root at startup by default.
 The registry discovers configured roots at startup, validates candidate files,
 persists the discovered source metadata, and restores those sources on later
 starts. Invalid or conflicting Skills remain visible with diagnostics and are
-not invoked. With a configured `skillRoot`, built-ins may be discovered under
-`global/builtin`, while private Session sources are kept under
-`sessions/<sessionID>/skills`. A registered Global source remains owned by its
-caller and is represented by internal metadata only.
+not invoked. With a configured absolute `skillRoot`, built-ins are discovered
+under `global/builtin`, registered Global sources are copied under
+`global/registered`, and private Session sources are kept under
+`sessions/<sessionID>/skills`. The original source is only used during
+registration or update.
 
 ## Use from a client
 
@@ -79,17 +80,18 @@ Content-Type: application/json
 { "name": "code-review", "path": "/path/to/skill" }
 ```
 
-Registration records the stable name, source path, and safe metadata. The source path must be
-an absolute directory path visible to the Server. Global registration does not modify external
-source files. Session registration copies a source
-into the controlled Session directory; removing a built-in explicitly deletes
-its configured-root child directory.
+Registration records the stable name, source path, and safe metadata. The source path and the
+managed `skillRoot` must both be absolute directory paths visible to the Server. Global and
+Session registration copy the source into their respective controlled directories; the original
+source is never modified by registration. Removing a registered Global removes its controlled
+copy, while removing a built-in explicitly deletes its configured-root child directory.
 
 ## Global Skills and Session Skills
 
 The global Skill registry is Runtime-scoped: it discovers, validates, and
-manages available Skill sources. A private Session Skill is also managed by the
-same Registry contract, but its source is physically copied into
+manages available Skill sources. A registered Global source is physically
+copied into `<skillRoot>/global/registered/<skillID>`. A private Session Skill
+is also managed by the same Registry contract, but its source is physically copied into
 `<skillRoot>/sessions/<sessionID>/skills/<skillID>` and its metadata is scoped
 to that Session. The original source path is not used for activation.
 
