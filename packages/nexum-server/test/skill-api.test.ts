@@ -43,12 +43,12 @@ test("exposes safe Skill management and activation routes", async () => {
   const registerResponse = await fetch(new URL("/api/nexum/skills/register", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address: skillRoot }),
+    body: JSON.stringify({ name: "example-skill", path: skillRoot }),
   })
   const validateResponse = await fetch(new URL("/api/nexum/skills/validate", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: "example-skill" }),
+    body: JSON.stringify({ name: "example-skill" }),
   })
   const activateRequest = fetch(new URL("/api/nexum/skills/example-skill/activate", server.url), {
     method: "POST",
@@ -77,6 +77,70 @@ test("exposes safe Skill management and activation routes", async () => {
   expect(await activateResponse.json()).toMatchObject({
     data: { skills: [{ id: "example-skill" }] },
   })
+})
+
+test("uses name as the stable Skill identity during registration", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-name-contract-"))
+  temporaryDirectories.push(root)
+  const source = join(root, "source")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "---\nname: actual-name\ndescription: identity\n---\n")
+  const registry = createNexumSkillRegistry({ roots: [], filePath: join(root, ".nexum", "skills.json") })
+  const server = await startNexumServer({ port: 0, skillRegistry: registry })
+  servers.push(server)
+
+  const mismatch = await fetch(new URL("/api/nexum/skills/register", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "requested-name", path: source }),
+  })
+
+  expect(mismatch.status).toBe(400)
+  expect(await registry.list()).toEqual([])
+})
+
+test("copies initial Session Skills into the controlled Session directory", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-skill-create-api-"))
+  temporaryDirectories.push(root)
+  const source = join(root, "source-skill")
+  const managedRoot = join(root, "managed")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "---\nname: private-review\ndescription: private review\n---\nReview")
+  const permission = createNexumPermissionBroker({ isGoalMode: async () => true })
+  const runtime = createEmbeddedRuntime({
+    skillRoot: managedRoot,
+    skillRoots: [],
+    permissionBroker: permission,
+    persistence: createMemoryPersistence(),
+  })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+
+  const response = await fetch(new URL("/api/nexum/session", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory: root, sessionSkills: [{ name: "private-review", path: source }] }),
+  })
+  const body = (await response.json()) as { data: { id: string } }
+  const sessionID = body.data.id
+  const managedFile = join(managedRoot, "sessions", sessionID, "skills", "private-review", "SKILL.md")
+  const skillsResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills`, server.url))
+  const detailResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills/private-review`, server.url))
+  const refreshResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills/refresh`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "private-review" }),
+  })
+
+  expect(response.status).toBe(200)
+  expect(await Bun.file(managedFile).exists()).toBe(true)
+  expect(await skillsResponse.json()).toMatchObject({ data: [{ skillID: "private-review", skill: { namespace: "session" } }] })
+  expect(await detailResponse.json()).toMatchObject({ data: { skillID: "private-review" } })
+  expect(await refreshResponse.json()).toMatchObject({ data: [{ id: "private-review" }] })
+
+  const deleted = await fetch(new URL(`/api/nexum/session/${sessionID}`, server.url), { method: "DELETE" })
+  expect(deleted.status).toBe(200)
+  expect(await Bun.file(managedFile).exists()).toBe(false)
 })
 
 test("lists, enables, disables and isolates Session Skills", async () => {
@@ -135,7 +199,7 @@ test("unregisters an external Skill without deleting its source", async () => {
   await fetch(new URL("/api/nexum/skills/register", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address: skillRoot }),
+    body: JSON.stringify({ name: "external-skill", path: skillRoot }),
   })
   const removeResponse = await fetch(new URL("/api/nexum/skills/external-skill/source", server.url), { method: "DELETE" })
   const response = await fetch(new URL("/api/nexum/skills/external-skill", server.url), { method: "DELETE" })
@@ -211,7 +275,7 @@ test("revalidates the registered source before returning validation status", asy
   const registerResponse = await fetch(new URL("/api/nexum/skills/register", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address: skillRoot }),
+    body: JSON.stringify({ name: "mutable-skill", path: skillRoot }),
   })
   expect(registerResponse.status).toBe(200)
 
@@ -219,7 +283,7 @@ test("revalidates the registered source before returning validation status", asy
   const validateResponse = await fetch(new URL("/api/nexum/skills/validate", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: "mutable-skill" }),
+    body: JSON.stringify({ name: "mutable-skill" }),
   })
   const body = (await validateResponse.json()) as { data: { valid: boolean; data: Array<Record<string, unknown>> } }
 
@@ -248,7 +312,7 @@ test("publishes a safe Skill registry event to the Session stream", async () => 
   const response = await fetch(new URL("/api/nexum/skills/register", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address: skillRoot }),
+    body: JSON.stringify({ name: "event-skill", path: skillRoot }),
   })
   const event = await Promise.race([nextEvent, Bun.sleep(50).then(() => undefined)])
 
@@ -301,18 +365,18 @@ test("publishes refresh, validation, and unregister Skill events in order", asyn
   await fetch(new URL("/api/nexum/skills/register", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address: skillRoot }),
+    body: JSON.stringify({ name: "event-sequence-skill", path: skillRoot }),
   })
   await writeFile(skillFile, "---\nname: event-sequence-skill\ndescription: changed\n---\n")
   await fetch(new URL("/api/nexum/skills/refresh", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: "event-sequence-skill" }),
+    body: JSON.stringify({ name: "event-sequence-skill" }),
   })
   await fetch(new URL("/api/nexum/skills/validate", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: "event-sequence-skill" }),
+    body: JSON.stringify({ name: "event-sequence-skill" }),
   })
   await fetch(new URL("/api/nexum/skills/event-sequence-skill", server.url), { method: "DELETE" })
 

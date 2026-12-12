@@ -28,6 +28,7 @@ import {
   type NexumResponse,
   type NexumSession,
   type NexumSessionCreateInput,
+  type NexumSessionSkillSourceInput,
   type NexumSessionContinueInput,
   type NexumSessionModeInput,
   type NexumSessionGoalModeInput,
@@ -44,6 +45,7 @@ import {
   type NexumSkillSourceDeleteResult,
   type NexumSkillRegisterInput,
   type NexumSkillRefreshInput,
+  type NexumSkillUpdateInput,
   type NexumSkill,
   type NexumSessionSkill,
   type NexumSessionSkillDisableResult,
@@ -109,6 +111,7 @@ export type {
   NexumResponse,
   NexumSession,
   NexumSessionCreateInput,
+  NexumSessionSkillSourceInput,
   NexumSessionContinueInput,
   NexumSessionModeInput,
   NexumSessionGoalModeInput,
@@ -129,6 +132,7 @@ export type {
   NexumSkillSourceDeleteResult,
   NexumSkillRegisterInput,
   NexumSkillRefreshInput,
+  NexumSkillUpdateInput,
   NexumSkill,
   NexumSessionSkill,
   NexumSessionSkillDisableResult,
@@ -329,6 +333,7 @@ export const Nexum = {
                   ...(input.name === undefined ? {} : { name: input.name }),
                   ...(input.mode === undefined ? {} : { mode: input.mode }),
                   ...(input.sessionPrompt === undefined ? {} : { sessionPrompt: input.sessionPrompt }),
+                  ...(input.sessionSkills === undefined ? {} : { sessionSkills: input.sessionSkills }),
                 }),
               }),
             list: () => request<readonly NexumSession[]>("/session"),
@@ -396,14 +401,31 @@ export const Nexum = {
             skills: {
               list: (input: { readonly sessionID: string }) =>
                 request<readonly NexumSessionSkill[]>(`/session/${encodeURIComponent(input.sessionID)}/skills`),
-              enable: (input: { readonly sessionID: string; readonly skillID: string }) =>
+              detail: (input: { readonly sessionID: string; readonly name: string }) =>
+                request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.name)}`),
+              refresh: (input: { readonly sessionID: string; readonly name?: string }) =>
+                request<readonly NexumSkill[]>(`/session/${encodeURIComponent(input.sessionID)}/skills/refresh`, {
+                  method: "POST",
+                  body: JSON.stringify(input.name === undefined ? {} : { name: input.name }),
+                }),
+              enable: (input: { readonly sessionID: string; readonly name: string }) =>
                 request<NexumSessionSkill>(
-                  `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`,
+                  `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.name)}`,
                   { method: "PUT", body: "{}" },
                 ),
-              disable: (input: { readonly sessionID: string; readonly skillID: string }) =>
+              add: (input: { readonly sessionID: string } & NexumSessionSkillSourceInput) =>
+                request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills`, {
+                  method: "POST",
+                  body: JSON.stringify({ name: input.name, ...(input.path ? { path: input.path } : {}) }),
+                }),
+              update: (input: { readonly sessionID: string; readonly name: string; readonly path: string }) =>
+                request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.name)}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ name: input.name, path: input.path }),
+                }),
+              disable: (input: { readonly sessionID: string; readonly name: string }) =>
                 request<NexumSessionSkillDisableResult>(
-                  `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`,
+                  `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.name)}`,
                   { method: "DELETE" },
                 ),
             },
@@ -503,23 +525,23 @@ export const Nexum = {
           },
           skill: {
             list: () => request<readonly NexumSkill[]>("/skills"),
-            detail: (input: { readonly id: string }) =>
-              request<NexumSkill>(`/skills/${encodeURIComponent(input.id)}`),
-            update: (input: NexumSkillUpdateInput & { readonly id: string }) =>
-              request<NexumSkill>(`/skills/${encodeURIComponent(input.id)}`, { method: "PUT", body: JSON.stringify({ address: input.address }) }),
+            detail: (input: { readonly name: string }) =>
+              request<NexumSkill>(`/skills/${encodeURIComponent(input.name)}`),
+            update: (input: NexumSkillUpdateInput) =>
+              request<NexumSkill>(`/skills/${encodeURIComponent(input.name)}`, { method: "PUT", body: JSON.stringify(input) }),
             register: (input: NexumSkillRegisterInput) =>
               request<NexumSkill>("/skills/register", { method: "POST", body: JSON.stringify(input) }),
             refresh: (input: NexumSkillRefreshInput = {}) =>
               request<readonly NexumSkill[]>("/skills/refresh", { method: "POST", body: JSON.stringify(input) }),
-            validate: (input: { readonly id?: string }) =>
+            validate: (input: { readonly name?: string } = {}) =>
               request<{ readonly valid: boolean; readonly data: readonly NexumSkill[] }>("/skills/validate", {
                 method: "POST",
                 body: JSON.stringify(input),
               }),
-            unregister: (input: { readonly id: string }) =>
-              request<NexumSkillDeleteResult>(`/skills/${encodeURIComponent(input.id)}`, { method: "DELETE" }),
-            remove: (input: { readonly id: string }) =>
-              request<NexumSkillSourceDeleteResult>(`/skills/${encodeURIComponent(input.id)}/source`, { method: "DELETE" }),
+            unregister: (input: { readonly name: string }) =>
+              request<NexumSkillDeleteResult>(`/skills/${encodeURIComponent(input.name)}`, { method: "DELETE" }),
+            remove: (input: { readonly name: string }) =>
+              request<NexumSkillSourceDeleteResult>(`/skills/${encodeURIComponent(input.name)}/source`, { method: "DELETE" }),
           },
           plugin: {
             list: () => request<readonly NexumPlugin[]>("/plugins"),

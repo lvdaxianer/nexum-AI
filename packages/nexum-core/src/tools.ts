@@ -47,10 +47,10 @@ export function normalizeNexumToolRequest(
         ? input.command
         : "shell"
       : toolName === "skill_registry"
-        ? typeof input.address === "string"
-          ? input.address
-          : typeof input.id === "string"
-            ? input.id
+        ? typeof input.path === "string"
+          ? input.path
+          : typeof input.name === "string"
+            ? input.name
             : "skills"
       : toolName === "web_search"
         ? typeof input.query === "string"
@@ -76,7 +76,7 @@ export function normalizeNexumToolRequest(
 }
 
 function skillRegistryPermissionAction(operation: unknown): "skill.manage" | "skill.read" {
-  return operation === "register" || operation === "refresh" || operation === "unregister" || operation === "remove"
+  return operation === "register" || operation === "add" || operation === "update" || operation === "refresh" || operation === "unregister" || operation === "remove" || operation === "delete"
     ? "skill.manage"
     : "skill.read"
 }

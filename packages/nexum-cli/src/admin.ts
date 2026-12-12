@@ -71,11 +71,11 @@ export async function cmdSkillList(client: NexumClient, io: CliIO): Promise<void
   for (const skill of skills) {
     io.line(`${skill.id.padEnd(12)}  ${statusPaint(io, skill.status).padEnd(8)}  ${String(skill.fileCount).padEnd(4)}  ${skill.description}`)
   }
-  if (skills.length === 0) io.line(paint(io.caps, "dim", "暂无 Skill,nexum skill register <address> 注册"))
+  if (skills.length === 0) io.line(paint(io.caps, "dim", "暂无 Skill，使用 nexum skill register <name> <path> 注册"))
 }
 
 export async function cmdSkillDetail(client: NexumClient, io: CliIO, id: string): Promise<void> {
-  const skill = (await client.experimental.nexum.skill.detail({ id })).data
+  const skill = (await client.experimental.nexum.skill.detail({ name: id })).data
   io.line(`${style(io.caps, ["bold"], skill.name)} ${paint(io.caps, "dim", skill.version ? `v${skill.version} ·` : "")} ${statusPaint(io, skill.status)}`)
   io.line(`${paint(io.caps, "dim", "描述   ")}${skill.description}`)
   io.line(`${paint(io.caps, "dim", "文件   ")}${skill.fileCount} 个(${skill.files.slice(0, 5).join("、")}${skill.fileCount > 5 ? " …" : ""})`)
@@ -84,22 +84,22 @@ export async function cmdSkillDetail(client: NexumClient, io: CliIO, id: string)
 }
 
 export async function cmdSkillValidate(client: NexumClient, io: CliIO, id?: string): Promise<void> {
-  const result = (await client.experimental.nexum.skill.validate(id ? { id } : {})).data
+  const result = (await client.experimental.nexum.skill.validate(id ? { name: id } : {})).data
   io.line(result.valid ? `${paint(io.caps, "green", "✓")} valid · ${result.data.length} 个 Skill` : `${paint(io.caps, "red", "✗")} 存在无效 Skill`)
 }
 
 export async function cmdSkillRefresh(client: NexumClient, io: CliIO, id?: string): Promise<void> {
-  const skills = (await client.experimental.nexum.skill.refresh(id ? { id } : {})).data
+  const skills = (await client.experimental.nexum.skill.refresh(id ? { name: id } : {})).data
   io.line(`${paint(io.caps, "green", "✓")} 已刷新 ${skills.length} 个 Skill`)
 }
 
-export async function cmdSkillRegister(client: NexumClient, io: CliIO, address: string): Promise<void> {
-  const skill = (await client.experimental.nexum.skill.register({ address })).data
+export async function cmdSkillRegister(client: NexumClient, io: CliIO, name: string, path: string): Promise<void> {
+  const skill = (await client.experimental.nexum.skill.register({ name, path })).data
   io.line(`${paint(io.caps, "green", "✓")} 已注册 ${paint(io.caps, "cyan", `@${skill.id}`)}(${statusPaint(io, skill.status)})`)
 }
 
 export async function cmdSkillUnregister(client: NexumClient, io: CliIO, id: string): Promise<void> {
-  await client.experimental.nexum.skill.unregister({ id })
+  await client.experimental.nexum.skill.unregister({ name: id })
   io.line(`${paint(io.caps, "green", "✓")} 已注销 @${id}(源目录未改动)`)
 }
 
@@ -113,7 +113,7 @@ export async function cmdSkillUnregister(client: NexumClient, io: CliIO, id: str
  * @date 2026-11-28
  */
 export async function cmdSkillRemove(client: NexumClient, io: CliIO, id: string): Promise<void> {
-  await client.experimental.nexum.skill.remove({ id })
+  await client.experimental.nexum.skill.remove({ name: id })
   io.line(`${paint(io.caps, "green", "✓")} 已删除 @${id} 的源目录`)
 }
 

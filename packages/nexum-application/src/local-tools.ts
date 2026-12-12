@@ -14,6 +14,7 @@ import type {
   NexumSessionService,
   NexumSubagentCoordinator,
   NexumSkillRegistry,
+  NexumSessionSkillSourceInput,
   ToolPort,
   ToolRequest,
   ToolResult,
@@ -21,6 +22,7 @@ import type {
 import { canonicalizeMcpServerIdentity, McpError, NexumSkillRegistryError, NexumSubagentError } from "@nexum/core"
 import { createLocalHostAdapter, createSandboxHost, type NexumSandboxOptions } from "@nexum/integrations"
 import type { NexumLocalFunctionRegistry } from "./local-functions.ts"
+import type { NexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 import type { NexumPluginRuntime } from "./plugin-runtime.ts"
 import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
 import type { NexumMcpRuntime } from "./index.ts"
@@ -44,6 +46,7 @@ export interface NexumToolRegistryOptions {
   readonly shellMaxExecutionMs?: number
   readonly shellCleanupTimeoutMs?: number
   readonly skillRegistry?: NexumSkillRegistry
+  readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly mcp?: McpPort
   readonly mcpRuntime?: NexumMcpRuntime
   readonly mcpProviderResolver?: NexumMcpProviderResolver
@@ -203,7 +206,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
         }
         if (request.toolName === "skill_registry") {
           return options.skillRegistry
-            ? executeSkillRegistryTool(options.skillRegistry, request)
+            ? executeSkillRegistryTool(options.skillRegistry, options.sessionSkillRuntime, request)
             : { ok: false, output: "Skill 注册表未配置" }
         }
         if (request.toolName === "mcp_registry") {
@@ -347,17 +350,18 @@ function mcpToolName(toolName: string): string {
 
 const skillRegistryDefinition: ModelToolDefinition = {
   name: "skill_registry",
-  description: "管理 Nexum 注册表中的 Skill。必须使用 address 注册；禁止用 shell 搜索 Skill；remove 只允许删除配置 root 下的内置 Skill 源目录。",
+  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 是注册或更新时的源目录；Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
   parameters: {
     type: "object",
     properties: {
       operation: {
         type: "string",
-        enum: ["list", "detail", "register", "refresh", "validate", "unregister", "remove"],
+        enum: ["list", "detail", "register", "add", "update", "refresh", "validate", "unregister", "remove", "delete"],
         description: "要执行的注册表操作",
       },
-      id: { type: "string", description: "Skill ID；detail、refresh、validate、unregister、remove 时使用" },
-      address: { type: "string", description: "本地 Skill 目录地址；register 时必填" },
+      scope: { type: "string", enum: ["global", "session"], description: "Skill 作用域；省略时默认为 global，Session 作用域绑定到当前会话" },
+      name: { type: "string", description: "稳定唯一的 Skill name；查询、更新、删除、刷新和注册时使用" },
+      path: { type: "string", description: "本地 Skill 源目录；Global register 和 update 必填，Session add/update 时可用" },
     },
     required: ["operation"],
     additionalProperties: false,
@@ -621,53 +625,103 @@ function executeSubagentCollectTool(
     })
 }
 
-async function executeSkillRegistryTool(registry: NexumSkillRegistry, request: ToolRequest): Promise<ToolResult> {
+async function executeSkillRegistryTool(
+  registry: NexumSkillRegistry,
+  sessionSkills: NexumSessionSkillRuntime | undefined,
+  request: ToolRequest,
+): Promise<ToolResult> {
   const operation = request.input.operation
   if (
     operation !== "list" &&
     operation !== "detail" &&
     operation !== "register" &&
+    operation !== "add" &&
+    operation !== "update" &&
     operation !== "refresh" &&
     operation !== "validate" &&
     operation !== "unregister" &&
-    operation !== "remove"
+    operation !== "remove" &&
+    operation !== "delete"
   ) {
     return { ok: false, output: "skill_registry 工具参数无效" }
   }
+  const scope = request.input.scope === undefined ? "global" : request.input.scope
+  if (scope !== "global" && scope !== "session") return { ok: false, output: "skill_registry scope 参数无效" }
+  if (scope === "session" && !sessionSkills) return { ok: false, output: "Session Skill Runtime 未配置" }
   try {
-    if (operation === "list") return safeSkillRegistryResult(await registry.list())
+    if (operation === "list") {
+      return safeSkillRegistryResult(scope === "session"
+        ? await registry.listFor?.({ namespace: "session", sessionID: request.sessionID }) ?? []
+        : await registry.list())
+    }
     if (operation === "detail") {
-      if (typeof request.input.id !== "string" || !request.input.id.trim()) return { ok: false, output: "skill_registry 工具参数无效" }
-      const summary = (await registry.list()).find((item) => item.id === request.input.id)
+      if (typeof request.input.name !== "string" || !request.input.name.trim()) return { ok: false, output: "skill_registry 工具需要 name" }
+      const summary = scope === "session"
+        ? (await registry.listFor?.({ namespace: "session", sessionID: request.sessionID }) ?? []).find((item) => item.id === request.input.name)
+        : (await registry.list()).find((item) => item.id === request.input.name)
       return summary ? safeSkillRegistryResult(summary) : { ok: false, output: "Skill 不存在" }
     }
-    if (operation === "register") {
-      if (typeof request.input.address !== "string" || !request.input.address.trim()) return { ok: false, output: "skill_registry 工具参数无效" }
-      return safeSkillRegistryResult(await registry.register(request.input.address))
+    if (operation === "register" || operation === "add") {
+      if (scope === "session") {
+        const input = sessionSkillSourceInput(request)
+        if (!input) return { ok: false, output: "Session Skill 需要 name，可选 path" }
+        return safeSkillRegistryResult(await sessionSkills!.add(request.sessionID, input))
+      }
+      if (typeof request.input.name !== "string" || !request.input.name.trim() || typeof request.input.path !== "string" || !request.input.path.trim()) {
+        return { ok: false, output: "Global Skill 注册需要 name 和 path" }
+      }
+      return safeSkillRegistryResult(await registry.register({ name: request.input.name, path: request.input.path }))
+    }
+    if (operation === "update") {
+      if (typeof request.input.name !== "string" || !request.input.name.trim() || typeof request.input.path !== "string" || !request.input.path.trim()) {
+        return { ok: false, output: "Skill 更新需要 name 和 path" }
+      }
+      if (scope === "session") return safeSkillRegistryResult(await sessionSkills!.update(request.sessionID, request.input.name, { name: request.input.name, path: request.input.path }))
+      if (!registry.update) return { ok: false, output: "Skill Registry 不支持更新" }
+      return safeSkillRegistryResult(await registry.update({ name: request.input.name, path: request.input.path }))
     }
     if (operation === "refresh") {
-      if (request.input.id !== undefined && typeof request.input.id !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
-      await registry.refresh(typeof request.input.id === "string" ? request.input.id : undefined)
+      if (request.input.name !== undefined && typeof request.input.name !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
+      if (scope === "session") {
+        return safeSkillRegistryResult(await sessionSkills!.refresh(request.sessionID, typeof request.input.name === "string" ? request.input.name : undefined))
+      }
+      await registry.refresh(typeof request.input.name === "string" ? request.input.name : undefined)
       return safeSkillRegistryResult(await registry.list())
     }
     if (operation === "validate") {
-      if (request.input.id !== undefined && typeof request.input.id !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
-      await registry.refresh(typeof request.input.id === "string" ? request.input.id : undefined)
-      const summaries = await registry.list()
-      const data = typeof request.input.id === "string" ? summaries.filter((item) => item.id === request.input.id) : summaries
+      if (request.input.name !== undefined && typeof request.input.name !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
+      if (scope === "global") await registry.refresh(typeof request.input.name === "string" ? request.input.name : undefined)
+      if (scope === "session") await sessionSkills!.refresh(request.sessionID, typeof request.input.name === "string" ? request.input.name : undefined)
+      const summaries = scope === "session"
+        ? await registry.listFor?.({ namespace: "session", sessionID: request.sessionID }) ?? []
+        : await registry.list()
+      const data = typeof request.input.name === "string" ? summaries.filter((item) => item.id === request.input.name) : summaries
       return safeSkillRegistryResult({ valid: data.length > 0 && data.every((item) => item.status === "ready"), data })
     }
-    if (typeof request.input.id !== "string" || !request.input.id.trim()) return { ok: false, output: "skill_registry 工具参数无效" }
-    if (operation === "unregister") {
-      await registry.unregister(request.input.id)
-      return safeSkillRegistryResult({ id: request.input.id, deleted: true })
+    if (typeof request.input.name !== "string" || !request.input.name.trim()) return { ok: false, output: "skill_registry 工具需要 name" }
+    if (operation === "unregister" || operation === "remove" || operation === "delete") {
+      if (scope === "session") {
+        await sessionSkills!.remove(request.sessionID, request.input.name)
+        return safeSkillRegistryResult({ id: request.input.name, deleted: true, sourceDeleted: true })
+      }
+      if (operation === "unregister") {
+      await registry.unregister(request.input.name)
+      return safeSkillRegistryResult({ id: request.input.name, deleted: true })
+      }
+      await registry.remove(request.input.name)
+      return safeSkillRegistryResult({ id: request.input.name, deleted: true, sourceDeleted: true })
     }
-    await registry.remove(request.input.id)
-    return safeSkillRegistryResult({ id: request.input.id, deleted: true, sourceDeleted: true })
+    return { ok: false, output: "skill_registry 工具参数无效" }
   } catch (error) {
     if (error instanceof NexumSkillRegistryError) return { ok: false, output: skillRegistryErrorOutput(error) }
     return { ok: false, output: "Skill 注册表操作失败" }
   }
+}
+
+function sessionSkillSourceInput(request: ToolRequest): NexumSessionSkillSourceInput | undefined {
+  if (typeof request.input.name !== "string" || !request.input.name.trim()) return undefined
+  if (typeof request.input.path === "string" && request.input.path.trim()) return { name: request.input.name, path: request.input.path }
+  return { name: request.input.name }
 }
 
 /**

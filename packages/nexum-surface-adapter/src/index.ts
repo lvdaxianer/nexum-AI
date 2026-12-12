@@ -248,9 +248,9 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     subscribeEvents: (input) => subscribeEvents(client, input),
     listSkills: () => readData(client.experimental.nexum.skill.list()),
     loadSessionSkills: (sessionID) => readData(client.experimental.nexum.session.skills.list({ sessionID })),
-    enableSessionSkill: (input) => readData(client.experimental.nexum.session.skills.enable(input)),
+    enableSessionSkill: (input) => readData(client.experimental.nexum.session.skills.enable({ sessionID: input.sessionID, name: input.skillID })),
     disableSessionSkill: async (input) => {
-      await readData(client.experimental.nexum.session.skills.disable(input))
+      await readData(client.experimental.nexum.session.skills.disable({ sessionID: input.sessionID, name: input.skillID }))
     },
     sendMessage: async (input) => {
       await readData(client.experimental.nexum.session.prompt(input))

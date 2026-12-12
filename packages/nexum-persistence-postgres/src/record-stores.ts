@@ -30,6 +30,8 @@ import {
   type NexumRolePromptStore,
   type NexumSkillRegistration,
   type NexumSkillRegistrationStore,
+  type NexumSkillMetadata,
+  type NexumSkillMetadataStore,
 } from "@nexum/core"
 import {
   createEmptyState,
@@ -91,6 +93,21 @@ export function createPostgresSkillRegistrationStore(database: PostgresDatabase)
   return { list: async () => (await listRecords<NexumSkillRegistration>(database, "skill-registration")).sort((left, right) => left.address.localeCompare(right.address)), save: (registration) => writeRecord(database, "skill-registration", registration.address, registration), remove: (address) => deleteRecord(database, "skill-registration", address) }
 }
 
+export function createPostgresSkillMetadataStore(database: PostgresDatabase): NexumSkillMetadataStore {
+  return {
+    list: async (query) => (await listRecords<NexumSkillMetadata>(database, "skill-metadata"))
+      .filter((metadata) => query?.namespace === undefined || metadata.namespace === query.namespace)
+      .filter((metadata) => query?.sessionID === undefined || metadata.sessionID === query.sessionID),
+    get: (owner, skillID) => readRecord(database, "skill-metadata", metadataKey(owner, skillID)),
+    upsert: (metadata) => writeRecord(database, "skill-metadata", metadataKey(metadata, metadata.id), metadata),
+    remove: (owner, skillID) => deleteRecord(database, "skill-metadata", metadataKey(owner, skillID)),
+    async deleteSession(sessionID) {
+      const metadata = await listRecords<NexumSkillMetadata>(database, "skill-metadata")
+      await Promise.all(metadata.filter((item) => item.sessionID === sessionID).map((item) => deleteRecord(database, "skill-metadata", metadataKey(item, item.id))))
+    },
+  }
+}
+
 export function createPostgresMcpServerConfigStore(database: PostgresDatabase): McpServerConfigStore {
   return { list: async () => (await listRecords<McpServerConfig>(database, "mcp-config")).sort((left, right) => left.id.localeCompare(right.id)), get: (serverID) => readRecord(database, "mcp-config", serverID), save: async (config) => { const next = normalizeMcpServerConfig(config); await writeRecord(database, "mcp-config", next.id, next) }, remove: (serverID) => deleteRecord(database, "mcp-config", serverID) }
 }
@@ -143,6 +160,10 @@ async function listRecords<T>(database: PostgresDatabase, namespace: string): Pr
 async function listRecordKeys(database: PostgresDatabase, namespace: string): Promise<string[]> { const rows = await database.query((sql) => sql`select record_key from nexum_record where namespace = ${namespace}`); return (rows as unknown as Array<{ record_key: string }>).map((row) => row.record_key) }
 async function writeRecord(database: PostgresDatabase, namespace: string, key: string, value: unknown): Promise<void> { const payload = JSON.stringify(value); await database.query((sql) => sql`insert into nexum_record (namespace, record_key, payload, updated_at) values (${namespace}, ${key}, ${payload}::jsonb, now()) on conflict (namespace, record_key) do update set payload = excluded.payload, updated_at = excluded.updated_at`) }
 async function deleteRecord(database: PostgresDatabase, namespace: string, key: string): Promise<void> { await database.query((sql) => sql`delete from nexum_record where namespace = ${namespace} and record_key = ${key}`) }
+
+function metadataKey(owner: { readonly namespace: string; readonly sessionID?: string }, skillID: string): string {
+  return owner.namespace === "global" ? `global:${skillID}` : `session:${owner.sessionID}:${skillID}`
+}
 function parsePayload<T>(value: unknown): T { return typeof value === "string" ? JSON.parse(value) as T : value as T }
 function normalizeAction(value: string): string { const action = value.trim().toLowerCase(); if (!action || (action !== "*" && (action.includes("*") || action.includes("?")))) throw new NexumPermissionPolicyError("invalid_rule", "策略 action 无效"); return action }
 function requirePolicyEffect(value: string): NexumPermissionPolicyRule["effect"] { if (value !== "allow" && value !== "ask" && value !== "deny") throw new NexumPermissionPolicyError("invalid_effect", "策略效果无效"); return value }

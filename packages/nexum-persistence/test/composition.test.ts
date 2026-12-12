@@ -32,6 +32,31 @@ test("creates isolated in-memory persistence compositions with every runtime sto
   expect(first.mcpCredentialStore).toBeDefined()
 })
 
+test("stores Skill metadata by namespace without exposing the managed path", async () => {
+  const { createInMemorySkillMetadataStore } = await import("../src/skill-metadata-store.ts")
+  const store = createInMemorySkillMetadataStore()
+  await store.upsert({
+    id: "review",
+    name: "review",
+    description: "Review code",
+    path: "/private/skills/sessions/session-a/review",
+    namespace: "session",
+    sessionID: "session-a",
+    sourceKind: "registered",
+    digest: "digest-a",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready",
+    diagnostics: [],
+    registeredAt: "2026-12-12T00:00:00.000Z",
+    updatedAt: "2026-12-12T00:00:00.000Z",
+  })
+
+  expect(await store.list({ namespace: "session", sessionID: "session-a" })).toMatchObject([{ id: "review", sessionID: "session-a" }])
+  expect(await store.list({ namespace: "session", sessionID: "session-b" })).toEqual([])
+  expect((await store.list({ namespace: "session", sessionID: "session-a" }))[0]?.path).toBe("/private/skills/sessions/session-a/review")
+})
+
 test("restores file persistence composition from one data directory", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-persistence-composition-"))
   directories.push(directory)

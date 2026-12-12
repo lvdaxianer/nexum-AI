@@ -54,6 +54,7 @@ import {
   type NexumQuestionPort,
   type NexumRolePromptStore,
   type NexumSkillRegistrationStore,
+  type NexumSkillMetadataStore,
   type NexumSkillToolProvider,
   type NexumToolCatalogResolver,
   type ToolRequest,
@@ -227,6 +228,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly mcpReady?: Promise<void>
   readonly localFunctions?: readonly NexumLocalFunctionProvider[]
   readonly skillRoots?: readonly string[]
+  readonly skillRoot?: string
   readonly pluginRoots?: readonly string[]
   readonly pluginRegistry?: NexumApplicationPluginRegistry
   readonly pluginRuntime?: NexumPluginRuntime
@@ -241,6 +243,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly capabilities?: readonly NexumCapability[]
   readonly persistence?: NexumPersistence
   readonly skillRegistrationStore?: NexumSkillRegistrationStore
+  readonly skillMetadataStore?: NexumSkillMetadataStore
   readonly web?: NexumWebBindingRegistry | NexumWebBindingRegistryOptions
 }
 
@@ -302,13 +305,19 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const persistence = options.persistence ?? createMemoryPersistence({ locale: options.locale })
   const localeStore: NexumLocaleStore = options.localeStore ?? persistence.localeStore
   const executionStore = options.executionStore ?? persistence.executionStore
+  let cleanupSessionArtifacts: ((sessionID: string) => Promise<void>) | undefined
   const rawSessions = options.sessions ?? createNexumSessionService({
     store: options.sessionStore ?? persistence.sessionStore,
     executionStore,
     ...(options.defaultAgentMode ? { defaultAgentMode: options.defaultAgentMode } : {}),
     localeStore,
     directoryValidator: createLocalDirectoryValidator(),
-    ...(persistence.atomicDelete ? { atomicDelete: persistence.atomicDelete } : {}),
+    ...(persistence.atomicDelete ? {
+      atomicDelete: async (sessionID: string) => {
+        await cleanupSessionArtifacts?.(sessionID)
+        await persistence.atomicDelete!(sessionID)
+      },
+    } : {}),
   })
   const sessions: NexumSessionService = web || options.mcpRuntime
     ? {
@@ -345,6 +354,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       : options.skillRegistryFile
         ? { filePath: options.skillRegistryFile }
         : { registrationStore: persistence.skillRegistrationStore }),
+    ...(options.skillMetadataStore ? { metadataStore: options.skillMetadataStore } : { metadataStore: persistence.skillMetadataStore }),
+    skillRoot: options.skillRoot,
   })
   const plugins = options.pluginRegistry ?? createNexumPluginRegistry({ roots: options.pluginRoots ?? [] })
   const pluginRuntime = options.pluginRuntime ?? createNexumPluginRuntime({ registry: plugins, permission })
@@ -380,6 +391,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     },
   }
   let subagentLoop: NexumCodingLoop | undefined
+  let forkSessionMetadata: ((sourceSessionID: string, targetSessionID: string) => Promise<void>) | undefined
   const subagentCoordinator = options.subagentCoordinator ?? createNexumSubagentRuntime({
     store: options.subagentStore ?? persistence.subagentStore,
     sessions,
@@ -395,12 +407,30 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     maxRecoveryAttempts: options.maxSubagentRecoveryAttempts,
     responseWindowMs: options.subagentResponseWindowMs,
     maxMissedAttempts: options.subagentMaxMissedAttempts,
+    forkSession: async (sourceSessionID, targetSessionID) => {
+      if (!forkSessionMetadata) throw new Error("Session Skill/Tool Runtime 尚未初始化")
+      await forkSessionMetadata(sourceSessionID, targetSessionID)
+    },
   })
   const sessionSkillRuntime = options.sessionSkillRuntime ?? createNexumSessionSkillRuntime({
     registry: skills,
     store: persistence.sessionSkillBindingStore,
     permission,
   })
+  cleanupSessionArtifacts = async (sessionID: string) => {
+    const ownedSkills = await skillsForSession(sessionID)
+    await ownedSkills.reduce((pending, skill) => pending.then(() => sessionSkillRuntime.remove(sessionID, skill.id)), Promise.resolve())
+    await persistence.sessionSkillBindingStore.delete(sessionID)
+    await persistence.sessionToolBindingStore.delete(sessionID)
+    await persistence.skillMetadataStore.deleteSession(sessionID)
+  }
+  const sessionService: NexumSessionService = {
+    ...sessions,
+    delete: async (sessionID, beforeDelete) => sessions.delete(sessionID, async () => {
+      await cleanupSessionArtifacts?.(sessionID)
+      await beforeDelete?.()
+    }),
+  }
   const skillInvocation = createNexumSessionSkillInvocationPort({
     invocation: options.skillInvocation ?? createNexumSkillInvocationPort({ registry: skills, permission }),
     sessionSkills: sessionSkillRuntime,
@@ -421,6 +451,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     shellMaxExecutionMs: options.shellMaxExecutionMs,
     shellCleanupTimeoutMs: options.shellCleanupTimeoutMs,
     skillRegistry: skills,
+    sessionSkillRuntime,
     localFunctions,
     subagent: subagentCoordinator,
     ...(options.mcp ? { mcp: options.mcp } : {}),
@@ -431,10 +462,20 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const sessionToolRuntime = options.sessionToolRuntime ?? createNexumSessionToolRuntime({
     registry: skills,
     store: persistence.sessionToolBindingStore,
+    sessionSkills: persistence.sessionSkillBindingStore,
     providers: options.skillToolProviders,
     globalTool: tools.port,
     events: pluginEvents,
   })
+  forkSessionMetadata = async (sourceSessionID: string, targetSessionID: string) => {
+    try {
+      await sessionSkillRuntime.fork(sourceSessionID, targetSessionID)
+      await sessionToolRuntime.fork(sourceSessionID, targetSessionID)
+    } catch (error) {
+      if (cleanupSessionArtifacts) await cleanupSessionArtifacts(targetSessionID).catch(() => {})
+      throw error
+    }
+  }
   const sessionToolPort: ToolPort = web
     ? {
         execute: async (request) => webCatalogs.get(request.sessionID)?.has(request.toolName)
@@ -527,14 +568,27 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   })
   const createSession = async (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => {
     if (input.web && !web) throw new NexumWebError("provider_unavailable", "Runtime 未配置 Web 模块")
-    const { web: binding, ...sessionInput } = input
-    const session = await sessions.create(sessionInput)
+    const { web: binding, sessionSkills, ...sessionInput } = input
+    const session = await sessionService.create(sessionInput)
+    try {
+      await (sessionSkills ?? []).reduce(async (pending, skill) => {
+        await pending
+        await sessionSkillRuntime.add(session.sessionID, skill)
+      }, Promise.resolve())
+    } catch (error) {
+      await sessionService.delete(session.sessionID)
+      throw error
+    }
     if (binding) web?.bindSession(session.sessionID, binding)
     return session
   }
+
+  async function skillsForSession(sessionID: string): Promise<readonly { readonly id: string }[]> {
+    return (await skills.listFor?.({ namespace: "session", sessionID }) ?? []).map((skill) => ({ id: skill.id }))
+  }
   const bindWeb = async (sessionID: string, binding: NexumWebBinding): Promise<void> => {
     if (!web) throw new NexumWebError("provider_unavailable", "Runtime 未配置 Web 模块")
-    if (!(await sessions.get(sessionID))) throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
+    if (!(await sessionService.get(sessionID))) throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
     web.bindSession(sessionID, binding)
   }
   const clearWeb = (sessionID: string): void => {
@@ -545,7 +599,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     modelConfig,
     sessionTitleGenerator,
     rolePrompt,
-    sessionService: sessions,
+    sessionService,
     eventHub,
     messageStore,
     interactionStore,

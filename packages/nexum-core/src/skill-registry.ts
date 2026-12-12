@@ -6,6 +6,26 @@ export type NexumSkillSourceType = "local-directory"
 
 export type NexumSkillSourceKind = "builtin" | "registered"
 
+/** Skill 元数据所在的物理命名空间。 */
+export type NexumSkillNamespace = "global" | "session"
+
+/** Skill 元数据的所有者；Session Skill 必须绑定到一个明确的 Session。 */
+export type NexumSkillOwner =
+  | { readonly namespace: "global" }
+  | { readonly namespace: "session"; readonly sessionID: string }
+
+/** 注册或更新 Skill 时使用的稳定来源参数。 */
+export interface NexumSkillSourceInput {
+  readonly name: string
+  readonly path: string
+}
+
+/** 创建 Session Skill 时使用的来源参数；省略 path 表示复制已有全局 Skill。 */
+export interface NexumSessionSkillSourceInput {
+  readonly name: string
+  readonly path?: string
+}
+
 /** Skill frontmatter 中声明的一组 Provider Tool。 */
 export interface NexumSkillToolDeclaration {
   readonly providerID: string
@@ -25,8 +45,43 @@ export interface NexumSkillSummary {
   readonly toolDeclarations?: readonly NexumSkillToolDeclaration[]
   readonly sourceType?: NexumSkillSourceType
   readonly sourceKind?: NexumSkillSourceKind
+  readonly namespace?: NexumSkillNamespace
+  readonly sessionID?: string
   readonly registeredAt?: string
   readonly updatedAt?: string
+}
+
+/** 供 Metadata Index 持久化的完整 Skill 元数据；path 只在内部使用。 */
+export interface NexumSkillMetadata extends NexumSkillSummary {
+  readonly path: string
+  readonly namespace: NexumSkillNamespace
+  readonly sourceKind: NexumSkillSourceKind
+  readonly registeredAt: string
+  readonly updatedAt: string
+  readonly sessionID?: string
+}
+
+/** Metadata Index 的查询条件。 */
+export interface NexumSkillMetadataQuery {
+  readonly namespace?: NexumSkillNamespace
+  readonly sessionID?: string
+}
+
+/** Skill 元数据的幂等持久化端口。 */
+export interface NexumSkillMetadataStore {
+  readonly list: (query?: NexumSkillMetadataQuery) => Promise<readonly NexumSkillMetadata[]>
+  readonly get: (owner: NexumSkillOwner, skillID: string) => Promise<NexumSkillMetadata | undefined>
+  readonly upsert: (metadata: NexumSkillMetadata) => Promise<void>
+  readonly remove: (owner: NexumSkillOwner, skillID: string) => Promise<void>
+  readonly deleteSession: (sessionID: string) => Promise<void>
+}
+
+/** 由本地来源提供的受管 Skill 目录操作。 */
+export interface NexumManagedSkillSource {
+  readonly managedRoot?: string
+  readonly copyToManaged: (owner: NexumSkillOwner, address: string, skillID?: string) => Promise<string>
+  readonly discoverOwned: (owner: NexumSkillOwner) => Promise<readonly NexumSkillCandidate[]>
+  readonly removeOwned: (owner: NexumSkillOwner, skillID: string) => Promise<void>
 }
 
 export interface NexumSkillPackage extends NexumSkillSummary {
@@ -109,6 +164,7 @@ export interface NexumSkillSource {
   readonly normalizeAddress: (address: string) => string
   readonly isConfiguredAddress?: (address: string) => boolean
   readonly remove?: (address: string) => Promise<void>
+  readonly managed?: NexumManagedSkillSource
 }
 
 export type NexumSkillRegistryErrorCode = "builtin" | "source_not_removable" | "source_remove_failed" | "persistence_failed"
@@ -130,10 +186,20 @@ export class NexumSkillRegistryError extends Error {
 }
 
 export interface NexumSkillRegistry {
-  readonly register: (address: string) => Promise<NexumSkillSummary>
+  readonly register: (input: NexumSkillSourceInput | string) => Promise<NexumSkillSummary>
   readonly refresh: (id?: string) => Promise<void>
   readonly list: () => Promise<readonly NexumSkillSummary[]>
   readonly get: (id: string) => Promise<NexumSkillPackage | undefined>
   readonly unregister: (id: string) => Promise<void>
   readonly remove: (id: string) => Promise<void>
+  readonly listFor?: (owner: NexumSkillOwner) => Promise<readonly NexumSkillSummary[]>
+  readonly getFor?: (owner: NexumSkillOwner, id: string) => Promise<NexumSkillPackage | undefined>
+  readonly refreshFor?: (owner: NexumSkillOwner, id?: string) => Promise<void>
+  readonly registerFor?: (owner: NexumSkillOwner, input: NexumSessionSkillSourceInput | string, skillID?: string) => Promise<NexumSkillSummary>
+  readonly update?: (input: NexumSkillSourceInput | string, path?: string) => Promise<NexumSkillSummary>
+  readonly updateFor?: (owner: NexumSkillOwner, id: string, input: NexumSkillSourceInput | string, path?: string) => Promise<NexumSkillSummary>
+  readonly unregisterFor?: (owner: NexumSkillOwner, id: string) => Promise<void>
+  readonly removeFor?: (owner: NexumSkillOwner, id: string) => Promise<void>
+  readonly copyFor?: (owner: NexumSkillOwner, id: string) => Promise<NexumSkillSummary>
+  readonly copySession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
 }

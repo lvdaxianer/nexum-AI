@@ -15,6 +15,7 @@ import type {
   NexumPermissionPolicyStore,
   NexumRolePromptStore,
   NexumSkillRegistrationStore,
+  NexumSkillMetadataStore,
   NexumSessionSkillBindingStore,
   NexumSessionToolBindingStore,
   NexumSubagentStore,
@@ -35,6 +36,7 @@ import { createFilePermissionPolicyStore, createInMemoryPermissionPolicyStore } 
 import { createFileRolePromptStore, createNexumRolePromptStore } from "./role-prompt.ts"
 import { createFileSessionStore, createInMemorySessionStore } from "./session-store.ts"
 import { createFileSkillRegistrationStore, createInMemorySkillRegistrationStore } from "./skill-registration-store.ts"
+import { createFileSkillMetadataStore, createInMemorySkillMetadataStore } from "./skill-metadata-store.ts"
 import { createNexumEventHub, type NexumEventHub } from "./events.ts"
 import { createFileExecutionStore, createInMemoryExecutionStore } from "./execution-store.ts"
 import { createFileIdempotencyStore, createInMemoryIdempotencyStore } from "./idempotency-store.ts"
@@ -56,6 +58,7 @@ export interface NexumPersistence {
   readonly permissionPolicyStore: NexumPermissionPolicyStore
   readonly memory: MemoryPort
   readonly skillRegistrationStore: NexumSkillRegistrationStore
+  readonly skillMetadataStore: NexumSkillMetadataStore
   readonly sessionToolBindingStore: NexumSessionToolBindingStore
   readonly sessionSkillBindingStore: NexumSessionSkillBindingStore
   readonly localeStore: NexumLocaleStore
@@ -74,6 +77,7 @@ export interface FilePersistenceOptions {
   readonly modelConfigFile?: string
   readonly rolePromptFile?: string
   readonly skillRegistryFile?: string
+  readonly skillMetadataFile?: string
   readonly permissionPolicyFile?: string
   readonly eventFile?: string
   readonly memoryFile?: string
@@ -114,6 +118,9 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
     skillRegistrationStore: createFileSkillRegistrationStore({
       filePath: options.skillRegistryFile ?? join(directory, "skills.json"),
     }),
+    skillMetadataStore: createFileSkillMetadataStore({
+      filePath: options.skillMetadataFile ?? join(directory, "skill-metadata.json"),
+    }),
     sessionToolBindingStore: createFileSessionToolBindingStore({
       filePath: options.sessionToolBindingFile ?? join(directory, "session-tool-bindings.json"),
     }),
@@ -153,6 +160,7 @@ export function createMemoryPersistence(options: { readonly locale?: NexumLocale
     permissionPolicyStore: createInMemoryPermissionPolicyStore(),
     memory: createInMemoryMemory(),
     skillRegistrationStore: createInMemorySkillRegistrationStore(),
+    skillMetadataStore: createInMemorySkillMetadataStore(),
     sessionToolBindingStore: createInMemorySessionToolBindingStore(),
     sessionSkillBindingStore: createInMemorySessionSkillBindingStore(),
     localeStore: createInMemoryLocaleStore(options.locale),

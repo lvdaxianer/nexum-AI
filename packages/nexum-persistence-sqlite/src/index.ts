@@ -22,6 +22,7 @@ export {
   createSqliteRolePromptStore,
   createSqliteSessionStore,
   createSqliteSkillRegistrationStore,
+  createSqliteSkillMetadataStore,
   createSqliteSessionSkillBindingStore,
   createSqliteSessionToolBindingStore,
   createSqliteSubagentStore,

@@ -1,12 +1,13 @@
 /** 本地 Skill 目录的发现、校验和文件读取实现。 */
 
-import { createHash } from "node:crypto"
-import { lstat, readFile, readdir, rm } from "node:fs/promises"
+import { createHash, randomUUID } from "node:crypto"
+import { cp, lstat, mkdir, readFile, readdir, rename, rm } from "node:fs/promises"
 import type { Dirent } from "node:fs"
-import { basename, dirname, join, posix, resolve } from "node:path"
+import { basename, dirname, join, posix, resolve, sep } from "node:path"
 import { redactNexumSensitiveText } from "@nexum/core"
 import type {
   NexumSkillCandidate,
+  NexumSkillOwner,
   NexumSkillRegistration,
   NexumSkillSource,
   NexumSkillSourceType,
@@ -21,12 +22,17 @@ const skillIDPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 /** 本地 Skill 来源的配置。 */
 export interface LocalSkillSourceOptions {
   readonly roots: readonly string[]
+  readonly skillRoot?: string
   readonly maxFileBytes?: number
 }
 
 /** 创建本地 Skill 目录来源。 */
 export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumSkillSource {
-  const roots = [...new Set(options.roots.map((root) => resolve(root)))]
+  const managedRoot = options.skillRoot ? resolve(options.skillRoot) : undefined
+  const roots = [...new Set([
+    ...options.roots.map((root) => resolve(root)),
+    ...(managedRoot ? [join(managedRoot, "global", "builtin")] : []),
+  ])]
   const maxFileBytes = options.maxFileBytes ?? defaultMaxFileBytes
   return {
     discover: async () => (await Promise.all(roots.map((root) => scanRoot(root, maxFileBytes)))).flat(),
@@ -34,6 +40,83 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
     normalizeAddress,
     isConfiguredAddress: (address) => findDirectRoot(normalizeAddress(address)) !== undefined,
     remove: removeSkillDirectory,
+    managed: managedRoot ? {
+      managedRoot,
+      copyToManaged,
+      discoverOwned,
+      removeOwned,
+    } : undefined,
+  }
+
+  async function copyToManaged(owner: NexumSkillOwner, address: string, skillID?: string): Promise<string> {
+    const normalizedAddress = normalizeAddress(address)
+    const sourceMetadata = await lstat(normalizedAddress).catch(() => undefined)
+    if (!sourceMetadata?.isDirectory() || sourceMetadata.isSymbolicLink()) throw new Error("Skill 源目录必须是实际目录")
+    const source = await scanSkillDirectory(normalizedAddress, basename(normalizedAddress) || "registered-skill", maxFileBytes)
+    if (source.status !== "ready") throw new Error("Skill 源目录无效")
+    const targetID = skillID ?? source.id
+    if (!skillIDPattern.test(targetID)) throw new Error("Skill ID 无效")
+    const target = ownedSkillPath(owner, targetID)
+    if (resolve(normalizedAddress) === target) return target
+    if (isWithin(normalizedAddress, target) || isWithin(target, normalizedAddress)) throw new Error("Skill 源目录与受控目标不能互相嵌套")
+    await mkdir(dirname(target), { recursive: true })
+    const temporary = join(dirname(target), `.${targetID}.${randomUUID()}.tmp`)
+    const backup = join(dirname(target), `.${targetID}.${randomUUID()}.bak`)
+    try {
+      await cp(normalizedAddress, temporary, { recursive: true, force: false, errorOnExist: true })
+    } catch (error) {
+      await rm(temporary, { recursive: true, force: true }).catch(() => {})
+      throw error
+    }
+    const existing = await lstat(target).catch(() => undefined)
+    if (existing && (!existing.isDirectory() || existing.isSymbolicLink())) {
+      await rm(temporary, { recursive: true, force: true })
+      throw new Error("受控 Skill 目标必须是实际目录")
+    }
+    try {
+      if (existing) await rename(target, backup)
+      await rename(temporary, target)
+    } catch (error) {
+      await rm(temporary, { recursive: true, force: true })
+      if (existing) {
+        await rm(target, { recursive: true, force: true }).catch(() => {})
+        await rename(backup, target).catch(() => {})
+      }
+      throw error
+    }
+    if (existing) await rm(backup, { recursive: true, force: true }).catch(() => {})
+    return target
+  }
+
+  async function discoverOwned(owner: NexumSkillOwner): Promise<readonly NexumSkillCandidate[]> {
+    const root = ownerDirectory(owner)
+    return scanRoot(root, maxFileBytes)
+  }
+
+  async function removeOwned(owner: NexumSkillOwner, skillID: string): Promise<void> {
+    if (!skillIDPattern.test(skillID)) throw new Error("Skill ID 无效")
+    const target = ownedSkillPath(owner, skillID)
+    const metadata = await lstat(target).catch(() => undefined)
+    if (!metadata) return
+    if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw new Error("Skill 目录必须是实际目录")
+    await rm(target, { recursive: true, force: false })
+  }
+
+  function ownerDirectory(owner: NexumSkillOwner): string {
+    if (!managedRoot) throw new Error("Skill managed root 未配置")
+    if (owner.namespace === "global") return join(managedRoot, "global", "registered")
+    if (!owner.sessionID || owner.sessionID === "." || owner.sessionID === ".." || owner.sessionID.includes("/") || owner.sessionID.includes("\\") || owner.sessionID.includes("\0")) throw new Error("Session ID 无效")
+    const sessionsRoot = resolve(managedRoot, "sessions")
+    const directory = resolve(sessionsRoot, owner.sessionID, "skills")
+    if (!isWithin(sessionsRoot, directory)) throw new Error("Session Skill 路径越界")
+    return directory
+  }
+
+  function ownedSkillPath(owner: NexumSkillOwner, skillID: string): string {
+    const root = ownerDirectory(owner)
+    const target = resolve(root, skillID)
+    if (dirname(target) !== resolve(root)) throw new Error("Skill 路径越界")
+    return target
   }
 
   /**
@@ -56,6 +139,12 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
 
   function findDirectRoot(address: string): string | undefined {
     return roots.find((root) => dirname(address) === root)
+  }
+
+  function isWithin(root: string, candidate: string): boolean {
+    const normalizedRoot = resolve(root)
+    const normalizedCandidate = resolve(candidate)
+    return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(`${normalizedRoot}${sep}`)
   }
 }
 

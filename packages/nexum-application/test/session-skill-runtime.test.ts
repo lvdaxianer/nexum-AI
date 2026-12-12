@@ -71,3 +71,102 @@ test("reconciles Skill digest and marks missing or invalid Skills unavailable", 
   registry = registryFor("invalid", "digest-invalid")
   expect(await runtime.reconcile("session-a")).toMatchObject([{ skillID: "review", skillDigest: "digest-review", status: "unavailable" }])
 })
+
+test("adds a private Skill source and binds it with Session ownership", async () => {
+  const registry = registryFor()
+  const runtime = createNexumSessionSkillRuntime({
+    registry: {
+      ...registry,
+      async registerFor(owner, input) {
+        expect(owner).toEqual({ namespace: "session", sessionID: "session-a" })
+        expect(input).toEqual({ name: "review", path: "/tmp/review" })
+        return (await registry.get("review"))!
+      },
+    },
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+
+  await runtime.add("session-a", { name: "review", path: "/tmp/review" })
+
+  expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", status: "enabled" }])
+})
+
+test("updates a private Skill while preserving its Session binding", async () => {
+  const registry = registryFor()
+  const runtime = createNexumSessionSkillRuntime({
+    registry: {
+      ...registry,
+      async listFor() {
+        return [{ ...(await registry.get("review"))!, digest: "digest-review-v2" }]
+      },
+      async updateFor(owner, id, input) {
+        expect(owner).toEqual({ namespace: "session", sessionID: "session-a" })
+        expect(id).toBe("review")
+        expect(input).toEqual({ name: "review", path: "/tmp/review-v2" })
+        return { ...(await registry.get("review"))!, digest: "digest-review-v2" }
+      },
+    },
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+
+  await runtime.enable("session-a", "review")
+  await runtime.update("session-a", "review", { name: "review", path: "/tmp/review-v2" })
+
+  expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", skillDigest: "digest-review-v2" }])
+})
+
+test("checks permission before replacing a private Skill source", async () => {
+  let updates = 0
+  const registry = registryFor()
+  const runtime = createNexumSessionSkillRuntime({
+    registry: {
+      ...registry,
+      async listFor() { return [(await registry.get("review"))!] },
+      async updateFor() {
+        updates += 1
+        return (await registry.get("review"))!
+      },
+    },
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "deny" } },
+  })
+
+  await expect(runtime.update("session-a", "review", { name: "review", path: "/tmp/review-v2" })).rejects.toMatchObject({ code: "skill_permission_denied" })
+  expect(updates).toBe(0)
+})
+
+test("forks enabled Skill bindings and re-evaluates target permission", async () => {
+  const sourceSkill = {
+    id: "review",
+    name: "review",
+    description: "review",
+    digest: "digest-review",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready" as const,
+    diagnostics: [],
+    namespace: "session" as const,
+    sessionID: "session-a",
+  }
+  const registry = registryFor()
+  const permissions: string[] = []
+  const runtime = createNexumSessionSkillRuntime({
+    registry: {
+      ...registry,
+      async listFor(owner) {
+        return owner.namespace === "session" && owner.sessionID === "session-a" ? [sourceSkill] : [{ ...sourceSkill, sessionID: "session-b" }]
+      },
+      async copySession() {},
+    },
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate(request) { permissions.push(request.sessionID); return "allow" } },
+  })
+
+  await runtime.enable("session-a", "review")
+  await runtime.fork("session-a", "session-b")
+
+  expect(await runtime.list("session-b")).toMatchObject([{ skillID: "review", status: "enabled" }])
+  expect(permissions).toEqual(["session-a", "session-b"])
+})

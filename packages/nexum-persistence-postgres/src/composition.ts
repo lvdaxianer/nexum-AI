@@ -13,6 +13,7 @@ import {
   createPostgresPermissionPolicyStore,
   createPostgresRolePromptStore,
   createPostgresSkillRegistrationStore,
+  createPostgresSkillMetadataStore,
 } from "./record-stores.ts"
 import { createPostgresExecutionStore, createPostgresInteractionStore, createPostgresMessageStore, createPostgresSessionStore, createPostgresSubagentStore } from "./stores.ts"
 import { createPostgresSessionSkillBindingStore } from "./session-skill-binding-store.ts"
@@ -49,6 +50,7 @@ export async function createPostgresPersistence(options: PostgresPersistenceOpti
       permissionPolicyStore: createPostgresPermissionPolicyStore(database),
       memory: createPostgresMemory(database),
       skillRegistrationStore: createPostgresSkillRegistrationStore(database),
+      skillMetadataStore: createPostgresSkillMetadataStore(database),
       sessionToolBindingStore: createPostgresSessionToolBindingStore(database),
       sessionSkillBindingStore: createPostgresSessionSkillBindingStore(database),
       localeStore: createPostgresLocaleStore(database, options.locale),

@@ -18,6 +18,7 @@ import type {
   ProjectContextPort,
 } from "./context.js"
 import { redactNexumSensitiveValue } from "./permission.js"
+import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
@@ -30,6 +31,14 @@ export {
   type NexumSkillStatus,
   type NexumSkillSummary,
   type NexumSkillToolDeclaration,
+  type NexumSkillNamespace,
+  type NexumSkillOwner,
+  type NexumSkillSourceInput,
+  type NexumSessionSkillSourceInput,
+  type NexumSkillMetadata,
+  type NexumSkillMetadataQuery,
+  type NexumSkillMetadataStore,
+  type NexumManagedSkillSource,
   type NexumSessionToolBinding,
   type NexumSessionToolBindingStatus,
   type NexumSessionToolBindingStore,
@@ -428,6 +437,7 @@ export interface NexumSessionCreateInput {
   readonly sessionPrompt?: string | null
   readonly modelSnapshot?: NexumModelSnapshot
   readonly extensionContext?: NexumSessionExtensionContext
+  readonly sessionSkills?: readonly NexumSessionSkillSourceInput[]
 }
 
 /** Nexum Session 的可变展示元数据。 */
