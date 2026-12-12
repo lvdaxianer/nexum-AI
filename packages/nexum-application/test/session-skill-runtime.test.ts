@@ -117,6 +117,26 @@ test("updates a private Skill while preserving its Session binding", async () =>
   expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", skillDigest: "digest-review-v2" }])
 })
 
+test("checks permission before replacing a private Skill source", async () => {
+  let updates = 0
+  const registry = registryFor()
+  const runtime = createNexumSessionSkillRuntime({
+    registry: {
+      ...registry,
+      async listFor() { return [(await registry.get("review"))!] },
+      async updateFor() {
+        updates += 1
+        return (await registry.get("review"))!
+      },
+    },
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "deny" } },
+  })
+
+  await expect(runtime.update("session-a", "review", { address: "/tmp/review-v2" })).rejects.toMatchObject({ code: "skill_permission_denied" })
+  expect(updates).toBe(0)
+})
+
 test("forks enabled Skill bindings and re-evaluates target permission", async () => {
   const sourceSkill = {
     id: "review",

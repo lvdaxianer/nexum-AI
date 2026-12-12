@@ -438,10 +438,9 @@ export interface NexumSessionCreateInput {
 }
 
 /** Session 创建时初始化私有 Skill 的来源或全局 Skill ID。 */
-export interface NexumSessionSkillSourceInput {
-  readonly skillID?: string
-  readonly address?: string
-}
+export type NexumSessionSkillSourceInput =
+  | { readonly skillID: string; readonly address?: never }
+  | { readonly address: string; readonly skillID?: never }
 
 /** Nexum Session 的可变展示元数据。 */
 export interface NexumSessionUpdateInput {

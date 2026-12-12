@@ -640,10 +640,9 @@ export type NexumSessionCreateInput = {
   readonly sessionSkills?: readonly NexumSessionSkillSourceInput[]
 }
 
-export type NexumSessionSkillSourceInput = {
-  readonly skillID?: string
-  readonly address?: string
-}
+export type NexumSessionSkillSourceInput =
+  | { readonly skillID: string; readonly address?: never }
+  | { readonly address: string; readonly skillID?: never }
 
 export type NexumSessionUpdateInput = {
   readonly name?: string
@@ -873,6 +872,7 @@ export type NexumSkill = {
   readonly files: readonly string[]
   readonly status: "ready" | "invalid" | "conflict"
   readonly diagnostics: readonly string[]
+  readonly toolDeclarations?: readonly { readonly providerID: string; readonly names: readonly string[] }[]
   readonly sourceType?: "local-directory"
   readonly sourceKind?: "builtin" | "registered"
   readonly namespace?: "global" | "session"

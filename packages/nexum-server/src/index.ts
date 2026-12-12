@@ -893,12 +893,19 @@ async function handleRequest(
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET、PUT 或 DELETE 请求", traceId)
   }
 
+  const sessionSkillRefreshMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/skills\/refresh$/)
+  if (sessionSkillRefreshMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return refreshSessionSkills(request, decodeURIComponent(sessionSkillRefreshMatch[1]!), sessionService, sessionSkillRuntime, traceId)
+  }
+
   const sessionSkillMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/skills(?:\/([^/]+))?$/)
   if (sessionSkillMatch) {
     const sessionID = decodeURIComponent(sessionSkillMatch[1]!)
     const skillID = sessionSkillMatch[2] ? decodeURIComponent(sessionSkillMatch[2]) : undefined
     if (!skillID && request.method === "GET") return listSessionSkills(sessionID, sessionService, sessionSkillRuntime, traceId)
     if (!skillID && request.method === "POST") return addSessionSkill(request, sessionID, sessionService, sessionSkillRuntime, traceId)
+    if (skillID && request.method === "GET") return detailSessionSkill(sessionID, skillID, sessionService, sessionSkillRuntime, traceId)
     if (skillID && request.method === "PUT") return enableSessionSkill(sessionID, skillID, sessionService, sessionSkillRuntime, traceId)
     if (skillID && request.method === "PATCH") return updateSessionSkill(request, sessionID, skillID, sessionService, sessionSkillRuntime, traceId)
     if (skillID && request.method === "DELETE") return removeSessionSkill(sessionID, skillID, sessionService, sessionSkillRuntime, traceId)
@@ -1305,6 +1312,46 @@ async function listSessionSkills(
     return jsonResponse({ data }, traceId)
   } catch {
     return errorResponse(500, "NEXUM_SESSION_SKILL_STORAGE_FAILED", "Session Skill 状态读取失败", traceId)
+  }
+}
+
+async function detailSessionSkill(
+  sessionID: string,
+  skillID: string,
+  sessionService: NexumSessionService,
+  sessionSkillRuntime: NexumSessionSkillRuntime | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!sessionSkillRuntime) return sessionSkillRuntimeUnavailable(traceId)
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  try {
+    const state = (await sessionSkillRuntime.list(sessionID)).find((item) => item.skillID === skillID)
+    return state
+      ? jsonResponse({ data: toSessionSkill(state) }, traceId)
+      : errorResponse(404, "NEXUM_SKILL_NOT_FOUND", "Session Skill 不存在", traceId)
+  } catch {
+    return errorResponse(500, "NEXUM_SESSION_SKILL_STORAGE_FAILED", "Session Skill 状态读取失败", traceId)
+  }
+}
+
+async function refreshSessionSkills(
+  request: Request,
+  sessionID: string,
+  sessionService: NexumSessionService,
+  sessionSkillRuntime: NexumSessionSkillRuntime | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!sessionSkillRuntime) return sessionSkillRuntimeUnavailable(traceId)
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const payload = (await readJsonRequest(request)) ?? {}
+  if (!isRecord(payload) || (payload.id !== undefined && typeof payload.id !== "string")) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "id 必须是字符串", traceId)
+  }
+  try {
+    const data = await sessionSkillRuntime.refresh(sessionID, payload.id)
+    return jsonResponse({ data }, traceId)
+  } catch {
+    return errorResponse(500, "NEXUM_SESSION_SKILL_STORAGE_FAILED", "Session Skill 状态刷新失败", traceId)
   }
 }
 

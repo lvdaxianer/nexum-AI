@@ -680,12 +680,16 @@ async function executeSkillRegistryTool(
     }
     if (operation === "refresh") {
       if (request.input.id !== undefined && typeof request.input.id !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
+      if (scope === "session") {
+        return safeSkillRegistryResult(await sessionSkills!.refresh(request.sessionID, typeof request.input.id === "string" ? request.input.id : undefined))
+      }
       await registry.refresh(typeof request.input.id === "string" ? request.input.id : undefined)
       return safeSkillRegistryResult(await registry.list())
     }
     if (operation === "validate") {
       if (request.input.id !== undefined && typeof request.input.id !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
       if (scope === "global") await registry.refresh(typeof request.input.id === "string" ? request.input.id : undefined)
+      if (scope === "session") await sessionSkills!.refresh(request.sessionID, typeof request.input.id === "string" ? request.input.id : undefined)
       const summaries = scope === "session"
         ? await registry.listFor?.({ namespace: "session", sessionID: request.sessionID }) ?? []
         : await registry.list()

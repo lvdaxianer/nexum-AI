@@ -45,3 +45,6 @@ Session ownership 校验保护。REST 入口由 Server 的统一鉴权/trace 边
 - Core Skill/Tool/Subview tests、Application Skill/Tool/Subagent tests、
   Integration local source tests、Persistence composition/File/SQLite/Postgres
   tests、Server Skill API tests：通过。
+- 后续加固：Session Skill detail/refresh API、更新前权限检查、Session Tool
+  disabled-state filtering、受控路径嵌套校验和全局 metadata 清理；对应聚焦
+  回归测试通过。

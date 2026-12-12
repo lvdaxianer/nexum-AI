@@ -182,6 +182,7 @@ export interface NexumSkillRegistry {
   readonly remove: (id: string) => Promise<void>
   readonly listFor?: (owner: NexumSkillOwner) => Promise<readonly NexumSkillSummary[]>
   readonly getFor?: (owner: NexumSkillOwner, id: string) => Promise<NexumSkillPackage | undefined>
+  readonly refreshFor?: (owner: NexumSkillOwner, id?: string) => Promise<void>
   readonly registerFor?: (owner: NexumSkillOwner, address: string, skillID?: string) => Promise<NexumSkillSummary>
   readonly update?: (id: string, address: string) => Promise<NexumSkillSummary>
   readonly updateFor?: (owner: NexumSkillOwner, id: string, address: string) => Promise<NexumSkillSummary>

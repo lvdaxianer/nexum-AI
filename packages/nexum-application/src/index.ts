@@ -462,6 +462,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const sessionToolRuntime = options.sessionToolRuntime ?? createNexumSessionToolRuntime({
     registry: skills,
     store: persistence.sessionToolBindingStore,
+    sessionSkills: persistence.sessionSkillBindingStore,
     providers: options.skillToolProviders,
     globalTool: tools.port,
     events: pluginEvents,

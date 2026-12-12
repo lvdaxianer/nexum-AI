@@ -10,6 +10,7 @@ import type {
   NexumSkillToolProvider,
   NexumSessionToolBinding,
   NexumSessionToolBindingStore,
+  NexumSessionSkillBindingStore,
   NexumToolBinding,
   ToolPort,
   ToolRequest,
@@ -21,6 +22,7 @@ const DIX_FORBIDDEN_HOST_TOOL_NAMES = new Set(["shell", "read", "write", "edit"]
 export interface NexumSessionToolRuntimeOptions {
   readonly registry: NexumSkillRegistry
   readonly store: NexumSessionToolBindingStore
+  readonly sessionSkills?: NexumSessionSkillBindingStore
   readonly providers?: readonly NexumSkillToolProvider[]
   readonly globalTool: ToolPort
   readonly events?: EventSink
@@ -91,9 +93,15 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     }
     if (Object.keys(context).length > 0) sessionContexts.set(input.sessionID, context)
     else sessionContexts.delete(input.sessionID)
-    const stored = await options.store.list(input.sessionID)
-    const summaries = await visibleSummaries(input.sessionID)
     const activationBySkill = new Map((input.activations ?? []).map((activation) => [activation.skillID, activation]))
+    const allStored = await options.store.list(input.sessionID)
+    const enabledSessionSkillIDs = options.sessionSkills
+      ? new Set((await options.sessionSkills.list(input.sessionID)).filter((binding) => binding.status === "enabled").map((binding) => binding.skillID))
+      : undefined
+    const stored = enabledSessionSkillIDs
+      ? allStored.filter((binding) => enabledSessionSkillIDs.has(binding.skillID) || activationBySkill.has(binding.skillID))
+      : allStored
+    const summaries = await visibleSummaries(input.sessionID)
     const skillIDs = [...new Set([...stored.map((binding) => binding.skillID), ...activationBySkill.keys()])]
     const previousRevision = Math.max(0, ...stored.map((binding) => binding.revision))
     const nextBindings: NexumSessionToolBinding[] = []

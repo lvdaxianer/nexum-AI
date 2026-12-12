@@ -28,6 +28,7 @@ export interface NexumSessionSkillRuntime {
   readonly enable: (sessionID: string, skillID: string) => Promise<NexumSessionSkillBinding>
   readonly disable: (sessionID: string, skillID: string) => Promise<void>
   readonly reconcile: (sessionID: string) => Promise<readonly NexumSessionSkillBinding[]>
+  readonly refresh: (sessionID: string, skillID?: string) => Promise<readonly NexumSkillSummary[]>
   readonly add: (sessionID: string, input: NexumSessionSkillSourceInput) => Promise<NexumSessionSkillBinding>
   readonly update: (sessionID: string, skillID: string, input: NexumSessionSkillSourceInput) => Promise<NexumSessionSkillBinding>
   readonly remove: (sessionID: string, skillID: string) => Promise<void>
@@ -49,7 +50,7 @@ export function createNexumSessionSkillInvocationPort(options: {
 const SKILL_PERMISSION_ACTION = "skill.use"
 
 export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntimeOptions): NexumSessionSkillRuntime {
-  return { list, enable, disable, reconcile, add, update, remove, fork }
+  return { list, enable, disable, reconcile, refresh, add, update, remove, fork }
 
   async function add(sessionID: string, input: NexumSessionSkillSourceInput): Promise<NexumSessionSkillBinding> {
     const owner = { namespace: "session" as const, sessionID }
@@ -75,23 +76,40 @@ export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntime
 
   async function update(sessionID: string, skillID: string, input: NexumSessionSkillSourceInput): Promise<NexumSessionSkillBinding> {
     if (!input.address) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 更新必须提供 address", skillID)
+    const current = (await options.registry.listFor?.({ namespace: "session", sessionID }) ?? []).find((summary) => summary.id === skillID)
+    assertSkillCanEnable(current, skillID)
+    await evaluateSkillPermission(sessionID, skillID)
     const summary = await options.registry.updateFor?.({ namespace: "session", sessionID }, skillID, input.address)
     if (!summary) throw new NexumSkillInvocationError("skill_not_found", `Session Skill 不存在: ${skillID}`, skillID)
     assertSkillCanEnable(summary, skillID)
-    return bind(sessionID, summary)
+    return bind(sessionID, summary, true)
+  }
+
+  async function refresh(sessionID: string, skillID?: string): Promise<readonly NexumSkillSummary[]> {
+    await options.registry.refreshFor?.({ namespace: "session", sessionID }, skillID)
+    await reconcile(sessionID)
+    return options.registry.listFor?.({ namespace: "session", sessionID }) ?? []
   }
 
   async function fork(sourceSessionID: string, targetSessionID: string): Promise<void> {
     await options.registry.copySession?.(sourceSessionID, targetSessionID)
-    const sourceBindings = await options.store.list(sourceSessionID)
-    await options.store.delete(targetSessionID)
     const targetSummaries = await visibleSummaries(targetSessionID)
-    await sourceBindings.filter((binding) => binding.status === "enabled").reduce(async (pending, binding) => {
-      await pending
-      const summary = targetSummaries.find((item) => item.id === binding.skillID)
-      assertSkillCanEnable(summary, binding.skillID)
-      await bind(targetSessionID, summary)
-    }, Promise.resolve())
+    try {
+      const sourceBindings = await options.store.list(sourceSessionID)
+      await options.store.delete(targetSessionID)
+      await sourceBindings.filter((binding) => binding.status === "enabled").reduce(async (pending, binding) => {
+        await pending
+        const summary = targetSummaries.find((item) => item.id === binding.skillID)
+        assertSkillCanEnable(summary, binding.skillID)
+        await bind(targetSessionID, summary)
+      }, Promise.resolve())
+    } catch (error) {
+      await options.store.delete(targetSessionID).catch(() => {})
+      await Promise.all(targetSummaries
+        .filter((summary) => summary.namespace === "session" && summary.sessionID === targetSessionID)
+        .map((summary) => options.registry.removeFor?.({ namespace: "session", sessionID: targetSessionID }, summary.id)))
+      throw error
+    }
   }
 
   async function list(sessionID: string): Promise<readonly NexumSessionSkillState[]> {
@@ -109,13 +127,17 @@ export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntime
     return bind(sessionID, summary)
   }
 
-  async function bind(sessionID: string, summary: NexumSkillSummary): Promise<NexumSessionSkillBinding> {
-    const effect = await options.permission.evaluate(createPermissionRequest(sessionID, summary.id))
-    if (effect !== "allow") throw new NexumSkillInvocationError("skill_permission_denied", `Skill 权限被拒绝: ${summary.id}`, summary.id)
+  async function bind(sessionID: string, summary: NexumSkillSummary, permissionAlreadyGranted = false): Promise<NexumSessionSkillBinding> {
+    if (!permissionAlreadyGranted) await evaluateSkillPermission(sessionID, summary.id)
     const binding = createBinding(sessionID, summary)
     const current = await options.store.list(sessionID)
     await options.store.replace(sessionID, [...current.filter((item) => item.skillID !== summary.id), binding])
     return binding
+  }
+
+  async function evaluateSkillPermission(sessionID: string, skillID: string): Promise<void> {
+    const effect = await options.permission.evaluate(createPermissionRequest(sessionID, skillID))
+    if (effect !== "allow") throw new NexumSkillInvocationError("skill_permission_denied", `Skill 权限被拒绝: ${skillID}`, skillID)
   }
 
   async function disable(sessionID: string, skillID: string): Promise<void> {

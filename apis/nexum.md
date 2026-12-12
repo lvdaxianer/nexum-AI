@@ -153,6 +153,8 @@ supported: create a new Session after changing the global locale.
 | `GET` | `/api/nexum/session/{sessionID}/state` | Read status, pending interactions, and event cursor |
 | `GET` | `/api/nexum/session/{sessionID}/skills` | List this Session's Skill bindings |
 | `POST` | `/api/nexum/session/{sessionID}/skills` | Add a private Skill by `skillID` or copy a local source by `address` |
+| `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Read one Session Skill binding |
+| `POST` | `/api/nexum/session/{sessionID}/skills/refresh` | Re-scan Session-owned Skill metadata |
 | `PUT` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Enable a global Skill for this Session |
 | `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Replace a private Skill source by `address` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Disable this Session's Skill binding |
@@ -576,6 +578,8 @@ original address is never used for later activation:
 ```http
 GET /api/nexum/session/{sessionID}/skills
 POST /api/nexum/session/{sessionID}/skills
+GET /api/nexum/session/{sessionID}/skills/{skillID}
+POST /api/nexum/session/{sessionID}/skills/refresh
 PUT /api/nexum/session/{sessionID}/skills/{skillID}
 PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
@@ -669,6 +673,8 @@ must be encoded as path segments.
 | `GET` | `/api/nexum/session/{sessionID}/state` |
 | `GET` | `/api/nexum/session/{sessionID}/skills` |
 | `POST` | `/api/nexum/session/{sessionID}/skills` |
+| `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
+| `POST` | `/api/nexum/session/{sessionID}/skills/refresh` |
 | `PUT` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
@@ -1089,6 +1095,10 @@ Session-controlled directory, records `skillID`, description, digest, status,
 and the internal managed path in the metadata index, then evaluates the
 Session's `skill.use` permission. Later list/catalog operations use metadata;
 activation is the point that reads the controlled Skill files.
+
+Use `GET /api/nexum/session/<SESSION_ID>/skills/<SKILL_ID>` for one binding or
+`POST /api/nexum/session/<SESSION_ID>/skills/refresh` (optionally with
+`{ "id": "..." }`) to reconcile the private source and metadata digest.
 
 Replace a private source with `PATCH /api/nexum/session/<SESSION_ID>/skills/review`
 and `{ "address": "/workspace/skills/review-v2" }`; the directory swap is

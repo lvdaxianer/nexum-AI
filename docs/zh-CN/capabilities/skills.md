@@ -70,6 +70,8 @@ Session；后续激活不再依赖调用方原始路径。Session binding 仍保
 ```http
 GET /api/nexum/session/{sessionID}/skills
 POST /api/nexum/session/{sessionID}/skills
+GET /api/nexum/session/{sessionID}/skills/{skillID}
+POST /api/nexum/session/{sessionID}/skills/refresh
 PUT /api/nexum/session/{sessionID}/skills/{skillID}
 PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}

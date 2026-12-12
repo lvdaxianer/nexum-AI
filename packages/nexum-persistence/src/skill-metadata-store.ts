@@ -134,7 +134,7 @@ function isMetadata(value: unknown): value is NexumSkillMetadata {
     typeof value.digest === "string" && typeof value.fileCount === "number" && Array.isArray(value.files) &&
     value.files.every((item) => typeof item === "string") && Array.isArray(value.diagnostics) &&
     value.diagnostics.every((item) => typeof item === "string") && (value.status === "ready" || value.status === "invalid" || value.status === "conflict") &&
-    (value.sourceKind === "builtin" || value.sourceKind === "registered") && typeof value.updatedAt === "string"
+    (value.sourceKind === "builtin" || value.sourceKind === "registered") && typeof value.registeredAt === "string" && typeof value.updatedAt === "string"
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

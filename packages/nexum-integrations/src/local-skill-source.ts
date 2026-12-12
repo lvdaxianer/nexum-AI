@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { cp, lstat, mkdir, readFile, readdir, rename, rm } from "node:fs/promises"
 import type { Dirent } from "node:fs"
-import { basename, dirname, join, posix, resolve } from "node:path"
+import { basename, dirname, join, posix, resolve, sep } from "node:path"
 import { redactNexumSensitiveText } from "@nexum/core"
 import type {
   NexumSkillCandidate,
@@ -53,10 +53,12 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
     const sourceMetadata = await lstat(normalizedAddress).catch(() => undefined)
     if (!sourceMetadata?.isDirectory() || sourceMetadata.isSymbolicLink()) throw new Error("Skill 源目录必须是实际目录")
     const source = await scanSkillDirectory(normalizedAddress, basename(normalizedAddress) || "registered-skill", maxFileBytes)
+    if (source.status !== "ready") throw new Error("Skill 源目录无效")
     const targetID = skillID ?? source.id
     if (!skillIDPattern.test(targetID)) throw new Error("Skill ID 无效")
     const target = ownedSkillPath(owner, targetID)
     if (resolve(normalizedAddress) === target) return target
+    if (isWithin(normalizedAddress, target) || isWithin(target, normalizedAddress)) throw new Error("Skill 源目录与受控目标不能互相嵌套")
     await mkdir(dirname(target), { recursive: true })
     const temporary = join(dirname(target), `.${targetID}.${randomUUID()}.tmp`)
     const backup = join(dirname(target), `.${targetID}.${randomUUID()}.bak`)
@@ -103,8 +105,11 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
   function ownerDirectory(owner: NexumSkillOwner): string {
     if (!managedRoot) throw new Error("Skill managed root 未配置")
     if (owner.namespace === "global") return join(managedRoot, "global", "registered")
-    if (!owner.sessionID || owner.sessionID.includes("/") || owner.sessionID.includes("\\") || owner.sessionID.includes("\0")) throw new Error("Session ID 无效")
-    return join(managedRoot, "sessions", owner.sessionID, "skills")
+    if (!owner.sessionID || owner.sessionID === "." || owner.sessionID === ".." || owner.sessionID.includes("/") || owner.sessionID.includes("\\") || owner.sessionID.includes("\0")) throw new Error("Session ID 无效")
+    const sessionsRoot = resolve(managedRoot, "sessions")
+    const directory = resolve(sessionsRoot, owner.sessionID, "skills")
+    if (!isWithin(sessionsRoot, directory)) throw new Error("Session Skill 路径越界")
+    return directory
   }
 
   function ownedSkillPath(owner: NexumSkillOwner, skillID: string): string {
@@ -134,6 +139,12 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
 
   function findDirectRoot(address: string): string | undefined {
     return roots.find((root) => dirname(address) === root)
+  }
+
+  function isWithin(root: string, candidate: string): boolean {
+    const normalizedRoot = resolve(root)
+    const normalizedCandidate = resolve(candidate)
+    return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(`${normalizedRoot}${sep}`)
   }
 }
 

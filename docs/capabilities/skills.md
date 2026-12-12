@@ -91,6 +91,8 @@ Use the Session control routes to inspect or change that selection:
 ```http
 GET /api/nexum/session/{sessionID}/skills
 POST /api/nexum/session/{sessionID}/skills
+GET /api/nexum/session/{sessionID}/skills/{skillID}
+POST /api/nexum/session/{sessionID}/skills/refresh
 PUT /api/nexum/session/{sessionID}/skills/{skillID}
 PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}

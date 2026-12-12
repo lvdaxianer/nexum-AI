@@ -401,6 +401,13 @@ export const Nexum = {
             skills: {
               list: (input: { readonly sessionID: string }) =>
                 request<readonly NexumSessionSkill[]>(`/session/${encodeURIComponent(input.sessionID)}/skills`),
+              detail: (input: { readonly sessionID: string; readonly skillID: string }) =>
+                request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`),
+              refresh: (input: { readonly sessionID: string; readonly id?: string }) =>
+                request<readonly NexumSkill[]>(`/session/${encodeURIComponent(input.sessionID)}/skills/refresh`, {
+                  method: "POST",
+                  body: JSON.stringify(input.id === undefined ? {} : { id: input.id }),
+                }),
               enable: (input: { readonly sessionID: string; readonly skillID: string }) =>
                 request<NexumSessionSkill>(
                   `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`,

@@ -105,10 +105,18 @@ test("copies initial Session Skills into the controlled Session directory", asyn
   const sessionID = body.data.id
   const managedFile = join(managedRoot, "sessions", sessionID, "skills", "private-review", "SKILL.md")
   const skillsResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills`, server.url))
+  const detailResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills/private-review`, server.url))
+  const refreshResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills/refresh`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: "private-review" }),
+  })
 
   expect(response.status).toBe(200)
   expect(await Bun.file(managedFile).exists()).toBe(true)
   expect(await skillsResponse.json()).toMatchObject({ data: [{ skillID: "private-review", skill: { namespace: "session" } }] })
+  expect(await detailResponse.json()).toMatchObject({ data: { skillID: "private-review" } })
+  expect(await refreshResponse.json()).toMatchObject({ data: [{ id: "private-review" }] })
 
   const deleted = await fetch(new URL(`/api/nexum/session/${sessionID}`, server.url), { method: "DELETE" })
   expect(deleted.status).toBe(200)

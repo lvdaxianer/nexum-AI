@@ -52,6 +52,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     remove: (id) => runExclusive(() => removeSkill(id)),
     listFor: (owner) => listOwned(owner),
     getFor: (owner, id) => getOwned(owner, id),
+    refreshFor: (owner, id) => runExclusive(() => refreshOwned(owner, id)),
     registerFor: (owner, address, skillID) => runExclusive(() => registerOwned(owner, address, skillID)),
     update: (id, address) => runExclusive(() => updateSkill(id, address)),
     updateFor: (owner, id, address) => runExclusive(() => updateOwned(owner, id, address)),
@@ -65,11 +66,27 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     if (owner.namespace === "global") return registerSource(address)
     const managed = source.managed
     if (!managed || !metadataStore) throw new Error("Session Skill managed root 未配置")
-    const target = await managed.copyToManaged(owner, address, skillID)
-    const candidate = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-    const summary = copyOwnedSummary(candidate, owner)
-    await metadataStore.upsert(toMetadata(summary, target))
-    return summary
+    const now = new Date().toISOString()
+    const inspected = await source.scan({ address: source.normalizeAddress(address), sourceType: localSourceType, sourceKind: "registered", ...(skillID ? { skillID } : {}), registeredAt: now, updatedAt: now })
+    if (inspected.status !== "ready") throw new Error("Session Skill 源目录无效")
+    if (skillID && inspected.id !== skillID) throw new Error("Skill ID 与源目录不匹配")
+    const targetID = skillID ?? inspected.id
+    const existing = await metadataStore.get(owner, targetID)
+    if (existing?.digest === inspected.digest && existing.status === "ready") return copyMetadataSummary(existing)
+    let target: string | undefined
+    try {
+      target = await managed.copyToManaged(owner, address, targetID)
+      const candidate = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", skillID: targetID, registeredAt: existing?.registeredAt ?? now, updatedAt: now })
+      const summary = copyOwnedSummary(candidate, owner)
+      await metadataStore.upsert(toMetadata(summary, target))
+      return summary
+    } catch (error) {
+      if (!existing && target) {
+        await managed.removeOwned(owner, targetID).catch(() => {})
+        await metadataStore.remove(owner, targetID).catch(() => {})
+      }
+      throw error
+    }
   }
 
   async function listOwned(owner: NexumSkillOwner): Promise<readonly NexumSkillSummary[]> {
@@ -94,6 +111,29 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     return { ...copyOwnedSummary(candidate, owner), read: candidate.read }
   }
 
+  async function refreshOwned(owner: NexumSkillOwner, id?: string): Promise<void> {
+    if (owner.namespace === "global") {
+      await refreshSkills(id)
+      return
+    }
+    if (!metadataStore) throw new Error("Session Skill managed root 未配置")
+    const entries = (await metadataStore.list(owner)).filter((metadata) => id === undefined || metadata.id === id)
+    await Promise.all(entries.map(async (metadata) => {
+      const candidate = await source.scan({
+        address: metadata.path,
+        sourceType: localSourceType,
+        sourceKind: metadata.sourceKind,
+        skillID: metadata.id,
+        registeredAt: metadata.registeredAt,
+        updatedAt: new Date().toISOString(),
+      })
+      const reconciled = candidate.id === metadata.id
+        ? candidate
+        : { ...candidate, id: metadata.id, status: "invalid" as const, diagnostics: [...candidate.diagnostics, "Skill ID 不能在注册后变更"] }
+      await metadataStore.upsert(toMetadata(copyOwnedSummary(reconciled, owner), metadata.path))
+    }))
+  }
+
   async function unregisterOwned(owner: NexumSkillOwner, id: string): Promise<void> {
     if (owner.namespace === "global") return unregisterSkill(id)
     if (!metadataStore) throw new Error("Session Skill managed root 未配置")
@@ -115,11 +155,24 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     await ensureLoaded()
     const candidate = candidates.get(id)
     if (!candidate) throw new Error("Skill 不存在")
-    const target = await managed.copyToManaged(owner, candidate.address, id)
-    const copied = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", skillID: id, registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-    const summary = copyOwnedSummary(copied, owner)
-    await metadataStore.upsert(toMetadata(summary, target))
-    return summary
+    if (candidate.status !== "ready") throw new Error("Skill 不可复制")
+    const existing = await metadataStore.get(owner, id)
+    if (existing?.digest === candidate.digest && existing.status === "ready") return copyMetadataSummary(existing)
+    const now = new Date().toISOString()
+    let target: string | undefined
+    try {
+      target = await managed.copyToManaged(owner, candidate.address, id)
+      const copied = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", skillID: id, registeredAt: existing?.registeredAt ?? now, updatedAt: now })
+      const summary = copyOwnedSummary(copied, owner)
+      await metadataStore.upsert(toMetadata(summary, target))
+      return summary
+    } catch (error) {
+      if (!existing && target) {
+        await managed.removeOwned(owner, id).catch(() => {})
+        await metadataStore.remove(owner, id).catch(() => {})
+      }
+      throw error
+    }
   }
 
   async function updateSkill(id: string, address: string): Promise<NexumSkillSummary> {
@@ -164,6 +217,8 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     const sourceOwner = { namespace: "session" as const, sessionID: sourceSessionID }
     const targetOwner = { namespace: "session" as const, sessionID: targetSessionID }
     const entries = await metadataStore.list(sourceOwner)
+    const existingTarget = await source.managed.discoverOwned(targetOwner)
+    await Promise.all(existingTarget.map((candidate) => source.managed!.removeOwned(targetOwner, candidate.id)))
     await metadataStore.deleteSession(targetSessionID)
     const copied: string[] = []
     try {
@@ -247,13 +302,18 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   async function unregisterSkill(id: string): Promise<void> {
     await ensureLoaded()
     const addresses = findRegisteredAddresses(id)
-    if (addresses.length === 0) throw new Error("Skill 未注册")
+    if (addresses.length === 0) {
+      await metadataStore?.remove({ namespace: "global" }, id)
+      candidates.delete(id)
+      return
+    }
     if (addresses.some((address) => registrations.get(address)?.sourceKind === "builtin")) {
       throw new NexumSkillRegistryError("builtin", "内置 Skill 不能取消注册，请删除 root 下的 Skill 目录")
     }
     await removeRegistrations(addresses)
     addresses.forEach((address) => registrations.delete(address))
     candidates.delete(id)
+    await metadataStore?.remove({ namespace: "global" }, id)
     await refreshSkills()
   }
 
@@ -267,7 +327,11 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   async function removeSkill(id: string): Promise<void> {
     await ensureLoaded()
     const addresses = findRegisteredAddresses(id)
-    if (addresses.length === 0) throw new Error("Skill 未注册")
+    if (addresses.length === 0) {
+      await metadataStore?.remove({ namespace: "global" }, id)
+      candidates.delete(id)
+      return
+    }
     const current = candidates.get(id)
     if (current?.status === "conflict") throw new NexumSkillRegistryError("source_not_removable", "冲突 Skill 不能按 ID 删除源目录")
     const remove = source.remove
@@ -285,6 +349,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     }
     addresses.forEach((address) => registrations.delete(address))
     candidates.delete(id)
+    await metadataStore?.remove({ namespace: "global" }, id)
     await refreshSkills()
   }
 
@@ -416,6 +481,10 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   async function persistGlobalMetadata(values: readonly NexumSkillCandidate[]): Promise<void> {
     if (!metadataStore) return
     await Promise.all(values.map((candidate) => metadataStore.upsert(toMetadata(copySummary(candidate), candidate.address))))
+    const currentIDs = new Set(values.map((candidate) => candidate.id))
+    await Promise.all((await metadataStore.list({ namespace: "global" }))
+      .filter((metadata) => !currentIDs.has(metadata.id))
+      .map((metadata) => metadataStore.remove({ namespace: "global" }, metadata.id)))
   }
 
   function candidateFromMetadata(metadata: NexumSkillMetadata): NexumSkillCandidate {
