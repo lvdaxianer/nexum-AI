@@ -68,6 +68,7 @@ import {
   type ContextCompactionPort,
   type SessionStore,
   type NexumSessionCreateInput,
+  type NexumBuiltinSkillInput,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
 import { createNexumQuestionPort } from "./context.ts"
@@ -227,8 +228,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly mcpServers?: readonly McpServerConfig[]
   readonly mcpReady?: Promise<void>
   readonly localFunctions?: readonly NexumLocalFunctionProvider[]
-  readonly skillRoots?: readonly string[]
   readonly skillRoot?: string
+  readonly builtins?: readonly NexumBuiltinSkillInput[]
   readonly pluginRoots?: readonly string[]
   readonly pluginRegistry?: NexumApplicationPluginRegistry
   readonly pluginRuntime?: NexumPluginRuntime
@@ -348,7 +349,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   })
   const question = options.questionPort ?? createNexumQuestionPort({ ...(interactionStore ? { interactionStore } : {}) })
   const skills = options.skillRegistry ?? createNexumSkillRegistry({
-    roots: options.skillRoots ?? [],
+    builtins: options.builtins,
     ...(options.skillRegistrationStore
       ? { registrationStore: options.skillRegistrationStore }
       : options.skillRegistryFile

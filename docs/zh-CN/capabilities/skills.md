@@ -12,7 +12,7 @@
 
 当前只支持 `local-directory` 来源。一个可用 Skill 是目录中的 `SKILL.md` 加可选的 `references/`、`scripts/` 等相对文件。`SKILL.md` 必须有 frontmatter 的 `name` 和 `description`；`version` 可选，Skill ID 必须匹配小写字母、数字和连字符。
 
-默认服务启动时扫描当前工作目录下的 `skills/`，每个一级子目录作为一个候选 Skill。产品内置 Skill 可以随产品放在该目录下，也可以由宿主通过 `skillRoots` 显式配置其他目录。
+Runtime 只使用一个显式配置的 `skillRoot`，不再扫描当前工作目录或通过 `skillRoots` 自动发现项目目录。宿主通过 `builtins` 显式声明内置 Skill 源目录。
 
 Registry 对外只返回安全摘要：
 
@@ -24,7 +24,7 @@ Registry 对外只返回安全摘要：
 | `status`                               | `ready`、`invalid` 或 `conflict`                   |
 | `diagnostics`                          | 可展示的校验诊断，不含绝对路径、凭据或原始命令输出 |
 | `sourceType`                           | 当前为 `local-directory`                           |
-| `sourceKind`                           | 配置 root 直接子目录为 `builtin`，外部路径为 `registered` |
+| `sourceKind`                           | `builtins` 配置项为 `builtin`，API/Tool 来源为 `registered` |
 
 扫描会拒绝缺少 `SKILL.md`、非法 frontmatter、符号链接、越界路径、不可读文件、超出单文件大小限制的目录。多个来源出现相同 Skill ID 时状态为 `conflict`，不会静默择一；`invalid` 和 `conflict` Skill 不能激活。
 
@@ -40,29 +40,30 @@ Application 负责把 Integration 的 `NexumSkillSource` 和 Persistence 的注�
   → Server 暴露安全摘要
 ```
 
-服务首次加载且没有已有注册记录时，会扫描配置的 roots，将其中所有一级子目录作为候选并持久化发现结果；后续启动会恢复已持久化的源地址并重新校验。默认独立服务入口的 root 是当前工作目录下的 `skills/`。
+服务启动时会安装配置的 `builtins`，后续只从受控目录和元数据恢复 Skill；不会扫描项目目录。
 
-配置绝对路径 `skillRoot` 后，内置 Skill 位于 `global/builtin`，注册的全局 Skill
-复制到 `global/registered`，会话私有 Skill 位于 `sessions/<sessionID>/skills`。
+配置绝对路径 `skillRoot` 后，内置和注册的全局 Skill 统一复制到
+`<skillRoot>/.nexum/skills`，通过元数据区分 `builtin` 与 `registered`；会话私有 Skill
+位于 `<skillRoot>/.nexum/sessions/<sessionID>/skills`。
 Global/Session 注册都要求受控目录已配置且为绝对路径；原始路径只在注册或更新时
 读取，后续激活使用受控副本。元数据索引保存 Skill ID、描述、
 摘要、状态、摘要 digest 和受控路径；列表和目录注入只读元数据，真正激活时才读取 Skill 文件。
 
-运行期间新加入 root 的 Skill 目录不会被自动监听或自动发现。外部产品应在新增 Skill 后调用 name/path 注册接口；重复注册同一 `name` 且内容 digest 不变是幂等的。配置 root 直接子目录归类为 `builtin`，只能通过删除源目录操作移除；外部来源归类为 `registered`，取消注册会删除受控目录中的副本和 Registry 条目，但不会删除调用方提供的原始 Skill 源目录。删除源目录只允许操作配置 root 的真实直接子目录，不允许删除 root 本身、root 外目录或符号链接。
+运行期间新增 Skill 不会被自动监听或发现。外部产品应调用 name/path 注册接口；重复注册同一 `name` 且内容 digest 不变是幂等的。内置和注册的全局 Skill 共用受控目录，元数据区分来源；取消注册只删除受控副本，不会删除调用方原始源目录。
 
 ```text
-内置 Skill：服务启动时扫描配置 root
+内置 Skill：服务启动时按 `builtins: [{ name, path }]` 安装
 外部新增 Skill：POST /api/nexum/skills/register，传入 { name, path }
 外部取消注册：DELETE /api/nexum/skills/{name}
-内置删除源目录：DELETE /api/nexum/skills/{name}/source
-Skill 源文件：外部取消注册不会删除；内置删除操作会删除源目录
+删除全局副本：DELETE /api/nexum/skills/{name}
+Skill 源文件：取消注册或删除受控副本不会删除原始源目录
 ```
 
 ## 3. 全局 Skill 与 Session Skill
 
 全局 Skill Registry 以 Runtime 为范围，负责发现、校验和管理可用 Skill
 源。会话私有 Skill 也复用同一个 Registry 契约，但源文件会被复制到
-`<skillRoot>/sessions/<sessionID>/skills/<skillID>`，并通过元数据归属于该
+`<skillRoot>/.nexum/sessions/<sessionID>/skills/<skillID>`，并通过元数据归属于该
 Session；后续激活不再依赖调用方原始路径。Session binding 仍保存
 `sessionID`、`skillID`、最近一次 `skillDigest`、`status` 和 `updatedAt`。
 

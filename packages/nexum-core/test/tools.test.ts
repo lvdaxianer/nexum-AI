@@ -113,19 +113,23 @@ test("exposes Nexum-managed Skill registry operations without shell discovery", 
 
   const registered = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "register",
+    scope: "global",
     name: skill.id,
     path: skillSource,
   }))
   const detailed = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "detail",
+    scope: "global",
     name: skill.id,
   }))
   const removed = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "unregister",
+    scope: "global",
     name: skill.id,
   }))
   const deleted = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "remove",
+    scope: "global",
     name: skill.id,
   }))
 

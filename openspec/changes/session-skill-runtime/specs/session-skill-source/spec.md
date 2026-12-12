@@ -12,7 +12,7 @@
 
 #### Scenario: Create a Session Skill root
 - **WHEN** a Session 首次创建或首次添加私有 Skill
-- **THEN** 系统在 `<skillRoot>/sessions/<sessionID>/skills` 下建立或使用该 Session 的 Skill 目录
+- **THEN** 系统在 `<skillRoot>/.nexum/sessions/<sessionID>/skills` 下建立或使用该 Session 的 Skill 目录
 - **AND** 其他 Session 的 Skill 源不会被加入该 Session 的查询结果
 
 #### Scenario: Reject cross-session source access

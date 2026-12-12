@@ -564,7 +564,7 @@ still has its default name; manual names and later Prompts are preserved.
 ## Skills and MCP
 
 Skills are managed under `/api/nexum/skills`: list, detail, register, refresh,
-validate, activate, unregister, and remove a built-in source directory. MCP lifecycle endpoints are under
+validate, activate, unregister, and remove a built-in controlled copy. MCP lifecycle endpoints are under
 `/api/experimental/nexum/mcp`: list/register, connect, disconnect, delete, and
 read tools/resources/prompts. OAuth uses an attempt ID with authorize, status,
 complete, and cancel operations.
@@ -572,7 +572,7 @@ complete, and cancel operations.
 Global Skill management and Session Skill management are separate. Global
 registration stores and validates a source in the Runtime-managed registry;
 Session registration copies the source into the private controlled directory
-`<skillRoot>/sessions/<sessionID>/skills/<skillID>` before writing metadata. The
+`<skillRoot>/.nexum/sessions/<sessionID>/skills/<skillID>` before writing metadata. The
 original source path is never used for later activation:
 
 ```http
@@ -1042,12 +1042,12 @@ observe the matching event, and refresh state after a protocol error.
 
 Skill operations use safe summaries and never return absolute source paths,
 secrets, or raw command output. The server's `skillRoot` option controls the
-managed Skill storage location and must be an absolute path; the default is the
-Runtime data directory. Built-ins are discovered under
-`<skillRoot>/global/builtin`, registered Global copies are stored under
-`<skillRoot>/global/registered`, and private Session copies are stored under
-`<skillRoot>/sessions/<sessionID>/skills`. The original source is used only
-during registration or update and is never used for later activation.
+managed Skill storage base and must be an absolute path. Builtins supplied through
+`builtins: [{ name, path }]` and registered Global copies are both stored under
+`<skillRoot>/.nexum/skills`; private Session copies are stored under
+`<skillRoot>/.nexum/sessions/<sessionID>/skills`. The original source is used
+only during builtin installation, registration, or update and is never used for
+later activation.
 
 | Operation | Purpose |
 | --- | --- |
@@ -1058,7 +1058,7 @@ during registration or update and is never used for later activation.
 | validate | Check the source without activating it |
 | activate | Use a ready Skill for a Session after Permission |
 | unregister | Remove an external registry entry and its controlled Global copy; leave the original import source untouched; built-in entries return `NEXUM_SKILL_BUILTIN` |
-| remove | Delete a registered Global controlled copy or the real direct-child source directory of a configured-root built-in Skill; unsupported entries return `NEXUM_SKILL_SOURCE_NOT_REMOVABLE` |
+| remove | Delete a registered Global controlled copy or a builtin controlled copy; unsupported entries return `NEXUM_SKILL_SOURCE_NOT_REMOVABLE` |
 
 `ready`, `invalid`, and `conflict` are distinct states. A duplicate Skill ID
 is not silently selected. Activation emits `skill.activated` or `skill.failed`.
@@ -1119,15 +1119,14 @@ Replace a private source with `PATCH /api/nexum/session/<SESSION_ID>/skills/revi
 and `{ "name": "review", "path": "/workspace/skills/review-v2" }`; the directory swap is
 atomic and the existing binding is retained. `DELETE` removes the Session
 binding and private source. `DELETE /api/nexum/skills/{id}` unregisters an external
-Global source and removes its controlled copy, while `DELETE /source` remains the
-destructive operation for built-ins.
+Global source and removes its controlled copy. `DELETE /source` removes the
+controlled copy for built-ins.
 
 ### `DELETE /api/nexum/skills/{id}/source`
 
 This destructive endpoint deletes a registered Global controlled copy or a `builtin`
-Skill discovered from a configured root. For a registered Global it never deletes the
-original import source. For a built-in it deletes the real direct-child source directory,
-never the root itself, a root-outside directory, or a symlink. Callers must use the same
+Skill installed in `<skillRoot>/.nexum/skills`. It never deletes the original import
+source. Callers must use the same
 authentication and trace headers described above; the `{id}` path segment must
 be URL-encoded.
 

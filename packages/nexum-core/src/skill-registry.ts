@@ -20,6 +20,12 @@ export interface NexumSkillSourceInput {
   readonly path: string
 }
 
+/** Runtime 随包提供、启动时安装到 Global builtin namespace 的 Skill。 */
+export interface NexumBuiltinSkillInput {
+  readonly name: string
+  readonly path: string
+}
+
 /** 创建 Session Skill 时使用的来源参数；省略 path 表示复制已有全局 Skill。 */
 export interface NexumSessionSkillSourceInput {
   readonly name: string
@@ -80,6 +86,7 @@ export interface NexumSkillMetadataStore {
 export interface NexumManagedSkillSource {
   readonly managedRoot?: string
   readonly copyToManaged: (owner: NexumSkillOwner, address: string, skillID?: string) => Promise<string>
+  readonly installBuiltin: (address: string, skillID: string) => Promise<string>
   readonly discoverOwned: (owner: NexumSkillOwner) => Promise<readonly NexumSkillCandidate[]>
   readonly removeOwned: (owner: NexumSkillOwner, skillID: string) => Promise<void>
 }

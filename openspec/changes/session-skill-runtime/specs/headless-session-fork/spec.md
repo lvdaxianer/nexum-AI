@@ -8,7 +8,7 @@ Fork SHALL copy the source Session's private Skill directory, metadata records, 
 
 #### Scenario: Fork a Session with private Skills
 - **WHEN** Session A has private Skills and is forked to Session B
-- **THEN** B receives equivalent private Skill packages and metadata under `sessions/session-b/skills`
+- **THEN** B receives equivalent private Skill packages and metadata under `.nexum/sessions/session-b/skills`
 - **AND** B can build its own Skill catalog without reading A's directory
 
 #### Scenario: Global Skill sources are shared

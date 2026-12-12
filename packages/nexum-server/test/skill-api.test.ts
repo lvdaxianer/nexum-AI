@@ -76,7 +76,7 @@ test("exposes safe Skill management and activation routes", async () => {
   expect(unregisterResponse.status).toBe(200)
   expect(await unregisterResponse.json()).toMatchObject({ data: { id: "registered-skill", deleted: true } })
   expect(await Bun.file(join(registeredSource, "SKILL.md")).exists()).toBe(true)
-  expect(await Bun.file(join(managedRoot, "global", "registered", "registered-skill", "SKILL.md")).exists()).toBe(false)
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "registered-skill", "SKILL.md")).exists()).toBe(false)
   expect(removeResponse.status).toBe(200)
   expect(await removeResponse.json()).toMatchObject({ data: { id: "example-skill", deleted: true, sourceDeleted: true } })
   expect(await Bun.file(join(skillRoot, "SKILL.md")).exists()).toBe(false)
@@ -115,7 +115,6 @@ test("copies initial Session Skills into the controlled Session directory", asyn
   const permission = createNexumPermissionBroker({ isGoalMode: async () => true })
   const runtime = createEmbeddedRuntime({
     skillRoot: managedRoot,
-    skillRoots: [],
     permissionBroker: permission,
     persistence: createMemoryPersistence(),
   })
@@ -129,7 +128,7 @@ test("copies initial Session Skills into the controlled Session directory", asyn
   })
   const body = (await response.json()) as { data: { id: string } }
   const sessionID = body.data.id
-  const managedFile = join(managedRoot, "sessions", sessionID, "skills", "private-review", "SKILL.md")
+  const managedFile = join(managedRoot, ".nexum", "sessions", sessionID, "skills", "private-review", "SKILL.md")
   const skillsResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills`, server.url))
   const detailResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills/private-review`, server.url))
   const refreshResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills/refresh`, server.url), {
@@ -216,7 +215,7 @@ test("removes a registered Global copy without deleting its source", async () =>
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ data: { id: "external-skill", deleted: true } })
   expect(await Bun.file(join(skillRoot, "SKILL.md")).exists()).toBe(true)
-  expect(await Bun.file(join(managedRoot, "global", "registered", "external-skill", "SKILL.md")).exists()).toBe(false)
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "external-skill", "SKILL.md")).exists()).toBe(false)
 })
 
 test("deletes Session Skill bindings with a non-SQLite Session", async () => {
@@ -288,7 +287,7 @@ test("revalidates the registered source before returning validation status", asy
   })
   expect(registerResponse.status).toBe(200)
 
-  await writeFile(join(managedRoot, "global", "registered", "mutable-skill", "SKILL.md"), "---\nname: mutable-skill\n---\n")
+  await writeFile(join(managedRoot, ".nexum", "skills", "mutable-skill", "SKILL.md"), "---\nname: mutable-skill\n---\n")
   const validateResponse = await fetch(new URL("/api/nexum/skills/validate", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },

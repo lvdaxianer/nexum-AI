@@ -27,24 +27,25 @@
 
 ## Decisions
 
-### 1. 一个 managed root，三个物理命名空间
+### 1. 一个 managed root，两个物理命名空间
 
 Runtime 接受一个 `skillRoot`，目录布局固定为：
 
 ```text
 <skillRoot>/
-  global/
-    builtin/
-  sessions/
-    <sessionID>/
-      skills/
+  .nexum/
+    skills/
+    sessions/
+      <sessionID>/
+        skills/
 ```
 
-`global/builtin` 表达可发现的内置来源；外部注册的 Global 地址仍由调用方
-管理并由 Registry metadata 索引，不强制复制到 Global 目录；
-`sessions/<sessionID>/skills` 通过路径表达 Session ownership，不把 `scope` 写进 `SKILL.md`。Metadata 仍保存 namespace/owner，避免查询时依赖字符串路径推断。
+`<skillRoot>/.nexum/skills` 是全局受控目录，内置和注册的 Global Skill 都复制到这里，
+由 Registry metadata 区分 `builtin` 与 `registered`；`<skillRoot>/.nexum/sessions/<sessionID>/skills`
+通过路径表达 Session ownership，不把 `scope` 写进 `SKILL.md`。Metadata 仍保存
+namespace/owner，避免查询时依赖字符串路径推断。
 
-选择物理隔离而不是只增加 `scope` 字段，是为了让路径授权、Fork、Session 删除和跨 Session 读取都能在文件系统边界上被验证。配置 root 外的输入源在加入 Session Registry 时先校验，再复制到目标命名空间；后续 Session 管理不依赖任意外部路径。
+全局内置和注册 Skill 共用物理目录，来源类型由 metadata 区分；Session 使用独立目录，保证路径授权、Fork、Session 删除和跨 Session 读取都能在文件系统边界上被验证。配置 root 外的输入源在加入 Registry 时先校验，再复制到目标命名空间；后续 Session 管理不依赖任意外部路径。
 
 ### 2. Metadata index 是查询源，Skill 文件是内容源
 
@@ -106,7 +107,12 @@ Mutation 成功后发布包含 namespace、Skill ID、Session ID（如适用）�
 
 ### 8. 兼容迁移
 
-现有全局配置 root Skill 迁移为 `global/builtin`，现有外部注册源继续由 metadata 索引并重新生成摘要。现有 Session binding 在首次读取/恢复时按当前全局 source 物化为对应 Session 私有 Skill；物化失败则保留 binding 的安全 `unavailable` 状态，不影响其他 Session。旧 API 的 global list/register/refresh/unregister/remove 行为继续映射到 global namespace，新增 Session CRUD 使用独立的 Session 路径。
+不再把项目目录作为 Runtime 的自动发现 root。宿主通过 `builtins: [{ name, path }]`
+声明内置源，启动时复制到 `<skillRoot>/.nexum/skills`；外部注册和更新也复制到同一
+目录，metadata 保存 `sourceKind`。Session Skill 复制到
+`<skillRoot>/.nexum/sessions/<sessionID>/skills`。旧 API 的 global
+list/register/refresh/unregister/remove 行为继续映射到 global namespace，新增 Session
+CRUD 使用独立的 Session 路径。
 
 ## Risks / Trade-offs
 
@@ -119,7 +125,7 @@ Mutation 成功后发布包含 namespace、Skill ID、Session ID（如适用）�
 
 ## Migration Plan
 
-1. 先发布兼容的 metadata schema 和 managed-root layout 读取能力，启动时重建旧 global registration metadata。
+1. 先发布兼容的 metadata schema 和 managed-root layout 读取能力，启动时安装 builtins 并重建 global metadata。
 2. 发布 global CRUD 和 metadata-only catalog；旧 global API 继续工作并写入新 namespace。
 3. 发布 Session-owned source/binding、Session 创建参数和 Session CRUD；旧 binding 在首次读取时执行物化迁移。
 4. 切换 Session Tool catalog/execute 到 Session 优先，并保留 Provider lazy load。

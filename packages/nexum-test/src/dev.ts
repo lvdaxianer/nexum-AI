@@ -8,8 +8,7 @@ import { createNexumTestWebOptions } from "./web-config"
 
 const dataDirectory = process.env.NEXUM_TEST_DATA_DIR ?? resolve(import.meta.dir, "../.nexum-test")
 const workbenchDirectory = resolve(import.meta.dir, "..")
-const skillRoot = process.env.NEXUM_TEST_SKILL_ROOT ?? resolve(dataDirectory, "skill-root")
-const skillRoots = [resolve(workbenchDirectory, "skills")]
+const skillRoot = process.env.NEXUM_TEST_SKILL_ROOT ?? workbenchDirectory
 const UI_PORT = 11111
 const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`]
 const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO)
@@ -29,8 +28,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, skillRoots })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, skillRoots })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
 const server = await startNexumServer({
   port: 4097,
   runtime,

@@ -78,6 +78,7 @@ import {
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
+  type NexumBuiltinSkillInput,
 } from "@nexum/core"
 import {
   NEXUM_EVENT_TYPES,
@@ -258,8 +259,8 @@ export interface NexumServerOptions {
   readonly skillRegistry?: NexumSkillRegistry
   readonly skillRegistryFile?: string
   readonly skillInvocation?: NexumSkillInvocationPort
-  readonly skillRoots?: readonly string[]
   readonly skillRoot?: string
+  readonly builtins?: readonly NexumBuiltinSkillInput[]
   readonly pluginRoots?: readonly string[]
   readonly pluginRegistry?: NexumApplicationPluginRegistry
   readonly pluginRuntime?: NexumPluginRuntime
@@ -331,7 +332,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),
       ...(options.persistence ? { persistence: options.persistence } : {}),
       ...(options.databasePath ? { databasePath: options.databasePath } : {}),
-      skillRoots: options.skillRoots ?? [resolve(process.cwd(), "skills")],
+      ...(options.builtins ? { builtins: options.builtins } : {}),
       ...(options.skillRoot ? { skillRoot: options.skillRoot } : {}),
       pluginRoots: options.pluginRoots ?? [resolve(process.cwd(), "plugins")],
     }))

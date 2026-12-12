@@ -34,6 +34,7 @@ export {
   type NexumSkillNamespace,
   type NexumSkillOwner,
   type NexumSkillSourceInput,
+  type NexumBuiltinSkillInput,
   type NexumSessionSkillSourceInput,
   type NexumSkillMetadata,
   type NexumSkillMetadataQuery,

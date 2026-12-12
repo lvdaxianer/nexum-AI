@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import {
   NEXUM_DEFAULT_ROLE_PROMPT,
+  NEXUM_PRODUCT_CONTEXT,
   createNexumPromptProfile,
   NexumSessionError,
   type NexumCodingLoopInput,
@@ -1963,6 +1964,10 @@ test("completes a function-calling task after an allow-once permission reply", a
   const codingRequests = modelRequests.filter((requestBody) => Array.isArray(requestBody.tools))
   expect(codingRequests).toHaveLength(2)
   expect(codingRequests[1]?.messages).toEqual([
+    {
+      role: "system",
+      content: NEXUM_PRODUCT_CONTEXT,
+    },
     { role: "system", content: NEXUM_DEFAULT_ROLE_PROMPT },
     { role: "system", content: createNexumPromptProfile("zh-CN").systemPrompt },
     { role: "user", content: "请写入 notes.txt" },
@@ -2333,6 +2338,11 @@ test("serves Question replies and streams tool plus context compaction completio
   expect(completionText).toContain('"type":"context.compaction.started"')
   expect(completionText).toContain('"type":"context.compaction.completed"')
   expect(prompts[2]?.messages).toEqual([
+    {
+      role: "system",
+      content: NEXUM_PRODUCT_CONTEXT,
+      sourceID: "runtime:product-context",
+    },
     { role: "system", content: createNexumPromptProfile("zh-CN").systemPrompt, sourceID: "runtime:language-profile" },
     { role: "system", content: "Context summary:\nQuestion 与工具链已完成", sourceID: "context:summary" },
   ])

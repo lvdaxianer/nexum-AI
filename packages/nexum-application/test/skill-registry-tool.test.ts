@@ -175,12 +175,12 @@ test("skill_registry Tool exposes Global registration lifecycle with name and pa
   })
 
   expect((await execute({ operation: "register", scope: "global", name: "review", path: source })).ok).toBe(true)
-  expect(await Bun.file(join(root, "managed", "global", "registered", "review", "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(root, "managed", ".nexum", "skills", "review", "SKILL.md")).exists()).toBe(true)
   expect((await execute({ operation: "detail", scope: "global", name: "review" })).output).toContain('"description":"v1"')
   expect((await execute({ operation: "update", scope: "global", name: "review", path: replacement })).ok).toBe(true)
   expect((await execute({ operation: "unregister", scope: "global", name: "review" })).output).toContain('"deleted":true')
   expect(await Bun.file(join(source, "SKILL.md")).exists()).toBe(true)
-  expect(await Bun.file(join(root, "managed", "global", "registered", "review", "SKILL.md")).exists()).toBe(false)
+  expect(await Bun.file(join(root, "managed", ".nexum", "skills", "review", "SKILL.md")).exists()).toBe(false)
 })
 
 test("skill_registry Tool rejects Global registration without a managed root", async () => {

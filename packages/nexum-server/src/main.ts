@@ -15,7 +15,7 @@ export function createNexumRuntimeOptions() {
   const modelConfigFile = process.env.NEXUM_MODEL_CONFIG_FILE ?? resolve(dataDirectory, "model-config.json")
   const rolePromptFile = process.env.NEXUM_ROLE_PROMPT_FILE ?? resolve(dataDirectory, "role-prompt.json")
   const skillRegistryFile = process.env.NEXUM_SKILL_REGISTRY_FILE ?? resolve(dataDirectory, "skills.json")
-  const skillRoot = process.env.NEXUM_SKILL_ROOT ?? resolve(dataDirectory, "skill-root")
+  const skillRoot = process.env.NEXUM_SKILL_ROOT ?? resolve(process.cwd())
   const eventFile = process.env.NEXUM_EVENT_FILE ?? resolve(dataDirectory, "events.json")
   const messageFile = process.env.NEXUM_MESSAGE_FILE ?? resolve(dataDirectory, "messages.json")
   const interactionFile = process.env.NEXUM_INTERACTION_FILE ?? resolve(dataDirectory, "interactions.json")
@@ -32,7 +32,6 @@ export function createNexumRuntimeOptions() {
     messageFile,
     interactionFile,
     permissionPolicyFile,
-    skillRoots: [resolve(process.cwd(), "skills")],
   }
 }
 

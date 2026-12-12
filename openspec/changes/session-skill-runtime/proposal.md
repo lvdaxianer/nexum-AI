@@ -8,7 +8,7 @@
 
 ## What Changes
 
-- 为 Runtime 增加一个可配置的 Skill root，并约定内置与 Session 私有 Skill 的物理布局：内置 Skill 放在 `global/builtin`，Session Skill 放在 `sessions/<sessionID>/skills`；外部注册的 Global Skill 由 metadata 索引其来源地址。
+- 为 Runtime 增加一个可配置的 `skillRoot`，并约定受控物理布局：所有全局 Skill（内置和注册）统一放在 `<skillRoot>/.nexum/skills`，Session 私有 Skill 放在 `<skillRoot>/.nexum/sessions/<sessionID>/skills`；内置/注册的区别由 metadata 保存。
 - 为全局和 Session Skill 建立持久化 metadata index，保存 Skill ID、名称、描述、内部路径、来源、Session 归属、digest、状态、文件清单和 `toolDeclarations`；Skill 源文本、Provider 实例、连接和凭据不进入 metadata。
 - 扩展全局和 Session Skill 的增加、查询、更新、刷新、删除 REST API，并保证地址、Skill ID、Session binding 和重试行为幂等。
 - 扩展 Runtime Tool，使 Agent 能通过受权限保护的工具执行同一套 Skill 管理和 Session Skill 管理操作。

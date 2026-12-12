@@ -8,7 +8,7 @@
 
 ## 2. Managed root and Skill source lifecycle
 
-- [x] 2.1 修改 `packages/nexum-integrations/src/local-skill-source.ts` 支持 `<skillRoot>/global/builtin` 与 `sessions/<sessionID>/skills`，实现 canonical path、目录越界、符号链接、文件大小和临时目录校验；提供 Session 安全复制、更新、删除和 digest 计算。验证：`packages/nexum-integrations/test/local-skill-source.test.ts` 覆盖跨 Session 路径和部分复制失败。
+- [x] 2.1 修改 `packages/nexum-integrations/src/local-skill-source.ts` 支持 `<skillRoot>/.nexum/skills` 与 `<skillRoot>/.nexum/sessions/<sessionID>/skills`，实现 canonical path、目录越界、符号链接、文件大小和临时目录校验；提供 Session 安全复制、更新、删除和 digest 计算。验证：`packages/nexum-integrations/test/local-skill-source.test.ts` 覆盖跨 Session 路径和部分复制失败。
 - [x] 2.2 重构 `packages/nexum-application/src/skill-registry.ts`，将扫描结果写入 metadata index；实现 global/Session list/get/register/update/refresh/remove/unregister 的幂等、冲突、sourceKind 和 metadata reconcile。验证：`packages/nexum-application/test/skill-registry.test.ts` 覆盖重启、旧注册迁移、重复添加、更新 digest、全局/Session 可见性和源目录不变性。
 - [x] 2.3 为 metadata-only catalog 提供 Application resolver，确保 list/catalog 不读取未选中的 Skill 文件，激活时才使用 managed path 读取 `SKILL.md`。验证：新增 Application 测试使用计数型 source reader，证明 catalog 查询不触发 source read，activation 才触发一次目标读取。
 

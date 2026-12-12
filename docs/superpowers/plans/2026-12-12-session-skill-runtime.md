@@ -4,7 +4,7 @@
 
 **Goal:** 实现统一 managed root 下的全局/Session Skill 物理隔离、持久化 metadata catalog、完整 CRUD、惰性 Tool Provider、Session Tool 优先和 Fork 继承。
 
-**Architecture:** 内置 Global Skill 使用 `global/builtin`，外部注册的 Global Skill 使用 `global/registered` 受控副本，Session Skill 使用 `sessions/<sessionID>/skills` 受控副本。Metadata index 负责轻量查询和模型 catalog；激活时才读取完整 Skill 文件，Tool Provider 只在当前 Session catalog 解析时惰性加载。REST、Runtime Tool、Session 创建和 Fork 统一调用 Application Skill service。
+**Architecture:** 内置和外部注册的 Global Skill 统一使用 `<skillRoot>/.nexum/skills` 受控副本，由 metadata 区分来源；Session Skill 使用 `<skillRoot>/.nexum/sessions/<sessionID>/skills` 受控副本。Metadata index 负责轻量查询和模型 catalog；激活时才读取完整 Skill 文件，Tool Provider 只在当前 Session catalog 解析时惰性加载。REST、Runtime Tool、Session 创建和 Fork 统一调用 Application Skill service。
 
 **Tech Stack:** Bun、TypeScript、Nexum Core/Application/Server、File/SQLite/Postgres Persistence、OpenSpec。
 
@@ -59,7 +59,7 @@
 
 ### 2.1 RED: Test managed root boundaries
 
-- [x] 在 `packages/nexum-integrations/test/local-skill-source.test.ts` 增加失败测试：`global/builtin`、`global/registered`、`sessions/a/skills` 可扫描，Session A 不能读取 B，路径穿越和 symlink escape 被拒绝，外部源复制不修改原目录。
+- [x] 在 `packages/nexum-integrations/test/local-skill-source.test.ts` 增加失败测试：`.nexum/skills`、`.nexum/sessions/a/skills` 可扫描，Session A 不能读取 B，路径穿越和 symlink escape 被拒绝，外部源复制不修改原目录。
 - [x] 运行：`cd packages/nexum-integrations && bun test test/local-skill-source.test.ts`。
 
 ### 2.2 GREEN: Implement managed filesystem source
@@ -71,7 +71,7 @@
 ### 2.3 Rebuild the Application Registry index
 
 - [x] 修改 `packages/nexum-application/src/skill-registry.ts`，将扫描候选写入 metadata index，提供 global/Session list/get/register/update/refresh/unregister/remove，并保证同 namespace 的 idempotency 与 duplicate conflict。
-- [x] 将旧 `skillRoots`/旧 registration records 映射到 `global/builtin` 或 `global/registered`，启动时回填 metadata。
+- [x] 移除 Runtime 的 `skillRoots` 自动发现；通过 `builtins` 安装全局内置副本，注册记录统一写入 `.nexum/skills` 并回填 metadata。
 - [x] 在 `packages/nexum-application/test/skill-registry.test.ts` 先写 RED，再验证 restart、refresh、digest、sourceKind、namespace visibility、partial failure rollback。
 - [x] 运行：`cd packages/nexum-application && bun test test/skill-registry.test.ts && bun check`。
 

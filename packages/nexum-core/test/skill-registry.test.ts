@@ -50,6 +50,25 @@ test("keeps external registrations distinct from built-in Skills", async () => {
   await expect(registry.register(skillRoot)).resolves.toMatchObject({ sourceKind: "registered" })
 })
 
+test("installs built-in Skills into the managed global namespace", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-builtin-source-"))
+  const source = await makeSkill(sourceRoot, "bundled-skill")
+  const managedRoot = await mkdtemp(join(tmpdir(), "nexum-skill-builtin-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "bundled-skill", path: source }],
+    skillRoot: managedRoot,
+  })
+
+  const [summary] = await registry.list()
+
+  expect(summary).toMatchObject({ id: "bundled-skill", sourceKind: "builtin", status: "ready" })
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "bundled-skill", "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(source, "SKILL.md")).exists()).toBe(true)
+
+  const restored = createNexumSkillRegistry({ skillRoot: managedRoot })
+  await expect(restored.list()).resolves.toMatchObject([{ id: "bundled-skill", sourceKind: "builtin", status: "ready" }])
+})
+
 test("defaults discovered custom source candidates to external ownership", async () => {
   const candidate = {
     id: "custom-source-skill",
@@ -228,11 +247,11 @@ test("deletes a registered Global copy without deleting the original source", as
   const registry = createNexumSkillRegistry({ roots: [], skillRoot: managedRoot })
 
   await registry.register(skillRoot)
-  expect(await Bun.file(join(managedRoot, "global", "registered", "protected-skill", "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "protected-skill", "SKILL.md")).exists()).toBe(true)
 
   await registry.remove("protected-skill")
   await expect(Bun.file(join(skillRoot, "SKILL.md")).exists()).resolves.toBe(true)
-  expect(await Bun.file(join(managedRoot, "global", "registered", "protected-skill", "SKILL.md")).exists()).toBe(false)
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "protected-skill", "SKILL.md")).exists()).toBe(false)
 })
 
 test("rejects deleting a replaced Skill directory and preserves its registration", async () => {

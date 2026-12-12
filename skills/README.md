@@ -10,8 +10,12 @@
 - `evals/` 保存评测输入、期望结果或回归样例。
 - `README.md` 说明安装方式、依赖、边界和验证命令。
 
-仓库不内置具体业务 Skill。宿主可以通过 `skillRoots` 配置一个或多个外部 Skill 目录，
-也可以通过 Skill REST API 或 Runtime 的 `skill_registry` Tool 动态注册。
+宿主在启动 Runtime 时通过 `builtins` 声明内置 Skill 的源目录；Runtime 会把它们复制到
+受控的 `<skillRoot>/.nexum/skills`。其他 Skill 通过 Skill REST API、Session 创建参数或
+Runtime 的 `skill_registry` Tool 动态注册，注册时也复制到受控目录。
+
+Runtime 不再通过 `skillRoots` 自动扫描项目目录。源目录只在内置 Skill 安装以及注册/更新
+时读取，运行期间只使用 `skillRoot` 下的受控副本。
 
 ## 维护边界
 
@@ -34,10 +38,19 @@ Skill 内容由 Core 的注册、校验和权限流程控制；目录中的说�
 - `name` 注册后不可通过普通更新修改；改名必须作为独立迁移操作处理。
 
 Global 和 Session 注册都要求 Runtime 配置 `skillRoot`，且必须是绝对路径。注册的
-Global Skill 会复制到 `<skillRoot>/global/registered/<name>`；内置 Skill 位于
-`<skillRoot>/global/builtin`，Session Skill 位于
-`<skillRoot>/sessions/<session_id>/skills/<name>`。未配置受控目录或传入相对路径时，
+Global（内置和注册）Skill 统一位于 `<skillRoot>/.nexum/skills/<name>`；内置/注册的区别
+保存在元数据中。Session Skill 位于
+`<skillRoot>/.nexum/sessions/<session_id>/skills/<name>`。未配置受控目录或传入相对路径时，
 注册会直接失败。
+
+内置 Skill 的配置示例：
+
+```ts
+createLocalRuntime({
+  skillRoot: "/var/lib/nexum",
+  builtins: [{ name: "code-review", path: "/opt/nexum/skills/code-review" }],
+})
+```
 - 注册时 `name` 与源目录中的 Skill name 不一致会被拒绝。
 - 相同 `name` 和相同内容重复注册是幂等操作；相同 `name` 但内容不同必须调用更新接口。
 

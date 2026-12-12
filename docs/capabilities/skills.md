@@ -2,10 +2,10 @@
 
 [中文](../zh-CN/capabilities/skills.md)
 
-Skills are locally discoverable instruction and tool bundles. Nexum validates a
-Skill before exposing it and returns a safe summary suitable for a UI or
-management command. The standalone service scans the current working
-directory's `skills/` root at startup by default.
+Skills are instruction and tool bundles. Nexum validates a Skill before exposing
+it and returns a safe summary suitable for a UI or management command. Runtime
+uses one explicit managed `skillRoot`; it does not scan the current working
+directory or arbitrary `skillRoots`.
 
 ## Skill summary
 
@@ -17,18 +17,16 @@ directory's `skills/` root at startup by default.
 | `status` | `ready`, `invalid`, or `conflict` |
 | `diagnostics` | Safe validation messages without secrets or raw command output |
 | `sourceType` | Currently `local-directory` |
-| `sourceKind` | `builtin` for a configured root child, `registered` for a registered source |
+| `sourceKind` | `builtin` for a configured `builtins` entry, `registered` for an API/Tool source |
 
 ## Registry lifecycle
 
-The registry discovers configured roots at startup, validates candidate files,
-persists the discovered source metadata, and restores those sources on later
-starts. Invalid or conflicting Skills remain visible with diagnostics and are
-not invoked. With a configured absolute `skillRoot`, built-ins are discovered
-under `global/builtin`, registered Global sources are copied under
-`global/registered`, and private Session sources are kept under
-`sessions/<sessionID>/skills`. The original source is only used during
-registration or update.
+At startup, `builtins` entries are validated and copied into
+`<skillRoot>/.nexum/skills`; registered Global sources use the same directory,
+and private Session sources are kept under
+`<skillRoot>/.nexum/sessions/<sessionID>/skills`. Invalid or conflicting Skills
+remain visible with diagnostics and are not invoked. The original source is
+only used during builtin installation, registration, or update.
 
 ## Use from a client
 
@@ -53,27 +51,25 @@ and [Events](events.md).
 Application combines a local Skill source with the Persistence registry:
 
 ```text
-configured roots / registered name + path
-  → scan and validate SKILL.md
+configured builtins / registered name + path
+  → copy, scan, and validate SKILL.md
   → aggregate candidates and detect duplicates
   → persist name, path, digest, status, and diagnostics
   → expose a safe summary to Server and Client
 ```
 
-Registering the same name and content digest is idempotent. A configured root child
-is a `builtin` Skill; a source registered outside those roots is a
-`registered` Skill. Unregistering removes only a `registered` Global registry
-entry and never deletes its source directory. A `builtin` Skill must be removed
-with the dedicated operation, which only deletes a real direct-child directory
-of a configured root. A duplicate ID is reported as `conflict`; an invalid or
-conflicting Skill cannot be activated. Updating a registered Global Skill
-validates the replacement and requires the same ID.
+Registering the same name and content digest is idempotent. A `builtins` entry is
+a `builtin` Skill; a source registered through an API or Tool is a `registered`
+Skill. Both use the same controlled global directory and are distinguished by
+metadata. Unregistering a registered Global removes only its managed copy and
+never deletes the caller's source directory. Removing a builtin removes its
+managed copy; the packaged source remains available for the next startup
+install. A duplicate ID is reported as `conflict`; an invalid or conflicting
+Skill cannot be activated. Updating a registered Global Skill validates the
+replacement and requires the same ID.
 
-The default standalone service root is `./skills`, with one Skill per direct
-child directory. A host product can pass other roots through `skillRoots` when
-it creates the Runtime. A directory added after startup is not watched or
-discovered automatically; the owning product should call the name/path-based
-register operation:
+The owning product supplies builtin source paths explicitly and should call the
+name/path-based register operation for externally added Skills:
 
 ```http
 POST /api/nexum/skills/register
@@ -85,16 +81,15 @@ Content-Type: application/json
 Registration records the stable name, source path, and safe metadata. The source path and the
 managed `skillRoot` must both be absolute directory paths visible to the Server. Global and
 Session registration copy the source into their respective controlled directories; the original
-source is never modified by registration. Removing a registered Global removes its controlled
-copy, while removing a built-in explicitly deletes its configured-root child directory.
+source is never modified by registration.
 
 ## Global Skills and Session Skills
 
 The global Skill registry is Runtime-scoped: it discovers, validates, and
 manages available Skill sources. A registered Global source is physically
-copied into `<skillRoot>/global/registered/<skillID>`. A private Session Skill
+copied into `<skillRoot>/.nexum/skills/<skillID>`. A private Session Skill
 is also managed by the same Registry contract, but its source is physically copied into
-`<skillRoot>/sessions/<sessionID>/skills/<skillID>` and its metadata is scoped
+`<skillRoot>/.nexum/sessions/<sessionID>/skills/<skillID>` and its metadata is scoped
 to that Session. The original source path is not used for activation.
 
 Use the Session control routes to inspect or change that selection:

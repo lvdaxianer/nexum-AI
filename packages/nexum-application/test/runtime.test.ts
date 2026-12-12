@@ -851,11 +851,11 @@ test("persists Skill registrations in the local runtime data directory", async (
   await mkdir(skillRoot, { recursive: true })
   await writeFile(join(skillRoot, "SKILL.md"), "---\nname: metric-view-lifecycle\ndescription: test\n---\n")
 
-  const first = createLocalRuntime({ dataDirectory, skillRoots: [directory] })
+  const first = createLocalRuntime({ dataDirectory, skillRoot: join(dataDirectory, "managed-skills") })
   await expect(first.skillRegistry.register(skillRoot)).resolves.toMatchObject({ id: "metric-view-lifecycle", status: "ready" })
   await first.close()
 
-  const second = createLocalRuntime({ dataDirectory, skillRoots: [directory] })
+  const second = createLocalRuntime({ dataDirectory, skillRoot: join(dataDirectory, "managed-skills") })
   await second.skillRegistry.refresh()
   await expect(second.skillRegistry.list()).resolves.toMatchObject([{ id: "metric-view-lifecycle", status: "ready" }])
   await second.close()

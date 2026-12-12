@@ -1354,7 +1354,14 @@ describe.serial("Nexum UI smoke", () => {
         join(skillDirectory, "SKILL.md"),
         "---\nname: example-skill\ndescription: Example test skill\nversion: 0.1.0\n---\n\n# Test Skill\n",
       )
-      apiServer = await startNexumServer({ port: apiPort, corsOrigins: [uiOrigin], skillRoots: [skillRoot] })
+      const managedSkillRoot = await mkdtemp(join(tmpdir(), "nexum-ui-managed-skill-root-"))
+      extraDirectories.push(managedSkillRoot)
+      apiServer = await startNexumServer({
+        port: apiPort,
+        corsOrigins: [uiOrigin],
+        skillRoot: managedSkillRoot,
+        builtins: [{ name: "example-skill", path: skillDirectory }],
+      })
       uiServer = Bun.serve({ hostname: "127.0.0.1", port: uiPort, fetch: serveBuiltUi })
 
       await page.goto(uiOrigin)
@@ -1503,10 +1510,15 @@ describe.serial("Nexum UI smoke", () => {
       join(skillDirectory, "SKILL.md"),
       "---\nname: built-in-skill\ndescription: Built-in test skill\nversion: 1.0.0\n---\n\n# Built-in Skill\n",
     )
+    const managedSkillRoot = await mkdtemp(join(tmpdir(), "nexum-ui-managed-built-in-skill-root-"))
+    extraDirectories.push(managedSkillRoot)
     apiServer = await startNexumServer({
       port: apiPort,
       corsOrigins: [uiOrigin],
-      skillRegistry: createNexumSkillRegistry({ roots: [skillRoot] }),
+      skillRegistry: createNexumSkillRegistry({
+        skillRoot: managedSkillRoot,
+        builtins: [{ name: "built-in-skill", path: skillDirectory }],
+      }),
     })
     uiServer = Bun.serve({ hostname: "127.0.0.1", port: uiPort, fetch: serveBuiltUi })
     let failRemoveOnce = true
@@ -1541,7 +1553,8 @@ describe.serial("Nexum UI smoke", () => {
     await expect(page.getByRole("alertdialog")).toBeVisible()
     await page.getByRole("button", { name: "确认删除 Skill" }).click()
     await expect(page.getByText("built-in-skill", { exact: true })).toHaveCount(0)
-    await expect(Bun.file(join(skillDirectory, "SKILL.md")).exists()).resolves.toBe(false)
+    await expect(Bun.file(join(skillDirectory, "SKILL.md")).exists()).resolves.toBe(true)
+    await expect(Bun.file(join(managedSkillRoot, ".nexum", "skills", "built-in-skill", "SKILL.md")).exists()).resolves.toBe(false)
   })
 
   test.serial("keeps Skill and role prompt drafts visible while loading or saving fails", { timeout: 15_000 }, async () => {
@@ -1710,9 +1723,8 @@ describe.serial("Nexum UI smoke", () => {
       join(projectSkillDirectory, "SKILL.md"),
       "---\nname: example-skill\ndescription: Example project skill\nversion: 0.1.0\n---\n\n# Example Skill\n",
     )
-    const projectSkillRoot = normalize(skillRoot)
-    const registry = createNexumSkillRegistry({ roots: [projectSkillRoot] })
-    await registry.refresh()
+    const registry = createNexumSkillRegistry({ skillRoot: normalize(join(skillRoot, "managed")) })
+    await registry.register(projectSkillDirectory)
     const skills = createNexumSkillInvocationPort({ registry, permission })
     const model: ModelPort = {
       async *prompt(input) {

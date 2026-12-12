@@ -22,7 +22,7 @@ Session ownership 校验保护。REST 入口由 Server 的统一鉴权/trace 边
   重新生成 Client；本次只更新了现有 canonical Client source，并在交付中保留
   该证据。后续若补齐 codegen，应把这些手写 surface 迁移回生成流程。
 - 当前实现已统一将 Global/Session 外部注册源复制到受控目录；Global 使用
-  `global/registered`，Session 使用 `sessions/<sessionID>/skills`。
+  `.nexum/skills`，Session 使用 `.nexum/sessions/<sessionID>/skills`。
 
 ## 可靠性检查
 

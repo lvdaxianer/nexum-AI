@@ -59,7 +59,7 @@ await server.stop()
 | Skill                  | 提供全局发现、详情、注册、刷新、校验、注销，以及按 Session 查询/启用/停用 | [`docs/capabilities/skills.md`](../capabilities/skills.md)                                 |
 
 Session Skill 路由只作用于路径中的目标 Session；传入 `name + path` 时服务端会先复制到
-`<skillRoot>/sessions/<sessionID>/skills/<skillID>`：
+`<skillRoot>/.nexum/sessions/<sessionID>/skills/<skillID>`：
 
 ```text
 GET    /api/nexum/session/{sessionID}/skills

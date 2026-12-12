@@ -14,6 +14,7 @@ import {
   type NexumSkillSourceKind,
   type NexumSkillSourceInput,
   type NexumSessionSkillSourceInput,
+  type NexumBuiltinSkillInput,
   type NexumSkillSummary,
 } from "@nexum/core"
 import { createFileSkillRegistrationStore } from "@nexum/persistence-file"
@@ -24,6 +25,7 @@ import { isAbsolute } from "node:path"
 /** Skill Registry 的可替换来源和注册存储配置。 */
 export interface NexumSkillRegistryOptions {
   readonly roots?: readonly string[]
+  readonly builtins?: readonly NexumBuiltinSkillInput[]
   readonly skillRoot?: string
   readonly maxFileBytes?: number
   readonly filePath?: string
@@ -45,6 +47,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   let registrations = new Map<string, NexumSkillRegistration>()
   let loaded: Promise<void> | undefined
   let lifecycle = Promise.resolve()
+  const builtins = options.builtins ?? []
 
   return {
     register: (input) => runExclusive(() => typeof input === "string" ? registerSource(input) : registerSource(input.path, input.name)),
@@ -354,7 +357,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
       return
     }
     if (addresses.some((address) => registrations.get(address)?.sourceKind === "builtin")) {
-      throw new NexumSkillRegistryError("builtin", "内置 Skill 不能取消注册，请删除 root 下的 Skill 目录")
+      throw new NexumSkillRegistryError("builtin", "内置 Skill 不能取消注册，请使用删除操作移除受控副本")
     }
     const managed = requireManagedSource()
     const registrationsToRestore = addresses.map((address) => registrations.get(address)!)
@@ -372,7 +375,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   }
 
   /**
-   * 删除配置 root 下的内置 Skill 源目录并清理 Registry 状态。
+   * 删除受控全局目录中的内置 Skill 副本并清理 Registry 状态。
    *
    * @param id - Skill ID
    * @author lvdaxianer@yeah.net
@@ -426,12 +429,29 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
 
   async function ensureLoaded(): Promise<void> {
     if (loaded) return loaded
-    loaded = registrationsStore.list().then(async (items) => {
+    loaded = (async () => {
+      await installBuiltins()
+      const items = await registrationsStore.list()
       registrations = new Map(items.map((registration) => [registration.address, normalizeRegistration(registration, sourceKindForAddress(registration.address, registration))]))
+      const discoveredBuiltins = await source.discover()
+        .then((items) => items.filter((candidate) => candidate.sourceKind === "builtin"))
+      await discoveredBuiltins.reduce(async (pending, candidate) => {
+        await pending
+        if (registrations.has(candidate.address)) return
+        const registration = createRegistration(candidate.address, undefined, "builtin")
+        registrations.set(candidate.address, registration)
+        await registrationsStore.save(registration)
+      }, Promise.resolve())
+      const activeBuiltinCandidates = discoveredBuiltins.filter((candidate) => registrations.get(candidate.address)?.sourceKind === "builtin")
       if (registrations.size > 0) {
         const metadata = await metadataStore?.list({ namespace: "global" }) ?? []
         if (metadata.length > 0) {
-          candidates = new Map(metadata.map((item) => [item.id, candidateFromMetadata(item)]))
+          const builtinAddresses = new Set(activeBuiltinCandidates.map((candidate) => candidate.address))
+          const metadataCandidates = metadata
+            .filter((item) => !builtinAddresses.has(item.path))
+            .map(candidateFromMetadata)
+          candidates = groupCandidates([...metadataCandidates, ...activeBuiltinCandidates])
+          await persistGlobalMetadata([...candidates.values()])
           return
         }
         const discovered = await Promise.all(
@@ -449,8 +469,18 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
       await Promise.all([...registrations.values()].map((registration) => registrationsStore.save(registration)))
       candidates = groupCandidates(discovered)
       await persistGlobalMetadata([...candidates.values()])
-    })
+    })()
     return loaded
+  }
+
+  async function installBuiltins(): Promise<void> {
+    if (builtins.length === 0) return
+    const managed = requireManagedSource()
+    await builtins.reduce(async (pending, builtin) => {
+      await pending
+      if (!isAbsolute(builtin.path)) throw new NexumSkillRegistryError("managed_root_invalid", "内置 Skill path 必须是绝对路径")
+      await managed.installBuiltin(builtin.path, builtin.name)
+    }, Promise.resolve())
   }
 
   function selectSources(id: string | undefined): NexumSkillRegistration[] {
