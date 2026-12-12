@@ -85,11 +85,17 @@ Global Skill：
 所有 Session Skill 源文件都复制到受控目录，并由 metadata index 保存内部路径、digest、
 文件清单和状态；模型目录注入只使用安全摘要，激活时才读取完整 Skill 内容。
 
+`session add`/`session update` 在复制并校验后会立即启用当前 Session Skill，因此除了外层的
+`skill.manage` 还会检查 `skill.use`。普通模式下如果没有既有策略，Runtime 会发出
+`permission.requested`，控制面应展示审批；目标模式会自动允许该请求，不会弹窗。只有
+`skill.manage` 通过并不代表 Session Skill 已启用。
+
 如果注册失败，Runtime Tool 会返回稳定的失败原因。常见错误包括：
 
 - `NEXUM_SKILL_SOURCE_INVALID`：目录缺少有效的 `SKILL.md` 或 frontmatter。
 - `NEXUM_SKILL_NAME_MISMATCH`：请求的 `name` 与 `SKILL.md` frontmatter 中的 `name` 不一致。
 - `NEXUM_SKILL_SOURCE_UNAVAILABLE`：Server 无法访问指定目录。
+- `NEXUM_SKILL_PERMISSION_DENIED`：Session Skill 启用所需的 `skill.use` 权限未获批准。
 
 ## 验证
 

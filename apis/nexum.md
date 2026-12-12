@@ -1102,8 +1102,11 @@ or copy an existing Global Skill:
 `name` is required and `path` is optional. The server copies the source into the
 Session-controlled directory, records `skillID`, description, digest, status,
 and the internal managed path in the metadata index, then evaluates the
-Session's `skill.use` permission. Later list/catalog operations use metadata;
-activation is the point that reads the controlled Skill files.
+Session's `skill.use` permission. In ordinary mode, an unmatched permission
+request is emitted as `permission.requested` for the control plane to approve;
+Goal Mode auto-allows it. `skill.manage` approval alone is not sufficient for
+Session activation. Later list/catalog operations use metadata; activation is
+the point that reads the controlled Skill files.
 
 Use `GET /api/nexum/session/<SESSION_ID>/skills/<SKILL_ID>` for one binding or
 `POST /api/nexum/session/<SESSION_ID>/skills/refresh` (optionally with

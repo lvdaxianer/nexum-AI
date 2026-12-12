@@ -5,6 +5,7 @@ import { join } from "node:path"
 import {
   type EventSink,
   type ModelPort,
+  type PermissionPort,
   type ToolRequest,
   type ToolPort,
 } from "../src/index.ts"
@@ -102,6 +103,65 @@ test("publishes a redacted permission.requested event while approval is pending"
   expect(JSON.stringify(requested?.data)).not.toContain("secret-value")
   await permission.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "deny" })
   await expect(run).rejects.toThrow("工具请求被拒绝")
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("publishes nested permission requests from the same tool execution", async () => {
+  const { directory, sessions, session } = await makeSession()
+  const broker = createNexumPermissionBroker()
+  const published: Array<{ type: string; data?: Record<string, unknown> }> = []
+  const permission: PermissionPort = {
+    async evaluate(request) {
+      if (request.action === "skill.manage") return "allow"
+      return broker.evaluate(request)
+    },
+    observe: broker.observe,
+  }
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt(input) {
+        if (input.toolResults?.length) {
+          yield { type: "completed" }
+          return
+        }
+        yield {
+          type: "tool-call",
+          toolName: "skill_registry",
+          toolInput: { operation: "add", scope: "session", name: "example-skill" },
+        }
+      },
+    },
+    tool: {
+      async execute(request) {
+        const effect = await permission.evaluate({
+          sessionID: request.sessionID,
+          toolName: "skill",
+          action: "skill.use",
+          resource: "example-skill",
+          input: { skillID: "example-skill" },
+        })
+        return { ok: effect === "allow", output: effect }
+      },
+    },
+    permission,
+    sessions,
+    events: {
+      async publish(event) {
+        published.push({ type: event.type, data: event.data })
+      },
+    },
+  })
+
+  const run = loop.run({ sessionID: session.sessionID, text: "绑定 Skill" })
+  await Bun.sleep(10)
+  const pending = (await broker.list(session.sessionID))[0]!
+  expect(published.find((event) => event.type === "permission.requested")?.data).toMatchObject({
+    requestID: pending.id,
+    action: "skill.use",
+    resource: "example-skill",
+  })
+  await broker.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "allow_once" })
+  expect((await run).status).toBe("completed")
   await rm(directory, { recursive: true, force: true })
 })
 

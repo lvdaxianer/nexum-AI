@@ -21,7 +21,7 @@ import type {
 } from "@nexum/core"
 import { lstat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
-import { canonicalizeMcpServerIdentity, McpError, NexumSkillRegistryError, NexumSubagentError } from "@nexum/core"
+import { canonicalizeMcpServerIdentity, McpError, NexumSkillInvocationError, NexumSkillRegistryError, NexumSubagentError } from "@nexum/core"
 import { createLocalHostAdapter, createSandboxHost, type NexumSandboxOptions } from "@nexum/integrations"
 import type { NexumLocalFunctionRegistry } from "./local-functions.ts"
 import type { NexumSessionSkillRuntime } from "./session-skill-runtime.ts"
@@ -763,6 +763,14 @@ function skillRegistryErrorOutput(error: NexumSkillRegistryError): string {
 }
 
 function skillRegistryOperationError(error: unknown): string {
+  if (error instanceof NexumSkillInvocationError) {
+    const details = {
+      skill_not_found: ["NEXUM_SKILL_NOT_FOUND", "Session Skill 来源不存在"],
+      skill_not_ready: ["NEXUM_SKILL_NOT_READY", "Skill 当前不可用，请检查 SKILL.md 和校验状态"],
+      skill_permission_denied: ["NEXUM_SKILL_PERMISSION_DENIED", "Session Skill 需要 skill.use 权限，请先批准该权限"],
+    }[error.code]
+    return `Skill 注册表操作失败：${details[0]}，${details[1]}`
+  }
   const message = error instanceof Error ? error.message : ""
   const details = {
     "Skill 源目录无效": ["NEXUM_SKILL_SOURCE_INVALID", "源目录缺少有效的 SKILL.md 或 frontmatter"],

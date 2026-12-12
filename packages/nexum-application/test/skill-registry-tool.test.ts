@@ -102,6 +102,33 @@ test("skill_registry Tool reports a safe reason when a source is invalid", async
   expect(result.output).not.toContain(source)
 })
 
+test("skill_registry Tool reports when Session Skill permission is denied", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-denied-skill-tool-"))
+  const source = join(root, "review")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "---\nname: review\ndescription: review source\n---\nReview")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: root })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const sessionSkills = createNexumSessionSkillRuntime({
+    registry,
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "deny" } },
+  })
+  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry, sessionSkillRuntime: sessionSkills })
+
+  const result = await tools.port.execute({
+    sessionID: session.sessionID,
+    toolName: "skill_registry",
+    action: "skill_registry",
+    resource: "skill_registry",
+    input: { operation: "add", scope: "session", name: "review", path: source },
+  })
+
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain("NEXUM_SKILL_PERMISSION_DENIED")
+})
+
 test("skill_registry Tool exposes Global registration lifecycle with name and path", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-global-skill-tool-"))
   const source = join(root, "review")

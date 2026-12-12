@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { normalizeNexumToolRequest, type PermissionPort } from "../src/index.ts"
@@ -49,6 +49,9 @@ test("normalizes local function calls into the local.call permission action", as
 test("exposes Nexum-managed Skill registry operations without shell discovery", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-skill-tool-"))
   temporaryDirectories.push(directory)
+  const skillSource = join(directory, "metric-view-lifecycle")
+  await mkdir(skillSource)
+  await Bun.write(join(skillSource, "SKILL.md"), "---\nname: metric-view-lifecycle\ndescription: test\n---\n")
   const sessions = createNexumSessionService()
   const session = await sessions.create({ directory })
   const calls: Array<{ operation: string; input: Record<string, unknown> }> = []
@@ -111,7 +114,7 @@ test("exposes Nexum-managed Skill registry operations without shell discovery", 
   const registered = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "register",
     name: skill.id,
-    path: "/workspace/skills/metric-view-lifecycle",
+    path: skillSource,
   }))
   const detailed = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "detail",

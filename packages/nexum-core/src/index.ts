@@ -1413,7 +1413,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 }
                 // pending 请求由权限端口主动通知，保证 permission.requested 先于阻塞等待发布。
                 const stopObserving = options.permission.observe?.((pending) => {
-                  if (pending.sessionID !== request.sessionID || pending.action !== request.action) return
+                  // 工具执行期间可能触发嵌套权限，例如 Session Skill 的 skill_registry
+                  // 调用会在外层 skill.manage 之后检查 skill.use；不能按外层 action 过滤掉它。
+                  if (pending.sessionID !== request.sessionID) return
                   return publish("permission.requested", {
                     requestID: pending.id,
                     action: pending.action,
@@ -1424,10 +1426,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 let effect: PermissionEffect
                 try {
                   effect = await options.permission.evaluate(request)
-                } finally {
+                } catch (error) {
                   stopObserving?.()
+                  throw error
                 }
                 if (effect !== "allow") {
+                  stopObserving?.()
                   if (contextualLifecycle) await publish("tool.completed", { toolCallID, ok: false, errorCode: "permission_denied", status: "failed" })
                   throw new Error(effect === "deny" ? "工具请求被拒绝" : "工具请求需要权限审批")
                 }
@@ -1487,6 +1491,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     throw error
                   }
                 } finally {
+                  // 工具执行期间可能触发嵌套权限，直到执行结束都必须保持事件订阅。
+                  stopObserving?.()
                   runState.controller.signal.removeEventListener("abort", abortTool)
                 }
                 const toolResult = { ...result, toolCallID }
