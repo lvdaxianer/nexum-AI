@@ -29,7 +29,8 @@ Skill 内容由 Core 的注册、校验和权限流程控制；目录中的说�
 ```
 
 - `name` 是 Skill 的稳定唯一标识，也是 `SKILL.md` frontmatter 中的 `name`。
-- `path` 是服务端可访问的源目录，只在注册或更新时使用。
+- `path` 必须是 Runtime Server 可访问的本地 Skill 源目录绝对路径，只在注册或更新时使用；目录中必须包含 `SKILL.md`。
+- `path` 不支持相对路径、URL 或 `SKILL.md` 文件路径。Runtime Tool 不会把相对路径自动解析到当前 Session 工作目录。
 - `name` 注册后不可通过普通更新修改；改名必须作为独立迁移操作处理。
 - 注册时 `name` 与源目录中的 Skill name 不一致会被拒绝。
 - 相同 `name` 和相同内容重复注册是幂等操作；相同 `name` 但内容不同必须调用更新接口。
@@ -65,6 +66,10 @@ Runtime 阶段可以直接调用 `skill_registry` Tool，参数与 REST 保持�
 }
 ```
 
+Runtime Tool 的 `path` 示例必须使用 Server 主机上的绝对路径。若 Skill 是通过当前
+Session 的文件工具创建的，也要先取得该文件在 Server 主机上的绝对目录路径；只使用
+`.skill-src-tmp/code-review` 这类相对路径会被拒绝。
+
 Session Skill 使用同一套参数。传入 `name + path` 会复制源目录；只传 `name` 会复制已有
 Global Skill：
 
@@ -79,6 +84,12 @@ Global Skill：
 
 所有 Session Skill 源文件都复制到受控目录，并由 metadata index 保存内部路径、digest、
 文件清单和状态；模型目录注入只使用安全摘要，激活时才读取完整 Skill 内容。
+
+如果注册失败，Runtime Tool 会返回稳定的失败原因。常见错误包括：
+
+- `NEXUM_SKILL_SOURCE_INVALID`：目录缺少有效的 `SKILL.md` 或 frontmatter。
+- `NEXUM_SKILL_NAME_MISMATCH`：请求的 `name` 与 `SKILL.md` frontmatter 中的 `name` 不一致。
+- `NEXUM_SKILL_SOURCE_UNAVAILABLE`：Server 无法访问指定目录。
 
 ## 验证
 

@@ -82,7 +82,10 @@ DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 复制本地源；两者都会写入 Session 私有元数据并执行 `skill.use` 权限判断。`PATCH` 原子
 替换私有副本并保留 binding；`DELETE` 删除 binding 和私有源；`PUT` 保留为
 只启用全局 Skill 的兼容接口，不创建私有副本。全局和会话的增删改查也可
-通过 `skill_registry` Runtime Tool 完成，传入 `scope=session` 即绑定当前会话。
+通过 `skill_registry` Runtime Tool 完成，传入 `scope=session` 即绑定当前会话。Runtime
+Tool 的 `path` 必须是 Server 可访问的本地 Skill 源目录绝对路径，目录中必须包含
+`SKILL.md`；相对路径、URL 和直接指向 `SKILL.md` 文件的路径都会被拒绝，Runtime
+不会自动按当前 Session 工作目录解析相对路径。
 
 启用后的 binding 会在后续模型请求中恢复；Skill 缺失、失效或冲突时状态
 显示为 `unavailable`，并安全跳过。显式 `@skill` 仍然只作用于当前 Prompt，

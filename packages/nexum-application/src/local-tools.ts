@@ -19,6 +19,8 @@ import type {
   ToolRequest,
   ToolResult,
 } from "@nexum/core"
+import { lstat } from "node:fs/promises"
+import { isAbsolute } from "node:path"
 import { canonicalizeMcpServerIdentity, McpError, NexumSkillRegistryError, NexumSubagentError } from "@nexum/core"
 import { createLocalHostAdapter, createSandboxHost, type NexumSandboxOptions } from "@nexum/integrations"
 import type { NexumLocalFunctionRegistry } from "./local-functions.ts"
@@ -350,7 +352,7 @@ function mcpToolName(toolName: string): string {
 
 const skillRegistryDefinition: ModelToolDefinition = {
   name: "skill_registry",
-  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 是注册或更新时的源目录；Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
+  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 必须是 Runtime Server 可访问的本地 Skill 目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
   parameters: {
     type: "object",
     properties: {
@@ -361,7 +363,7 @@ const skillRegistryDefinition: ModelToolDefinition = {
       },
       scope: { type: "string", enum: ["global", "session"], description: "Skill 作用域；省略时默认为 global，Session 作用域绑定到当前会话" },
       name: { type: "string", description: "稳定唯一的 Skill name；查询、更新、删除、刷新和注册时使用" },
-      path: { type: "string", description: "本地 Skill 源目录；Global register 和 update 必填，Session add/update 时可用" },
+      path: { type: "string", description: "Runtime Server 可访问的本地 Skill 源目录绝对路径；Global register/update 必填，Session add/update 时可用" },
     },
     required: ["operation"],
     additionalProperties: false,
@@ -665,20 +667,28 @@ async function executeSkillRegistryTool(
       if (scope === "session") {
         const input = sessionSkillSourceInput(request)
         if (!input) return { ok: false, output: "Session Skill 需要 name，可选 path" }
+        if (input.path) {
+          const pathError = await validateSkillSourcePath(input.path)
+          if (pathError) return { ok: false, output: pathError, errorCode: "invalid_input", status: "failed" }
+        }
         return safeSkillRegistryResult(await sessionSkills!.add(request.sessionID, input))
       }
       if (typeof request.input.name !== "string" || !request.input.name.trim() || typeof request.input.path !== "string" || !request.input.path.trim()) {
         return { ok: false, output: "Global Skill 注册需要 name 和 path" }
       }
-      return safeSkillRegistryResult(await registry.register({ name: request.input.name, path: request.input.path }))
+      const pathError = await validateSkillSourcePath(request.input.path)
+      if (pathError) return { ok: false, output: pathError, errorCode: "invalid_input", status: "failed" }
+      return safeSkillRegistryResult(await registry.register({ name: request.input.name, path: request.input.path.trim() }))
     }
     if (operation === "update") {
       if (typeof request.input.name !== "string" || !request.input.name.trim() || typeof request.input.path !== "string" || !request.input.path.trim()) {
         return { ok: false, output: "Skill 更新需要 name 和 path" }
       }
-      if (scope === "session") return safeSkillRegistryResult(await sessionSkills!.update(request.sessionID, request.input.name, { name: request.input.name, path: request.input.path }))
+      const pathError = await validateSkillSourcePath(request.input.path)
+      if (pathError) return { ok: false, output: pathError, errorCode: "invalid_input", status: "failed" }
+      if (scope === "session") return safeSkillRegistryResult(await sessionSkills!.update(request.sessionID, request.input.name, { name: request.input.name, path: request.input.path.trim() }))
       if (!registry.update) return { ok: false, output: "Skill Registry 不支持更新" }
-      return safeSkillRegistryResult(await registry.update({ name: request.input.name, path: request.input.path }))
+      return safeSkillRegistryResult(await registry.update({ name: request.input.name, path: request.input.path.trim() }))
     }
     if (operation === "refresh") {
       if (request.input.name !== undefined && typeof request.input.name !== "string") return { ok: false, output: "skill_registry 工具参数无效" }
@@ -714,8 +724,18 @@ async function executeSkillRegistryTool(
     return { ok: false, output: "skill_registry 工具参数无效" }
   } catch (error) {
     if (error instanceof NexumSkillRegistryError) return { ok: false, output: skillRegistryErrorOutput(error) }
-    return { ok: false, output: "Skill 注册表操作失败" }
+    return { ok: false, output: skillRegistryOperationError(error), errorCode: "tool_failed", status: "failed" }
   }
+}
+
+async function validateSkillSourcePath(value: unknown): Promise<string | undefined> {
+  if (typeof value !== "string" || !value.trim()) return "Skill 注册失败：NEXUM_SKILL_PATH_INVALID，path 必须是 Runtime Server 可访问的本地目录绝对路径"
+  const path = value.trim()
+  if (!isAbsolute(path)) return "Skill 注册失败：NEXUM_SKILL_PATH_INVALID，path 必须使用绝对路径；相对路径请先转换为 Runtime Server 可访问的绝对路径"
+  const metadata = await lstat(path).catch(() => undefined)
+  if (!metadata) return "Skill 注册失败：NEXUM_SKILL_SOURCE_UNAVAILABLE，源目录不存在或 Runtime Server 无法访问"
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) return "Skill 注册失败：NEXUM_SKILL_SOURCE_INVALID，path 必须指向实际的 Skill 目录，而不是文件或符号链接"
+  return undefined
 }
 
 function sessionSkillSourceInput(request: ToolRequest): NexumSessionSkillSourceInput | undefined {
@@ -740,6 +760,19 @@ function skillRegistryErrorOutput(error: NexumSkillRegistryError): string {
     persistence_failed: ["NEXUM_SKILL_REGISTRY_STORAGE_FAILED", "注册状态保存失败，源目录未改动"],
   }[error.code]
   return `Skill 注册表操作失败：${details[0]}，${details[1]}`
+}
+
+function skillRegistryOperationError(error: unknown): string {
+  const message = error instanceof Error ? error.message : ""
+  const details = {
+    "Skill 源目录无效": ["NEXUM_SKILL_SOURCE_INVALID", "源目录缺少有效的 SKILL.md 或 frontmatter"],
+    "Session Skill 源目录无效": ["NEXUM_SKILL_SOURCE_INVALID", "源目录缺少有效的 SKILL.md 或 frontmatter"],
+    "Skill name 与源目录不匹配": ["NEXUM_SKILL_NAME_MISMATCH", "name 必须匹配 SKILL.md frontmatter 中的 name"],
+    "Skill managed root 未配置": ["NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", "当前 Runtime 未配置 Session Skill 受控目录"],
+    "Skill 源目录必须是实际目录": ["NEXUM_SKILL_SOURCE_INVALID", "源路径必须指向实际目录"],
+  }[message]
+  if (details) return `Skill 注册表操作失败：${details[0]}，${details[1]}`
+  return "Skill 注册表操作失败：NEXUM_SKILL_OPERATION_FAILED，请检查源目录、SKILL.md 和 name 是否匹配"
 }
 
 function safeSkillRegistryResult(value: unknown): ToolResult {

@@ -597,6 +597,9 @@ The same lifecycle is exposed to the model through the `skill_registry` Runtime
 Tool. Its `operation` values include `list`, `detail`, `register`, `add`,
 `update`, `refresh`, `validate`, `unregister`, `remove`, and `delete`; mutation
 inputs use `name` and `path` with the same scope and idempotence rules as REST.
+For Runtime Tool calls, `path` must be an absolute local directory visible to the
+Server and must contain `SKILL.md`; relative paths, URLs, and direct `SKILL.md`
+file paths are rejected.
 
 The response contains `skillID`, digest, `enabled`/`unavailable` status, update
 time, and an optional safe Skill summary; it never contains Skill source text,

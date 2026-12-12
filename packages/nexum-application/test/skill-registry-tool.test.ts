@@ -46,6 +46,62 @@ test("skill_registry Tool manages Session Skills through the controlled runtime"
   expect(await registry.listFor?.({ namespace: "session", sessionID: session.sessionID })).toEqual([])
 })
 
+test("skill_registry Tool rejects Session Skill paths that are not absolute", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-relative-skill-tool-"))
+  const source = join(root, ".skill-src-tmp", "review")
+  await mkdir(source, { recursive: true })
+  await writeFile(join(source, "SKILL.md"), "---\nname: review\ndescription: review source\n---\nReview")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: root })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const sessionSkills = createNexumSessionSkillRuntime({
+    registry,
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry, sessionSkillRuntime: sessionSkills })
+
+  const added = await tools.port.execute({
+    sessionID: session.sessionID,
+    toolName: "skill_registry",
+    action: "skill_registry",
+    resource: "skill_registry",
+    input: { operation: "add", scope: "session", name: "review", path: ".skill-src-tmp/review" },
+  })
+
+  expect(added.ok).toBe(false)
+  expect(added.output).toContain("绝对路径")
+  expect(await registry.listFor?.({ namespace: "session", sessionID: session.sessionID })).toEqual([])
+})
+
+test("skill_registry Tool reports a safe reason when a source is invalid", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-invalid-skill-tool-"))
+  const source = join(root, "invalid")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "not frontmatter")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: root })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const sessionSkills = createNexumSessionSkillRuntime({
+    registry,
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry, sessionSkillRuntime: sessionSkills })
+
+  const result = await tools.port.execute({
+    sessionID: session.sessionID,
+    toolName: "skill_registry",
+    action: "skill_registry",
+    resource: "skill_registry",
+    input: { operation: "add", scope: "session", name: "invalid", path: source },
+  })
+
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain("NEXUM_SKILL_SOURCE_INVALID")
+  expect(result.output).not.toContain(source)
+})
+
 test("skill_registry Tool exposes Global registration lifecycle with name and path", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-global-skill-tool-"))
   const source = join(root, "review")
@@ -58,6 +114,7 @@ test("skill_registry Tool exposes Global registration lifecycle with name and pa
   const session = await sessions.create({ directory: "/tmp" })
   const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
   const tools = createNexumToolRegistry({ sessions, skillRegistry: registry })
+  expect(tools.definitions.find((definition) => definition.name === "skill_registry")?.description).toContain("绝对路径")
 
   const execute = (input: Record<string, unknown>) => tools.port.execute({
     sessionID: session.sessionID,

@@ -37,8 +37,10 @@ list for `@skill` autocomplete, display diagnostics, and refresh after `skill.up
 waiting for the Server to load plugins first.
 
 The same Global and Session lifecycle is available through the `skill_registry`
-Runtime Tool. Use `name` as the stable identity, `path` for register/update,
-and `scope: "session"` for operations bound to the current Session.
+Runtime Tool. Use `name` as the stable identity. `path` must be an absolute,
+Server-visible local Skill directory containing `SKILL.md`; relative paths,
+URLs, and direct `SKILL.md` file paths are rejected. Use `scope: "session"`
+for operations bound to the current Session.
 
 See [Application](../modules/nexum-application.md), [Client](../modules/nexum-client.md),
 and [Events](events.md).
@@ -77,8 +79,9 @@ Content-Type: application/json
 { "name": "code-review", "path": "/path/to/skill" }
 ```
 
-Registration records the stable name, source path, and safe metadata. Global registration
-does not modify external source files. Session registration copies a source
+Registration records the stable name, source path, and safe metadata. The source path must be
+an absolute directory path visible to the Server. Global registration does not modify external
+source files. Session registration copies a source
 into the controlled Session directory; removing a built-in explicitly deletes
 its configured-root child directory.
 
