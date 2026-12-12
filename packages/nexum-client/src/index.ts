@@ -505,6 +505,8 @@ export const Nexum = {
             list: () => request<readonly NexumSkill[]>("/skills"),
             detail: (input: { readonly id: string }) =>
               request<NexumSkill>(`/skills/${encodeURIComponent(input.id)}`),
+            update: (input: NexumSkillUpdateInput & { readonly id: string }) =>
+              request<NexumSkill>(`/skills/${encodeURIComponent(input.id)}`, { method: "PUT", body: JSON.stringify({ address: input.address }) }),
             register: (input: NexumSkillRegisterInput) =>
               request<NexumSkill>("/skills/register", { method: "POST", body: JSON.stringify(input) }),
             refresh: (input: NexumSkillRefreshInput = {}) =>
