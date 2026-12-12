@@ -641,8 +641,8 @@ export type NexumSessionCreateInput = {
 }
 
 export type NexumSessionSkillSourceInput =
-  | { readonly skillID: string; readonly address?: never }
-  | { readonly address: string; readonly skillID?: never }
+  | { readonly name: string; readonly path?: never }
+  | { readonly name: string; readonly path: string }
 
 export type NexumSessionUpdateInput = {
   readonly name?: string
@@ -1002,15 +1002,17 @@ export type NexumSkillRegistryUpdateEventData = {
 }
 
 export type NexumSkillRegisterInput = {
-  readonly address: string
+  readonly name: string
+  readonly path: string
 }
 
 export type NexumSkillUpdateInput = {
-  readonly address: string
+  readonly name: string
+  readonly path: string
 }
 
 export type NexumSkillRefreshInput = {
-  readonly id?: string
+  readonly name?: string
 }
 
 export type NexumSkillDeleteResult = {

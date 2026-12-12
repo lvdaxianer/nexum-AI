@@ -152,11 +152,11 @@ supported: create a new Session after changing the global locale.
 | `DELETE` | `/api/nexum/session/{sessionID}` | Delete Session history and runtime records |
 | `GET` | `/api/nexum/session/{sessionID}/state` | Read status, pending interactions, and event cursor |
 | `GET` | `/api/nexum/session/{sessionID}/skills` | List this Session's Skill bindings |
-| `POST` | `/api/nexum/session/{sessionID}/skills` | Add a private Skill by `skillID` or copy a local source by `address` |
+| `POST` | `/api/nexum/session/{sessionID}/skills` | Add a private Skill by `name`, optionally copying a local source by `path` |
 | `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Read one Session Skill binding |
 | `POST` | `/api/nexum/session/{sessionID}/skills/refresh` | Re-scan Session-owned Skill metadata |
 | `PUT` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Enable a global Skill for this Session |
-| `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Replace a private Skill source by `address` |
+| `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Replace a private Skill source by `name` and `path` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Disable this Session's Skill binding |
 | `GET` | `/api/experimental/nexum/session/{sessionID}/messages` | Read paginated canonical history |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/fork` | Create an independent Session from canonical history |
@@ -173,7 +173,7 @@ supported: create a new Session after changing the global locale.
 POST /api/nexum/session
 Content-Type: application/json
 
-{ "directory": "/workspace/demo", "name": "My Agent", "mode": "plan", "sessionPrompt": "只输出结论，并使用简洁的项目符号。", "sessionSkills": [{ "address": "/workspace/skills/review" }, { "skillID": "global-review" }] }
+{ "directory": "/workspace/demo", "name": "My Agent", "mode": "plan", "sessionPrompt": "只输出结论，并使用简洁的项目符号。", "sessionSkills": [{ "name": "review", "path": "/workspace/skills/review" }, { "name": "global-review" }] }
 ```
 
 `directory` is an absolute path on the Server host. The response contains the
@@ -573,7 +573,7 @@ Global Skill management and Session Skill management are separate. Global
 registration stores and validates a source in the Runtime-managed registry;
 Session registration copies the source into the private controlled directory
 `<skillRoot>/sessions/<sessionID>/skills/<skillID>` before writing metadata. The
-original address is never used for later activation:
+original source path is never used for later activation:
 
 ```http
 GET /api/nexum/session/{sessionID}/skills
@@ -585,13 +585,18 @@ PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-The create body and `POST` body accept exactly one of `{ "skillID": "..." }`
-or `{ "address": "/absolute/or/host-resolved/path" }`. A `skillID` copies the
-current Global source; an `address` scans and copies the supplied local source.
+The create body and `POST` body accept `{ "name": "..." }` to copy the
+current Global source, or `{ "name": "...", "path": "/absolute/or/host-resolved/path" }`
+to scan and copy the supplied local source.
 Both forms are persisted under the controlled Session directory, and the
 operation is idempotent for the same Session and Skill ID. `PATCH` replaces the
 private copy atomically and keeps the binding. `PUT` remains the compatibility
 operation for enabling a Global Skill without copying a private source.
+
+The same lifecycle is exposed to the model through the `skill_registry` Runtime
+Tool. Its `operation` values include `list`, `detail`, `register`, `add`,
+`update`, `refresh`, `validate`, `unregister`, `remove`, and `delete`; mutation
+inputs use `name` and `path` with the same scope and idempotence rules as REST.
 
 The response contains `skillID`, digest, `enabled`/`unavailable` status, update
 time, and an optional safe Skill summary; it never contains Skill source text,
@@ -1035,14 +1040,14 @@ secrets, or raw command output. The server's `skillRoot` option controls the
 managed Session storage location; the default is the Runtime data directory.
 Built-ins can be discovered under `<skillRoot>/global/builtin`, while private
 Session copies are stored under `<skillRoot>/sessions/<sessionID>/skills`. A
-registered Global address remains owned by its caller; its path is kept only in
+registered Global source remains owned by its caller; its path is kept only in
 internal metadata and never returned by the API.
 
 | Operation | Purpose |
 | --- | --- |
 | list/detail | Read registered Skill metadata and diagnostics |
-| register | Register a normalized source address |
-| update | Replace a registered Global source by address; the Skill ID must stay unchanged |
+| register | Register a source with stable `name` and `path` |
+| update | Replace a registered Global source by `name` and `path`; the name must stay unchanged |
 | refresh | Rescan the source and update the digest/status |
 | validate | Check the source without activating it |
 | activate | Use a ready Skill for a Session after Permission |
@@ -1058,17 +1063,18 @@ is not silently selected. Activation emits `skill.activated` or `skill.failed`.
 POST /api/nexum/skills/register
 Content-Type: application/json
 
-{ "address": "/workspace/skills/review" }
+{ "name": "review", "path": "/workspace/skills/review" }
 ```
 
-`POST /api/nexum/skills/register` is idempotent for the normalized address.
+`POST /api/nexum/skills/register` is idempotent for the same name and content
+digest.
 Update a registered Global Skill with:
 
 ```http
 PUT /api/nexum/skills/review
 Content-Type: application/json
 
-{ "address": "/workspace/skills/review-v2" }
+{ "name": "review", "path": "/workspace/skills/review-v2" }
 ```
 
 The update validates the replacement before changing registrations and keeps
@@ -1081,16 +1087,16 @@ built-in entries return `409 NEXUM_SKILL_BUILTIN`.
 POST /api/nexum/session/<SESSION_ID>/skills
 Content-Type: application/json
 
-{ "address": "/workspace/skills/review" }
+{ "name": "review", "path": "/workspace/skills/review" }
 ```
 
 or copy an existing Global Skill:
 
 ```json
-{ "skillID": "review" }
+{ "name": "review" }
 ```
 
-The two fields are mutually exclusive. The server copies the source into the
+`name` is required and `path` is optional. The server copies the source into the
 Session-controlled directory, records `skillID`, description, digest, status,
 and the internal managed path in the metadata index, then evaluates the
 Session's `skill.use` permission. Later list/catalog operations use metadata;
@@ -1098,10 +1104,10 @@ activation is the point that reads the controlled Skill files.
 
 Use `GET /api/nexum/session/<SESSION_ID>/skills/<SKILL_ID>` for one binding or
 `POST /api/nexum/session/<SESSION_ID>/skills/refresh` (optionally with
-`{ "id": "..." }`) to reconcile the private source and metadata digest.
+`{ "name": "..." }`) to reconcile the private source and metadata digest.
 
 Replace a private source with `PATCH /api/nexum/session/<SESSION_ID>/skills/review`
-and `{ "address": "/workspace/skills/review-v2" }`; the directory swap is
+and `{ "name": "review", "path": "/workspace/skills/review-v2" }`; the directory swap is
 atomic and the existing binding is retained. `DELETE` removes the Session
 binding and private source. `DELETE /api/nexum/skills/{id}` only unregisters an
 external Global source, while `DELETE /source` is reserved for built-ins.

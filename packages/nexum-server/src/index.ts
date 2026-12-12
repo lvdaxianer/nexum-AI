@@ -1084,7 +1084,7 @@ async function detailSkill(
 }
 
 /**
- * 按地址幂等注册一个本地 Skill。
+ * 按 name/path 幂等注册一个本地 Skill。
  *
  * @param request - 注册请求
  * @param skillRegistry - Skill Registry
@@ -1101,11 +1101,11 @@ async function registerSkill(
 ): Promise<Response> {
   if (!skillRegistry) return skillRegistryUnavailable(traceId)
   const payload = await readJsonRequest(request)
-  if (!isRecord(payload) || typeof payload.address !== "string" || payload.address.trim() === "") {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "address 必须是非空字符串", traceId)
+  if (!isRecord(payload) || typeof payload.name !== "string" || !payload.name.trim() || typeof payload.path !== "string" || !payload.path.trim()) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 和 path 必须是非空字符串", traceId)
   }
   try {
-    const data = await skillRegistry.register(payload.address)
+    const data = await skillRegistry.register({ name: payload.name.trim(), path: payload.path.trim() })
     await publishSkillUpdate({ change: "registered", skillID: data.id, status: data.status, sourceKind: data.sourceKind })
     return jsonResponse({ data }, traceId)
   } catch {
@@ -1122,12 +1122,12 @@ async function updateSkill(
 ): Promise<Response> {
   if (!skillRegistry?.update) return errorResponse(501, "NEXUM_SKILL_UPDATE_UNSUPPORTED", "当前 Skill Registry 不支持更新", traceId)
   const payload = await readJsonRequest(request)
-  if (!isRecord(payload) || typeof payload.address !== "string" || !payload.address.trim()) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "address 必须是非空字符串", traceId)
+  if (!isRecord(payload) || typeof payload.name !== "string" || payload.name.trim() !== skillID || typeof payload.path !== "string" || !payload.path.trim()) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 必须与路径中的 Skill name 一致，path 必须是非空字符串", traceId)
   }
-  const input: NexumSkillUpdateInput = { address: payload.address.trim() }
+  const input: NexumSkillUpdateInput = { name: payload.name.trim(), path: payload.path.trim() }
   try {
-    const data = await skillRegistry.update(skillID, input.address)
+    const data = await skillRegistry.update(input)
     await publishSkillUpdate({ change: "refreshed", skillID: data.id, status: data.status, sourceKind: data.sourceKind })
     return jsonResponse({ data }, traceId)
   } catch (error) {
@@ -1153,12 +1153,12 @@ async function refreshSkills(
 ): Promise<Response> {
   if (!skillRegistry) return skillRegistryUnavailable(traceId)
   const payload = (await readJsonRequest(request)) ?? {}
-  if (!isRecord(payload) || (payload.id !== undefined && typeof payload.id !== "string")) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "id 必须是字符串", traceId)
+  if (!isRecord(payload) || (payload.name !== undefined && typeof payload.name !== "string")) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 必须是字符串", traceId)
   }
-  await skillRegistry.refresh(payload.id)
+  await skillRegistry.refresh(payload.name)
   const data = await skillRegistry.list()
-  const updated = payload.id === undefined ? data : data.filter((skill) => skill.id === payload.id)
+  const updated = payload.name === undefined ? data : data.filter((skill) => skill.id === payload.name)
   await Promise.all(
     updated.map((skill) => publishSkillUpdate({ change: "refreshed", skillID: skill.id, status: skill.status, sourceKind: skill.sourceKind })),
   )
@@ -1246,12 +1246,12 @@ async function validateSkills(
 ): Promise<Response> {
   if (!skillRegistry) return skillRegistryUnavailable(traceId)
   const payload = (await readJsonRequest(request)) ?? {}
-  if (!isRecord(payload) || (payload.id !== undefined && typeof payload.id !== "string")) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "id 必须是字符串", traceId)
+  if (!isRecord(payload) || (payload.name !== undefined && typeof payload.name !== "string")) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 必须是字符串", traceId)
   }
-  await skillRegistry.refresh(payload.id)
+  await skillRegistry.refresh(payload.name)
   const summaries = await skillRegistry.list()
-  const data = payload.id === undefined ? summaries : summaries.filter((item) => item.id === payload.id)
+  const data = payload.name === undefined ? summaries : summaries.filter((item) => item.id === payload.name)
   await Promise.all(
     data.map((skill) => publishSkillUpdate({ change: "validated", skillID: skill.id, status: skill.status, sourceKind: skill.sourceKind })),
   )
@@ -1344,11 +1344,11 @@ async function refreshSessionSkills(
   if (!sessionSkillRuntime) return sessionSkillRuntimeUnavailable(traceId)
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   const payload = (await readJsonRequest(request)) ?? {}
-  if (!isRecord(payload) || (payload.id !== undefined && typeof payload.id !== "string")) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "id 必须是字符串", traceId)
+  if (!isRecord(payload) || (payload.name !== undefined && typeof payload.name !== "string")) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 必须是字符串", traceId)
   }
   try {
-    const data = await sessionSkillRuntime.refresh(sessionID, payload.id)
+    const data = await sessionSkillRuntime.refresh(sessionID, payload.name)
     return jsonResponse({ data }, traceId)
   } catch {
     return errorResponse(500, "NEXUM_SESSION_SKILL_STORAGE_FAILED", "Session Skill 状态刷新失败", traceId)
@@ -1385,7 +1385,7 @@ async function addSessionSkill(
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   const payload = await readJsonRequest(request)
   const input = parseSessionSkillSources([payload])?.[0]
-  if (!input) return errorResponse(400, "NEXUM_INVALID_REQUEST", "必须提供 skillID 或 address 且只能提供其中一个", traceId)
+  if (!input) return errorResponse(400, "NEXUM_INVALID_REQUEST", "必须提供 name，可选 path", traceId)
   try {
     const binding = await sessionSkillRuntime.add(sessionID, input)
     const state = (await sessionSkillRuntime.list(sessionID)).find((item) => item.skillID === binding.skillID)
@@ -1406,9 +1406,11 @@ async function updateSessionSkill(
   if (!sessionSkillRuntime) return sessionSkillRuntimeUnavailable(traceId)
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   const payload = await readJsonRequest(request)
-  if (!isRecord(payload) || typeof payload.address !== "string" || !payload.address.trim()) return errorResponse(400, "NEXUM_INVALID_REQUEST", "address 必须是非空字符串", traceId)
+  if (!isRecord(payload) || typeof payload.name !== "string" || payload.name.trim() !== skillID || typeof payload.path !== "string" || !payload.path.trim()) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 必须与路径中的 Skill name 一致，path 必须是非空字符串", traceId)
+  }
   try {
-    await sessionSkillRuntime.update(sessionID, skillID, { address: payload.address.trim() })
+    await sessionSkillRuntime.update(sessionID, skillID, { name: payload.name.trim(), path: payload.path.trim() })
     const state = (await sessionSkillRuntime.list(sessionID)).find((item) => item.skillID === skillID)
     return state ? jsonResponse({ data: toSessionSkill(state) }, traceId) : errorResponse(500, "NEXUM_SESSION_SKILL_STORAGE_FAILED", "Session Skill 状态读取失败", traceId)
   } catch (error) {
@@ -4130,10 +4132,10 @@ function parseSessionSkillSources(value: unknown): readonly NexumSessionSkillSou
   if (!Array.isArray(value)) return undefined
   const sources: Array<NexumSessionSkillSourceInput | undefined> = value.map((item): NexumSessionSkillSourceInput | undefined => {
     if (!isRecord(item)) return undefined
-    const skillID = typeof item.skillID === "string" && item.skillID.trim() ? item.skillID.trim() : undefined
-    const address = typeof item.address === "string" && item.address.trim() ? item.address.trim() : undefined
-    if (Boolean(skillID) === Boolean(address)) return undefined
-    return skillID ? { skillID } : { address: address! }
+    const name = typeof item.name === "string" && item.name.trim() ? item.name.trim() : undefined
+    const path = typeof item.path === "string" && item.path.trim() ? item.path.trim() : undefined
+    if (!name) return undefined
+    return path ? { name, path } : { name }
   })
   return sources.every((source): source is NexumSessionSkillSourceInput => source !== undefined) ? sources : undefined
 }

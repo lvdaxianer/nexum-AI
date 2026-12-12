@@ -218,8 +218,8 @@ test("manages Session Skill bindings through the session client namespace", asyn
   })
 
   await client.experimental.nexum.session.skills.list({ sessionID: "session_001" })
-  await client.experimental.nexum.session.skills.enable({ sessionID: "session_001", skillID: "review" })
-  await client.experimental.nexum.session.skills.disable({ sessionID: "session_001", skillID: "review" })
+  await client.experimental.nexum.session.skills.enable({ sessionID: "session_001", name: "review" })
+  await client.experimental.nexum.session.skills.disable({ sessionID: "session_001", name: "review" })
 
   expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
     "GET /api/nexum/session/session_001/skills",
@@ -654,7 +654,7 @@ test("switches Session goal mode through the stable goal-mode endpoint", async (
   expect(await requests[0]?.json()).toEqual({ enabled: true })
 })
 
-test("manages Skill registrations by address through the Nexum client", async () => {
+test("manages Skill registrations by name and path through the Nexum client", async () => {
   const requests: Request[] = []
   const client = Nexum.make({
     baseUrl: "http://nexum.test",
@@ -668,10 +668,10 @@ test("manages Skill registrations by address through the Nexum client", async ()
     },
   })
 
-  await client.experimental.nexum.skill.register({ address: "/workspace/skills/metric-view-lifecycle" })
-  await client.experimental.nexum.skill.refresh({ id: "metric-view-lifecycle" })
-  await client.experimental.nexum.skill.unregister({ id: "metric-view-lifecycle" })
-  await client.experimental.nexum.skill.remove({ id: "metric-view-lifecycle" })
+  await client.experimental.nexum.skill.register({ name: "metric-view-lifecycle", path: "/workspace/skills/metric-view-lifecycle" })
+  await client.experimental.nexum.skill.refresh({ name: "metric-view-lifecycle" })
+  await client.experimental.nexum.skill.unregister({ name: "metric-view-lifecycle" })
+  await client.experimental.nexum.skill.remove({ name: "metric-view-lifecycle" })
 
   expect(requests.map((request) => [request.method, request.url])).toEqual([
     ["POST", "http://nexum.test/api/nexum/skills/register"],
@@ -679,8 +679,8 @@ test("manages Skill registrations by address through the Nexum client", async ()
     ["DELETE", "http://nexum.test/api/nexum/skills/metric-view-lifecycle"],
     ["DELETE", "http://nexum.test/api/nexum/skills/metric-view-lifecycle/source"],
   ])
-  expect(await requests[0]?.json()).toEqual({ address: "/workspace/skills/metric-view-lifecycle" })
-  expect(await requests[1]?.json()).toEqual({ id: "metric-view-lifecycle" })
+  expect(await requests[0]?.json()).toEqual({ name: "metric-view-lifecycle", path: "/workspace/skills/metric-view-lifecycle" })
+  expect(await requests[1]?.json()).toEqual({ name: "metric-view-lifecycle" })
   expect(await requests[2]?.text()).toBe("")
 })
 

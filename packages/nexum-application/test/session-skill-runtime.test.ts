@@ -77,9 +77,9 @@ test("adds a private Skill source and binds it with Session ownership", async ()
   const runtime = createNexumSessionSkillRuntime({
     registry: {
       ...registry,
-      async registerFor(owner, address) {
+      async registerFor(owner, input) {
         expect(owner).toEqual({ namespace: "session", sessionID: "session-a" })
-        expect(address).toBe("/tmp/review")
+        expect(input).toEqual({ name: "review", path: "/tmp/review" })
         return (await registry.get("review"))!
       },
     },
@@ -87,7 +87,7 @@ test("adds a private Skill source and binds it with Session ownership", async ()
     permission: { async evaluate() { return "allow" } },
   })
 
-  await runtime.add("session-a", { address: "/tmp/review" })
+  await runtime.add("session-a", { name: "review", path: "/tmp/review" })
 
   expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", status: "enabled" }])
 })
@@ -100,10 +100,10 @@ test("updates a private Skill while preserving its Session binding", async () =>
       async listFor() {
         return [{ ...(await registry.get("review"))!, digest: "digest-review-v2" }]
       },
-      async updateFor(owner, id, address) {
+      async updateFor(owner, id, input) {
         expect(owner).toEqual({ namespace: "session", sessionID: "session-a" })
         expect(id).toBe("review")
-        expect(address).toBe("/tmp/review-v2")
+        expect(input).toEqual({ name: "review", path: "/tmp/review-v2" })
         return { ...(await registry.get("review"))!, digest: "digest-review-v2" }
       },
     },
@@ -112,7 +112,7 @@ test("updates a private Skill while preserving its Session binding", async () =>
   })
 
   await runtime.enable("session-a", "review")
-  await runtime.update("session-a", "review", { address: "/tmp/review-v2" })
+  await runtime.update("session-a", "review", { name: "review", path: "/tmp/review-v2" })
 
   expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", skillDigest: "digest-review-v2" }])
 })
@@ -133,7 +133,7 @@ test("checks permission before replacing a private Skill source", async () => {
     permission: { async evaluate() { return "deny" } },
   })
 
-  await expect(runtime.update("session-a", "review", { address: "/tmp/review-v2" })).rejects.toMatchObject({ code: "skill_permission_denied" })
+  await expect(runtime.update("session-a", "review", { name: "review", path: "/tmp/review-v2" })).rejects.toMatchObject({ code: "skill_permission_denied" })
   expect(updates).toBe(0)
 })
 

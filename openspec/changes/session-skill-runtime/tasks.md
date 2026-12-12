@@ -40,6 +40,7 @@
 - [x] 7.1 扩展 `packages/nexum-application/src/local-tools.ts` 的 `skill_registry` 与 Session Skill Tool，支持 global/Session CRUD、refresh、查询和稳定管理权限；禁止工具绕过 Application service 直接访问文件系统。验证：Application tool tests 覆盖只读操作、mutation permission、重复操作和跨 Session 拒绝。
 - [x] 7.2 更新 Server/Protocol public schemas 和 `packages/nexum-client`，完成 API 类型、Session 创建参数、Fork 响应和 error code 的生成；仓库当前没有 `packages/nexum-client` 的 `generate` script，因此客户端源码作为现有 canonical surface 更新，未手工修改生成文件。验证：client/protocol typecheck 和 API contract tests 通过。
 - [x] 7.3 更新 `docs/capabilities/skills.md`、`docs/zh-CN/capabilities/skills.md`、相关 API 文档和 Session Fork 文档，说明 managed root、metadata-only catalog、lazy Provider、Session Tool 优先和 Fork 复制边界。验证：运行 `bun run verify:docs` 和文档链接检查。
+- [x] 7.4 统一 Skill 控制面注册参数为 `{ name, path }`，将 `name` 作为稳定唯一标识，并同步 REST、Client、CLI、Session 创建参数、Runtime Tool、README 与 API 文档；验证：Application Tool、Server API、Client contract 和文档校验通过。
 
 ## 8. Integrated verification and audit
 

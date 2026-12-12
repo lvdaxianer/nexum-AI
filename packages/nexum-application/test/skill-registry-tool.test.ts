@@ -28,7 +28,7 @@ test("skill_registry Tool manages Session Skills through the controlled runtime"
     toolName: "skill_registry",
     action: "skill_registry",
     resource: "skill_registry",
-    input: { operation: "add", scope: "session", address: source },
+    input: { operation: "add", scope: "session", name: "review", path: source },
   })
 
   expect(added.ok).toBe(true)
@@ -40,8 +40,36 @@ test("skill_registry Tool manages Session Skills through the controlled runtime"
     toolName: "skill_registry",
     action: "skill_registry",
     resource: "skill_registry",
-    input: { operation: "delete", scope: "session", id: "review" },
+    input: { operation: "delete", scope: "session", name: "review" },
   })
   expect(removed.ok).toBe(true)
   expect(await registry.listFor?.({ namespace: "session", sessionID: session.sessionID })).toEqual([])
+})
+
+test("skill_registry Tool exposes Global registration lifecycle with name and path", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-global-skill-tool-"))
+  const source = join(root, "review")
+  const replacement = join(root, "review-v2")
+  await mkdir(source)
+  await mkdir(replacement)
+  await writeFile(join(source, "SKILL.md"), "---\nname: review\ndescription: v1\n---\nReview v1")
+  await writeFile(join(replacement, "SKILL.md"), "---\nname: review\ndescription: v2\n---\nReview v2")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: "/tmp" })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry })
+
+  const execute = (input: Record<string, unknown>) => tools.port.execute({
+    sessionID: session.sessionID,
+    toolName: "skill_registry",
+    action: "skill_registry",
+    resource: "skill_registry",
+    input,
+  })
+
+  expect((await execute({ operation: "register", scope: "global", name: "review", path: source })).ok).toBe(true)
+  expect((await execute({ operation: "detail", scope: "global", name: "review" })).output).toContain('"description":"v1"')
+  expect((await execute({ operation: "update", scope: "global", name: "review", path: replacement })).ok).toBe(true)
+  expect((await execute({ operation: "unregister", scope: "global", name: "review" })).output).toContain('"deleted":true')
+  expect(await Bun.file(join(source, "SKILL.md")).exists()).toBe(true)
 })

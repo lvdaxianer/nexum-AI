@@ -101,6 +101,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const [skillLoading, setSkillLoading] = createSignal(false)
   const [skillError, setSkillError] = createSignal("")
   const [skillBusy, setSkillBusy] = createSignal(false)
+  const [skillName, setSkillName] = createSignal("")
   const [skillAddress, setSkillAddress] = createSignal("")
   const [skillRegisterState, setSkillRegisterState] = createSignal<ActionState>("idle")
   const [skillRegisterMessage, setSkillRegisterMessage] = createSignal("")
@@ -597,8 +598,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     if (!id || sessionSkillActionID()) return
     setSessionSkillActionID(skillID)
     try {
-      if (enabled) await client.experimental.nexum.session.skills.disable({ sessionID: id, skillID })
-      else await client.experimental.nexum.session.skills.enable({ sessionID: id, skillID })
+      if (enabled) await client.experimental.nexum.session.skills.disable({ sessionID: id, name: skillID })
+      else await client.experimental.nexum.session.skills.enable({ sessionID: id, name: skillID })
       setNotice(`Skill @${skillID} 已${enabled ? "对本 Session 禁用" : "启用"}`)
       await loadSessionSkills()
     } catch (error) {
@@ -749,10 +750,10 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   }
 
   async function registerSkill() {
-    if (skillBusy() || !skillAddress().trim()) {
-      if (!skillAddress().trim()) {
+    if (skillBusy() || !skillName().trim() || !skillAddress().trim()) {
+      if (!skillName().trim() || !skillAddress().trim()) {
         setSkillRegisterState("error")
-        setSkillRegisterMessage("请输入 Skill 目录地址")
+        setSkillRegisterMessage("请输入 Skill name 和目录地址")
       }
       return
     }
@@ -760,11 +761,12 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     setSkillRegisterState("pending")
     setSkillRegisterMessage("正在注册 Skill…")
     try {
-      const registered = await client.experimental.nexum.skill.register({ address: skillAddress().trim() })
+      const registered = await client.experimental.nexum.skill.register({ name: skillName().trim(), path: skillAddress().trim() })
       setSkills((current) => {
         const withoutSameID = current.filter((skill) => skill.id !== registered.data.id)
         return [...withoutSameID, registered.data]
       })
+      setSkillName("")
       setSkillAddress("")
       setSkillError("")
       setSkillRegisterState("success")
@@ -814,7 +816,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     setSkillDetailError("")
     setSkillDetailBusy(true)
     try {
-      setSkillDetail((await client.experimental.nexum.skill.detail({ id: skillID })).data)
+      setSkillDetail((await client.experimental.nexum.skill.detail({ name: skillID })).data)
     } catch (error) {
       setSkillDetailError(messageFrom(error, "Skill 详情暂时不可用"))
     } finally {
@@ -832,7 +834,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     if (skillBusy()) return
     setSkillBusy(true)
     try {
-      const result = await client.experimental.nexum.skill.validate({ id: skillID })
+      const result = await client.experimental.nexum.skill.validate({ name: skillID })
       const skill = result.data.data.find((item) => item.id === skillID)
       if (skill) setSkills((current) => current.map((item) => (item.id === skillID ? skill : item)))
       setSkillValidation({
@@ -870,7 +872,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     if (!skillID || skillUnregisterBusy()) return
     setSkillUnregisterBusy(true)
     try {
-      await client.experimental.nexum.skill.unregister({ id: skillID })
+      await client.experimental.nexum.skill.unregister({ name: skillID })
       setSkills((current) => current.filter((skill) => skill.id !== skillID))
       setSkillValidation((current) => {
         const next = { ...current }
@@ -898,7 +900,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     if (!skillID || skillRemoveBusy()) return
     setSkillRemoveBusy(true)
     try {
-      await client.experimental.nexum.skill.remove({ id: skillID })
+      await client.experimental.nexum.skill.remove({ name: skillID })
       setSkills((current) => current.filter((skill) => skill.id !== skillID))
       setSkillValidation((current) => {
         const next = { ...current }
@@ -1558,6 +1560,19 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               </p>
             </Show>
             <div class="skill-register-form">
+              <label class="form-field">
+                <span>Skill name <span class="required-mark">必填</span></span>
+                <input
+                  aria-label="Skill name"
+                  value={skillName()}
+                  onInput={(event) => {
+                    setSkillName(event.currentTarget.value)
+                    setSkillRegisterState("idle")
+                    setSkillRegisterMessage("")
+                  }}
+                  placeholder="code-review"
+                />
+              </label>
               <label class="form-field">
                 <span>Skill 目录地址 <span class="required-mark">必填</span></span>
                 <input

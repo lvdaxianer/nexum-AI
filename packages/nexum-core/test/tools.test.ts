@@ -63,8 +63,8 @@ test("exposes Nexum-managed Skill registry operations without shell discovery", 
     diagnostics: [],
   }
   const skillRegistry = {
-    async register(address: string) {
-      calls.push({ operation: "register", input: { address } })
+    async register(input: string | { readonly name: string; readonly path: string }) {
+      calls.push({ operation: "register", input: typeof input === "string" ? { address: input } : input })
       return skill
     },
     async refresh(id?: string) {
@@ -89,39 +89,41 @@ test("exposes Nexum-managed Skill registry operations without shell discovery", 
   expect(registry.names).toContain("skill_registry")
   expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "register",
-    address: "/workspace/skills/metric-view-lifecycle",
+    name: skill.id,
+    path: "/workspace/skills/metric-view-lifecycle",
   })).toMatchObject({ action: "skill.manage", resource: "/workspace/skills/metric-view-lifecycle" })
-  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "add", scope: "session", address: "/tmp/skill" })).toMatchObject({ action: "skill.manage" })
-  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "update", id: skill.id, address: "/tmp/skill-v2" })).toMatchObject({ action: "skill.manage" })
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "add", scope: "session", name: skill.id, path: "/tmp/skill" })).toMatchObject({ action: "skill.manage" })
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "update", name: skill.id, path: "/tmp/skill-v2" })).toMatchObject({ action: "skill.manage" })
   expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "list" })).toMatchObject({
     action: "skill.read",
     resource: "skills",
   })
-  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "unregister", id: skill.id })).toMatchObject({
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "unregister", name: skill.id })).toMatchObject({
     action: "skill.manage",
     resource: skill.id,
   })
-  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "remove", id: skill.id })).toMatchObject({
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "remove", name: skill.id })).toMatchObject({
     action: "skill.manage",
     resource: skill.id,
   })
-  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "delete", id: skill.id })).toMatchObject({ action: "skill.manage" })
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "delete", name: skill.id })).toMatchObject({ action: "skill.manage" })
 
   const registered = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "register",
-    address: "/workspace/skills/metric-view-lifecycle",
+    name: skill.id,
+    path: "/workspace/skills/metric-view-lifecycle",
   }))
   const detailed = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "detail",
-    id: skill.id,
+    name: skill.id,
   }))
   const removed = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "unregister",
-    id: skill.id,
+    name: skill.id,
   }))
   const deleted = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "remove",
-    id: skill.id,
+    name: skill.id,
   }))
 
   expect(registered).toEqual({ ok: true, output: JSON.stringify(skill) })
@@ -163,7 +165,7 @@ test("requires the Skill management permission action for mutating operations", 
           yield { type: "completed" }
           return
         }
-        yield { type: "tool-call", toolName: "skill_registry", toolInput: { operation: "register", address: "/tmp/skill" } }
+        yield { type: "tool-call", toolName: "skill_registry", toolInput: { operation: "register", name: "skill", path: "/tmp/skill" } }
         yield { type: "completed" }
       },
     },

@@ -59,10 +59,10 @@ const session = await client.experimental.nexum.session.create({
 | `session.cancel(input)`          | `sessionID`         | 无                              | 取消当前运行                                             |
 | `session.events(input, options)` | `sessionID`         | `afterSequence`、`signal`       | 订阅 SSE 事件                                            |
 | `session.skills.list(input)`     | `sessionID`         | 无                              | 查询当前 Session 的 Skill binding 状态和安全摘要          |
-| `session.skills.add(input)`      | `sessionID`、`skillID`/`address` 二选一 | 无                | 复制并绑定一个私有 Session Skill                          |
-| `session.skills.enable(input)`   | `sessionID`、`skillID` | 无                           | 为当前 Session 启用一个全局 ready Skill                  |
-| `session.skills.update(input)`   | `sessionID`、`skillID`、`address` | 无                    | 原子替换私有 Skill 源                                     |
-| `session.skills.disable(input)`  | `sessionID`、`skillID` | 无                           | 删除当前 Session 的 Skill binding                         |
+| `session.skills.add(input)`      | `sessionID`、`name`，可选 `path` | 无                | 复制并绑定一个私有 Session Skill                          |
+| `session.skills.enable(input)`   | `sessionID`、`name` | 无                           | 为当前 Session 启用一个全局 ready Skill                  |
+| `session.skills.update(input)`   | `sessionID`、`name`、`path` | 无                    | 原子替换私有 Skill 源                                     |
+| `session.skills.disable(input)`  | `sessionID`、`name` | 无                           | 删除当前 Session 的 Skill binding                         |
 
 `session.id` 是 `create()` 和 `list()` 返回的字段；Client 方法的输入字段叫 `sessionID`，调用方需要显式传入它。`session.prompt({ text })` 的 `text` 是用户本轮输入，默认角色提示词通过 `client.experimental.nexum.rolePrompt.update({ prompt })` 单独配置。
 

@@ -70,8 +70,9 @@ PATCH  /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-The `POST` route accepts exactly one of `skillID` or `address`; an address is
-copied into the Session-controlled Skill directory before metadata is stored.
+The `POST` route accepts a required `name` and an optional `path`; a name-only
+request copies the matching Global Skill, while `name + path` is copied into
+the Session-controlled Skill directory before metadata is stored.
 `PATCH` atomically replaces a private source and `DELETE` removes the private
 source and binding. `PUT` enables a Global Skill for compatibility. All routes
 reuse the Application `skill.use` permission boundary and return safe Skill

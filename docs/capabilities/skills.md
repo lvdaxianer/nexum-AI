@@ -17,16 +17,16 @@ directory's `skills/` root at startup by default.
 | `status` | `ready`, `invalid`, or `conflict` |
 | `diagnostics` | Safe validation messages without secrets or raw command output |
 | `sourceType` | Currently `local-directory` |
-| `sourceKind` | `builtin` for a configured root child, `registered` for an external address |
+| `sourceKind` | `builtin` for a configured root child, `registered` for a registered source |
 
 ## Registry lifecycle
 
 The registry discovers configured roots at startup, validates candidate files,
-persists the discovered source metadata, and restores those addresses on later
+persists the discovered source metadata, and restores those sources on later
 starts. Invalid or conflicting Skills remain visible with diagnostics and are
 not invoked. With a configured `skillRoot`, built-ins may be discovered under
 `global/builtin`, while private Session sources are kept under
-`sessions/<sessionID>/skills`. A registered Global address remains owned by its
+`sessions/<sessionID>/skills`. A registered Global source remains owned by its
 caller and is represented by internal metadata only.
 
 ## Use from a client
@@ -36,6 +36,10 @@ routes exposed by Server or the matching Client methods. A Surface can use the
 list for `@skill` autocomplete, display diagnostics, and refresh after `skill.updated` without
 waiting for the Server to load plugins first.
 
+The same Global and Session lifecycle is available through the `skill_registry`
+Runtime Tool. Use `name` as the stable identity, `path` for register/update,
+and `scope: "session"` for operations bound to the current Session.
+
 See [Application](../modules/nexum-application.md), [Client](../modules/nexum-client.md),
 and [Events](events.md).
 
@@ -44,15 +48,15 @@ and [Events](events.md).
 Application combines a local Skill source with the Persistence registry:
 
 ```text
-configured roots / registered address
+configured roots / registered name + path
   → scan and validate SKILL.md
   → aggregate candidates and detect duplicates
-  → persist address, digest, status, and diagnostics
+  → persist name, path, digest, status, and diagnostics
   → expose a safe summary to Server and Client
 ```
 
-Registering the same normalized address is idempotent. A configured root child
-is a `builtin` Skill; an address registered outside those roots is a
+Registering the same name and content digest is idempotent. A configured root child
+is a `builtin` Skill; a source registered outside those roots is a
 `registered` Skill. Unregistering removes only a `registered` Global registry
 entry and never deletes its source directory. A `builtin` Skill must be removed
 with the dedicated operation, which only deletes a real direct-child directory
@@ -63,17 +67,17 @@ validates the replacement and requires the same ID.
 The default standalone service root is `./skills`, with one Skill per direct
 child directory. A host product can pass other roots through `skillRoots` when
 it creates the Runtime. A directory added after startup is not watched or
-discovered automatically; the owning product should call the address-based
+discovered automatically; the owning product should call the name/path-based
 register operation:
 
 ```http
 POST /api/nexum/skills/register
 Content-Type: application/json
 
-{ "address": "/path/to/skill" }
+{ "name": "code-review", "path": "/path/to/skill" }
 ```
 
-Registration records the source address and safe metadata. Global registration
+Registration records the stable name, source path, and safe metadata. Global registration
 does not modify external source files. Session registration copies a source
 into the controlled Session directory; removing a built-in explicitly deletes
 its configured-root child directory.
@@ -84,7 +88,7 @@ The global Skill registry is Runtime-scoped: it discovers, validates, and
 manages available Skill sources. A private Session Skill is also managed by the
 same Registry contract, but its source is physically copied into
 `<skillRoot>/sessions/<sessionID>/skills/<skillID>` and its metadata is scoped
-to that Session. The original address is not used for activation.
+to that Session. The original source path is not used for activation.
 
 Use the Session control routes to inspect or change that selection:
 
@@ -98,10 +102,10 @@ PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-The `POST` body accepts exactly one of `{ "skillID": "..." }` or
-`{ "address": "/path/to/skill" }`; create-session accepts the same array as
-`sessionSkills`. An ID copies a Global source, while an address copies and
-validates the local source. Both forms write private metadata and run
+The `POST` body accepts `{ "name": "..." }` to copy a Global source or
+`{ "name": "...", "path": "/path/to/skill" }` to copy and validate a local
+source; create-session accepts the same array as `sessionSkills`. Both forms
+write private metadata and run
 `skill.use` for the target Session. `PATCH` atomically replaces a private copy;
 `DELETE` removes its binding and private source. `PUT` remains the compatibility
 operation for enabling a Global Skill without creating a private copy.

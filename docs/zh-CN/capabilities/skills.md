@@ -24,7 +24,7 @@ Registry 对外只返回安全摘要：
 | `status`                               | `ready`、`invalid` 或 `conflict`                   |
 | `diagnostics`                          | 可展示的校验诊断，不含绝对路径、凭据或原始命令输出 |
 | `sourceType`                           | 当前为 `local-directory`                           |
-| `sourceKind`                           | 配置 root 直接子目录为 `builtin`，外部地址为 `registered` |
+| `sourceKind`                           | 配置 root 直接子目录为 `builtin`，外部路径为 `registered` |
 
 扫描会拒绝缺少 `SKILL.md`、非法 frontmatter、符号链接、越界路径、不可读文件、超出单文件大小限制的目录。多个来源出现相同 Skill ID 时状态为 `conflict`，不会静默择一；`invalid` 和 `conflict` Skill 不能激活。
 
@@ -33,27 +33,27 @@ Registry 对外只返回安全摘要：
 Application 负责把 Integration 的 `NexumSkillSource` 和 Persistence 的注册 Store 组合为 Registry：
 
 ```text
-配置 roots / 注册 address
+配置 roots / 注册 name + path
   → LocalSkillSource 扫描目录
   → Application 聚合候选并处理 duplicate
-  → Persistence 保存注册地址、digest、status、diagnostics
+  → Persistence 保存 Skill name、path、digest、status、diagnostics
   → Server 暴露安全摘要
 ```
 
 服务首次加载且没有已有注册记录时，会扫描配置的 roots，将其中所有一级子目录作为候选并持久化发现结果；后续启动会恢复已持久化的源地址并重新校验。默认独立服务入口的 root 是当前工作目录下的 `skills/`。
 
 配置 `skillRoot` 后，内置 Skill 可以从 `global/builtin` 发现，会话私有
-Skill 位于 `sessions/<sessionID>/skills`。注册的全局地址仍由调用方管理，
+Skill 位于 `sessions/<sessionID>/skills`。注册的全局源路径仍由调用方管理，
 内部元数据只保存其路径，不会通过 API 返回。元数据索引保存 Skill ID、描述、
 摘要、状态、摘要 digest 和受控路径；列表和目录注入只读元数据，真正激活时才读取 Skill 文件。
 
-运行期间新加入 root 的 Skill 目录不会被自动监听或自动发现。外部产品应在新增 Skill 后调用地址注册接口；重复注册同一规范化地址是幂等的。配置 root 直接子目录归类为 `builtin`，只能通过删除源目录操作移除；外部地址归类为 `registered`，取消注册只删除注册记录和 Registry 条目，不删除 Skill 源目录。删除源目录只允许操作配置 root 的真实直接子目录，不允许删除 root 本身、root 外目录或符号链接。
+运行期间新加入 root 的 Skill 目录不会被自动监听或自动发现。外部产品应在新增 Skill 后调用 name/path 注册接口；重复注册同一 `name` 且内容 digest 不变是幂等的。配置 root 直接子目录归类为 `builtin`，只能通过删除源目录操作移除；外部来源归类为 `registered`，取消注册只删除注册记录和 Registry 条目，不删除 Skill 源目录。删除源目录只允许操作配置 root 的真实直接子目录，不允许删除 root 本身、root 外目录或符号链接。
 
 ```text
 内置 Skill：服务启动时扫描配置 root
-外部新增 Skill：POST /api/nexum/skills/register
-外部取消注册：DELETE /api/nexum/skills/{id}
-内置删除源目录：DELETE /api/nexum/skills/{id}/source
+外部新增 Skill：POST /api/nexum/skills/register，传入 { name, path }
+外部取消注册：DELETE /api/nexum/skills/{name}
+内置删除源目录：DELETE /api/nexum/skills/{name}/source
 Skill 源文件：外部取消注册不会删除；内置删除操作会删除源目录
 ```
 
@@ -77,9 +77,9 @@ PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-`POST` 和创建 Session 时的 `sessionSkills` 数组元素必须二选一提供
-`skillID` 或 `address`。前者复制当前全局 Skill，后者扫描并复制本地源，
-两者都会写入 Session 私有元数据并执行 `skill.use` 权限判断。`PATCH` 原子
+`POST` 和创建 Session 时的 `sessionSkills` 数组元素必须提供 `name`，可选
+`path`。只提供 `name` 时复制当前全局 Skill，同时提供 `name + path` 时扫描并
+复制本地源；两者都会写入 Session 私有元数据并执行 `skill.use` 权限判断。`PATCH` 原子
 替换私有副本并保留 binding；`DELETE` 删除 binding 和私有源；`PUT` 保留为
 只启用全局 Skill 的兼容接口，不创建私有副本。全局和会话的增删改查也可
 通过 `skill_registry` Runtime Tool 完成，传入 `scope=session` 即绑定当前会话。
@@ -128,7 +128,8 @@ Tool；同名时 Session Tool 优先。Skill 从 `A/B/C` 更新为 `A/D` 后，�
 
 对应 HTTP 操作包括列表、详情、注册、更新、刷新、校验、激活、取消注册、
 删除全局源和会话 Skill 增删改。外部项目新增全局 Skill 时提交
-`{ "address": "/path/to/skill" }` 到 `POST /api/nexum/skills/register`；
+`{ "name": "code-review", "path": "/path/to/skill" }` 到
+`POST /api/nexum/skills/register`；
 会话新增 Skill 时提交到 `POST /api/nexum/session/{sessionID}/skills`，服务端
 会复制到受控目录；端点字段与错误码见 [Nexum HTTP API](../../../apis/zh-CN/nexum.md)。
 

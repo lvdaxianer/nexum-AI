@@ -31,12 +31,12 @@ path) and an optional `fetch` implementation for SSR, tests, or a host runtime.
 | `session.cancel(input)` | `sessionID` | none | Cancel the current run |
 | `session.events(input, options)` | `sessionID` | `afterSequence`, `signal` | Subscribe to SSE |
 | `session.skills.list(input)` | `sessionID` | none | Read Session Skill binding status and safe Skill summaries |
-| `session.skills.detail(input)` | `sessionID`, `skillID` | none | Read one Session Skill binding |
-| `session.skills.refresh(input)` | `sessionID` | optional `id` | Re-scan Session-owned Skill metadata |
-| `session.skills.add(input)` | `sessionID`, exactly one of `skillID`/`address` | none | Copy and bind a private Session Skill |
-| `session.skills.enable(input)` | `sessionID`, `skillID` | none | Enable a ready global Skill for this Session |
-| `session.skills.update(input)` | `sessionID`, `skillID`, `address` | none | Atomically replace a private Skill source |
-| `session.skills.disable(input)` | `sessionID`, `skillID` | none | Remove the Skill binding from this Session |
+| `session.skills.detail(input)` | `sessionID`, `name` | none | Read one Session Skill binding |
+| `session.skills.refresh(input)` | `sessionID` | optional `name` | Re-scan Session-owned Skill metadata |
+| `session.skills.add(input)` | `sessionID`, `name`, optional `path` | none | Copy and bind a private Session Skill |
+| `session.skills.enable(input)` | `sessionID`, `name` | none | Enable a ready global Skill for this Session |
+| `session.skills.update(input)` | `sessionID`, `name`, `path` | none | Atomically replace a private Skill source |
+| `session.skills.disable(input)` | `sessionID`, `name` | none | Remove the Skill binding from this Session |
 
 The current protocol exposes these methods under
 `client.experimental.nexum.session`. `session.id` becomes the `sessionID` for

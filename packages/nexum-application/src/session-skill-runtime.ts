@@ -54,12 +54,8 @@ export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntime
 
   async function add(sessionID: string, input: NexumSessionSkillSourceInput): Promise<NexumSessionSkillBinding> {
     const owner = { namespace: "session" as const, sessionID }
-    const summary = input.address
-      ? await options.registry.registerFor?.(owner, input.address)
-      : input.skillID
-        ? await options.registry.copyFor?.(owner, input.skillID)
-        : undefined
-    if (!summary) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 来源无效", input.skillID ?? input.address ?? "")
+    const summary = await options.registry.registerFor?.(owner, input)
+    if (!summary) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 来源无效", input.name)
     try {
       return await enable(sessionID, summary.id)
     } catch (error) {
@@ -75,11 +71,11 @@ export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntime
   }
 
   async function update(sessionID: string, skillID: string, input: NexumSessionSkillSourceInput): Promise<NexumSessionSkillBinding> {
-    if (!input.address) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 更新必须提供 address", skillID)
+    if (input.name !== skillID || !input.path) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 更新需要保持 name 不变并提供 path", skillID)
     const current = (await options.registry.listFor?.({ namespace: "session", sessionID }) ?? []).find((summary) => summary.id === skillID)
     assertSkillCanEnable(current, skillID)
     await evaluateSkillPermission(sessionID, skillID)
-    const summary = await options.registry.updateFor?.({ namespace: "session", sessionID }, skillID, input.address)
+    const summary = await options.registry.updateFor?.({ namespace: "session", sessionID }, skillID, { name: skillID, path: input.path })
     if (!summary) throw new NexumSkillInvocationError("skill_not_found", `Session Skill 不存在: ${skillID}`, skillID)
     assertSkillCanEnable(summary, skillID)
     return bind(sessionID, summary, true)

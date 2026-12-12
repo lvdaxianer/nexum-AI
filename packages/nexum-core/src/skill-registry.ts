@@ -14,6 +14,18 @@ export type NexumSkillOwner =
   | { readonly namespace: "global" }
   | { readonly namespace: "session"; readonly sessionID: string }
 
+/** 注册或更新 Skill 时使用的稳定来源参数。 */
+export interface NexumSkillSourceInput {
+  readonly name: string
+  readonly path: string
+}
+
+/** 创建 Session Skill 时使用的来源参数；省略 path 表示复制已有全局 Skill。 */
+export interface NexumSessionSkillSourceInput {
+  readonly name: string
+  readonly path?: string
+}
+
 /** Skill frontmatter 中声明的一组 Provider Tool。 */
 export interface NexumSkillToolDeclaration {
   readonly providerID: string
@@ -174,7 +186,7 @@ export class NexumSkillRegistryError extends Error {
 }
 
 export interface NexumSkillRegistry {
-  readonly register: (address: string) => Promise<NexumSkillSummary>
+  readonly register: (input: NexumSkillSourceInput | string) => Promise<NexumSkillSummary>
   readonly refresh: (id?: string) => Promise<void>
   readonly list: () => Promise<readonly NexumSkillSummary[]>
   readonly get: (id: string) => Promise<NexumSkillPackage | undefined>
@@ -183,9 +195,9 @@ export interface NexumSkillRegistry {
   readonly listFor?: (owner: NexumSkillOwner) => Promise<readonly NexumSkillSummary[]>
   readonly getFor?: (owner: NexumSkillOwner, id: string) => Promise<NexumSkillPackage | undefined>
   readonly refreshFor?: (owner: NexumSkillOwner, id?: string) => Promise<void>
-  readonly registerFor?: (owner: NexumSkillOwner, address: string, skillID?: string) => Promise<NexumSkillSummary>
-  readonly update?: (id: string, address: string) => Promise<NexumSkillSummary>
-  readonly updateFor?: (owner: NexumSkillOwner, id: string, address: string) => Promise<NexumSkillSummary>
+  readonly registerFor?: (owner: NexumSkillOwner, input: NexumSessionSkillSourceInput | string, skillID?: string) => Promise<NexumSkillSummary>
+  readonly update?: (input: NexumSkillSourceInput | string, path?: string) => Promise<NexumSkillSummary>
+  readonly updateFor?: (owner: NexumSkillOwner, id: string, input: NexumSkillSourceInput | string, path?: string) => Promise<NexumSkillSummary>
   readonly unregisterFor?: (owner: NexumSkillOwner, id: string) => Promise<void>
   readonly removeFor?: (owner: NexumSkillOwner, id: string) => Promise<void>
   readonly copyFor?: (owner: NexumSkillOwner, id: string) => Promise<NexumSkillSummary>

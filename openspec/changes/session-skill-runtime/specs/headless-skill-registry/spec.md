@@ -44,6 +44,22 @@ The registry SHALL discover global builtin Skills from the configured managed Sk
 
 ## ADDED Requirements
 
+### Requirement: Use a stable name and source path for registration
+
+The registry SHALL accept `{ name, path }` for Global registration and update. `name` SHALL be the stable Skill identifier and SHALL match the Skill frontmatter name. Session registration SHALL accept `{ name, path }` to copy a source or `{ name }` to copy an existing Global Skill. Delete, detail, refresh, unregister, and Runtime Tool operations SHALL use `name` rather than the source path as the resource identifier.
+
+#### Scenario: Reject a mismatched registration name
+
+- **WHEN** a caller registers `{ "name": "requested-name", "path": "/source/actual-name" }` and the source declares `actual-name`
+- **THEN** the registry SHALL reject the request
+- **AND** SHALL NOT persist a partial registration
+
+#### Scenario: Expose the same contract through Runtime Tool
+
+- **WHEN** an Agent invokes `skill_registry` with `operation: "register"`, `name`, and `path`
+- **THEN** the Runtime SHALL call the same Application registration service as REST
+- **AND** duplicate, validation, permission, and cleanup behavior SHALL be identical
+
 ### Requirement: Registry SHALL use a caller-configured managed root
 
 The Runtime SHALL accept a configured Skill root and SHALL create or use only the fixed `global/builtin` and `sessions/<sessionID>/skills` subdirectories beneath that root for managed Skill sources. Registered Global source paths remain internal metadata and are not returned to callers.

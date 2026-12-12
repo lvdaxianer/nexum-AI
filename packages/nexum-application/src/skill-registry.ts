@@ -12,6 +12,8 @@ import {
   type NexumSkillRegistry,
   type NexumSkillSource,
   type NexumSkillSourceKind,
+  type NexumSkillSourceInput,
+  type NexumSessionSkillSourceInput,
   type NexumSkillSummary,
 } from "@nexum/core"
 import { createFileSkillRegistrationStore } from "@nexum/persistence-file"
@@ -44,7 +46,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   let lifecycle = Promise.resolve()
 
   return {
-    register: (address) => runExclusive(() => registerSource(address)),
+    register: (input) => runExclusive(() => typeof input === "string" ? registerSource(input) : registerSource(input.path, input.name)),
     refresh: (id) => runExclusive(() => refreshSkills(id)),
     list: async () => listSkills(),
     get: async (id) => getSkill(id),
@@ -53,29 +55,39 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     listFor: (owner) => listOwned(owner),
     getFor: (owner, id) => getOwned(owner, id),
     refreshFor: (owner, id) => runExclusive(() => refreshOwned(owner, id)),
-    registerFor: (owner, address, skillID) => runExclusive(() => registerOwned(owner, address, skillID)),
-    update: (id, address) => runExclusive(() => updateSkill(id, address)),
-    updateFor: (owner, id, address) => runExclusive(() => updateOwned(owner, id, address)),
+    registerFor: (owner, input, skillID) => runExclusive(() => typeof input === "string"
+      ? registerLegacyOwned(owner, input, skillID)
+      : registerOwned(owner, input)),
+    update: (input, path) => runExclusive(() => typeof input === "string"
+      ? updateSkill({ name: input, path: path ?? "" })
+      : updateSkill(input)),
+    updateFor: (owner, id, input, path) => runExclusive(() => updateOwned(owner, id, typeof input === "string"
+      ? { name: input, path: path ?? "" }
+      : input)),
     copySession: (sourceSessionID, targetSessionID) => runExclusive(() => copySession(sourceSessionID, targetSessionID)),
     unregisterFor: (owner, id) => runExclusive(() => unregisterOwned(owner, id)),
     removeFor: (owner, id) => runExclusive(() => removeOwned(owner, id)),
     copyFor: (owner, id) => runExclusive(() => copyOwned(owner, id)),
   }
 
-  async function registerOwned(owner: NexumSkillOwner, address: string, skillID?: string): Promise<NexumSkillSummary> {
-    if (owner.namespace === "global") return registerSource(address)
+  async function registerOwned(owner: NexumSkillOwner, input: NexumSessionSkillSourceInput): Promise<NexumSkillSummary> {
+    if (owner.namespace === "global") {
+      if (!input.path) throw new Error("Global Skill 注册需要 path")
+      return registerSource(input.path, input.name)
+    }
+    if (!input.path) return copyOwned(owner, input.name)
     const managed = source.managed
     if (!managed || !metadataStore) throw new Error("Session Skill managed root 未配置")
     const now = new Date().toISOString()
-    const inspected = await source.scan({ address: source.normalizeAddress(address), sourceType: localSourceType, sourceKind: "registered", ...(skillID ? { skillID } : {}), registeredAt: now, updatedAt: now })
+    const inspected = await source.scan({ address: source.normalizeAddress(input.path), sourceType: localSourceType, sourceKind: "registered", skillID: input.name, registeredAt: now, updatedAt: now })
     if (inspected.status !== "ready") throw new Error("Session Skill 源目录无效")
-    if (skillID && inspected.id !== skillID) throw new Error("Skill ID 与源目录不匹配")
-    const targetID = skillID ?? inspected.id
+    if (inspected.id !== input.name) throw new Error("Skill name 与源目录不匹配")
+    const targetID = input.name
     const existing = await metadataStore.get(owner, targetID)
     if (existing?.digest === inspected.digest && existing.status === "ready") return copyMetadataSummary(existing)
     let target: string | undefined
     try {
-      target = await managed.copyToManaged(owner, address, targetID)
+      target = await managed.copyToManaged(owner, input.path, targetID)
       const candidate = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", skillID: targetID, registeredAt: existing?.registeredAt ?? now, updatedAt: now })
       const summary = copyOwnedSummary(candidate, owner)
       await metadataStore.upsert(toMetadata(summary, target))
@@ -87,6 +99,12 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
       }
       throw error
     }
+  }
+
+  async function registerLegacyOwned(owner: NexumSkillOwner, address: string, skillID?: string): Promise<NexumSkillSummary> {
+    if (owner.namespace === "global") return registerSource(address, skillID)
+    const candidate = await source.scan({ address: source.normalizeAddress(address), sourceType: localSourceType, sourceKind: "registered", ...(skillID ? { skillID } : {}), registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    return registerOwned(owner, { name: skillID ?? candidate.id, path: address })
   }
 
   async function listOwned(owner: NexumSkillOwner): Promise<readonly NexumSkillSummary[]> {
@@ -175,12 +193,12 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     }
   }
 
-  async function updateSkill(id: string, address: string): Promise<NexumSkillSummary> {
+  async function updateSkill(input: NexumSkillSourceInput): Promise<NexumSkillSummary> {
     await ensureLoaded()
-    const current = candidates.get(id)
+    const current = candidates.get(input.name)
     if (!current) throw new Error("Skill 不存在")
     if (current.sourceKind === "builtin") throw new NexumSkillRegistryError("builtin", "内置 Skill 不能通过注册接口更新")
-    const normalizedAddress = source.normalizeAddress(address)
+    const normalizedAddress = source.normalizeAddress(input.path)
     const inspected = await source.scan({
       address: normalizedAddress,
       sourceType: localSourceType,
@@ -188,7 +206,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
       registeredAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     })
-    if (inspected.id !== id) throw new Error("更新后的 Skill ID 必须保持不变")
+    if (inspected.id !== input.name) throw new Error("更新后的 Skill name 必须保持不变")
     if (current.address === normalizedAddress) return registerSource(normalizedAddress)
 
     const previous = registrations.get(current.address)
@@ -207,9 +225,10 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     }
   }
 
-  async function updateOwned(owner: NexumSkillOwner, id: string, address: string): Promise<NexumSkillSummary> {
-    if (owner.namespace === "global") return updateSkill(id, address)
-    return registerOwned(owner, address, id)
+  async function updateOwned(owner: NexumSkillOwner, id: string, input: NexumSkillSourceInput): Promise<NexumSkillSummary> {
+    if (input.name !== id) throw new Error("更新前后的 Skill name 必须一致")
+    if (owner.namespace === "global") return updateSkill(input)
+    return registerOwned(owner, input)
   }
 
   async function copySession(sourceSessionID: string, targetSessionID: string): Promise<void> {
@@ -249,9 +268,20 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     return summary
   }
 
-  async function registerSource(address: string): Promise<NexumSkillSummary> {
+  async function registerSource(address: string, expectedID?: string): Promise<NexumSkillSummary> {
     await ensureLoaded()
     const normalizedAddress = source.normalizeAddress(address)
+    if (expectedID) {
+      const inspected = await source.scan({
+        address: normalizedAddress,
+        sourceType: localSourceType,
+        sourceKind: "registered",
+        skillID: expectedID,
+        registeredAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+      if (inspected.id !== expectedID) throw new Error("Skill name 与源目录不匹配")
+    }
     const previous = registrations.get(normalizedAddress)
     const sourceKind = sourceKindForAddress(normalizedAddress, previous)
     registrations.set(normalizedAddress, createRegistration(normalizedAddress, previous, sourceKind))

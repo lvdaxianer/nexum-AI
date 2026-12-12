@@ -58,8 +58,8 @@ await server.stop()
 | Permission/Question    | 暴露待处理项和回复入口                     | [`docs/ui/permission.md`](../ui/permission.md)、[`docs/ui/question.md`](../ui/question.md) |
 | Skill                  | 提供全局发现、详情、注册、刷新、校验、注销，以及按 Session 查询/启用/停用 | [`docs/capabilities/skills.md`](../capabilities/skills.md)                                 |
 
-Session Skill 路由只作用于路径中的目标 Session；传入 `address` 时服务端会
-先复制到 `<skillRoot>/sessions/<sessionID>/skills/<skillID>`：
+Session Skill 路由只作用于路径中的目标 Session；传入 `name + path` 时服务端会先复制到
+`<skillRoot>/sessions/<sessionID>/skills/<skillID>`：
 
 ```text
 GET    /api/nexum/session/{sessionID}/skills
@@ -72,8 +72,8 @@ DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 启用接口复用 Application 的 `skill.use` 权限边界，并返回安全的 Skill
 摘要和 binding 状态。Server 不返回 Skill 原文或凭据。Session binding 不是
 全局注册：删除一个 Session 只删除它的 binding，不影响其他 Session 使用
-全局 Skill。`POST` 和创建 Session 的 `sessionSkills` 元素必须在
-`skillID`、`address` 中二选一；`PUT` 只启用全局 Skill，`PATCH` 原子更新
+全局 Skill。`POST` 和创建 Session 的 `sessionSkills` 元素必须提供 `name`，
+`path` 可选；`PUT` 只启用全局 Skill，`PATCH` 原子更新
 私有源，`DELETE` 删除私有源和 binding。
 
 请求和响应必须符合 [`@nexum/protocol`](./nexum-protocol.md) 的 Envelope 和事件类型。插件或运行时能力尚未加载时，Server 返回当前已加载结果；Client 负责在需要时刷新或重试发现，不应让 Server 等待插件激活。

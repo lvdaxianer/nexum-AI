@@ -1424,7 +1424,7 @@ describe.serial("Nexum UI smoke", () => {
     const registerResponse = await fetch(new URL("/api/nexum/skills/register", apiServer.url), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ address: skillDirectory }),
+      body: JSON.stringify({ name: "live-skill", path: skillDirectory }),
     })
     expect(registerResponse.status).toBe(200)
     await skillListReload
