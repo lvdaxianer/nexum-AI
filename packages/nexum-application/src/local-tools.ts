@@ -352,7 +352,7 @@ function mcpToolName(toolName: string): string {
 
 const skillRegistryDefinition: ModelToolDefinition = {
   name: "skill_registry",
-  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 必须是 Runtime Server 可访问的本地 Skill 目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Global 和 Session 注册都要求 Runtime 配置绝对路径的 skillRoot，并复制到受控目录，否则返回受控目录配置错误。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
+  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 必须是 Runtime Server 可访问的本地 Skill 目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Global 和 Session 注册都要求 Runtime 配置绝对路径的 skillRoot，并复制到受控目录，否则返回受控目录配置错误。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。所有会改变状态的操作（register/add/update/unregister/remove/delete）都必须显式传 scope=global 或 scope=session，避免 Session Skill 误写入 Global。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
   parameters: {
     type: "object",
     properties: {
@@ -361,7 +361,7 @@ const skillRegistryDefinition: ModelToolDefinition = {
         enum: ["list", "detail", "register", "add", "update", "refresh", "validate", "unregister", "remove", "delete"],
         description: "要执行的注册表操作",
       },
-      scope: { type: "string", enum: ["global", "session"], description: "Skill 作用域；省略时默认为 global，Session 作用域绑定到当前会话" },
+      scope: { type: "string", enum: ["global", "session"], description: "Skill 作用域；所有写操作必填。session 绑定到当前会话，global 写入全局注册表；只读操作省略时查询 global" },
       name: { type: "string", description: "稳定唯一的 Skill name；查询、更新、删除、刷新和注册时使用" },
       path: { type: "string", description: "Runtime Server 可访问的本地 Skill 源目录绝对路径；Global register/update 必填，Session add/update 时可用" },
     },
@@ -647,6 +647,8 @@ async function executeSkillRegistryTool(
   ) {
     return { ok: false, output: "skill_registry 工具参数无效" }
   }
+  const mutating = operation === "register" || operation === "add" || operation === "update" || operation === "unregister" || operation === "remove" || operation === "delete"
+  if (mutating && request.input.scope === undefined) return { ok: false, output: "skill_registry 写操作必须显式指定 scope=global 或 scope=session，避免 Session Skill 写入 Global" }
   const scope = request.input.scope === undefined ? "global" : request.input.scope
   if (scope !== "global" && scope !== "session") return { ok: false, output: "skill_registry scope 参数无效" }
   if (scope === "session" && !sessionSkills) return { ok: false, output: "Session Skill Runtime 未配置" }

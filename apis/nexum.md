@@ -599,7 +599,9 @@ Tool. Its `operation` values include `list`, `detail`, `register`, `add`,
 inputs use `name` and `path` with the same scope and idempotence rules as REST.
 For Runtime Tool calls, `path` must be an absolute local directory visible to the
 Server and must contain `SKILL.md`; relative paths, URLs, and direct `SKILL.md`
-file paths are rejected.
+file paths are rejected. Mutation operations must explicitly provide
+`scope: "global"` or `scope: "session"`; omitting scope is rejected to prevent
+an intended Session Skill from being written to the Global registry.
 
 The response contains `skillID`, digest, `enabled`/`unavailable` status, update
 time, and an optional safe Skill summary; it never contains Skill source text,

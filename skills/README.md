@@ -76,6 +76,11 @@ Runtime Tool 的 `path` 示例必须使用 Server 主机上的绝对路径。若
 Session 的文件工具创建的，也要先取得该文件在 Server 主机上的绝对目录路径；只使用
 `.skill-src-tmp/code-review` 这类相对路径会被拒绝。
 
+Runtime Tool 的所有写操作（`register`、`add`、`update`、`unregister`、`remove`、`delete`）
+必须显式传入 `scope`。要绑定当前 Session，使用 `scope: "session"`；要写入全局注册表，使用
+`scope: "global"`。省略 `scope` 不会默认写入 Global，而是直接返回参数错误，避免 Session Skill
+误注册到全局目录。
+
 Session Skill 使用同一套参数。传入 `name + path` 会复制源目录；只传 `name` 会复制已有
 Global Skill：
 

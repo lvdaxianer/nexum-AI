@@ -86,7 +86,8 @@ DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 通过 `skill_registry` Runtime Tool 完成，传入 `scope=session` 即绑定当前会话。Runtime
 Tool 的 `path` 必须是 Server 可访问的本地 Skill 源目录绝对路径，目录中必须包含
 `SKILL.md`；相对路径、URL 和直接指向 `SKILL.md` 文件的路径都会被拒绝，Runtime
-不会自动按当前 Session 工作目录解析相对路径。
+不会自动按当前 Session 工作目录解析相对路径。所有写操作都必须显式传入
+`scope=global` 或 `scope=session`；省略 scope 会被拒绝，不会默认写入 Global。
 
 启用后的 binding 会在后续模型请求中恢复；Skill 缺失、失效或冲突时状态
 显示为 `unavailable`，并安全跳过。显式 `@skill` 仍然只作用于当前 Prompt，

@@ -41,7 +41,9 @@ The same Global and Session lifecycle is available through the `skill_registry`
 Runtime Tool. Use `name` as the stable identity. `path` must be an absolute,
 Server-visible local Skill directory containing `SKILL.md`; relative paths,
 URLs, and direct `SKILL.md` file paths are rejected. Use `scope: "session"`
-for operations bound to the current Session.
+for operations bound to the current Session. Mutation operations must explicitly provide
+`scope: "global"` or `scope: "session"`; omitting scope is rejected instead of silently
+writing a Session request into the Global registry.
 
 See [Application](../modules/nexum-application.md), [Client](../modules/nexum-client.md),
 and [Events](events.md).

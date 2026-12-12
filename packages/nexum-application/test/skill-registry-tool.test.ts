@@ -74,6 +74,29 @@ test("skill_registry Tool rejects Session Skill paths that are not absolute", as
   expect(await registry.listFor?.({ namespace: "session", sessionID: session.sessionID })).toEqual([])
 })
 
+test("skill_registry Tool requires an explicit scope for mutations", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-scope-required-skill-tool-"))
+  const source = join(root, "review")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "---\nname: review\ndescription: review source\n---\nReview")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: root })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry })
+
+  const result = await tools.port.execute({
+    sessionID: session.sessionID,
+    toolName: "skill_registry",
+    action: "skill_registry",
+    resource: "skill_registry",
+    input: { operation: "register", name: "review", path: source },
+  })
+
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain("必须显式指定 scope")
+  expect(await registry.list()).toEqual([])
+})
+
 test("skill_registry Tool reports a safe reason when a source is invalid", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-invalid-skill-tool-"))
   const source = join(root, "invalid")
