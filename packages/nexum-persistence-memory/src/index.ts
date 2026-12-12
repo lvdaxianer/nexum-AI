@@ -18,5 +18,6 @@ export { createInMemoryIdempotencyStore } from "@nexum/persistence/internal/idem
 export { createInMemorySkillRegistrationStore } from "@nexum/persistence/internal/skill-registration-store"
 export { createInMemorySessionToolBindingStore } from "@nexum/persistence/internal/session-tool-binding-store"
 export { createInMemorySessionSkillBindingStore } from "@nexum/persistence/internal/session-skill-binding-store"
+export { createInMemorySkillMetadataStore } from "@nexum/persistence/internal/skill-metadata-store"
 export { createInMemoryLocaleStore } from "@nexum/persistence/internal/locale-store"
 export { createInMemorySubagentStore } from "@nexum/persistence/internal/subagent-store"

@@ -766,6 +766,7 @@ test("copies parent history for fork and enforces depth", async () => {
   const fixture = createFixture()
   const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
   const messageStore = createInMemoryMessageStore()
+  const forkedSessions: string[] = []
   await messageStore.save(parent.sessionID, [{ role: "user", content: "context" }])
   const forkCoordinator = createNexumSubagentCoordinator({
     store: fixture.store,
@@ -773,9 +774,13 @@ test("copies parent history for fork and enforces depth", async () => {
     messageStore,
     events: { publish: async () => undefined },
     maxDepth: 1,
+    forkSession: async (sourceSessionID, targetSessionID) => {
+      forkedSessions.push(`${sourceSessionID}:${targetSessionID}`)
+    },
   })
   const receipt = await forkCoordinator.fork({ parentSessionID: parent.sessionID, name: "fork", text: "continue context" })
   expect(await messageStore.load(receipt.childSessionID)).toEqual([{ role: "user", content: "context" }])
+  expect(forkedSessions).toEqual([`${parent.sessionID}:${receipt.childSessionID}`])
   const child = await fixture.store.get(receipt.childSessionID)
   await expect(forkCoordinator.spawn({ parentSessionID: child!.childSessionID, name: "nested", text: "too deep" })).rejects.toMatchObject({ code: "depth_exceeded" })
 })

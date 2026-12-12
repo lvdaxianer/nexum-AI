@@ -1,5 +1,5 @@
 import type { PermissionPort, ToolRequest } from "./index.js"
-import type { NexumSessionSkillBinding, NexumSkillRegistry, NexumSkillSummary, NexumSkillToolDeclaration } from "./skill-registry.js"
+import type { NexumSessionSkillBinding, NexumSkillOwner, NexumSkillRegistry, NexumSkillSummary, NexumSkillToolDeclaration } from "./skill-registry.js"
 
 /** Skill mention 在原始用户输入中的位置。 */
 export interface NexumSkillMention {
@@ -150,7 +150,7 @@ async function resolveSkillPrompt(
 ): Promise<NexumSkillPrompt> {
   // 只消费调用方提交的结构化引用，普通文本中的 @skill 不参与激活。
   const explicit = deduplicateReferences(input.skills ?? [])
-  const summaries = await options.registry.list()
+  const summaries = await visibleSkillSummaries(options.registry, input.sessionID)
   const attachments: NexumSkillAttachment[] = []
   const explicitIDs = new Set(explicit.map((reference) => reference.id))
   // 显式引用优先，保证用户本轮提供的 mention 元数据不会被 Session binding 覆盖。
@@ -233,7 +233,7 @@ async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAtt
   if (summary && summary.status !== "ready" && input.ignoreUnavailable) return undefined
   assertSkillReady(summary, id)
   if (input.source === "explicit") await requestSkillPermission(input.options.permission, input.sessionID, id)
-  const skill = await input.options.registry.get(id)
+  const skill = await getVisibleSkill(input.options.registry, input.sessionID, summary!)
   if (!skill && input.ignoreUnavailable) return undefined
   assertSkillReadable(skill, id)
   // 只读取主说明文件，附加 references/scripts 仍由 Skill 自己声明和引导。
@@ -246,6 +246,19 @@ async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAtt
     source: input.source,
     mention: input.mention,
   }
+}
+
+async function visibleSkillSummaries(registry: NexumSkillRegistry, sessionID: string): Promise<readonly NexumSkillSummary[]> {
+  const global = await registry.list()
+  const session = await registry.listFor?.({ namespace: "session", sessionID }) ?? []
+  const merged = new Map(global.map((summary) => [summary.id, summary]))
+  session.forEach((summary) => merged.set(summary.id, summary))
+  return [...merged.values()]
+}
+
+async function getVisibleSkill(registry: NexumSkillRegistry, sessionID: string, summary: NexumSkillSummary): Promise<Awaited<ReturnType<NexumSkillRegistry["get"]>>> {
+  const owner: NexumSkillOwner = summary.namespace === "session" ? { namespace: "session", sessionID } : { namespace: "global" }
+  return owner.namespace === "session" && registry.getFor ? registry.getFor(owner, summary.id) : registry.get(summary.id)
 }
 
 /**

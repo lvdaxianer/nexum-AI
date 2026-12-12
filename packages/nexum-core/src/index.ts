@@ -30,6 +30,12 @@ export {
   type NexumSkillStatus,
   type NexumSkillSummary,
   type NexumSkillToolDeclaration,
+  type NexumSkillNamespace,
+  type NexumSkillOwner,
+  type NexumSkillMetadata,
+  type NexumSkillMetadataQuery,
+  type NexumSkillMetadataStore,
+  type NexumManagedSkillSource,
   type NexumSessionToolBinding,
   type NexumSessionToolBindingStatus,
   type NexumSessionToolBindingStore,
@@ -428,6 +434,13 @@ export interface NexumSessionCreateInput {
   readonly sessionPrompt?: string | null
   readonly modelSnapshot?: NexumModelSnapshot
   readonly extensionContext?: NexumSessionExtensionContext
+  readonly sessionSkills?: readonly NexumSessionSkillSourceInput[]
+}
+
+/** Session 创建时初始化私有 Skill 的来源或全局 Skill ID。 */
+export interface NexumSessionSkillSourceInput {
+  readonly skillID?: string
+  readonly address?: string
 }
 
 /** Nexum Session 的可变展示元数据。 */

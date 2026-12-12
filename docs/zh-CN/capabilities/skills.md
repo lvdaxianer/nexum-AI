@@ -42,6 +42,11 @@ Application 负责把 Integration 的 `NexumSkillSource` 和 Persistence 的注�
 
 服务首次加载且没有已有注册记录时，会扫描配置的 roots，将其中所有一级子目录作为候选并持久化发现结果；后续启动会恢复已持久化的源地址并重新校验。默认独立服务入口的 root 是当前工作目录下的 `skills/`。
 
+配置 `skillRoot` 后，内置 Skill 可以从 `global/builtin` 发现，会话私有
+Skill 位于 `sessions/<sessionID>/skills`。注册的全局地址仍由调用方管理，
+内部元数据只保存其路径，不会通过 API 返回。元数据索引保存 Skill ID、描述、
+摘要、状态、摘要 digest 和受控路径；列表和目录注入只读元数据，真正激活时才读取 Skill 文件。
+
 运行期间新加入 root 的 Skill 目录不会被自动监听或自动发现。外部产品应在新增 Skill 后调用地址注册接口；重复注册同一规范化地址是幂等的。配置 root 直接子目录归类为 `builtin`，只能通过删除源目录操作移除；外部地址归类为 `registered`，取消注册只删除注册记录和 Registry 条目，不删除 Skill 源目录。删除源目录只允许操作配置 root 的真实直接子目录，不允许删除 root 本身、root 外目录或符号链接。
 
 ```text
@@ -55,24 +60,32 @@ Skill 源文件：外部取消注册不会删除；内置删除操作会删除�
 ## 3. 全局 Skill 与 Session Skill
 
 全局 Skill Registry 以 Runtime 为范围，负责发现、校验和管理可用 Skill
-源。Session binding 是另一层、以 Session 为范围的选择，只能选择全局中
-状态为 `ready` 的 Skill。它只保存 `sessionID`、`skillID`、最近一次
-`skillDigest`、`status` 和 `updatedAt`，不会创建第二份 Skill 源，也没有
-项目级作用域。
+源。会话私有 Skill 也复用同一个 Registry 契约，但源文件会被复制到
+`<skillRoot>/sessions/<sessionID>/skills/<skillID>`，并通过元数据归属于该
+Session；后续激活不再依赖调用方原始路径。Session binding 仍保存
+`sessionID`、`skillID`、最近一次 `skillDigest`、`status` 和 `updatedAt`。
 
 可以通过以下 Session 控制接口查看和修改选择：
 
 ```http
 GET /api/nexum/session/{sessionID}/skills
+POST /api/nexum/session/{sessionID}/skills
 PUT /api/nexum/session/{sessionID}/skills/{skillID}
+PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-启用 Session Skill 时，系统先确认全局摘要为 `ready`，再为该 Session
-执行 `skill.use` 权限判断。启用后的 binding 会在后续模型请求中恢复，并
-以 `source: session` 自动注入；全局 Skill 缺失、失效或冲突时状态显示为
-`unavailable`，并安全跳过。显式 `@skill` 仍然只作用于当前 Prompt，保留
-mention 元数据；两种来源命中同一个 Skill 时显式引用优先，不能重复激活。
+`POST` 和创建 Session 时的 `sessionSkills` 数组元素必须二选一提供
+`skillID` 或 `address`。前者复制当前全局 Skill，后者扫描并复制本地源，
+两者都会写入 Session 私有元数据并执行 `skill.use` 权限判断。`PATCH` 原子
+替换私有副本并保留 binding；`DELETE` 删除 binding 和私有源；`PUT` 保留为
+只启用全局 Skill 的兼容接口，不创建私有副本。全局和会话的增删改查也可
+通过 `skill_registry` Runtime Tool 完成，传入 `scope=session` 即绑定当前会话。
+
+启用后的 binding 会在后续模型请求中恢复；Skill 缺失、失效或冲突时状态
+显示为 `unavailable`，并安全跳过。显式 `@skill` 仍然只作用于当前 Prompt，
+保留 mention 元数据；两种来源命中同一个 Skill 时，会话私有 Skill 优先，
+不能重复激活。
 
 ## 4. 显式激活
 
@@ -102,7 +115,7 @@ tools:
 Session Skill binding 和 Session Tool binding 都只持久化安全元数据，不保存
 函数、Skill 原文、连接对象或凭据。每次模型请求前，Runtime 会把当前
 Session binding 与全局 Registry reconcile，再合并有效的 Session Tool 与全局
-Tool；同名时全局 Tool 优先。Skill 从 `A/B/C` 更新为 `A/D` 后，下一次请求
+Tool；同名时 Session Tool 优先。Skill 从 `A/B/C` 更新为 `A/D` 后，下一次请求
 立即看到 `A/D`，历史消息不需要改写。
 
 完整的 local、MCP、HTTP Provider 示例见 [Skill Session Tool 案例](../examples/session-tool-runtime.md)。
@@ -111,7 +124,11 @@ Tool；同名时全局 Tool 优先。Skill 从 `A/B/C` 更新为 `A/D` 后，下
 
 页面加载 Skill 列表后支持 `@` 建议、选择和已附加 chip；发送 Prompt 后根据 `skill.activated` 或 `skill.failed` 更新运行时间线。校验失败保留诊断，并允许 refresh；内置显示“删除 Skill”，外部显示“取消注册”，两者都要确认且失败后保留可操作行。
 
-对应 HTTP 操作包括列表、详情、注册、刷新、校验、激活、取消注册和删除内置源目录。外部项目新增 Skill 时提交 `{ "address": "/path/to/skill" }` 到 `POST /api/nexum/skills/register`；内置取消注册返回 `NEXUM_SKILL_BUILTIN`，外部删除源目录返回 `NEXUM_SKILL_SOURCE_NOT_REMOVABLE`；端点字段与错误码见 [Nexum HTTP API](../../../apis/zh-CN/nexum.md)。
+对应 HTTP 操作包括列表、详情、注册、更新、刷新、校验、激活、取消注册、
+删除全局源和会话 Skill 增删改。外部项目新增全局 Skill 时提交
+`{ "address": "/path/to/skill" }` 到 `POST /api/nexum/skills/register`；
+会话新增 Skill 时提交到 `POST /api/nexum/session/{sessionID}/skills`，服务端
+会复制到受控目录；端点字段与错误码见 [Nexum HTTP API](../../../apis/zh-CN/nexum.md)。
 
 ## 7. 相关入口
 

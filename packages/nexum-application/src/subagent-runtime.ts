@@ -26,6 +26,7 @@ export interface NexumSubagentRuntimeOptions {
   readonly maxRecoveryAttempts?: number
   readonly responseWindowMs?: number
   readonly maxMissedAttempts?: number
+  readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
 }
 
 /** 组合 Core coordinator，并把实际模型执行延迟到 Coding Loop 完成创建后。 */
@@ -40,6 +41,7 @@ export function createNexumSubagentRuntime(options: NexumSubagentRuntimeOptions)
     responseWindowMs: options.responseWindowMs,
     maxMissedAttempts: options.maxMissedAttempts,
     ...(options.permission ? { permissions: options.permission } : {}),
+    ...(options.forkSession ? { forkSession: options.forkSession } : {}),
     runner: {
       sessions: options.sessions,
       run: (input) => options.codingLoop().run(input),

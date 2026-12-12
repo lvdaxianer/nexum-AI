@@ -56,21 +56,25 @@ of storage and runtime composition.
 | Prompt/Continue/Cancel | Start, resume, or cancel a run |
 | Events | Deliver ordered Session events over SSE |
 | Permission/Question | Expose pending items and replies |
-| Skill | Expose global discovery, registration, refresh, validation, removal, and per-Session list/enable/disable |
+| Skill | Expose global discovery, registration, update, refresh, validation, removal, and Session-private add/update/delete |
 
 Session Skill routes operate on the selected Session only:
 
 ```text
 GET    /api/nexum/session/{sessionID}/skills
+POST   /api/nexum/session/{sessionID}/skills
 PUT    /api/nexum/session/{sessionID}/skills/{skillID}
+PATCH  /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-The enable route reuses the Application `skill.use` permission boundary and
-returns safe Skill metadata with the binding status. Server never returns Skill
-source text or credentials. A binding is not a global registration: deleting a
-Session removes its binding, while the global Skill remains available to other
-Sessions.
+The `POST` route accepts exactly one of `skillID` or `address`; an address is
+copied into the Session-controlled Skill directory before metadata is stored.
+`PATCH` atomically replaces a private source and `DELETE` removes the private
+source and binding. `PUT` enables a Global Skill for compatibility. All routes
+reuse the Application `skill.use` permission boundary and return safe Skill
+metadata with binding status. Server never returns Skill source text,
+credentials, or managed absolute paths.
 
 When a capability is loaded asynchronously, Server returns what is available
 now. Client code should refresh the matching list or item when its update event

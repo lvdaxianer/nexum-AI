@@ -6,32 +6,38 @@ import {
   type NexumSkillPackage,
   type NexumSkillRegistration,
   type NexumSkillRegistrationStore,
+  type NexumSkillMetadataStore,
+  type NexumSkillMetadata,
+  type NexumSkillOwner,
   type NexumSkillRegistry,
   type NexumSkillSource,
   type NexumSkillSourceKind,
   type NexumSkillSummary,
 } from "@nexum/core"
 import { createFileSkillRegistrationStore } from "@nexum/persistence-file"
-import { createInMemorySkillRegistrationStore } from "@nexum/persistence-memory"
+import { createInMemorySkillMetadataStore, createInMemorySkillRegistrationStore } from "@nexum/persistence-memory"
 import { createLocalSkillSource } from "@nexum/integrations"
 
 /** Skill Registry 的可替换来源和注册存储配置。 */
 export interface NexumSkillRegistryOptions {
   readonly roots?: readonly string[]
+  readonly skillRoot?: string
   readonly maxFileBytes?: number
   readonly filePath?: string
   readonly source?: NexumSkillSource
   readonly registrationStore?: NexumSkillRegistrationStore
+  readonly metadataStore?: NexumSkillMetadataStore
 }
 
 const localSourceType = "local-directory" as const
 
 /** 创建只负责 Skill 应用生命周期的 Registry。 */
 export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): NexumSkillRegistry {
-  const source = options.source ?? createLocalSkillSource({ roots: options.roots ?? [], maxFileBytes: options.maxFileBytes })
+  const source = options.source ?? createLocalSkillSource({ roots: options.roots ?? [], skillRoot: options.skillRoot, maxFileBytes: options.maxFileBytes })
   const registrationsStore = options.registrationStore ?? (options.filePath
     ? createFileSkillRegistrationStore({ filePath: options.filePath })
     : createInMemorySkillRegistrationStore())
+  const metadataStore = options.metadataStore ?? createInMemorySkillMetadataStore()
   let candidates = new Map<string, NexumSkillCandidate>()
   let registrations = new Map<string, NexumSkillRegistration>()
   let loaded: Promise<void> | undefined
@@ -44,6 +50,148 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     get: async (id) => getSkill(id),
     unregister: (id) => runExclusive(() => unregisterSkill(id)),
     remove: (id) => runExclusive(() => removeSkill(id)),
+    listFor: (owner) => listOwned(owner),
+    getFor: (owner, id) => getOwned(owner, id),
+    registerFor: (owner, address, skillID) => runExclusive(() => registerOwned(owner, address, skillID)),
+    update: (id, address) => runExclusive(() => updateSkill(id, address)),
+    updateFor: (owner, id, address) => runExclusive(() => updateOwned(owner, id, address)),
+    copySession: (sourceSessionID, targetSessionID) => runExclusive(() => copySession(sourceSessionID, targetSessionID)),
+    unregisterFor: (owner, id) => runExclusive(() => unregisterOwned(owner, id)),
+    removeFor: (owner, id) => runExclusive(() => removeOwned(owner, id)),
+    copyFor: (owner, id) => runExclusive(() => copyOwned(owner, id)),
+  }
+
+  async function registerOwned(owner: NexumSkillOwner, address: string, skillID?: string): Promise<NexumSkillSummary> {
+    if (owner.namespace === "global") return registerSource(address)
+    const managed = source.managed
+    if (!managed || !metadataStore) throw new Error("Session Skill managed root 未配置")
+    const target = await managed.copyToManaged(owner, address, skillID)
+    const candidate = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    const summary = copyOwnedSummary(candidate, owner)
+    await metadataStore.upsert(toMetadata(summary, target))
+    return summary
+  }
+
+  async function listOwned(owner: NexumSkillOwner): Promise<readonly NexumSkillSummary[]> {
+    if (owner.namespace === "global") return listSkills()
+    if (!metadataStore) return []
+    return (await metadataStore.list(owner)).map(copyMetadataSummary).sort(compareSummary)
+  }
+
+  async function getOwned(owner: NexumSkillOwner, id: string): Promise<NexumSkillPackage | undefined> {
+    if (owner.namespace === "global") return getSkill(id)
+    if (!metadataStore) return undefined
+    const metadata = await metadataStore.get(owner, id)
+    if (!metadata || metadata.status !== "ready") return undefined
+    const candidate = await source.scan({
+      address: metadata.path,
+      sourceType: localSourceType,
+      ...(metadata.sourceKind ? { sourceKind: metadata.sourceKind } : {}),
+      skillID: metadata.id,
+      registeredAt: metadata.registeredAt ?? metadata.updatedAt,
+      updatedAt: metadata.updatedAt,
+    })
+    return { ...copyOwnedSummary(candidate, owner), read: candidate.read }
+  }
+
+  async function unregisterOwned(owner: NexumSkillOwner, id: string): Promise<void> {
+    if (owner.namespace === "global") return unregisterSkill(id)
+    if (!metadataStore) throw new Error("Session Skill managed root 未配置")
+    await metadataStore.remove(owner, id)
+  }
+
+  async function removeOwned(owner: NexumSkillOwner, id: string): Promise<void> {
+    if (owner.namespace === "global") return removeSkill(id)
+    const managed = source.managed
+    if (!managed || !metadataStore) throw new Error("Session Skill managed root 未配置")
+    await managed.removeOwned(owner, id)
+    await metadataStore.remove(owner, id)
+  }
+
+  async function copyOwned(owner: NexumSkillOwner, id: string): Promise<NexumSkillSummary> {
+    if (owner.namespace === "global") return getSummaryOrThrow(id)
+    const managed = source.managed
+    if (!managed || !metadataStore) throw new Error("Session Skill managed root 未配置")
+    await ensureLoaded()
+    const candidate = candidates.get(id)
+    if (!candidate) throw new Error("Skill 不存在")
+    const target = await managed.copyToManaged(owner, candidate.address, id)
+    const copied = await source.scan({ address: target, sourceType: localSourceType, sourceKind: "registered", skillID: id, registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    const summary = copyOwnedSummary(copied, owner)
+    await metadataStore.upsert(toMetadata(summary, target))
+    return summary
+  }
+
+  async function updateSkill(id: string, address: string): Promise<NexumSkillSummary> {
+    await ensureLoaded()
+    const current = candidates.get(id)
+    if (!current) throw new Error("Skill 不存在")
+    if (current.sourceKind === "builtin") throw new NexumSkillRegistryError("builtin", "内置 Skill 不能通过注册接口更新")
+    const normalizedAddress = source.normalizeAddress(address)
+    const inspected = await source.scan({
+      address: normalizedAddress,
+      sourceType: localSourceType,
+      sourceKind: "registered",
+      registeredAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })
+    if (inspected.id !== id) throw new Error("更新后的 Skill ID 必须保持不变")
+    if (current.address === normalizedAddress) return registerSource(normalizedAddress)
+
+    const previous = registrations.get(current.address)
+    if (!previous) throw new Error("Skill 注册记录不存在")
+    await removeRegistrations([current.address])
+    registrations.delete(current.address)
+    try {
+      return await registerSource(normalizedAddress)
+    } catch (error) {
+      registrations.delete(normalizedAddress)
+      await registrationsStore.remove(normalizedAddress).catch(() => {})
+      registrations.set(previous.address, previous)
+      await restoreRegistrations([previous])
+      await refreshSkills().catch(() => {})
+      throw error
+    }
+  }
+
+  async function updateOwned(owner: NexumSkillOwner, id: string, address: string): Promise<NexumSkillSummary> {
+    if (owner.namespace === "global") return updateSkill(id, address)
+    return registerOwned(owner, address, id)
+  }
+
+  async function copySession(sourceSessionID: string, targetSessionID: string): Promise<void> {
+    if (!metadataStore || !source.managed) return
+    const sourceOwner = { namespace: "session" as const, sessionID: sourceSessionID }
+    const targetOwner = { namespace: "session" as const, sessionID: targetSessionID }
+    const entries = await metadataStore.list(sourceOwner)
+    await metadataStore.deleteSession(targetSessionID)
+    const copied: string[] = []
+    try {
+      await entries.reduce(async (pending, metadata) => {
+        await pending
+        const target = await source.managed!.copyToManaged(targetOwner, metadata.path, metadata.id)
+        copied.push(metadata.id)
+        const candidate = await source.scan({
+          address: target,
+          sourceType: localSourceType,
+          sourceKind: "registered",
+          skillID: metadata.id,
+          registeredAt: metadata.registeredAt,
+          updatedAt: new Date().toISOString(),
+        })
+        await metadataStore.upsert(toMetadata(copyOwnedSummary(candidate, targetOwner), target))
+      }, Promise.resolve())
+    } catch (error) {
+      await Promise.all(copied.map((id) => source.managed!.removeOwned(targetOwner, id)))
+      await metadataStore.deleteSession(targetSessionID)
+      throw error
+    }
+  }
+
+  async function getSummaryOrThrow(id: string): Promise<NexumSkillSummary> {
+    const summary = (await listSkills()).find((item) => item.id === id)
+    if (!summary) throw new Error("Skill 不存在")
+    return summary
   }
 
   async function registerSource(address: string): Promise<NexumSkillSummary> {
@@ -74,6 +222,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
       ? [...candidates.values()].filter((candidate) => !refreshedAddresses.has(candidate.address))
       : []
     candidates = groupCandidates([...untouched, ...byAddress.values()])
+    await persistGlobalMetadata([...candidates.values()])
     const updated = updateRegistrations(registrations, [...byAddress.values()])
     registrations = updated
     await Promise.all(
@@ -143,11 +292,27 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
     if (loaded) return loaded
     loaded = registrationsStore.list().then(async (items) => {
       registrations = new Map(items.map((registration) => [registration.address, normalizeRegistration(registration, sourceKindForAddress(registration.address, registration))]))
-      if (registrations.size > 0) return
+      if (registrations.size > 0) {
+        const metadata = await metadataStore?.list({ namespace: "global" }) ?? []
+        if (metadata.length > 0) {
+          candidates = new Map(metadata.map((item) => [item.id, candidateFromMetadata(item)]))
+          return
+        }
+        const discovered = await Promise.all(
+          [...registrations.values()].map(async (registration) => withSourceKind(
+            await source.scan(registration),
+            registration.sourceKind ?? sourceKindForAddress(registration.address),
+          )),
+        )
+        candidates = groupCandidates(discovered)
+        await persistGlobalMetadata([...candidates.values()])
+        return
+      }
       const discovered = (await source.discover()).map((candidate) => withSourceKind(candidate, candidate.sourceKind ?? sourceKindForAddress(candidate.address)))
       registrations = new Map(discovered.map((candidate) => [candidate.address, createRegistration(candidate.address, undefined, candidate.sourceKind ?? sourceKindForAddress(candidate.address))]))
       await Promise.all([...registrations.values()].map((registration) => registrationsStore.save(registration)))
       candidates = groupCandidates(discovered)
+      await persistGlobalMetadata([...candidates.values()])
     })
     return loaded
   }
@@ -246,6 +411,27 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   async function verifySkillIdentity(id: string, registration: NexumSkillRegistration): Promise<void> {
     const current = await source.scan(registration)
     if (current.id !== id) throw new NexumSkillRegistryError("source_not_removable", "Skill 源目录与当前 ID 不匹配")
+  }
+
+  async function persistGlobalMetadata(values: readonly NexumSkillCandidate[]): Promise<void> {
+    if (!metadataStore) return
+    await Promise.all(values.map((candidate) => metadataStore.upsert(toMetadata(copySummary(candidate), candidate.address))))
+  }
+
+  function candidateFromMetadata(metadata: NexumSkillMetadata): NexumSkillCandidate {
+    const registration: NexumSkillRegistration = {
+      address: metadata.path,
+      sourceType: localSourceType,
+      sourceKind: metadata.sourceKind,
+      skillID: metadata.id,
+      registeredAt: metadata.registeredAt,
+      updatedAt: metadata.updatedAt,
+    }
+    return {
+      ...copyMetadataSummary(metadata),
+      address: metadata.path,
+      read: async (relativePath) => (await source.scan(registration)).read(relativePath),
+    }
   }
 }
 
@@ -357,9 +543,33 @@ function copySummary(candidate: NexumSkillCandidate): NexumSkillSummary {
       : {}),
     ...(candidate.sourceType ? { sourceType: candidate.sourceType } : {}),
     sourceKind: candidate.sourceKind ?? "registered",
+    ...(candidate.namespace ? { namespace: candidate.namespace } : {}),
+    ...(candidate.sessionID ? { sessionID: candidate.sessionID } : {}),
     ...(candidate.registeredAt ? { registeredAt: candidate.registeredAt } : {}),
     ...(candidate.updatedAt ? { updatedAt: candidate.updatedAt } : {}),
   }
+}
+
+function copyOwnedSummary(candidate: NexumSkillCandidate, owner: NexumSkillOwner): NexumSkillSummary {
+  return { ...copySummary(candidate), namespace: owner.namespace, ...(owner.namespace === "session" ? { sessionID: owner.sessionID } : {}) }
+}
+
+function toMetadata(summary: NexumSkillSummary, path: string): NexumSkillMetadata {
+  const now = new Date().toISOString()
+  return {
+    ...summary,
+    path,
+    namespace: summary.namespace ?? "global",
+    sourceKind: summary.sourceKind ?? "registered",
+    registeredAt: summary.registeredAt ?? now,
+    updatedAt: summary.updatedAt ?? now,
+    ...(summary.namespace === "session" ? { sessionID: summary.sessionID } : {}),
+  }
+}
+
+function copyMetadataSummary(metadata: NexumSkillMetadata): NexumSkillSummary {
+  const { path: _path, ...summary } = metadata
+  return { ...summary, files: [...summary.files], diagnostics: [...summary.diagnostics], ...(summary.toolDeclarations ? { toolDeclarations: summary.toolDeclarations.map((item) => ({ providerID: item.providerID, names: [...item.names] })) } : {}) }
 }
 
 function compareSummary(left: NexumSkillSummary, right: NexumSkillSummary): number {

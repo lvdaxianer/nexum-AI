@@ -15,3 +15,5 @@ export { createFileSessionToolBindingStore, createInMemorySessionToolBindingStor
 export type { FileSessionToolBindingStoreOptions } from "./session-tool-binding-store.ts"
 export { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"
 export type { FileSessionSkillBindingStoreOptions } from "./session-skill-binding-store.ts"
+export { createFileSkillMetadataStore, createInMemorySkillMetadataStore } from "./skill-metadata-store.ts"
+export type { FileSkillMetadataStoreOptions } from "./skill-metadata-store.ts"

@@ -637,6 +637,12 @@ export type NexumSessionCreateInput = {
   readonly sessionPrompt?: string | null
   readonly modelSnapshot?: NexumModelSnapshot
   readonly extensionContext?: NexumSessionExtensionContext
+  readonly sessionSkills?: readonly NexumSessionSkillSourceInput[]
+}
+
+export type NexumSessionSkillSourceInput = {
+  readonly skillID?: string
+  readonly address?: string
 }
 
 export type NexumSessionUpdateInput = {
@@ -869,6 +875,8 @@ export type NexumSkill = {
   readonly diagnostics: readonly string[]
   readonly sourceType?: "local-directory"
   readonly sourceKind?: "builtin" | "registered"
+  readonly namespace?: "global" | "session"
+  readonly sessionID?: string
   readonly registeredAt?: string
   readonly updatedAt?: string
 }
@@ -994,6 +1002,10 @@ export type NexumSkillRegistryUpdateEventData = {
 }
 
 export type NexumSkillRegisterInput = {
+  readonly address: string
+}
+
+export type NexumSkillUpdateInput = {
   readonly address: string
 }
 

@@ -91,6 +91,8 @@ test("exposes Nexum-managed Skill registry operations without shell discovery", 
     operation: "register",
     address: "/workspace/skills/metric-view-lifecycle",
   })).toMatchObject({ action: "skill.manage", resource: "/workspace/skills/metric-view-lifecycle" })
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "add", scope: "session", address: "/tmp/skill" })).toMatchObject({ action: "skill.manage" })
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "update", id: skill.id, address: "/tmp/skill-v2" })).toMatchObject({ action: "skill.manage" })
   expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "list" })).toMatchObject({
     action: "skill.read",
     resource: "skills",
@@ -103,6 +105,7 @@ test("exposes Nexum-managed Skill registry operations without shell discovery", 
     action: "skill.manage",
     resource: skill.id,
   })
+  expect(normalizeNexumToolRequest(session.sessionID, "skill_registry", { operation: "delete", id: skill.id })).toMatchObject({ action: "skill.manage" })
 
   const registered = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "skill_registry", {
     operation: "register",

@@ -64,7 +64,7 @@ test("does not load a Skill Tool Provider until catalog resolution", async () =>
   expect(calls).toEqual(["session-a:dip:dx_create_dip"])
 })
 
-test("merges global and Session Tools with global precedence and isolation", async () => {
+test("merges global and Session Tools with Session precedence and isolation", async () => {
   const calls: string[] = []
   const globalCalls: string[] = []
   const globalTool: ToolPort = { async execute(request) { globalCalls.push(`${request.sessionID}:${request.toolName}`); return { ok: true, output: "global" } } }
@@ -85,10 +85,10 @@ test("merges global and Session Tools with global precedence and isolation", asy
 
   expect(catalogA.definitions.map((definition) => definition.name)).toEqual(["shared", "session_tool"])
   expect(catalogB.definitions.map((definition) => definition.name)).toEqual(["shared"])
-  await expect(runtime.port.execute({ sessionID: "session-a", toolName: "shared", action: "shared", resource: "shared", input: {} })).resolves.toMatchObject({ output: "global" })
+  await expect(runtime.port.execute({ sessionID: "session-a", toolName: "shared", action: "shared", resource: "shared", input: {} })).resolves.toMatchObject({ output: "shared" })
   await expect(runtime.port.execute({ sessionID: "session-a", toolName: "session_tool", action: "session_tool", resource: "session_tool", input: {} })).resolves.toMatchObject({ output: "session_tool" })
   await expect(runtime.port.execute({ sessionID: "session-b", toolName: "session_tool", action: "session_tool", resource: "session_tool", input: {} })).resolves.toMatchObject({ ok: false })
-  expect(globalCalls).toEqual(["session-a:shared"])
+  expect(globalCalls).toEqual([])
 })
 
 test("reconciles added and removed Skill Tools before the next catalog", async () => {
@@ -202,4 +202,29 @@ test("DIX-only catalog does not expose or execute Host Tools", async () => {
     traceId: "trace-dix",
     workflowId: "workflow-dix",
   }))
+})
+
+test("forks Tool binding metadata without copying executable bindings", async () => {
+  const store = createInMemorySessionToolBindingStore()
+  const calls: string[] = []
+  await store.replace("session-a", [{
+    sessionID: "session-a",
+    skillID: "dip",
+    providerID: "dix",
+    names: ["shared"],
+    skillDigest: "digest-shared",
+    revision: 1,
+    status: "active",
+    updatedAt: "2026-12-12T00:00:00.000Z",
+  }])
+  const runtime = createNexumSessionToolRuntime({
+    registry: registryFor("dip", []),
+    store,
+    globalTool: { async execute() { return { ok: true, output: "global" } } },
+  })
+
+  await runtime.fork("session-a", "session-b")
+
+  expect(await store.list("session-b")).toMatchObject([{ sessionID: "session-b", skillID: "dip" }])
+  expect(calls).toEqual([])
 })

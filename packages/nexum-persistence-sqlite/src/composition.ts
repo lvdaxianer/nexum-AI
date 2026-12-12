@@ -15,6 +15,7 @@ import {
   createSqliteRolePromptStore,
   createSqliteSessionStore,
   createSqliteSkillRegistrationStore,
+  createSqliteSkillMetadataStore,
   createSqliteSessionSkillBindingStore,
   createSqliteSessionToolBindingStore,
   createSqliteSubagentStore,
@@ -53,6 +54,7 @@ function composeSqlitePersistence(database: NexumSqliteDatabase, initialLocale: 
     permissionPolicyStore: createSqlitePermissionPolicyStore(database.database),
     memory: createSqliteMemory(database.database),
     skillRegistrationStore: createSqliteSkillRegistrationStore(database.database),
+    skillMetadataStore: createSqliteSkillMetadataStore(database.database),
     sessionSkillBindingStore: createSqliteSessionSkillBindingStore(database.database),
     sessionToolBindingStore: createSqliteSessionToolBindingStore(database.database),
     mcpConfigStore: createSqliteMcpServerConfigStore(database.database),
@@ -60,7 +62,7 @@ function composeSqlitePersistence(database: NexumSqliteDatabase, initialLocale: 
     subagentStore: createSqliteSubagentStore(database.database),
     atomicDelete: async (sessionID) => {
       database.transaction(() => {
-        database.database.query("DELETE FROM nexum_record WHERE (namespace IN ('session', 'message') AND record_key = $sessionID) OR (namespace IN ('interaction', 'execution', 'session-tool-binding', 'session-skill-binding', 'subagent') AND (record_key = $sessionID OR json_extract(payload, '$.sessionID') = $sessionID OR json_extract(payload, '$.parentSessionID') = $sessionID))").run({ $sessionID: sessionID })
+        database.database.query("DELETE FROM nexum_record WHERE (namespace IN ('session', 'message') AND record_key = $sessionID) OR (namespace IN ('interaction', 'execution', 'session-tool-binding', 'session-skill-binding', 'skill-metadata', 'subagent') AND (record_key = $sessionID OR json_extract(payload, '$.sessionID') = $sessionID OR json_extract(payload, '$.parentSessionID') = $sessionID OR record_key LIKE 'session:' || $sessionID || ':%'))").run({ $sessionID: sessionID })
         void eventHub.delete(sessionID)
       })
     },

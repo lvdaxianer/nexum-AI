@@ -46,6 +46,8 @@ export interface NexumSubagentCoordinatorOptions {
   readonly maxMissedAttempts?: number
   /** 子 Agent 使用的权限 Broker；请求只通过父 Session 事件和 scoped reply 暴露。 */
   readonly permissions?: Pick<NexumPermissionBroker, "list" | "reply" | "observe">
+  /** Fork 子 Session 后复制 Session 私有 Skill、Tool 等运行时元数据。 */
+  readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
 }
 
 /** 创建 Core 子代理协调器；激活只写入目录并异步运行，不阻塞父 Agent。 */
@@ -133,7 +135,10 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     let entryPersisted = false
     try {
       await assertParentAdmission(input.parentSessionID, admissionEpoch, input.signal)
-      if (kind === "fork") await options.messageStore.save(child.sessionID, await options.messageStore.load(parent.sessionID))
+      if (kind === "fork") {
+        await options.messageStore.save(child.sessionID, await options.messageStore.load(parent.sessionID))
+        await options.forkSession?.(input.parentSessionID, child.sessionID)
+      }
       await assertParentAdmission(input.parentSessionID, admissionEpoch, input.signal)
       const executionID = randomUUID()
       const timestamp = new Date().toISOString()

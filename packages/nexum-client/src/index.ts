@@ -28,6 +28,7 @@ import {
   type NexumResponse,
   type NexumSession,
   type NexumSessionCreateInput,
+  type NexumSessionSkillSourceInput,
   type NexumSessionContinueInput,
   type NexumSessionModeInput,
   type NexumSessionGoalModeInput,
@@ -44,6 +45,7 @@ import {
   type NexumSkillSourceDeleteResult,
   type NexumSkillRegisterInput,
   type NexumSkillRefreshInput,
+  type NexumSkillUpdateInput,
   type NexumSkill,
   type NexumSessionSkill,
   type NexumSessionSkillDisableResult,
@@ -109,6 +111,7 @@ export type {
   NexumResponse,
   NexumSession,
   NexumSessionCreateInput,
+  NexumSessionSkillSourceInput,
   NexumSessionContinueInput,
   NexumSessionModeInput,
   NexumSessionGoalModeInput,
@@ -129,6 +132,7 @@ export type {
   NexumSkillSourceDeleteResult,
   NexumSkillRegisterInput,
   NexumSkillRefreshInput,
+  NexumSkillUpdateInput,
   NexumSkill,
   NexumSessionSkill,
   NexumSessionSkillDisableResult,
@@ -329,6 +333,7 @@ export const Nexum = {
                   ...(input.name === undefined ? {} : { name: input.name }),
                   ...(input.mode === undefined ? {} : { mode: input.mode }),
                   ...(input.sessionPrompt === undefined ? {} : { sessionPrompt: input.sessionPrompt }),
+                  ...(input.sessionSkills === undefined ? {} : { sessionSkills: input.sessionSkills }),
                 }),
               }),
             list: () => request<readonly NexumSession[]>("/session"),
@@ -401,6 +406,16 @@ export const Nexum = {
                   `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`,
                   { method: "PUT", body: "{}" },
                 ),
+              add: (input: { readonly sessionID: string } & NexumSessionSkillSourceInput) =>
+                request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills`, {
+                  method: "POST",
+                  body: JSON.stringify({ ...(input.skillID ? { skillID: input.skillID } : {}), ...(input.address ? { address: input.address } : {}) }),
+                }),
+              update: (input: { readonly sessionID: string; readonly skillID: string; readonly address: string }) =>
+                request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ address: input.address }),
+                }),
               disable: (input: { readonly sessionID: string; readonly skillID: string }) =>
                 request<NexumSessionSkillDisableResult>(
                   `/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.skillID)}`,
@@ -505,6 +520,8 @@ export const Nexum = {
             list: () => request<readonly NexumSkill[]>("/skills"),
             detail: (input: { readonly id: string }) =>
               request<NexumSkill>(`/skills/${encodeURIComponent(input.id)}`),
+            update: (input: NexumSkillUpdateInput & { readonly id: string }) =>
+              request<NexumSkill>(`/skills/${encodeURIComponent(input.id)}`, { method: "PUT", body: JSON.stringify({ address: input.address }) }),
             register: (input: NexumSkillRegisterInput) =>
               request<NexumSkill>("/skills/register", { method: "POST", body: JSON.stringify(input) }),
             refresh: (input: NexumSkillRefreshInput = {}) =>

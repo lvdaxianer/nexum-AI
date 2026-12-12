@@ -35,6 +35,8 @@ import {
   type NexumRolePromptStore,
   type NexumSkillRegistration,
   type NexumSkillRegistrationStore,
+  type NexumSkillMetadata,
+  type NexumSkillMetadataStore,
   type NexumSessionSkillBinding,
   type NexumSessionSkillBindingStore,
   type NexumSessionToolBinding,
@@ -443,6 +445,30 @@ export function createSqliteSkillRegistrationStore(database: Database): NexumSki
   }
 }
 
+export function createSqliteSkillMetadataStore(database: Database): NexumSkillMetadataStore {
+  return {
+    async list(query) {
+      return readRecords<NexumSkillMetadata>(database, "skill-metadata")
+        .filter((metadata) => query?.namespace === undefined || metadata.namespace === query.namespace)
+        .filter((metadata) => query?.sessionID === undefined || metadata.sessionID === query.sessionID)
+    },
+    async get(owner, skillID) {
+      return readRecord<NexumSkillMetadata>(database, "skill-metadata", metadataKey(owner, skillID))
+    },
+    async upsert(metadata) {
+      writeRecord(database, "skill-metadata", metadataKey(metadata, metadata.id), metadata)
+    },
+    async remove(owner, skillID) {
+      deleteRecord(database, "skill-metadata", metadataKey(owner, skillID))
+    },
+    async deleteSession(sessionID) {
+      readRecords<NexumSkillMetadata>(database, "skill-metadata")
+        .filter((metadata) => metadata.sessionID === sessionID)
+        .forEach((metadata) => deleteRecord(database, "skill-metadata", metadataKey(metadata, metadata.id)))
+    },
+  }
+}
+
 export function createSqliteSessionToolBindingStore(database: Database): NexumSessionToolBindingStore {
   return {
     async list(sessionID) {
@@ -558,6 +584,10 @@ export function createSqliteMcpCredentialStore(database: Database): McpCredentia
 function mcpCredentialKey(serverID: string, serverScope?: McpServerScope): string {
   const scope = normalizeMcpServerScope(serverScope)
   return JSON.stringify([scope.kind, scope.kind === "session" ? scope.sessionID : "", serverID])
+}
+
+function metadataKey(owner: { readonly namespace: string; readonly sessionID?: string }, skillID: string): string {
+  return owner.namespace === "global" ? `global:${skillID}` : `session:${owner.sessionID}:${skillID}`
 }
 
 function sqliteCredentialStatus(credential: McpOAuthCredential | undefined): McpCredentialStatus {

@@ -79,6 +79,42 @@ test("exposes safe Skill management and activation routes", async () => {
   })
 })
 
+test("copies initial Session Skills into the controlled Session directory", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-skill-create-api-"))
+  temporaryDirectories.push(root)
+  const source = join(root, "source-skill")
+  const managedRoot = join(root, "managed")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "---\nname: private-review\ndescription: private review\n---\nReview")
+  const permission = createNexumPermissionBroker({ isGoalMode: async () => true })
+  const runtime = createEmbeddedRuntime({
+    skillRoot: managedRoot,
+    skillRoots: [],
+    permissionBroker: permission,
+    persistence: createMemoryPersistence(),
+  })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+
+  const response = await fetch(new URL("/api/nexum/session", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory: root, sessionSkills: [{ address: source }] }),
+  })
+  const body = (await response.json()) as { data: { id: string } }
+  const sessionID = body.data.id
+  const managedFile = join(managedRoot, "sessions", sessionID, "skills", "private-review", "SKILL.md")
+  const skillsResponse = await fetch(new URL(`/api/nexum/session/${sessionID}/skills`, server.url))
+
+  expect(response.status).toBe(200)
+  expect(await Bun.file(managedFile).exists()).toBe(true)
+  expect(await skillsResponse.json()).toMatchObject({ data: [{ skillID: "private-review", skill: { namespace: "session" } }] })
+
+  const deleted = await fetch(new URL(`/api/nexum/session/${sessionID}`, server.url), { method: "DELETE" })
+  expect(deleted.status).toBe(200)
+  expect(await Bun.file(managedFile).exists()).toBe(false)
+})
+
 test("lists, enables, disables and isolates Session Skills", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-session-skill-api-"))
   temporaryDirectories.push(root)

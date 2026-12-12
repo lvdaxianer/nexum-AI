@@ -1,0 +1,69 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Discover configured Skill roots during service startup
+
+The registry SHALL discover global builtin Skills from the configured managed Skill root's `global/builtin` directory, restore global registered Skills from metadata, and restore each Session's private Skills from `sessions/<sessionID>/skills`. It SHALL preserve source ownership and Session ownership in metadata without exposing host absolute paths.
+
+#### Scenario: Start with global and Session directories
+
+- **GIVEN** the managed root contains valid Skills under `global/builtin` and `sessions/session-a/skills`, and metadata contains a registered Global source
+- **WHEN** the service starts
+- **THEN** global builtin and registered Skills are available to all Sessions
+- **AND** Session A can see its private Skill
+- **AND** Session B cannot see Session A's private Skill
+
+#### Scenario: Start with multiple built-in Skills
+
+- **GIVEN** the configured global builtin directory contains ten valid Skill directories
+- **WHEN** the service starts with no persisted global metadata
+- **THEN** all ten Skills appear in the global registry with safe summaries and builtin ownership
+- **AND** restarting the service restores their configured-root origin
+
+#### Scenario: Start after a prior discovery
+
+- **GIVEN** the registry has persisted global and Session metadata during an earlier startup
+- **WHEN** the service starts again with the same managed root and persistence data
+- **THEN** it restores source and Session ownership before serving catalog queries
+- **AND** it does not convert Session Skills into global Skills
+
+#### Scenario: Add a Skill after startup
+
+- **GIVEN** a caller adds a new global or Session Skill after the service has started
+- **WHEN** the add operation completes successfully
+- **THEN** the new source and metadata are available through the corresponding catalog
+- **AND** unrelated catalogs are unchanged
+
+#### Scenario: Add a directory after startup
+
+- **GIVEN** a new Skill directory is added under the configured global builtin directory after the service has started
+- **WHEN** no explicit add or refresh request is sent for the new address
+- **THEN** the new Skill is not required to appear in the current registry
+- **AND** the owning product can make it available by calling the corresponding add or refresh operation
+
+## ADDED Requirements
+
+### Requirement: Registry SHALL use a caller-configured managed root
+
+The Runtime SHALL accept a configured Skill root and SHALL create or use only the fixed `global/builtin` and `sessions/<sessionID>/skills` subdirectories beneath that root for managed Skill sources. Registered Global source paths remain internal metadata and are not returned to callers.
+
+#### Scenario: Use a custom root
+- **WHEN** the Runtime is created with a custom Skill root
+- **THEN** all managed global and Session Skill operations use that root
+- **AND** the default working-directory root is not used for those operations
+
+#### Scenario: Reject an escaping path
+- **WHEN** a source path resolves outside the configured managed root or through a symbolic link escape
+- **THEN** the registry rejects the operation before reading or modifying files
+- **AND** the response contains a stable path error and trace ID
+
+### Requirement: Registry SHALL materialize Session-owned sources
+
+When a caller registers an external local Skill source for a Session, the registry SHALL validate it and materialize a managed copy under the Session directory before recording it as available; removing the managed copy SHALL NOT modify the original external source.
+
+#### Scenario: Import a Session Skill
+- **WHEN** a valid external Skill is registered for Session A
+- **THEN** the registry copies it into `sessions/session-a/skills`
+- **AND** it is not visible to Session B
+

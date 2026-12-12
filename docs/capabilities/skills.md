@@ -24,13 +24,16 @@ directory's `skills/` root at startup by default.
 The registry discovers configured roots at startup, validates candidate files,
 persists the discovered source metadata, and restores those addresses on later
 starts. Invalid or conflicting Skills remain visible with diagnostics and are
-not invoked.
+not invoked. With a configured `skillRoot`, built-ins may be discovered under
+`global/builtin`, while private Session sources are kept under
+`sessions/<sessionID>/skills`. A registered Global address remains owned by its
+caller and is represented by internal metadata only.
 
 ## Use from a client
 
-Use the Skill list/detail/validate/register/refresh/unregister/remove routes exposed by Server or
-the matching Client methods. A Surface can use the list for `@skill`
-autocomplete, display diagnostics, and refresh after `skill.updated` without
+Use the Skill list/detail/validate/register/update/refresh/unregister/remove
+routes exposed by Server or the matching Client methods. A Surface can use the
+list for `@skill` autocomplete, display diagnostics, and refresh after `skill.updated` without
 waiting for the Server to load plugins first.
 
 See [Application](../modules/nexum-application.md), [Client](../modules/nexum-client.md),
@@ -50,11 +53,12 @@ configured roots / registered address
 
 Registering the same normalized address is idempotent. A configured root child
 is a `builtin` Skill; an address registered outside those roots is a
-`registered` Skill. Unregistering removes only a `registered` registry entry
-and never deletes its source directory. A `builtin` Skill must be removed with
-the dedicated operation, which only deletes a real direct-child directory of a
-configured root. A duplicate ID is reported as `conflict`; an invalid or
-conflicting Skill cannot be activated.
+`registered` Skill. Unregistering removes only a `registered` Global registry
+entry and never deletes its source directory. A `builtin` Skill must be removed
+with the dedicated operation, which only deletes a real direct-child directory
+of a configured root. A duplicate ID is reported as `conflict`; an invalid or
+conflicting Skill cannot be activated. Updating a registered Global Skill
+validates the replacement and requires the same ID.
 
 The default standalone service root is `./skills`, with one Skill per direct
 child directory. A host product can pass other roots through `skillRoots` when
@@ -69,33 +73,42 @@ Content-Type: application/json
 { "address": "/path/to/skill" }
 ```
 
-Registration records the source address and safe metadata. Nexum does not copy,
-move, or modify external source files; removing a built-in explicitly deletes
+Registration records the source address and safe metadata. Global registration
+does not modify external source files. Session registration copies a source
+into the controlled Session directory; removing a built-in explicitly deletes
 its configured-root child directory.
 
 ## Global Skills and Session Skills
 
 The global Skill registry is Runtime-scoped: it discovers, validates, and
-manages available Skill sources. A Session binding is a separate,
-Session-scoped selection of a ready global Skill. It stores only `sessionID`,
-`skillID`, the last known `skillDigest`, `status`, and `updatedAt`; it does not
-create a second Skill source or a project-wide scope.
+manages available Skill sources. A private Session Skill is also managed by the
+same Registry contract, but its source is physically copied into
+`<skillRoot>/sessions/<sessionID>/skills/<skillID>` and its metadata is scoped
+to that Session. The original address is not used for activation.
 
 Use the Session control routes to inspect or change that selection:
 
 ```http
 GET /api/nexum/session/{sessionID}/skills
+POST /api/nexum/session/{sessionID}/skills
 PUT /api/nexum/session/{sessionID}/skills/{skillID}
+PATCH /api/nexum/session/{sessionID}/skills/{skillID}
 DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 ```
 
-Enabling a Session Skill validates that the global summary is `ready` and
-evaluates `skill.use` for that Session. An enabled binding is restored for
-subsequent model requests and is automatically injected with source `session`;
-a missing, invalid, or conflicting global Skill is reported as `unavailable`
-and is skipped safely. Explicit `@skill` references remain prompt-scoped and
-keep their mention metadata; when both sources name the same Skill, the
-explicit reference wins without duplicating the activation.
+The `POST` body accepts exactly one of `{ "skillID": "..." }` or
+`{ "address": "/path/to/skill" }`; create-session accepts the same array as
+`sessionSkills`. An ID copies a Global source, while an address copies and
+validates the local source. Both forms write private metadata and run
+`skill.use` for the target Session. `PATCH` atomically replaces a private copy;
+`DELETE` removes its binding and private source. `PUT` remains the compatibility
+operation for enabling a Global Skill without creating a private copy.
+
+An enabled binding is restored for subsequent model requests. A missing,
+invalid, or conflicting source is reported as `unavailable` and is skipped
+safely. Explicit `@skill` references remain prompt-scoped and keep their
+mention metadata; when both sources name the same Skill, the private Session
+Skill wins without duplicating the activation.
 
 ## Explicit activation
 
@@ -130,7 +143,7 @@ Session Skill bindings and Session Tool bindings persist only safe metadata.
 Functions, Skill source text, connection objects, and credentials are never
 persisted. Before every model request, Runtime reconciles the current Session
 bindings against the global Registry, then merges valid Session Tools with
-global Tools; global Tools win name conflicts. If a Skill changes from `A/B/C`
+global Tools; Session Tools win name conflicts. If a Skill changes from `A/B/C`
 to `A/D`, the next request immediately sees `A/D` without rewriting message
 history.
 

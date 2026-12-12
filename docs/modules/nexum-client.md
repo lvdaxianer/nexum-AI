@@ -20,7 +20,7 @@ path) and an optional `fetch` implementation for SSR, tests, or a host runtime.
 
 | Method | Required | Optional | Purpose |
 | --- | --- | --- | --- |
-| `session.create(input)` | `directory` | `name`, `mode` (`plan` or `build`) | Create a Session |
+| `session.create(input)` | `directory` | `name`, `mode` (`plan` or `build`), `sessionSkills` | Create a Session and optionally copy private Skills |
 | `session.list()` | none | none | Query Sessions for a picker |
 | `session.fork(input)` | `sessionID` | `name` | Create a new Session with copied metadata and canonical history |
 | `session.state(input)` | `sessionID` | none | Read status, pending interactions, and cursor |
@@ -31,7 +31,9 @@ path) and an optional `fetch` implementation for SSR, tests, or a host runtime.
 | `session.cancel(input)` | `sessionID` | none | Cancel the current run |
 | `session.events(input, options)` | `sessionID` | `afterSequence`, `signal` | Subscribe to SSE |
 | `session.skills.list(input)` | `sessionID` | none | Read Session Skill binding status and safe Skill summaries |
+| `session.skills.add(input)` | `sessionID`, exactly one of `skillID`/`address` | none | Copy and bind a private Session Skill |
 | `session.skills.enable(input)` | `sessionID`, `skillID` | none | Enable a ready global Skill for this Session |
+| `session.skills.update(input)` | `sessionID`, `skillID`, `address` | none | Atomically replace a private Skill source |
 | `session.skills.disable(input)` | `sessionID`, `skillID` | none | Remove the Skill binding from this Session |
 
 The current protocol exposes these methods under
@@ -85,8 +87,8 @@ former is a Runtime instruction; the latter is the user's current task.
 | Permission | `session.permission.list/reply()` | Read pending requests and submit decisions |
 | Permission policy | `experimental.nexum.permissionPolicy.list/create/update/remove()` | Manage policy rules |
 | Question | `session.question.list/reply/cancel()` | Read, answer, or cancel Questions |
-| Skill | `experimental.nexum.skill.list/detail/register/refresh/validate/unregister/remove()` | Manage global Skill sources |
-| Session Skill | `experimental.nexum.session.skills.list/enable/disable()` | Manage only the selected Session's Skill bindings |
+| Skill | `experimental.nexum.skill.list/detail/register/update/refresh/validate/unregister/remove()` | Manage global Skill sources |
+| Session Skill | `experimental.nexum.session.skills.list/add/enable/update/disable()` | Manage the selected Session's Skill bindings and private copies |
 
 JSON requests use `Accept: application/json` and `Content-Type:
 application/json`; SSE uses `Accept: text/event-stream`. Client errors expose a
