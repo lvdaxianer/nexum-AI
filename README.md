@@ -232,22 +232,23 @@ See [module boundaries](docs/architecture/module-boundaries.md) and the
 
 The same map is available in the [Chinese README mirror](README.zh-CN.md).
 
-## Documentation
+## Documentation quick links
 
-Start at the [Nexum documentation hub](docs/README.md). It is organized for
-beginners, with composition examples first and module/API/protocol references
-linked from each step.
+Jump directly to the guide or reference you need, or start at the
+[documentation hub](docs/README.md) for a guided learning path.
 
-- [Composition examples](docs/examples/README.md)
-- [Capabilities](docs/capabilities/session.md)
-- [Module API index](docs/modules/README.md)
-- [Runtime API reference](apis/nexum.md)
-- [UI interaction protocols](docs/ui/interaction-protocol.md)
-- [Architecture](docs/architecture/module-boundaries.md)
+| Category | Direct links |
+| --- | --- |
+| **Getting started** | [Quick Start](QUICKSTART.md) · [Composition examples](docs/examples/README.md) · [Full-stack chat tutorial](docs/examples/full-stack-chat.md) |
+| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) |
+| **Agent capabilities** | [Session](docs/capabilities/session.md) · [Events & SSE](docs/capabilities/events.md) · [Context & history](docs/capabilities/context-and-history.md) · [Skills](docs/capabilities/skills.md) · [MCP lifecycle](docs/capabilities/mcp.md) |
+| **Extensibility** | [Plugin integration guide](docs/capabilities/plugin-integration.md) · [Plugin capabilities](docs/capabilities/plugins.md) · [Web access](QUICKSTART.md#optional-web-access) |
+| **UI & interaction** | [Interaction protocol](docs/ui/interaction-protocol.md) · [Permission](docs/ui/permission.md) · [Question](docs/ui/question.md) · [UI states](docs/ui/states.md) · [Styling & theming](docs/ui/theming.md) |
+| **Packages & reference** | [Module API index](docs/modules/README.md) · [Core](docs/modules/nexum-core.md) · [Application](docs/modules/nexum-application.md) · [Chat Surface](docs/modules/nexum-chat-surface.md) · [Runtime API](apis/nexum.md) |
+| **Architecture** | [Module boundaries](docs/architecture/module-boundaries.md) · [Runtime flow](docs/architecture/runtime-flow.md) |
 
 Every public usage page has a Chinese mirror. Use the language link at the top
-of a page to switch languages; the two versions keep the same sections,
-examples, module names, and API references.
+of a page to switch languages.
 
 ## Project status
 
