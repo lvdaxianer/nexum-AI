@@ -1,6 +1,6 @@
 # Events and SSE capability
 
-[中文](../zh-CN/capabilities/events.md)
+[English](events.md) · [简体中文](events.zh-CN.md) · [日本語](events.ja-JP.md) · [한국어](events.ko-KR.md) · [Español](events.es.md) · [Português (Brasil)](events.pt-BR.md) · [繁體中文](events.zh-TW.md)
 
 Runtime events are ordered facts. Protocol wraps each event with an ID and a
 Session sequence; Server delivers them through SSE; Client or a Surface folds

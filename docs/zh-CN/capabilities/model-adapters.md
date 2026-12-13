@@ -1,6 +1,6 @@
 # 模型适配器
 
-[English](../../capabilities/model-adapters.md)
+[English](../../capabilities/model-adapters.md) · [简体中文](../../capabilities/model-adapters.zh-CN.md) · [日本語](../../capabilities/model-adapters.ja-JP.md) · [한국어](../../capabilities/model-adapters.ko-KR.md) · [Español](../../capabilities/model-adapters.es.md) · [Português (Brasil)](../../capabilities/model-adapters.pt-BR.md) · [繁體中文](../../capabilities/model-adapters.zh-TW.md)
 
 Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请求细节转换为
 协议中立的 Core `ModelPort`；Preset 提供安全的模型默认元数据；Application

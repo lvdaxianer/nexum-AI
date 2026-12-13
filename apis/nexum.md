@@ -1,6 +1,6 @@
 # Nexum Runtime API
 
-[中文](zh-CN/nexum.md)
+[English](nexum.md) · [简体中文](nexum.zh-CN.md) · [日本語](nexum.ja-JP.md) · [한국어](nexum.ko-KR.md) · [Español](nexum.es.md) · [Português (Brasil)](nexum.pt-BR.md) · [繁體中文](nexum.zh-TW.md)
 
 This is the HTTP/SSE reference for Nexum Server. The base API prefix is
 `/api/nexum`; the current experimental prefix is `/api/experimental/nexum`.

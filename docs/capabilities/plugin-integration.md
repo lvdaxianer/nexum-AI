@@ -1,5 +1,7 @@
 # Plugin Integration Guide
 
+[English](plugin-integration.md) · [简体中文](plugin-integration.zh-CN.md) · [日本語](plugin-integration.ja-JP.md) · [한국어](plugin-integration.ko-KR.md) · [Español](plugin-integration.es.md) · [Português (Brasil)](plugin-integration.pt-BR.md) · [繁體中文](plugin-integration.zh-TW.md)
+
 This guide is for products that want to add their own Plugin or consume
 Runtime events through a Plugin Hook. It explains the smallest integration
 boundary. Nexum provides the lifecycle, Session scope, event envelope, and

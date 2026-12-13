@@ -1,6 +1,6 @@
 # UI interaction protocol
 
-[中文](../zh-CN/ui/interaction-protocol.md)
+[English](interaction-protocol.md) · [简体中文](interaction-protocol.zh-CN.md) · [日本語](interaction-protocol.ja-JP.md) · [한국어](interaction-protocol.ko-KR.md) · [Español](interaction-protocol.es.md) · [Português (Brasil)](interaction-protocol.pt-BR.md) · [繁體中文](interaction-protocol.zh-TW.md)
 
 Separate runtime-driven interactions from UI-local interactions. Runtime
 interactions must be recoverable and addressed by protocol IDs; UI-local state

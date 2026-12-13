@@ -1,6 +1,6 @@
 # Permission 权限协议
 
-[English](../../ui/permission.md)
+[English](../../ui/permission.md) · [简体中文](../../ui/permission.zh-CN.md) · [日本語](../../ui/permission.ja-JP.md) · [한국어](../../ui/permission.ko-KR.md) · [Español](../../ui/permission.es.md) · [Português (Brasil)](../../ui/permission.pt-BR.md) · [繁體中文](../../ui/permission.zh-TW.md)
 
 状态：现状基线
 

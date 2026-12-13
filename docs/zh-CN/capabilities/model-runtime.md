@@ -1,6 +1,6 @@
 # 模型运行时能力
 
-[English](../../capabilities/model-runtime.md)
+[English](../../capabilities/model-runtime.md) · [简体中文](../../capabilities/model-runtime.zh-CN.md) · [日本語](../../capabilities/model-runtime.ja-JP.md) · [한국어](../../capabilities/model-runtime.ko-KR.md) · [Español](../../capabilities/model-runtime.es.md) · [Português (Brasil)](../../capabilities/model-runtime.pt-BR.md) · [繁體中文](../../capabilities/model-runtime.zh-TW.md)
 
 状态：现状基线
 

@@ -1,6 +1,6 @@
 # Question 反问协议
 
-[English](../../ui/question.md)
+[English](../../ui/question.md) · [简体中文](../../ui/question.zh-CN.md) · [日本語](../../ui/question.ja-JP.md) · [한국어](../../ui/question.ko-KR.md) · [Español](../../ui/question.es.md) · [Português (Brasil)](../../ui/question.pt-BR.md) · [繁體中文](../../ui/question.zh-TW.md)
 
 状态：现状基线
 

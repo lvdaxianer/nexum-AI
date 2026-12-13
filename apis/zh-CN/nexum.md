@@ -1,6 +1,6 @@
 # Nexum Runtime API
 
-[English](../nexum.md)
+[English](../nexum.md) · [简体中文](../nexum.zh-CN.md) · [日本語](../nexum.ja-JP.md) · [한국어](../nexum.ko-KR.md) · [Español](../nexum.es.md) · [Português (Brasil)](../nexum.pt-BR.md) · [繁體中文](../nexum.zh-TW.md)
 
 本文是 Nexum Runtime 对外 API 的使用说明。协议模型的权威定义位于 [`packages/nexum-protocol`](../../packages/nexum-protocol/README.md)，服务端装配位于 [`packages/nexum-server`](../../packages/nexum-server/README.md)。
 

@@ -1,6 +1,6 @@
 # Permission protocol
 
-[中文](../zh-CN/ui/permission.md)
+[English](permission.md) · [简体中文](permission.zh-CN.md) · [日本語](permission.ja-JP.md) · [한국어](permission.ko-KR.md) · [Español](permission.es.md) · [Português (Brasil)](permission.pt-BR.md) · [繁體中文](permission.zh-TW.md)
 
 Permission requests ask the user whether a tool action may run. The decision
 belongs to the user or an explicit policy, not to the Surface component.

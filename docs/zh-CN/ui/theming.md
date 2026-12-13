@@ -1,6 +1,6 @@
 # 样式与主题适配
 
-[English](../../ui/theming.md)
+[English](../../ui/theming.md) · [简体中文](../../ui/theming.zh-CN.md) · [日本語](../../ui/theming.ja-JP.md) · [한국어](../../ui/theming.ko-KR.md) · [Español](../../ui/theming.es.md) · [Português (Brasil)](../../ui/theming.pt-BR.md) · [繁體中文](../../ui/theming.zh-TW.md)
 
 状态：现状基线
 

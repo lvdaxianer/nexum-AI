@@ -1,5 +1,7 @@
 # Plugin 能力
 
+[English](plugins.md) · [简体中文](plugins.zh-CN.md) · [日本語](plugins.ja-JP.md) · [한국어](plugins.ko-KR.md) · [Español](plugins.es.md) · [Português (Brasil)](plugins.pt-BR.md) · [繁體中文](plugins.zh-TW.md)
+
 状态：现状基线
 最后核对：2026-12-06
 
@@ -121,7 +123,7 @@ Manifest 中的 Hook 导出应声明：
 
 ## 7. 相关入口
 
-- [Plugin Runtime OpenSpec](../../openspec/changes/plugin-runtime/)
+- [Plugin Runtime OpenSpec](../../openspec/changes/archive/2026-11-25-plugin-runtime/)
 - [Plugin Application Fixture](../../packages/nexum-application/test/crm-plugin.test.ts)
 - [Plugin Server API 测试](../../packages/nexum-server/test/plugin-api.test.ts)
 - [Nexum HTTP API](../../apis/nexum.md)

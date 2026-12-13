@@ -1,6 +1,6 @@
 # Styling and theming
 
-[中文](../zh-CN/ui/theming.md)
+[English](theming.md) · [简体中文](theming.zh-CN.md) · [日本語](theming.ja-JP.md) · [한국어](theming.ko-KR.md) · [Español](theming.es.md) · [Português (Brasil)](theming.pt-BR.md) · [繁體中文](theming.zh-TW.md)
 
 Chat Surface uses CSS that can be embedded in a responsive host application.
 Keep layout responsibility in the host and component styles scoped to the

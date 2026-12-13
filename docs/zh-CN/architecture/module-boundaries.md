@@ -1,6 +1,6 @@
 # Nexum 模块边界
 
-[English](../../architecture/module-boundaries.md)
+[English](../../architecture/module-boundaries.md) · [简体中文](../../architecture/module-boundaries.zh-CN.md) · [日本語](../../architecture/module-boundaries.ja-JP.md) · [한국어](../../architecture/module-boundaries.ko-KR.md) · [Español](../../architecture/module-boundaries.es.md) · [Português (Brasil)](../../architecture/module-boundaries.pt-BR.md) · [繁體中文](../../architecture/module-boundaries.zh-TW.md)
 
 状态：现状基线
 

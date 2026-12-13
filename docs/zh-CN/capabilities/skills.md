@@ -1,6 +1,6 @@
 # Skill 能力
 
-[English](../../capabilities/skills.md)
+[English](../../capabilities/skills.md) · [简体中文](../../capabilities/skills.zh-CN.md) · [日本語](../../capabilities/skills.ja-JP.md) · [한국어](../../capabilities/skills.ko-KR.md) · [Español](../../capabilities/skills.es.md) · [Português (Brasil)](../../capabilities/skills.pt-BR.md) · [繁體中文](../../capabilities/skills.zh-TW.md)
 
 状态：现状基线
 

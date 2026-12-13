@@ -1,6 +1,6 @@
 # Local JavaScript function calling
 
-[中文](../zh-CN/capabilities/local-functions.md)
+[English](local-functions.md) · [简体中文](local-functions.zh-CN.md) · [日本語](local-functions.ja-JP.md) · [한국어](local-functions.ko-KR.md) · [Español](local-functions.es.md) · [Português (Brasil)](local-functions.pt-BR.md) · [繁體中文](local-functions.zh-TW.md)
 
 Local JavaScript functions are an in-process tool mode. They are registered
 directly on a Runtime, exposed to the model with JSON Schema definitions, and
