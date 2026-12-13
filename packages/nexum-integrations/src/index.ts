@@ -32,6 +32,8 @@ export type { NexumConfiguredModelPortOptions, NexumIntegrationProtocolRegistryO
 export { createOpenAICompatibleProviderCatalog } from "./model-adapters/provider-catalog.ts"
 export { createNexumProtocolProviderCatalog } from "./model-adapters/provider-catalog.ts"
 export type { NexumProtocolProviderCatalogOptions, NexumProtocolProviderProfile, OpenAICompatibleProviderCatalogOptions } from "./model-adapters/provider-catalog.ts"
+export { listNexumOfficialProviderProfiles, NEXUM_OFFICIAL_PROVIDER_PROFILES } from "./model-adapters/provider-profiles.ts"
+export type { NexumModelProviderProfile } from "./model-adapters/provider-profiles.ts"
 export { createNexumProjectContextPort } from "./project-context.ts"
 export type { NexumFileProjectContextOptions } from "./project-context.ts"
 export { createLocalSkillSource } from "./local-skill-source.ts"

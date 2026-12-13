@@ -4,11 +4,13 @@ import { createChatCompletionsProtocol } from "../src/model-adapters/chat-comple
 import { createMessagesProtocol } from "../src/model-adapters/messages.ts"
 import { createNexumProtocolProviderCatalog } from "../src/model-adapters/provider-catalog.ts"
 import { createNexumProtocolProviderCatalog as rootProviderCatalog } from "../src/index.ts"
+import { listNexumOfficialProviderProfiles } from "../src/model-adapters/providers.ts"
 
 test("exposes protocol implementations through model-adapters subpaths", () => {
   expect(createChatCompletionsProtocol).toBe(rootChatCompletions)
   expect(createMessagesProtocol).toBeFunction()
   expect(createNexumProtocolProviderCatalog).toBe(rootProviderCatalog)
+  expect(listNexumOfficialProviderProfiles()).toHaveLength(4)
 })
 
 test("publishes model-adapters package exports without adding a package", async () => {
@@ -21,5 +23,6 @@ test("publishes model-adapters package exports without adding a package", async 
     "./model-adapters/chat-completions": "./src/model-adapters/chat-completions.ts",
     "./model-adapters/messages": "./src/model-adapters/messages.ts",
     "./model-adapters/provider-catalog": "./src/model-adapters/provider-catalog.ts",
+    "./model-adapters/providers": "./src/model-adapters/providers.ts",
   })
 })
