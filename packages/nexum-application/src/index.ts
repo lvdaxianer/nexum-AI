@@ -126,7 +126,7 @@ import {
   createNexumConfiguredModelPort,
   createNexumIntegrationAdapterRegistry,
   createNexumIntegrationProtocolRegistry,
-  createNexumProtocolProviderCatalog,
+  createNexumOfficialProviderCatalog,
 } from "@nexum/integrations"
 import type { NexumSandboxOptions } from "@nexum/integrations"
 import {
@@ -544,7 +544,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
   const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry)
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })
-  const providerCatalog = options.providerCatalog ?? createNexumProtocolProviderCatalog({ config: modelConfig })
+  const providerCatalog = options.providerCatalog ?? createNexumOfficialProviderCatalog({ config: modelConfig })
   const loop = options.codingLoop ??
     (options.model
       ? createNexumCodingLoop({ ...loopOptions, model: options.model, attachmentInterpreter })

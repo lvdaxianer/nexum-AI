@@ -17,6 +17,40 @@ Integrations connect external systems to Core ports. Import them from
 | `createHttpMcpAdapter(options)` | MCP URL, auth, request settings | `McpPort` | HTTP MCP Server |
 | `createStdioMcpAdapter(options)` | command, args, environment | `McpPort` | stdio MCP Server |
 
+## Model adapter subpaths
+
+Model integration is protocol-oriented. The stable Core contract describes a
+model port, adapter, preset, capabilities, and modalities; the concrete
+transport remains replaceable. The built-in implementations are available from
+the existing package through subpaths, without introducing another npm package:
+
+```ts
+import {
+  createNexumConfiguredModelPort,
+  createNexumIntegrationProtocolRegistry,
+  createNexumOfficialModelAdapterRegistry,
+  createNexumOfficialProviderCatalog,
+} from "@nexum/integrations/model-adapters"
+
+const protocols = createNexumIntegrationProtocolRegistry()
+const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })
+const catalog = createNexumOfficialProviderCatalog({ config: modelConfig })
+```
+
+The default official profiles include OpenAI Responses, Anthropic Messages,
+DeepSeek, and Moonshot/Kimi presets. The catalog publishes safe model metadata
+such as `adapterID`, `presetID`, `modelType`, input/output modalities, and
+capabilities. It never publishes API keys or upstream URLs. Built-in entries are
+marked `presetSource: "built-in"`; a matching local configuration is retained
+as `presetSource: "overridden"`, while an unrelated custom adapter is
+`"user-defined"`.
+
+Users select a catalog preset and provide only their credential reference in
+their application settings; the runtime resolves the credential at request
+time. A missing credential returns the stable `not_configured` model error and
+does not issue an upstream request. Applications can register their own
+`NexumModelAdapter` and protocol implementation against the same Core ports.
+
 Adapters are environment boundaries. They do not own Session persistence,
 Application orchestration, permission policy, or UI state. See [external
 integrations](../capabilities/integrations.md) and [Application](nexum-application.md).

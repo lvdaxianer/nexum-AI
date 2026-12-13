@@ -11,6 +11,7 @@ import type {
   NexumModelAdapterRegistry,
   NexumModelConfigStore,
   NexumModelDefinition,
+  NexumFetch,
   NexumModelProtocolRegistry,
 } from "@nexum/core"
 import {
@@ -22,8 +23,9 @@ import {
 } from "@nexum/core"
 import type { NexumModelPreset } from "@nexum/core"
 import { createChatCompletionsProtocol } from "./chat-completions.ts"
-import { createDeepSeekMessagesProtocol, type DeepSeekMessagesReasoningEffort } from "./messages.ts"
+import { createDeepSeekMessagesProtocol, createMessagesModelPort, type DeepSeekMessagesReasoningEffort } from "./messages.ts"
 import { createResponsesProtocol } from "./model-adapters/responses.ts"
+import { listNexumOfficialProviderProfiles, type NexumModelProviderProfile } from "./model-adapters/provider-profiles.ts"
 
 /**
  * Integration 层默认提供的协议注册选项。
@@ -42,10 +44,21 @@ export interface NexumConfiguredModelPortOptions {
   readonly modelID?: string
 }
 
+/** 官方模型适配器注册所需的协议注册表和可替换传输。 */
+export interface NexumOfficialModelAdapterRegistryOptions {
+  readonly protocolRegistry: NexumModelProtocolRegistry
+  readonly fetch?: NexumFetch
+}
+
 /** 创建复用现有协议实现的默认适配器注册表。 */
 export function createNexumIntegrationAdapterRegistry(options: {
   readonly protocolRegistry: NexumModelProtocolRegistry
 }): NexumModelAdapterRegistry {
+  return createNexumOfficialModelAdapterRegistry(options)
+}
+
+/** 创建包含兼容默认适配器和官方 Provider 适配器的注册表。 */
+export function createNexumOfficialModelAdapterRegistry(options: NexumOfficialModelAdapterRegistryOptions): NexumModelAdapterRegistry {
   const adapter: NexumModelAdapter = {
     id: NEXUM_DEFAULT_MODEL_ADAPTER_ID,
     protocols: options.protocolRegistry.list(),
@@ -54,7 +67,15 @@ export function createNexumIntegrationAdapterRegistry(options: {
       return input.protocol.createModelPort(input)
     },
   }
-  return createNexumModelAdapterRegistry({ protocolRegistry: options.protocolRegistry, adapters: [adapter] })
+  return createNexumModelAdapterRegistry({
+    protocolRegistry: options.protocolRegistry,
+    adapters: [
+      adapter,
+      ...listNexumOfficialProviderProfiles()
+        .filter((profile) => options.protocolRegistry.list().includes(profile.protocol))
+        .map((profile) => createOfficialAdapter(profile, options.fetch)),
+    ],
+  })
 }
 
 /**
@@ -122,5 +143,25 @@ function createConfiguredPreset(
     outputModalities: definition?.outputModalities ?? config?.outputModalities ?? ["text"],
     capabilities: definition?.capabilities ?? config?.capabilities ?? [],
     credentialRequired: definition?.credentialConfigured ?? config?.credentialConfigured ?? false,
+  }
+}
+
+function createOfficialAdapter(profile: NexumModelProviderProfile, fetcher: NexumFetch | undefined): NexumModelAdapter {
+  return {
+    id: profile.adapterID,
+    protocols: [profile.protocol],
+    presets: profile.presets,
+    createModelPort(input) {
+      return {
+        async *prompt(prompt) {
+          const credential = await input.config.resolveCredential(input.modelID ?? prompt.modelSnapshot?.modelID)
+          if (!credential) throw new NexumModelError("not_configured", `${profile.displayName} 模型需要 API Key`)
+          const port = profile.messagesProfile
+            ? createMessagesModelPort({ ...input, fetch: input.fetch ?? fetcher, profile: profile.messagesProfile })
+            : input.protocol.createModelPort({ ...input, fetch: input.fetch ?? fetcher })
+          yield* port.prompt(prompt)
+        },
+      }
+    },
   }
 }

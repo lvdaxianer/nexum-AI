@@ -7,6 +7,8 @@ import type {
   NexumProviderCatalogPort,
   NexumProviderDescriptor,
 } from "@nexum/core"
+import { listNexumOfficialProviderProfiles } from "./model-adapters/provider-profiles.ts"
+import type { NexumModelProviderProfile } from "./model-adapters/provider-profiles.ts"
 
 export interface OpenAICompatibleProviderCatalogOptions {
   readonly config: NexumModelConfigStore
@@ -29,6 +31,11 @@ export interface NexumProtocolProviderProfile {
 export interface NexumProtocolProviderCatalogOptions {
   readonly config: NexumModelConfigStore
   readonly profiles?: readonly NexumProtocolProviderProfile[]
+}
+
+export interface NexumOfficialProviderCatalogOptions {
+  readonly config: NexumModelConfigStore
+  readonly profiles?: readonly NexumModelProviderProfile[]
 }
 
 const DEFAULT_PROTOCOL_PROVIDER_PROFILES: readonly NexumProtocolProviderProfile[] = [
@@ -89,6 +96,24 @@ export function createNexumProtocolProviderCatalog(options: NexumProtocolProvide
   }
 }
 
+/**
+ * 构造包含官方内置 preset 与当前用户配置的安全目录。
+ *
+ * 内置 preset 始终保留；用户使用同一个 adapter/preset 配置不同地址或模型时，
+ * 目录额外标记为 overridden，便于客户端区分默认能力与本地覆盖。
+ */
+export function createNexumOfficialProviderCatalog(options: NexumOfficialProviderCatalogOptions): NexumProviderCatalogPort {
+  return {
+    async list() {
+      const profiles = options.profiles ?? listNexumOfficialProviderProfiles()
+      const models = await options.config.list()
+      const configured = createConfiguredProviders(models, profiles)
+      const builtIn = createBuiltInProviders(profiles)
+      return { providers: mergeProviderDescriptors(configured, builtIn), generatedAt: new Date().toISOString() }
+    },
+  }
+}
+
 type ConfiguredModel = Awaited<ReturnType<NexumModelConfigStore["list"]>>[number]
 
 function createProtocolProviders(
@@ -130,4 +155,83 @@ function toProtocolModel(providerID: string, model: ConfiguredModel) {
     outputModalities: model.outputModalities,
     capabilities: model.capabilities,
   }
+}
+
+function createConfiguredProviders(
+  models: readonly ConfiguredModel[],
+  profiles: readonly NexumModelProviderProfile[],
+): readonly NexumProviderDescriptor[] {
+  const groups = models.reduce((current, model) => addConfiguredModel(current, model, profiles), new Map<string, NexumProviderDescriptor>())
+  return [...groups.values()]
+}
+
+function addConfiguredModel(
+  groups: Map<string, NexumProviderDescriptor>,
+  model: ConfiguredModel,
+  profiles: readonly NexumModelProviderProfile[],
+): Map<string, NexumProviderDescriptor> {
+  const profile = profiles.find((candidate) => candidate.adapterID === model.adapterID)
+  const protocolProfile = DEFAULT_PROTOCOL_PROVIDER_PROFILES.find((candidate) => candidate.protocol === model.protocol)
+  const providerID = profile?.providerID ?? protocolProfile?.providerID ?? model.protocol
+  const current = groups.get(providerID) ?? {
+    providerID,
+    displayName: profile?.displayName ?? protocolProfile?.displayName ?? model.protocol,
+    status: "available" as const,
+    models: [],
+  }
+  groups.set(providerID, {
+    ...current,
+    models: [...current.models, toConfiguredModel(providerID, model, profiles)],
+  })
+  return groups
+}
+
+function toConfiguredModel(
+  providerID: string,
+  model: ConfiguredModel,
+  profiles: readonly NexumModelProviderProfile[],
+) {
+  const builtIn = profiles.some((profile) => profile.presets.some((preset) => preset.id === model.presetID && preset.adapterID === model.adapterID))
+  return {
+    ...toProtocolModel(providerID, model),
+    presetSource: builtIn ? "overridden" as const : "user-defined" as const,
+  }
+}
+
+function createBuiltInProviders(
+  profiles: readonly NexumModelProviderProfile[],
+): readonly NexumProviderDescriptor[] {
+  return profiles.map((profile) => ({
+    providerID: profile.providerID,
+    displayName: profile.displayName,
+    status: "available" as const,
+    models: profile.presets.map((preset) => ({
+      providerID: profile.providerID,
+      adapterID: preset.adapterID,
+      presetID: preset.id,
+      protocol: preset.protocol,
+      modelID: preset.model,
+      displayName: preset.displayName ?? preset.model,
+      presetSource: "built-in" as const,
+      kind: preset.modelType === "multimodal-generation" ? "multimodal" as const : "llm" as const,
+      modelType: preset.modelType,
+      inputModalities: preset.inputModalities,
+      outputModalities: preset.outputModalities,
+      capabilities: preset.capabilities,
+    })),
+  }))
+}
+
+function mergeProviderDescriptors(
+  configured: readonly NexumProviderDescriptor[],
+  builtIn: readonly NexumProviderDescriptor[],
+): readonly NexumProviderDescriptor[] {
+  const providerIDs = new Set([...configured, ...builtIn].map((provider) => provider.providerID))
+  return [...providerIDs].map((providerID) => ({
+    ...(configured.find((provider) => provider.providerID === providerID) ?? builtIn.find((provider) => provider.providerID === providerID)!),
+    models: [
+      ...(configured.find((provider) => provider.providerID === providerID)?.models ?? []),
+      ...(builtIn.find((provider) => provider.providerID === providerID)?.models ?? []),
+    ],
+  }))
 }
