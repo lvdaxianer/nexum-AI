@@ -10,7 +10,7 @@
 
 1. [Nexum 是什么](../../README.zh-CN.md#nexum-解决什么问题)
 2. [Nexum 能做什么](../../README.zh-CN.md#能做什么)
-3. [第一个 Runtime](../../README.zh-CN.md#怎么组合)
+3. [第一个 Runtime](../../QUICKSTART.zh-CN.md#怎么组合)
 4. [模块怎么划分](../../README.zh-CN.md#模块怎么划分)
 5. [Session 会话使用指南](capabilities/session.md)
 
@@ -32,7 +32,7 @@
 | -------------------- | --------------------------------------------------------- | ------------------------------------------------ |
 | 创建、查询和恢复会话 | [Session 会话](capabilities/session.md)                   | 创建、列表、状态、Prompt、历史、继续、取消和删除 |
 | 监听运行过程         | [事件与 SSE](capabilities/events.md)                      | 事件类型、sequence、断线恢复和终态               |
-| 使用 Subagent 子代理 | [Subagent 使用说明](../../README.zh-CN.md#使用-subagent-子代理) | 自然语言委派、独立/Fork 子代理和实时交互过程       |
+| 使用 Subagent 子代理 | [Subagent 使用说明](../../QUICKSTART.zh-CN.md#使用-subagent-子代理) | 自然语言委派、独立/Fork 子代理和实时交互过程       |
 | 配置角色和模型       | [Model / Runtime](capabilities/model-runtime.md)          | 模型配置、角色提示词、Runtime 组合和能力探测     |
 | 使用模型适配器       | [模型适配器](capabilities/model-adapters.md)              | 内置 Provider、模型 preset、自定义模型和自定义适配器 |
 | 处理工具授权         | [Permission](ui/permission.md)                            | pending 请求、策略和用户决定                     |

@@ -16,7 +16,7 @@ If this is your first time using Nexum, read in this order:
 
 1. [What is Nexum?](../README.md#what-problem-does-nexum-solve)
 2. [What can it do?](../README.md#what-can-nexum-do)
-3. [Choose a composition](../README.md#choose-a-composition)
+3. [Choose a composition](../QUICKSTART.md#choose-a-composition)
 4. [How modules are divided](../README.md#how-the-modules-are-divided)
 5. [Session guide](capabilities/session.md)
 
@@ -43,7 +43,7 @@ with [Nexum composition examples](examples/README.md):
 | --- | --- | --- |
 | Create, list, and recover Sessions | [Session](capabilities/session.md) | create, list, state, Prompt, history, continue, cancel, and delete |
 | Observe a run | [Events and SSE](capabilities/events.md) | event types, sequence cursors, replay, reconnect, and terminal states |
-| Use Subagents | [Subagent guide](../README.md#use-subagents) | natural-language delegation, independent/fork children, and live transcripts |
+| Use Subagents | [Subagent guide](../QUICKSTART.md#use-subagents) | natural-language delegation, independent/fork children, and live transcripts |
 | Configure a role and model | [Model / Runtime](capabilities/model-runtime.md) | model settings, role prompts, composition, and probing |
 | Use model adapters | [Model adapters](capabilities/model-adapters.md) | built-in providers, model presets, custom compatible models, and custom adapters |
 | Handle tool authorization | [Permission](ui/permission.md) | pending requests, policies, and user decisions |
