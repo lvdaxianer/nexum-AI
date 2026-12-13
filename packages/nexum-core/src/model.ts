@@ -19,10 +19,16 @@ export type NexumModelPresetID = string
  */
 export type NexumModelType = "text-generation" | "multimodal-generation"
 
+/** 全部标准模型类型，供 UI 和校验逻辑遍历。 */
+export const NEXUM_MODEL_TYPES = ["text-generation", "multimodal-generation"] as const satisfies readonly NexumModelType[]
+
 /**
  * 模型输入和输出使用的标准模态。
  */
 export type NexumModelModality = "text" | "image" | "audio" | "file"
+
+/** 全部标准模态，供 UI 和校验逻辑遍历。 */
+export const NEXUM_MODEL_MODALITIES = ["text", "image", "audio", "file"] as const satisfies readonly NexumModelModality[]
 
 /**
  * 模型输入使用的标准模态。
@@ -50,10 +56,16 @@ export type NexumModelErrorCode =
 /** 模型能力集合；新增能力必须保持公共契约兼容。 */
 export type NexumModelCapability = "text" | "reasoning" | "tool_calling" | "vision" | "streaming"
 
+/** 全部标准模型能力，供 UI 和校验逻辑遍历。 */
+export const NEXUM_MODEL_CAPABILITIES = ["text", "reasoning", "tool_calling", "vision", "streaming"] as const satisfies readonly NexumModelCapability[]
+
 /**
  * 模型在 Core 路由中的用途类型。
  */
 export type NexumModelKind = "llm" | "multimodal"
+
+/** 全部标准模型用途类型，供 UI 和校验逻辑遍历。 */
+export const NEXUM_MODEL_KINDS = ["llm", "multimodal"] as const satisfies readonly NexumModelKind[]
 
 /**
  * 可持久化的附件安全摘要；不包含原始内容。

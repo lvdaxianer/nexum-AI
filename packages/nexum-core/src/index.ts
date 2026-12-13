@@ -2610,6 +2610,7 @@ export type {
   NexumModelAdapterResolution,
 } from "./model-adapter.js"
 export { NexumModelError } from "./model.js"
+export { NEXUM_MODEL_CAPABILITIES, NEXUM_MODEL_KINDS, NEXUM_MODEL_MODALITIES, NEXUM_MODEL_TYPES } from "./model.js"
 export type {
   NexumAttachmentSummary,
   NexumFetch,

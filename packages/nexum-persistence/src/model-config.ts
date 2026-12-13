@@ -12,6 +12,10 @@ import {
   NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PRESET_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
+  NEXUM_MODEL_CAPABILITIES,
+  NEXUM_MODEL_KINDS,
+  NEXUM_MODEL_MODALITIES,
+  NEXUM_MODEL_TYPES,
   NexumModelConfigError,
 } from "@nexum/core"
 import type {
@@ -397,7 +401,7 @@ function validateModelID(value: string): string {
 }
 
 function validateModelKind(value: NexumStoredModelKind): NexumStoredModelKind {
-  if (value !== "llm" && value !== "multimodal") throw new NexumModelConfigError("invalid_kind", "模型类型必须是 llm 或 multimodal")
+  if (!(NEXUM_MODEL_KINDS as readonly string[]).includes(value)) throw new NexumModelConfigError("invalid_kind", "模型类型必须是 llm 或 multimodal")
   return value
 }
 
@@ -413,10 +417,11 @@ function defaultModelType(kind: NexumStoredModelKind): NexumModelType {
 }
 
 function validateModelType(value: unknown): NexumModelType {
-  if (value !== "text-generation" && value !== "multimodal-generation") {
+  const type = (NEXUM_MODEL_TYPES as readonly unknown[]).find((candidate) => candidate === value)
+  if (type === undefined) {
     throw new NexumModelConfigError("invalid_model_type", "模型生成类型无效")
   }
-  return value
+  return type as NexumModelType
 }
 
 function defaultInputModalities(kind: NexumStoredModelKind): readonly NexumModelInputModality[] {
@@ -428,7 +433,7 @@ function validateModalities(
   field: "inputModalities" | "outputModalities",
 ): readonly NexumModelInputModality[] | readonly NexumModelOutputModality[] {
   const modalities = [...new Set(value)]
-  const allowed = new Set(["text", "image", "audio", "file"])
+  const allowed = new Set<string>(NEXUM_MODEL_MODALITIES)
   if (!modalities.length || modalities.some((modality) => !allowed.has(modality))) {
     throw new NexumModelConfigError("invalid_modalities", `${field} 无效`)
   }
@@ -443,7 +448,10 @@ function validateModelProtocol(value: NexumModelProtocolID): NexumModelProtocolI
 
 function validateCapabilities(value: readonly NexumModelCapability[]): readonly NexumModelCapability[] {
   const capabilities = [...new Set(value)]
-  if (capabilities.length === 0) throw new NexumModelConfigError("invalid_capabilities", "模型至少需要一个能力")
+  const allowed = new Set<string>(NEXUM_MODEL_CAPABILITIES)
+  if (capabilities.length === 0 || capabilities.some((capability) => !allowed.has(capability))) {
+    throw new NexumModelConfigError("invalid_capabilities", "模型至少需要一个有效能力")
+  }
   return capabilities
 }
 
