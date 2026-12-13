@@ -2363,7 +2363,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
         />
         <ConfirmDialog
           title="删除这个内置 Skill？"
-          description={`将删除 root 下的 ${skillRemoveID()} 目录及其文件，操作不可恢复。确认继续吗？`}
+          description={`将删除受控 Global Skill 目录中的 ${skillRemoveID()} 及其文件，操作不可恢复。确认继续吗？`}
           confirmLabel="确认删除 Skill"
           open={skillRemoveConfirmOpen()}
           onOpenChange={setSkillRemoveConfirmOpen}

@@ -39,7 +39,7 @@ export type {
   NexumLocaleResponse,
 } from "@nexum/surface-adapter"
 
-export { ChatSurface } from "./chat-surface"
+export { ChatSurface, mergeSkillSuggestions } from "./chat-surface"
 export type { ChatItem, ChatSubagentActivityEntry, ChatSurfaceProps, ChatSurfaceTheme } from "./chat-surface"
 export { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, parseAttachmentFile, validateAttachmentFile } from "./attachment-context"
 export type { AttachmentContext, ImageMime } from "./attachment-context"

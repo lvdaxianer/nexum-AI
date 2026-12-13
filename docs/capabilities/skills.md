@@ -4,7 +4,7 @@
 
 Skills are instruction and tool bundles. Nexum validates a Skill before exposing
 it and returns a safe summary suitable for a UI or management command. Runtime
-uses one explicit managed `skillRoot`; it does not scan the current working
+uses one managed `skillRoot` (defaulting to the current user's home directory); it does not scan the current working
 directory or arbitrary `skillRoots`.
 
 ## Skill summary
@@ -78,8 +78,9 @@ Content-Type: application/json
 { "name": "code-review", "path": "/path/to/skill" }
 ```
 
-Registration records the stable name, source path, and safe metadata. The source path and the
-managed `skillRoot` must both be absolute directory paths visible to the Server. Global and
+Registration records the stable name, managed path, and safe metadata. The caller-provided source
+path must be an absolute directory visible to the Server. `skillRoot` is optional and defaults to
+the current user's home directory; an explicitly supplied `skillRoot` must be absolute. Global and
 Session registration copy the source into their respective controlled directories; the original
 source is never modified by registration.
 

@@ -1209,7 +1209,7 @@ async function unregisterSkill(
 }
 
 /**
- * 删除配置 root 下的内置 Skill 源目录。
+ * 删除受控 Global 目录中的内置 Skill 副本。
  *
  * @param skillID - 路径中的 Skill ID
  * @param skillRegistry - Skill Registry

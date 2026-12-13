@@ -12,7 +12,7 @@
 
 当前只支持 `local-directory` 来源。一个可用 Skill 是目录中的 `SKILL.md` 加可选的 `references/`、`scripts/` 等相对文件。`SKILL.md` 必须有 frontmatter 的 `name` 和 `description`；`version` 可选，Skill ID 必须匹配小写字母、数字和连字符。
 
-Runtime 只使用一个显式配置的 `skillRoot`，不再扫描当前工作目录或通过 `skillRoots` 自动发现项目目录。宿主通过 `builtins` 显式声明内置 Skill 源目录。
+Runtime 只使用一个受控 `skillRoot`（未传入时默认为当前运行用户的家目录），不再扫描当前工作目录或通过 `skillRoots` 自动发现项目目录。宿主通过 `builtins` 显式声明内置 Skill 源目录。
 
 Registry 对外只返回安全摘要：
 
@@ -33,7 +33,7 @@ Registry 对外只返回安全摘要：
 Application 负责把 Integration 的 `NexumSkillSource` 和 Persistence 的注册 Store 组合为 Registry：
 
 ```text
-配置 roots / 注册 name + path
+配置 builtins / 注册 name + path
   → LocalSkillSource 扫描目录
   → Application 聚合候选并处理 duplicate
   → Persistence 保存 Skill name、path、digest、status、diagnostics
@@ -42,11 +42,11 @@ Application 负责把 Integration 的 `NexumSkillSource` 和 Persistence 的注�
 
 服务启动时会安装配置的 `builtins`，后续只从受控目录和元数据恢复 Skill；不会扫描项目目录。
 
-配置绝对路径 `skillRoot` 后，内置和注册的全局 Skill 统一复制到
+`skillRoot` 可省略，默认使用当前运行用户的家目录；显式传入时必须是绝对路径。内置和注册的全局 Skill 统一复制到
 `<skillRoot>/.nexum/skills`，通过元数据区分 `builtin` 与 `registered`；会话私有 Skill
 位于 `<skillRoot>/.nexum/sessions/<sessionID>/skills`。
-Global/Session 注册都要求受控目录已配置且为绝对路径；原始路径只在注册或更新时
-读取，后续激活使用受控副本。元数据索引保存 Skill ID、描述、
+Global/Session 注册的 `path` 是调用方提供的源目录绝对路径；它只在注册或更新时读取，
+后续激活使用受控副本。元数据索引保存 Skill ID、描述、
 摘要、状态、摘要 digest 和受控路径；列表和目录注入只读元数据，真正激活时才读取 Skill 文件。
 
 运行期间新增 Skill 不会被自动监听或发现。外部产品应调用 name/path 注册接口；重复注册同一 `name` 且内容 digest 不变是幂等的。内置和注册的全局 Skill 共用受控目录，元数据区分来源；取消注册只删除受控副本，不会删除调用方原始源目录。

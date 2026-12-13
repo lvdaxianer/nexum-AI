@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createLocalSkillSource } from "../../nexum-integrations/src/local-skill-source.ts"
 import { createNexumSkillRegistry } from "../../nexum-application/src/index.ts"
 
 async function makeSkill(root: string, directory: string, name = directory) {
@@ -17,10 +18,18 @@ async function makeSkill(root: string, directory: string, name = directory) {
   return skillRoot
 }
 
+async function makeManagedSkill(root: string, directory: string, name = directory) {
+  return makeSkill(join(root, ".nexum", "skills"), directory, name)
+}
+
 test("discovers a complete directory skill with a stable digest and safe file manifest", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-"))
-  await makeSkill(root, "example-skill")
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-source-"))
+  const source = await makeSkill(sourceRoot, "example-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "example-skill", path: source }],
+    skillRoot: root,
+  })
 
   await registry.refresh()
   const [summary] = await registry.list()
@@ -45,7 +54,7 @@ test("discovers a complete directory skill with a stable digest and safe file ma
 test("keeps external registrations distinct from built-in Skills", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-external-"))
   const skillRoot = await makeSkill(sourceRoot, "external-skill")
-  const registry = createNexumSkillRegistry({ roots: [], skillRoot: sourceRoot })
+  const registry = createNexumSkillRegistry({ skillRoot: sourceRoot })
 
   await expect(registry.register(skillRoot)).resolves.toMatchObject({ sourceKind: "registered" })
 })
@@ -88,7 +97,7 @@ test("defaults discovered custom source candidates to external ownership", async
     scan: async () => candidate,
     normalizeAddress: (address: string) => address,
   }
-  const registry = createNexumSkillRegistry({ roots: [], source })
+  const registry = createNexumSkillRegistry({ source })
 
   await registry.refresh()
 
@@ -97,14 +106,14 @@ test("defaults discovered custom source candidates to external ownership", async
 
 test("marks an incomplete or symlink-escaping skill invalid without exposing its path", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-"))
-  const invalid = join(root, "broken")
+  const invalid = join(root, ".nexum", "skills", "broken")
   await mkdir(invalid, { recursive: true })
   await writeFile(join(invalid, "README.md"), "missing SKILL.md")
   const outside = await mkdtemp(join(tmpdir(), "nexum-skill-outside-"))
   await makeSkill(outside, "outside")
   await symlink(join(outside, "outside", "references"), join(invalid, "references"))
 
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const registry = createNexumSkillRegistry({ skillRoot: root })
   await registry.refresh()
   const [summary] = await registry.list()
 
@@ -116,9 +125,16 @@ test("marks an incomplete or symlink-escaping skill invalid without exposing its
 test("reports duplicate skill IDs as conflicts instead of silently overriding a source", async () => {
   const first = await mkdtemp(join(tmpdir(), "nexum-skill-first-"))
   const second = await mkdtemp(join(tmpdir(), "nexum-skill-second-"))
-  await makeSkill(first, "first", "shared")
-  await makeSkill(second, "second", "shared")
-  const registry = createNexumSkillRegistry({ roots: [first, second] })
+  await makeManagedSkill(first, "first", "shared")
+  await makeManagedSkill(second, "second", "shared")
+  const firstLocalSource = createLocalSkillSource({ skillRoot: first })
+  const secondLocalSource = createLocalSkillSource({ skillRoot: second })
+  const source = {
+    ...firstLocalSource,
+    discover: async () => [...await firstLocalSource.discover(), ...await secondLocalSource.discover()],
+    scan: async (registration: Parameters<typeof firstLocalSource.scan>[0]) => firstLocalSource.scan(registration),
+  }
+  const registry = createNexumSkillRegistry({ source })
 
   await registry.refresh()
   const summaries = await registry.list()
@@ -131,13 +147,13 @@ test("reports duplicate skill IDs as conflicts instead of silently overriding a 
 
 test("does not expose credential-shaped metadata in validation diagnostics", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-"))
-  const skillRoot = join(root, "secret-skill")
+  const skillRoot = join(root, ".nexum", "skills", "secret-skill")
   await mkdir(skillRoot, { recursive: true })
   await writeFile(
     join(skillRoot, "SKILL.md"),
     "---\nname: secret-skill\ndescription: token=should-not-leak\n---\n",
   )
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const registry = createNexumSkillRegistry({ skillRoot: root })
 
   await registry.refresh()
   const [summary] = await registry.list()
@@ -151,39 +167,14 @@ test("registers an address and restores the Skill after a new registry is create
   const skillRoot = await makeSkill(sourceRoot, "persisted-skill")
   const dataRoot = await mkdtemp(join(tmpdir(), "nexum-skill-data-"))
   const filePath = join(dataRoot, "skills.json")
-  const first = createNexumSkillRegistry({ roots: [], filePath, skillRoot: dataRoot })
+  const first = createNexumSkillRegistry({ filePath, skillRoot: dataRoot })
 
   await expect(first.register(skillRoot)).resolves.toMatchObject({ id: "persisted-skill", status: "ready" })
   expect(JSON.parse(await readFile(filePath, "utf8")).registrations).toHaveLength(1)
 
-  const second = createNexumSkillRegistry({ roots: [], filePath, skillRoot: dataRoot })
+  const second = createNexumSkillRegistry({ filePath, skillRoot: dataRoot })
   await second.refresh()
   await expect(second.list()).resolves.toMatchObject([{ id: "persisted-skill", status: "ready" }])
-})
-
-test("infers built-in ownership for legacy persisted root registrations", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-legacy-root-"))
-  const skillRoot = await makeSkill(root, "legacy-built-in")
-  const dataRoot = await mkdtemp(join(tmpdir(), "nexum-skill-legacy-data-"))
-  const filePath = join(dataRoot, "skills.json")
-  await writeFile(
-    filePath,
-    JSON.stringify({
-      version: 1,
-      registrations: [{
-        address: skillRoot,
-        sourceType: "local-directory",
-        registeredAt: "2026-01-01T00:00:00.000Z",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      }],
-    }),
-  )
-  const registry = createNexumSkillRegistry({ roots: [root], filePath })
-
-  await registry.refresh()
-
-  await expect(registry.list()).resolves.toMatchObject([{ id: "legacy-built-in", sourceKind: "builtin" }])
-  expect(JSON.parse(await readFile(filePath, "utf8")).registrations[0].sourceKind).toBe("builtin")
 })
 
 test("re-registering an address is idempotent", async () => {
@@ -191,7 +182,7 @@ test("re-registering an address is idempotent", async () => {
   const skillRoot = await makeSkill(sourceRoot, "idempotent-skill")
   const dataRoot = await mkdtemp(join(tmpdir(), "nexum-skill-data-"))
   const filePath = join(dataRoot, "skills.json")
-  const registry = createNexumSkillRegistry({ roots: [], filePath, skillRoot: dataRoot })
+  const registry = createNexumSkillRegistry({ filePath, skillRoot: dataRoot })
 
   await registry.register(skillRoot)
   await registry.register(`${skillRoot}/.`)
@@ -207,7 +198,7 @@ test("unregisters a Skill without deleting its source directory", async () => {
   const filePath = join(dataRoot, "skills.json")
   const skillFile = join(skillRoot, "SKILL.md")
   const original = await readFile(skillFile, "utf8")
-  const registry = createNexumSkillRegistry({ roots: [], filePath, skillRoot: dataRoot })
+  const registry = createNexumSkillRegistry({ filePath, skillRoot: dataRoot })
 
   await registry.register(skillRoot)
   await registry.unregister("removable-skill")
@@ -218,9 +209,13 @@ test("unregisters a Skill without deleting its source directory", async () => {
 })
 
 test("rejects unregistering a built-in Skill", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-built-in-"))
-  await makeSkill(root, "built-in-skill")
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-built-in-source-"))
+  const source = await makeSkill(sourceRoot, "built-in-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-built-in-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "built-in-skill", path: source }],
+    skillRoot: root,
+  })
 
   await registry.refresh()
 
@@ -229,14 +224,18 @@ test("rejects unregistering a built-in Skill", async () => {
 })
 
 test("deletes a built-in Skill source only through its configured root", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-built-in-delete-"))
-  const skillRoot = await makeSkill(root, "deletable-skill")
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-built-in-delete-source-"))
+  const source = await makeSkill(sourceRoot, "deletable-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-built-in-delete-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "deletable-skill", path: source }],
+    skillRoot: root,
+  })
 
   await registry.refresh()
   await registry.remove("deletable-skill")
 
-  await expect(Bun.file(join(skillRoot, "SKILL.md")).exists()).resolves.toBe(false)
+  await expect(Bun.file(join(root, ".nexum", "skills", "deletable-skill", "SKILL.md")).exists()).resolves.toBe(false)
   await expect(registry.list()).resolves.toEqual([])
 })
 
@@ -244,7 +243,7 @@ test("deletes a registered Global copy without deleting the original source", as
   const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-external-delete-"))
   const skillRoot = await makeSkill(sourceRoot, "protected-skill")
   const managedRoot = await mkdtemp(join(tmpdir(), "nexum-managed-global-delete-"))
-  const registry = createNexumSkillRegistry({ roots: [], skillRoot: managedRoot })
+  const registry = createNexumSkillRegistry({ skillRoot: managedRoot })
 
   await registry.register(skillRoot)
   expect(await Bun.file(join(managedRoot, ".nexum", "skills", "protected-skill", "SKILL.md")).exists()).toBe(true)
@@ -255,33 +254,45 @@ test("deletes a registered Global copy without deleting the original source", as
 })
 
 test("rejects deleting a replaced Skill directory and preserves its registration", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-replaced-delete-"))
-  const skillRoot = await makeSkill(root, "replaced-skill")
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-replaced-delete-source-"))
+  const source = await makeSkill(sourceRoot, "replaced-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-replaced-delete-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "replaced-skill", path: source }],
+    skillRoot: root,
+  })
 
   await registry.refresh()
-  await writeFile(join(skillRoot, "SKILL.md"), "---\nname: replacement-skill\ndescription: replacement\n---\n")
+  await writeFile(join(root, ".nexum", "skills", "replaced-skill", "SKILL.md"), "---\nname: replacement-skill\ndescription: replacement\n---\n")
 
   await expect(registry.remove("replaced-skill")).rejects.toMatchObject({ code: "source_not_removable" })
-  await expect(Bun.file(join(skillRoot, "SKILL.md")).exists()).resolves.toBe(true)
+  await expect(Bun.file(join(root, ".nexum", "skills", "replaced-skill", "SKILL.md")).exists()).resolves.toBe(true)
 })
 
 test("keeps a built-in registration when source deletion fails", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-delete-failure-"))
-  const skillRoot = await makeSkill(root, "failed-delete-skill")
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-delete-failure-source-"))
+  const source = await makeSkill(sourceRoot, "failed-delete-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-delete-failure-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "failed-delete-skill", path: source }],
+    skillRoot: root,
+  })
 
   await registry.refresh()
-  await rm(skillRoot, { recursive: true })
+  await rm(join(root, ".nexum", "skills", "failed-delete-skill"), { recursive: true })
 
   await expect(registry.remove("failed-delete-skill")).rejects.toMatchObject({ code: "source_remove_failed" })
   await expect(registry.list()).resolves.toMatchObject([{ id: "failed-delete-skill", sourceKind: "builtin" }])
 })
 
 test("serializes concurrent built-in removal without reviving the registration", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-skill-concurrent-delete-"))
-  await makeSkill(root, "concurrent-delete-skill")
-  const registry = createNexumSkillRegistry({ roots: [root] })
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-concurrent-delete-source-"))
+  const source = await makeSkill(sourceRoot, "concurrent-delete-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-concurrent-delete-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "concurrent-delete-skill", path: source }],
+    skillRoot: root,
+  })
 
   await registry.refresh()
   await Promise.allSettled([registry.remove("concurrent-delete-skill"), registry.remove("concurrent-delete-skill")])
@@ -294,7 +305,7 @@ test("refreshing one registered Skill keeps other registered Skills available", 
   const firstSkill = await makeSkill(sourceRoot, "first-skill")
   const secondSkill = await makeSkill(sourceRoot, "second-skill")
   const dataRoot = await mkdtemp(join(tmpdir(), "nexum-skill-data-"))
-  const registry = createNexumSkillRegistry({ roots: [], filePath: join(dataRoot, "skills.json"), skillRoot: dataRoot })
+  const registry = createNexumSkillRegistry({ filePath: join(dataRoot, "skills.json"), skillRoot: dataRoot })
 
   await registry.register(firstSkill)
   await registry.register(secondSkill)

@@ -36,7 +36,7 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 | `createLocalHostAdapter(options?)`         | 工作目录和执行边界      | `HostPort`                | 提供文件和 Shell 宿主能力       |
 | `createLocalDirectoryValidator()`          | 无                      | `NexumDirectoryValidator` | 校验 Session 工作目录           |
 | `createNexumProjectContextPort(options)`   | 项目目录和上下文来源    | `ProjectContextPort`      | 提供项目级上下文                |
-| `createLocalSkillSource(options)`          | Skill 根目录            | `NexumSkillSource`        | 发现本地 Skill 文件             |
+| `createLocalSkillSource(options)`          | 可选 `skillRoot`（默认用户家目录） | `NexumSkillSource`   | 管理受控 Global/Session Skill 目录 |
 | `createHttpMcpAdapter(options)`            | MCP URL、认证和请求配置 | `McpPort`                 | 连接 HTTP MCP Server            |
 | `createStdioMcpAdapter(options)`           | 命令、参数和环境变量    | `McpPort`                 | 连接 stdio MCP Server           |
 

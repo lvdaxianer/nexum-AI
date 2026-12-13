@@ -25,7 +25,7 @@
 
 工作目录校验由 `createLocalDirectoryValidator()` 提供，Core 只保留路径语义。Host Adapter 将资源解析到 Session 工作目录内；目录外路径返回失败，不通过路径拼接绕过边界。Shell 默认使用 `sh`，可通过 `LocalHostOptions.shell` 替换。
 
-Skill Source 将 roots 规范化为绝对路径，拒绝符号链接和不安全相对路径；详情见 [Skill 能力](skills.md)。Project Context Source 只返回成功读取的配置项，并按 `sourceID` 去重。
+Skill Source 使用单一受控 `skillRoot`，拒绝符号链接和不安全相对路径，只扫描受控 Skill 目录；详情见 [Skill 能力](skills.md)。Project Context Source 只返回成功读取的配置项，并按 `sourceID` 去重。
 
 ## 3. 模型与凭据边界
 

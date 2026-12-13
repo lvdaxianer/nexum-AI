@@ -59,7 +59,7 @@ await runtime.close()
 | `databasePath`   | `string`                | 否   | SQLite Persistence 的数据库路径                               |
 | `host`           | `HostPort`              | 否   | 文件、Shell 等宿主能力                                        |
 | `sandbox`        | `NexumSandboxOptions`   | 否   | 宿主能力的安全边界                                            |
-| `skillRoot`      | `string`                | 否   | Skill 受控存储根目录，必须是绝对路径                          |
+| `skillRoot`      | `string`                | 否   | Skill 受控存储根目录；省略时默认为用户家目录，显式值必须是绝对路径 |
 | `builtins`       | `{ name, path }[]`      | 否   | 启动时复制到 `.nexum/skills` 的内置 Skill 源目录               |
 | `skillToolProviders` | `NexumSkillToolProvider[]` | 否 | 宿主注册的 local、MCP、HTTP 或其他 Skill Tool Provider |
 | `mcp`            | `McpPort`               | 否   | 注入 MCP 外部能力                                             |

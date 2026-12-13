@@ -1,6 +1,7 @@
 import { createPostgresRuntime, createSqliteRuntime } from "@nexum/application"
 import type { ContextCompactionPort, ModelMessage } from "@nexum/core"
 import { startNexumServer } from "@nexum/server"
+import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { superviseWorkbench } from "./dev-workbench"
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
@@ -8,7 +9,7 @@ import { createNexumTestWebOptions } from "./web-config"
 
 const dataDirectory = process.env.NEXUM_TEST_DATA_DIR ?? resolve(import.meta.dir, "../.nexum-test")
 const workbenchDirectory = resolve(import.meta.dir, "..")
-const skillRoot = process.env.NEXUM_TEST_SKILL_ROOT ?? workbenchDirectory
+const skillRoot = process.env.NEXUM_TEST_SKILL_ROOT ?? homedir()
 const UI_PORT = 11111
 const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`]
 const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO)
