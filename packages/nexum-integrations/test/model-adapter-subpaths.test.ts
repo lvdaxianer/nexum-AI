@@ -6,6 +6,7 @@ import { createNexumProtocolProviderCatalog } from "../src/model-adapters/provid
 import { createNexumOfficialProviderCatalog } from "../src/model-adapters/provider-catalog.ts"
 import { createNexumProtocolProviderCatalog as rootProviderCatalog } from "../src/index.ts"
 import { listNexumOfficialProviderProfiles } from "../src/model-adapters/providers.ts"
+import { publicEntries } from "../../../script/nexum-package"
 
 test("exposes protocol implementations through model-adapters subpaths", () => {
   expect(createChatCompletionsProtocol).toBe(rootChatCompletions)
@@ -28,4 +29,12 @@ test("publishes model-adapters package exports without adding a package", async 
     "./model-adapters/providers": "./src/model-adapters/providers.ts",
     "./model-adapters/responses": "./src/model-adapters/responses.ts",
   })
+  expect(Object.keys(publicEntries).filter((entry) => entry.startsWith("./integrations/model-adapters"))).toEqual([
+    "./integrations/model-adapters",
+    "./integrations/model-adapters/chat-completions",
+    "./integrations/model-adapters/messages",
+    "./integrations/model-adapters/provider-catalog",
+    "./integrations/model-adapters/providers",
+    "./integrations/model-adapters/responses",
+  ])
 })

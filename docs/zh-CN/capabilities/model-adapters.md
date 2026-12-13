@@ -1,0 +1,191 @@
+# 模型适配器
+
+[English](../../capabilities/model-adapters.md)
+
+Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请求细节转换为
+协议中立的 Core `ModelPort`；Preset 提供安全的模型默认元数据；Application
+通过显式 Registry 选择适配器。你可以使用内置 preset、配置兼容协议的自定义
+模型，也可以在宿主代码中实现自定义适配器。
+
+## 四层边界
+
+| 概念 | 职责 | 示例 |
+| --- | --- | --- |
+| Protocol | 把线协议转换为 Core 消息、工具调用、流、用量、取消和错误 | `responses`、`messages`、`chat-completions` |
+| Adapter | 负责 Provider 专属的鉴权和请求细节 | `openai`、`anthropic`、`deepseek`、`moonshot` |
+| Preset | 一个模型的安全默认配置 | `anthropic-claude-sonnet-5-5` |
+| Model Config | Runtime 的模型选择、地址和凭据引用 | `baseUrl`、`model`、`credentialRef` |
+
+公共契约定义在 Core 中。实现继续放在现有包里，通过
+`nexum-ai/integrations/model-adapters/*` subpath 暴露，不新增独立的适配器 npm 包。
+
+## 内置适配器和模型
+
+当前官方 profile 如下：
+
+| Provider | Adapter | Protocol | 鉴权方式 | 内置模型 |
+| --- | --- | --- | --- | --- |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`、`gpt-6.2-sol` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `claude-opus-5-5`、`claude-sonnet-5-5` |
+| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `deepseek-flash`、`deepseek-v4-pro` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`、`kimi-k3` |
+
+内置模型元数据也可以从安全 Provider Catalog 获取。每个模型都会声明
+`modelType`、输入/输出模态和能力：
+
+| 模型系列 | 模型类型 | 输入模态 | 输出模态 | 能力 |
+| --- | --- | --- | --- | --- |
+| GPT-6.3 Astra / GPT-6.2 Sol | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Claude Opus 5.5 / Sonnet 5.5 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| DeepSeek Flash | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| DeepSeek V4 Pro | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| Kimi K2.6 / Kimi K3 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+
+实现模型选择器时，应以 Catalog 作为 Runtime 的事实来源。内置条目标记为
+`presetSource: "built-in"`；同一 adapter/preset 的本地配置会额外显示为
+`"overridden"`；完全自定义的配置标记为 `"user-defined"`。
+
+## 导入适配器 subpath
+
+```ts
+import {
+  createNexumIntegrationProtocolRegistry,
+  createNexumOfficialModelAdapterRegistry,
+  listNexumOfficialProviderProfiles,
+} from "nexum-ai/integrations/model-adapters"
+
+const protocols = createNexumIntegrationProtocolRegistry()
+const adapters = createNexumOfficialModelAdapterRegistry({
+  protocolRegistry: protocols,
+})
+
+console.log(adapters.list())
+// ["default", "openai", "anthropic", "deepseek", "moonshot"]
+console.log(listNexumOfficialProviderProfiles())
+```
+
+也可以分别导入协议实现：
+
+```ts
+import { createChatCompletionsProtocol } from "nexum-ai/integrations/model-adapters/chat-completions"
+import { createMessagesProtocol } from "nexum-ai/integrations/model-adapters/messages"
+import { createResponsesProtocol } from "nexum-ai/integrations/model-adapters/responses"
+```
+
+## 使用内置 preset
+
+Catalog 提供模型名称和元数据。Application 保存用户选择的 preset，以及凭据来源
+的引用。在 UI 中，用户选择 preset 并填写 credential 引用，其他字段由选中的
+Catalog 条目自动带出。
+
+```ts
+import { createEmbeddedRuntime } from "nexum-ai/application"
+
+const runtime = createEmbeddedRuntime()
+
+await runtime.modelConfig.update({
+  adapterID: "anthropic",
+  presetID: "anthropic-claude-sonnet-5-5",
+  protocol: "messages",
+  kind: "multimodal",
+  modelType: "multimodal-generation",
+  inputModalities: ["text", "image"],
+  outputModalities: ["text"],
+  capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"],
+  baseUrl: "https://api.anthropic.com",
+  model: "claude-sonnet-5-5",
+  credentialRef: "ANTHROPIC_API_KEY",
+})
+```
+
+`credentialRef` 会在请求边界解析。缺少凭据时，在发起上游请求前返回稳定的
+`not_configured` 模型错误。真实凭据不会进入 Protocol 响应、事件、历史或目录输出。
+
+## 配置自定义兼容模型
+
+如果网关实现了已经注册的协议，不需要新增代码适配器。只需填写地址、模型名称、
+协议、类型、模态、能力和凭据引用：
+
+```ts
+await runtime.modelConfig.update({
+  adapterID: "default",
+  presetID: "company-gateway-model",
+  protocol: "chat-completions",
+  kind: "llm",
+  modelType: "text-generation",
+  inputModalities: ["text"],
+  outputModalities: ["text"],
+  capabilities: ["text", "tool_calling", "streaming"],
+  baseUrl: "https://llm-gateway.example.com/v1",
+  model: "company-coder",
+  credentialRef: "COMPANY_LLM_API_KEY",
+})
+```
+
+根据上游线协议选择：
+
+| Protocol | 上游形状 | 常见场景 |
+| --- | --- | --- |
+| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible 网关和 Kimi |
+| `messages` | Anthropic 风格 `/v1/messages` | Claude-compatible 服务 |
+| `responses` | Responses 风格 `/responses` | OpenAI Responses-compatible 服务 |
+
+协议必须注册到 Application 的 Protocol Registry。Nexum 不会在未知或不匹配时静默
+回退到另一个协议。
+
+## 实现自定义代码适配器
+
+兼容现有协议的服务只需要配置。如果 Provider 使用完全不同的请求或响应协议，则在
+宿主应用或自己的 Integration 模块中实现 Core Adapter contract：
+
+```ts
+import type { NexumModelAdapter } from "@nexum/core"
+import { createNexumModelAdapterRegistry } from "@nexum/core"
+
+const customAdapter: NexumModelAdapter = {
+  id: "company-protocol",
+  protocols: ["company-protocol"],
+  presets: [companyPreset],
+  createModelPort(options) {
+    return createCompanyModelPort(options)
+  },
+}
+
+const adapterRegistry = createNexumModelAdapterRegistry({
+  protocolRegistry,
+  adapters: [customAdapter],
+})
+```
+
+自定义适配器只负责外部边界，必须保持 Core `ModelPort` contract，把供应商错误转换为
+稳定的 `NexumModelError`，转发取消信号，并保证凭据不进入公共元数据。自定义代码应
+注册在宿主进程中，不应通过 HTTP 配置端点上传可执行适配器代码。
+
+## Catalog 和 Server 使用
+
+Application 默认使用官方 Catalog。你也可以从 Server 暴露它，再由 Client 查询：
+
+```ts
+import { createNexumOfficialProviderCatalog } from "nexum-ai/integrations/model-adapters/provider-catalog"
+
+const providerCatalog = createNexumOfficialProviderCatalog({
+  config: runtime.modelConfig,
+})
+```
+
+公共 Catalog 只包含 Provider/model 身份和安全能力元数据，不包含 `credential`、
+Authorization header、原始上游响应或 Provider 内部配置。
+
+## 常见错误
+
+| 错误 | 含义 | 处理方式 |
+| --- | --- | --- |
+| `not_configured` | 选中的模型没有可用凭据 | 配置 `credentialRef` 或宿主凭据来源 |
+| `authentication_failed` | Provider 拒绝了凭据 | 检查 Key 和 Provider 账户 |
+| `unknown_protocol` | 协议没有注册 | 注册协议或选择受支持协议 |
+| `unknown_adapter` | 适配器没有注册 | 在宿主进程注册自定义适配器 |
+| `protocol_mismatch` | Preset 和 Adapter 声明了不同协议 | 修正 preset 或 adapter 定义 |
+| `invalid_request` | 上游拒绝规范化请求 | 检查模型能力和网关兼容性 |
+
+另请阅读 [Model / Runtime](model-runtime.md)、[Integrations](integrations.md) 和
+[Integrations 模块参考](../modules/nexum-integrations.md)。

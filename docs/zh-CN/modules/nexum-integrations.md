@@ -42,6 +42,8 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 
 ## 模型适配器 subpath
 
+完整的 Provider 矩阵和配置说明见[模型适配器能力文档](../capabilities/model-adapters.md)。
+
 模型集成面向协议和抽象。Core 只定义 Model Port、Adapter、Preset、能力和
 输入/输出模态；具体传输可以替换。内置实现继续放在同一个 npm 包中，通过
 subpath 暴露，不拆分新的 npm 包：

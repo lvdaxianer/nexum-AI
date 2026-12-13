@@ -29,6 +29,8 @@ Skill Source 使用单一受控 `skillRoot`，拒绝符号链接和不安全相�
 
 ## 3. 模型与凭据边界
 
+完整的 Provider、Protocol、preset、模型类型和自定义适配器说明见[模型适配器能力文档](model-adapters.md)。
+
 OpenAI-compatible Adapter 从 `NexumModelConfigStore` 读取配置和凭据，向上游发送 `Authorization: Bearer ...`，但不会把凭据返回到 Protocol、事件、历史或错误详情。响应错误只保留有限、脱敏的摘要和可选 provider code/retry-after 信息。
 
 模型适配器依赖标准 `fetch` 端口，因此测试可以注入实现，不需要真实网络。流式 SSE 和非流式 JSON 都归一化成 Core 的 `ModelChunk`。

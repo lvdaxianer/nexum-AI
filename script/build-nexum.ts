@@ -168,7 +168,7 @@ for (const [subpath, entry] of Object.entries(publicEntries)) {
   if (result.outputs.length !== 1) throw new Error(`${subpath} 构建产物数量异常: ${result.outputs.length}`)
   await Bun.write(outputPath(entry), await result.outputs[0].arrayBuffer())
   const compiled = await Bun.file(outputPath(entry)).text()
-  const stripped = compiled.replace(/^\/\/ packages\/.*\r?\n/gm, "")
+  const stripped = compiled.replace(/^\/\/ (?:\.\.\/)*packages\/.*\r?\n/gm, "")
   const lowered = await babel.transformAsync(stripped, {
     configFile: false,
     babelrc: false,
@@ -188,7 +188,7 @@ for (const [subpath, entry] of Object.entries(publicEntries)) {
     await Bun.write(declarationPath(entry), `export * from "./application.js"\nexport * from "./client.js"\nexport * from "./server.js"\nexport * from "./protocol.js"\n`)
     continue
   }
-  const sourceRoot = dirname(entry.source)
+  const sourceRoot = entry.declarationRoot ?? dirname(entry.source)
   const temporaryTypes = join(artifactRoot, ".types", entry.output)
   const entryDeclarationName = basename(entry.source).replace(/\.(tsx?|mts|cts)$/, ".d.ts")
   await mkdir(temporaryTypes, { recursive: true })

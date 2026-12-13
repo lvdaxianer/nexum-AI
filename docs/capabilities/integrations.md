@@ -23,7 +23,7 @@ Permission policy in place. Do not copy integration code into Application or
 UI packages.
 
 See [Application](../modules/nexum-application.md), [Core](../modules/nexum-core.md),
-and [MCP lifecycle](mcp.md).
+[Model adapters](model-adapters.md), and [MCP lifecycle](mcp.md).
 
 ## Local files, Host, and project context
 

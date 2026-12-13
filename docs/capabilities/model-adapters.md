@@ -1,0 +1,206 @@
+# Model adapters
+
+[中文](../zh-CN/capabilities/model-adapters.md)
+
+Nexum model integration is protocol-oriented. A Provider adapter translates a
+provider's authentication and wire details into a protocol-neutral Core
+`ModelPort`; a preset supplies safe default model metadata; Application selects
+the adapter from an explicit registry. You can use a built-in preset, configure
+your own compatible model, or implement a custom adapter in your host code.
+
+## The four boundaries
+
+| Concept | Responsibility | Example |
+| --- | --- | --- |
+| Protocol | Normalizes a wire format into Core messages, tool calls, streams, usage, cancellation, and errors | `responses`, `messages`, `chat-completions` |
+| Adapter | Owns provider-specific authentication and request details | `openai`, `anthropic`, `deepseek`, `moonshot` |
+| Preset | Safe, credential-free defaults for one model | `anthropic-claude-sonnet-5-5` |
+| Model config | Runtime selection plus user-owned endpoint and credential reference | `baseUrl`, `model`, `credentialRef` |
+
+The public contract is defined in Core. Implementations are exposed from the
+existing package through `nexum-ai/integrations/model-adapters/*`; there is no
+separate adapter npm package.
+
+## Built-in adapters and models
+
+The current official profiles are:
+
+| Provider | Adapter | Protocol | Authentication | Built-in models |
+| --- | --- | --- | --- | --- |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`, `gpt-6.2-sol` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` plus `anthropic-version` | `claude-opus-5-5`, `claude-sonnet-5-5` |
+| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `deepseek-flash`, `deepseek-v4-pro` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`, `kimi-k3` |
+
+The built-in model metadata is also available through the safe Provider
+Catalog. Each model declares its `modelType`, input/output modalities, and
+capabilities:
+
+| Model family | Model type | Input modalities | Output modalities | Capabilities |
+| --- | --- | --- | --- | --- |
+| GPT-6.3 Astra / GPT-6.2 Sol | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| Claude Opus 5.5 / Sonnet 5.5 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| DeepSeek Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| DeepSeek V4 Pro | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| Kimi K2.6 / Kimi K3 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+
+Use the catalog as the runtime source of truth when building a model picker.
+Built-in entries are marked `presetSource: "built-in"`. A local configuration
+that uses the same adapter and preset is shown separately as
+`"overridden"`; an unrelated custom configuration is `"user-defined"`.
+
+## Import the adapter subpath
+
+```ts
+import {
+  createNexumIntegrationProtocolRegistry,
+  createNexumOfficialModelAdapterRegistry,
+  listNexumOfficialProviderProfiles,
+} from "nexum-ai/integrations/model-adapters"
+
+const protocols = createNexumIntegrationProtocolRegistry()
+const adapters = createNexumOfficialModelAdapterRegistry({
+  protocolRegistry: protocols,
+})
+
+console.log(adapters.list())
+// ["default", "openai", "anthropic", "deepseek", "moonshot"]
+console.log(listNexumOfficialProviderProfiles())
+```
+
+The individual protocol implementations are also available as subpaths:
+
+```ts
+import { createChatCompletionsProtocol } from "nexum-ai/integrations/model-adapters/chat-completions"
+import { createMessagesProtocol } from "nexum-ai/integrations/model-adapters/messages"
+import { createResponsesProtocol } from "nexum-ai/integrations/model-adapters/responses"
+```
+
+## Use a built-in preset
+
+The catalog supplies the model name and metadata. The application stores the
+selected preset together with a reference to the credential source. In a UI,
+the user selects a preset and enters only the credential reference; the
+remaining fields come from the selected catalog entry.
+
+```ts
+import { createEmbeddedRuntime } from "nexum-ai/application"
+
+const runtime = createEmbeddedRuntime()
+
+await runtime.modelConfig.update({
+  adapterID: "anthropic",
+  presetID: "anthropic-claude-sonnet-5-5",
+  protocol: "messages",
+  kind: "multimodal",
+  modelType: "multimodal-generation",
+  inputModalities: ["text", "image"],
+  outputModalities: ["text"],
+  capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"],
+  baseUrl: "https://api.anthropic.com",
+  model: "claude-sonnet-5-5",
+  credentialRef: "ANTHROPIC_API_KEY",
+})
+```
+
+`credentialRef` is resolved at the request boundary. A missing credential
+returns the stable `not_configured` model error before any upstream request is
+made. The credential value does not enter Protocol responses, events, history,
+or catalog output.
+
+## Configure a custom compatible model
+
+If a gateway speaks one of the registered protocols, no new code adapter is
+needed. Supply its endpoint, model name, protocol, type, modalities,
+capabilities, and credential reference:
+
+```ts
+await runtime.modelConfig.update({
+  adapterID: "default",
+  presetID: "company-gateway-model",
+  protocol: "chat-completions",
+  kind: "llm",
+  modelType: "text-generation",
+  inputModalities: ["text"],
+  outputModalities: ["text"],
+  capabilities: ["text", "tool_calling", "streaming"],
+  baseUrl: "https://llm-gateway.example.com/v1",
+  model: "company-coder",
+  credentialRef: "COMPANY_LLM_API_KEY",
+})
+```
+
+Choose the protocol based on the upstream wire contract:
+
+| Protocol | Expected upstream shape | Typical use |
+| --- | --- | --- |
+| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible gateways and Kimi |
+| `messages` | Anthropic-style `/v1/messages` | Claude-compatible services |
+| `responses` | Responses-style `/responses` | OpenAI Responses-compatible services |
+
+The protocol must be registered in the application's protocol registry. Nexum
+does not silently fall back to another protocol when the configured protocol is
+unknown or mismatched.
+
+## Implement a custom code adapter
+
+Configuration is enough for a compatible endpoint. For a provider with a
+different request or response contract, implement the Core adapter contract in
+your host application or integration module:
+
+```ts
+import type { NexumModelAdapter } from "@nexum/core"
+import { createNexumModelAdapterRegistry } from "@nexum/core"
+
+const customAdapter: NexumModelAdapter = {
+  id: "company-protocol",
+  protocols: ["company-protocol"],
+  presets: [companyPreset],
+  createModelPort(options) {
+    return createCompanyModelPort(options)
+  },
+}
+
+const adapterRegistry = createNexumModelAdapterRegistry({
+  protocolRegistry,
+  adapters: [customAdapter],
+})
+```
+
+The custom adapter owns only the external boundary. It must preserve the Core
+`ModelPort` contract, normalize provider errors to stable `NexumModelError`
+codes, forward cancellation, and keep credentials out of public metadata.
+Register custom code in the host process; do not upload executable adapter code
+through an HTTP configuration endpoint.
+
+## Catalog and server usage
+
+Application uses the official catalog by default. You can expose it through the
+Server and query it from the Client:
+
+```ts
+import { createNexumOfficialProviderCatalog } from "nexum-ai/integrations/model-adapters/provider-catalog"
+
+const providerCatalog = createNexumOfficialProviderCatalog({
+  config: runtime.modelConfig,
+})
+```
+
+The public catalog contains provider/model identity and safe capability metadata.
+It does not contain `credential`, authorization headers, raw upstream response
+bodies, or provider-internal configuration.
+
+## Common errors
+
+| Error | Meaning | Action |
+| --- | --- | --- |
+| `not_configured` | No credential is available for the selected model | Configure `credentialRef` or the host credential source |
+| `authentication_failed` | The provider rejected the credential | Check the key and provider account |
+| `unknown_protocol` | The configured protocol is not registered | Register the protocol or select a supported one |
+| `unknown_adapter` | The configured adapter is not registered | Register the custom adapter in the host process |
+| `protocol_mismatch` | The preset and adapter declare different protocols | Correct the preset or adapter definition |
+| `invalid_request` | The upstream rejected the normalized request | Check model capabilities and gateway compatibility |
+
+See [Model / Runtime](model-runtime.md), [Integrations](integrations.md), and
+[the Integrations module reference](../modules/nexum-integrations.md) for the
+runtime and module-level details.
