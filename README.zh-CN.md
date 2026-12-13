@@ -88,6 +88,25 @@ ChatSurface 渲染。[MP4 版本](docs/assets/readme/subagent-demo.mp4)。
 - 可嵌入的 `ChatSurface` 组件:容器自适应、明暗主题、CSS 变量覆盖,不绑定固定页面布局，并提供按 Session 开启的目标模式复选框；目标模式自动通过需要询问的权限，但仍保留显式拒绝和 Host/Sandbox 安全限制
 - CLI、TUI 和 HTTP/SSE Server 由同一套 Runtime 支撑
 
+## 与 Pi、OpenCode、Claude Code 对比
+
+Pi、OpenCode 和 Claude Code 都是开箱即用的终端优先编码 Agent；Nexum 则是一个**可嵌入、协议优先的 Agent Runtime**，面向需要自研 Agent 产品的团队，同时用同一套 Runtime 提供 CLI、TUI 和 ChatSurface。Nexum 的运行语义大量参考了 OpenCode，但将其封装为可替换端口而非单一产品。下表基于截至 2026 年底的公开资料，概括四者的取舍。
+
+| 维度 | Nexum (`nexum-ai`) | Pi (`pi-coding-agent`) | OpenCode | Claude Code |
+| --- | --- | --- | --- | --- |
+| 核心定位 | UI 无关的 Agent Runtime + 可嵌入 UI | 极简、可自扩展的 Agent Harness | 功能完整的开源编码 Agent | 打磨成熟的商业编码 Agent |
+| 许可证与成本 | MIT；自带模型 Key | MIT；自带模型 Key | MIT；BYOK、本地模型或 Zen/Go | 闭源商业软件；Claude 订阅或 API 按量计费 |
+| 模型支持 | OpenAI 兼容端点；HTTP 热更新注册表 | 15+ Provider；支持会话中切换 | 通过 Models.dev 支持 75+ Provider 及本地模型 | Anthropic Claude（API、Bedrock、Vertex） |
+| 嵌入与交互形态 | HTTP/SSE 协议、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node 进程内 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 插件、headless `-p`、Claude Agent SDK（TS/Python） |
+| 工具、MCP 与 Skill | Session 级懒加载工具目录；MCP + OAuth；Skill | 4 个默认工具（`read`/`write`/`edit`/`bash`）；TS 扩展 + Skill；内置/扩展 MCP | 完整工具集、MCP、Skill、插件 | 完整工具集、MCP、Skill、Hook、插件 |
+| 子代理 | 内置 `subagent`、`subagent_fork`、`subagent_collect` 及实时 UI | 默认不内置，通过扩展/包安装 | 内置主 Agent + 后台子代理 | 内置子代理、fork 子代理、Agent Teams |
+| 权限与恢复 | Core 强制审批；durable 收件箱 + 有序事件日志（`lastSequence`） | 默认无审批弹窗；树状 JSONL 会话（`/tree` 分支） | 权限规则、Build/Plan 模式、本地会话快照 | 细粒度权限、Hook、Worktree、`/rewind` |
+| 运行时与存储 | Bun `>=1.4.4`；Memory、File、SQLite 或 PostgreSQL 端口 | Node.js；本地 JSONL 会话树 | 客户端/服务端（Bun）+ 本地持久化 | Node.js；本地 + 云端会话 |
+| 多模态 | 两段式视觉解析；本地解析 DOCX、PDF、CSV、XLSX | 通过所选模型输入图片 | 通过所选模型输入图片/PDF | 针对 Claude 优化的图片/PDF 输入 |
+| **优点** | 五层端口架构清晰；版本化协议可被任意 UI/语言驱动；可直接嵌入 `ChatSurface`；可插拔数据库持久化与崩溃恢复；Core 级权限强制；两段式多模态 | 极致精简（4 个工具 + 极短提示词），Token 开销低；可用 TS 扩展原地自改造并通过 npm/git 包分享；树状会话分支；TUI/RPC/SDK 模式灵活 | 同类最大开源生态；75+ Provider 与本地模型；TUI、Web、Desktop、IDE/ACP 成熟；客户端/服务端架构；内置 Agent、子代理、MCP、Skill | 与 Claude 模型深度协同优化；Hook、Skill、Worktree、回滚、Agent Teams 打磨成熟；官方 TS/Python Agent SDK；IDE/CI 集成强 |
+| **缺点** | 处于 Beta 早期（`0.4.0-beta.x`），生态较小；Runtime/Server/CLI 依赖 Bun（暂无 Node.js 服务端目标）；内置 Provider 少于 OpenCode；终端 UI 以实用为主 | 默认不内置子代理和 Plan 模式；默认无权限审批/沙箱（需装扩展）；本地 JSONL 存储而非多客户端服务后端；无嵌入式 Web 聊天 UI | 完整产品 Monorepo 而非轻量嵌入式聊天库；大版本升级可能破坏服务端 API（如 2.0 迁移）；模块与存储替换不如 Nexum 端口化灵活 | 闭源且绑定 Anthropic 模型；不支持任意 OpenAI 兼容端点或本地模型；需付费订阅或 API 预算；Runtime 非开放中立协议 |
+| **适合场景** | 自研 Web、桌面端或企业内部 Agent 产品，需要可嵌入聊天 UI、版本化协议、可替换数据库和会话断点恢复 | 想用 TypeScript 自由改造极简终端 Harness、并压低系统提示词开销的开发者 | 需要成熟、模型无关的开源编码 Agent，用于日常终端、IDE 或桌面端开发 | 全面采用 Anthropic Claude，希望开箱即用获得企业级成熟编码 Agent 的团队 |
+
 ## 为什么叫 Nexum
 
 `Nexum` 取自“连接、绑定”的含义：它连接 Agent 的运行语义、环境能力、协议和不同交互 Surface。名字只叫 Nexum，因为核心价值不是某一个 UI 或某一类 Agent，而是让这些模块可以被清晰组合、替换和复用。
