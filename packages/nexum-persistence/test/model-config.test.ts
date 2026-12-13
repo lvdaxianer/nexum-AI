@@ -2,7 +2,12 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createFileModelConfigStore, createNexumModelConfigStore } from "../src/model-config.ts"
+import {
+  createFileModelConfigStore,
+  createNexumModelConfigStore,
+  createNexumModelDefinition,
+  serializeNexumModelConfigState,
+} from "../src/model-config.ts"
 import { NexumModelConfigError } from "@nexum/core"
 
 test("stores one safe OpenAI-compatible model configuration", async () => {
@@ -15,7 +20,13 @@ test("stores one safe OpenAI-compatible model configuration", async () => {
   })
 
   expect(saved).toEqual({
+    adapterID: "default",
+    presetID: "default",
     protocol: "chat-completions",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
     credentialConfigured: true,
@@ -26,6 +37,11 @@ test("stores one safe OpenAI-compatible model configuration", async () => {
     {
       id: "default",
       kind: "llm",
+      adapterID: "default",
+      presetID: "default",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
       capabilities: ["text", "streaming", "tool_calling"],
       ...saved,
     },
@@ -56,7 +72,13 @@ test("allows an anonymous model endpoint", async () => {
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
   })).resolves.toEqual({
+    adapterID: "default",
+    presetID: "default",
     protocol: "chat-completions",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
     credentialConfigured: false,
@@ -105,6 +127,11 @@ test("registers multiple model kinds without exposing credentials", async () => 
     {
       id: "vision",
       kind: "multimodal",
+      adapterID: "default",
+      presetID: "default",
+      modelType: "multimodal-generation",
+      inputModalities: ["text", "image"],
+      outputModalities: ["text"],
       capabilities: ["text", "vision"],
       protocol: "chat-completions",
       baseUrl: "https://vision.example.com/v1",
@@ -114,6 +141,11 @@ test("registers multiple model kinds without exposing credentials", async () => 
     {
       id: "coding",
       kind: "llm",
+      adapterID: "default",
+      presetID: "default",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
       capabilities: ["text", "tool_calling"],
       protocol: "chat-completions",
       baseUrl: "https://coding.example.com/v1",
@@ -143,7 +175,13 @@ test("reads v1 file configuration and writes the v2 registry envelope", async ()
 
     const store = createFileModelConfigStore({ filePath })
     expect(await store.get()).toEqual({
+      adapterID: "default",
+      presetID: "default",
       protocol: "chat-completions",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+      capabilities: ["text", "streaming", "tool_calling"],
       baseUrl: "https://legacy.example.com/v1",
       model: "legacy-model",
       credentialConfigured: true,
@@ -160,6 +198,11 @@ test("reads v1 file configuration and writes the v2 registry envelope", async ()
     expect(payload.models[0]).toMatchObject({
       id: "default",
       kind: "llm",
+      adapterID: "default",
+      presetID: "default",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
       capabilities: ["text", "streaming", "tool_calling"],
     })
   } finally {
@@ -199,4 +242,81 @@ test("persists an explicit model protocol and defaults legacy input to Chat Comp
   const legacy = createNexumModelConfigStore()
   await legacy.update({ baseUrl: "https://legacy.example.com", model: "legacy-model" })
   expect(await legacy.get()).toMatchObject({ protocol: "chat-completions" })
+})
+
+test("persists adapter preset and typed modality metadata without credentials", async () => {
+  const store = createNexumModelConfigStore()
+
+  const saved = await store.upsert({
+    id: "deepseek-coder",
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    kind: "llm",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming", "tool_calling"],
+    protocol: "chat-completions",
+    baseUrl: "https://api.deepseek.example/v1",
+    model: "deepseek-chat",
+    credential: "deepseek-secret",
+  })
+
+  expect(saved).toMatchObject({
+    id: "deepseek-coder",
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+  })
+  expect(JSON.stringify(saved)).not.toContain("deepseek-secret")
+  expect(await store.resolveCredential("deepseek-coder")).toBe("deepseek-secret")
+})
+
+test("round trips explicit adapter metadata without replacing a preset override", async () => {
+  const store = createNexumModelConfigStore()
+  const input = {
+    adapterID: "custom-adapter",
+    presetID: "builtin-preset",
+    kind: "multimodal" as const,
+    modelType: "multimodal-generation" as const,
+    inputModalities: ["text", "image"] as const,
+    outputModalities: ["text"] as const,
+    capabilities: ["text", "vision"] as const,
+    baseUrl: "https://custom.example.com/v1",
+    model: "custom-model",
+    credential: "custom-secret",
+  }
+
+  await store.update(input)
+
+  expect(await store.get()).toEqual({
+    adapterID: "custom-adapter",
+    presetID: "builtin-preset",
+    protocol: "chat-completions",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    capabilities: ["text", "vision"],
+    baseUrl: "https://custom.example.com/v1",
+    model: "custom-model",
+    credentialConfigured: true,
+  })
+  expect(JSON.stringify(await store.get())).not.toContain("custom-secret")
+})
+
+test("safe model config serialization excludes credential values", () => {
+  const model = createNexumModelDefinition({
+    id: "safe-model",
+    kind: "llm",
+    capabilities: ["text"],
+    baseUrl: "https://safe.example.com/v1",
+    model: "safe-model",
+    credential: "serialization-secret",
+  })
+
+  const serialized = serializeNexumModelConfigState({ defaultModelID: model.id, models: [model] })
+  expect(JSON.stringify(serialized)).not.toContain("serialization-secret")
+  expect(serialized.models[0]).not.toHaveProperty("credential")
 })

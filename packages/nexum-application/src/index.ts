@@ -9,7 +9,9 @@ import {
   createNexumSkillInvocationPort,
   createNexumPluginInvocationPort,
   createMcpRegistry,
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
   McpError,
   NexumRunError,
   NexumSessionError,
@@ -797,10 +799,18 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
         ? await config.getById(modelID)
         : await config.getDefaultDefinition?.() ?? (await config.list())[0]
       if (!definition) return undefined
+      const modelType = definition.modelType ?? (definition.kind === "multimodal" ? "multimodal-generation" : "text-generation")
+      const inputModalities = definition.inputModalities ?? (definition.kind === "multimodal" ? ["text", "image"] : ["text"])
+      const outputModalities = definition.outputModalities ?? ["text"]
       return {
         modelID: definition.id,
+        adapterID: definition.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+        presetID: definition.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID,
         protocol: definition.protocol,
         kind: definition.kind,
+        modelType,
+        inputModalities: [...inputModalities],
+        outputModalities: [...outputModalities],
         capabilities: [...definition.capabilities],
         configDigest: modelConfigDigest(definition),
       }
@@ -809,9 +819,13 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
       const definition = await config.getById(snapshot.modelID)
       const protocol = snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL
       const digestMatches = definition !== undefined && (modelConfigDigest(definition) === snapshot.configDigest
-        || (snapshot.protocol === undefined && legacyModelConfigDigest(definition) === snapshot.configDigest))
+        || legacyModelConfigDigest(definition) === snapshot.configDigest)
+      const identityMatches = definition !== undefined
+        && (snapshot.adapterID === undefined || snapshot.adapterID === (definition.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID))
+        && (snapshot.presetID === undefined || snapshot.presetID === (definition.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID))
+        && (snapshot.modelType === undefined || snapshot.modelType === (definition.modelType ?? (definition.kind === "multimodal" ? "multimodal-generation" : "text-generation")))
       return {
-        available: definition !== undefined && definition.protocol === protocol && definition.kind === snapshot.kind && digestMatches,
+        available: definition !== undefined && definition.protocol === protocol && definition.kind === snapshot.kind && identityMatches && digestMatches,
       }
     },
   }
@@ -819,16 +833,28 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
 
 function modelConfigDigest(definition: {
   readonly id: string
+  readonly adapterID?: string
+  readonly presetID?: string
   readonly kind: string
+  readonly modelType?: string
+  readonly inputModalities?: readonly string[]
+  readonly outputModalities?: readonly string[]
   readonly capabilities: readonly string[]
   readonly protocol: string
   readonly baseUrl: string
   readonly model: string
 }): string {
+  const inputModalities = definition.inputModalities ?? (definition.kind === "multimodal" ? ["text", "image"] : ["text"])
+  const outputModalities = definition.outputModalities ?? ["text"]
   return `sha256:${createHash("sha256").update(JSON.stringify({
     id: definition.id,
+    adapterID: definition.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+    presetID: definition.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID,
     protocol: definition.protocol,
     kind: definition.kind,
+    modelType: definition.modelType ?? (definition.kind === "multimodal" ? "multimodal-generation" : "text-generation"),
+    inputModalities: [...inputModalities].sort(),
+    outputModalities: [...outputModalities].sort(),
     capabilities: [...definition.capabilities].sort(),
     baseUrl: definition.baseUrl,
     model: definition.model,

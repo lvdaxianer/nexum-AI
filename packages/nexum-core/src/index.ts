@@ -589,7 +589,16 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
         goalMode: input.goalMode === true,
         promptProfile,
         ...(sessionPrompt ? { sessionPrompt } : {}),
-        ...(input.modelSnapshot ? { modelSnapshot: { ...input.modelSnapshot, capabilities: [...input.modelSnapshot.capabilities] } } : {}),
+        ...(input.modelSnapshot
+          ? {
+              modelSnapshot: {
+                ...input.modelSnapshot,
+                capabilities: [...input.modelSnapshot.capabilities],
+                ...(input.modelSnapshot.inputModalities ? { inputModalities: [...input.modelSnapshot.inputModalities] } : {}),
+                ...(input.modelSnapshot.outputModalities ? { outputModalities: [...input.modelSnapshot.outputModalities] } : {}),
+              },
+            }
+          : {}),
         ...(input.extensionContext ? { extensionContext: input.extensionContext } : {}),
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -651,7 +660,12 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
         if (current.status === "running") throw new NexumSessionError("session_busy", "Session 当前正在运行，不能切换模型", sessionID)
         const next = {
           ...current,
-          modelSnapshot: { ...modelSnapshot, capabilities: [...modelSnapshot.capabilities] },
+          modelSnapshot: {
+            ...modelSnapshot,
+            capabilities: [...modelSnapshot.capabilities],
+            ...(modelSnapshot.inputModalities ? { inputModalities: [...modelSnapshot.inputModalities] } : {}),
+            ...(modelSnapshot.outputModalities ? { outputModalities: [...modelSnapshot.outputModalities] } : {}),
+          },
           updatedAt: nextSessionTimestamp(current.updatedAt),
         }
         await store.save(next)
@@ -2557,7 +2571,12 @@ export type {
   NexumInteractionStore,
   NexumInteractionStoreErrorCode,
 } from "./interaction-store.js"
-export { NexumModelConfigError } from "./model-config.js"
+export {
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+  NEXUM_DEFAULT_MODEL_ID,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
+  NexumModelConfigError,
+} from "./model-config.js"
 export type {
   NexumModelConfig,
   NexumModelConfigErrorCode,

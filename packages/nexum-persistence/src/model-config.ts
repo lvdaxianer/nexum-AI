@@ -8,13 +8,23 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
-import { NEXUM_DEFAULT_MODEL_PROTOCOL, NexumModelConfigError } from "@nexum/core"
+import {
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
+  NexumModelConfigError,
+} from "@nexum/core"
 import type {
+  NexumModelAdapterID,
   NexumModelCapability,
   NexumModelConfig,
   NexumModelConfigInput,
+  NexumModelInputModality,
+  NexumModelOutputModality,
+  NexumModelPresetID,
   NexumModelConfigStore,
   NexumModelProtocolID,
+  NexumModelType,
 } from "@nexum/core"
 
 export interface FileModelConfigStoreOptions {
@@ -25,7 +35,12 @@ export type NexumStoredModelKind = "llm" | "multimodal"
 
 export interface NexumStoredModelDefinition {
   readonly id: string
+  readonly adapterID: NexumModelAdapterID
+  readonly presetID: NexumModelPresetID
   readonly kind: NexumStoredModelKind
+  readonly modelType: NexumModelType
+  readonly inputModalities: readonly NexumModelInputModality[]
+  readonly outputModalities: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
@@ -36,7 +51,12 @@ export interface NexumStoredModelDefinition {
 
 export interface NexumModelDefinitionInput {
   readonly id: string
+  readonly adapterID?: NexumModelAdapterID
+  readonly presetID?: NexumModelPresetID
   readonly kind: NexumStoredModelKind
+  readonly modelType?: NexumModelType
+  readonly inputModalities?: readonly NexumModelInputModality[]
+  readonly outputModalities?: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
@@ -47,7 +67,12 @@ export interface NexumModelDefinitionInput {
 
 export interface NexumModelDefinition {
   readonly id: string
+  readonly adapterID: NexumModelAdapterID
+  readonly presetID: NexumModelPresetID
   readonly kind: NexumStoredModelKind
+  readonly modelType: NexumModelType
+  readonly inputModalities: readonly NexumModelInputModality[]
+  readonly outputModalities: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
@@ -124,22 +149,37 @@ export function createEmptyState(): NexumModelConfigState {
 }
 
 export function createNexumModelDefinition(input: NexumModelDefinitionInput): NexumStoredModelDefinition {
-  const id = validateModelID(input.id)
-  const kind = validateModelKind(input.kind)
-  const capabilities = validateCapabilities(input.capabilities)
-  const protocol = validateModelProtocol(input.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL)
-  const baseUrl = validateBaseUrl(input.baseUrl)
-  const model = validateModelName(input.model)
+  const definition = normalizeModelDefinition(input)
   const credential = validateCredential(input.credential, input.credentialRef)
   return {
-    id,
-    kind,
-    capabilities,
-    protocol,
-    baseUrl,
-    model,
+    ...definition,
     ...(credential.credential !== undefined ? { credential: credential.credential } : {}),
     ...(credential.credentialRef !== undefined ? { credentialRef: credential.credentialRef } : {}),
+  }
+}
+
+/**
+ * 归一化不含凭据的模型定义字段。
+ *
+ * @param input - 模型定义输入
+ * @returns 已校验的安全模型定义
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function normalizeModelDefinition(input: NexumModelDefinitionInput): Omit<NexumStoredModelDefinition, "credential" | "credentialRef"> {
+  const kind = validateModelKind(input.kind)
+  return {
+    id: validateModelID(input.id),
+    adapterID: validateModelIdentity(input.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID, "adapterID"),
+    presetID: validateModelIdentity(input.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID, "presetID"),
+    kind,
+    modelType: validateModelType(input.modelType ?? defaultModelType(kind)),
+    inputModalities: validateModalities(input.inputModalities ?? defaultInputModalities(kind), "inputModalities"),
+    outputModalities: validateModalities(input.outputModalities ?? ["text"], "outputModalities"),
+    capabilities: validateCapabilities(input.capabilities),
+    protocol: validateModelProtocol(input.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL),
+    baseUrl: validateBaseUrl(input.baseUrl),
+    model: validateModelName(input.model),
   }
 }
 
@@ -151,7 +191,12 @@ export function updateNexumModelConfig(
   const definition = createNexumModelDefinition({
     ...input,
     id: input.id ?? current?.id ?? DEFAULT_MODEL_ID,
+    adapterID: input.adapterID ?? current?.adapterID,
+    presetID: input.presetID ?? current?.presetID,
     kind: input.kind ?? current?.kind ?? "llm",
+    modelType: input.modelType ?? current?.modelType,
+    inputModalities: input.inputModalities ?? current?.inputModalities,
+    outputModalities: input.outputModalities ?? current?.outputModalities,
     capabilities: input.capabilities ?? current?.capabilities ?? ["text", "streaming", "tool_calling"],
     protocol: input.protocol ?? current?.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
   })
@@ -180,7 +225,12 @@ export function setNexumModelConfigDefault(
 export function toSafeDefinition(model: NexumStoredModelDefinition): NexumModelDefinition {
   return {
     id: model.id,
+    adapterID: model.adapterID,
+    presetID: model.presetID,
     kind: model.kind,
+    modelType: model.modelType,
+    inputModalities: [...model.inputModalities],
+    outputModalities: [...model.outputModalities],
     capabilities: [...model.capabilities],
     protocol: model.protocol,
     baseUrl: model.baseUrl,
@@ -192,7 +242,13 @@ export function toSafeDefinition(model: NexumStoredModelDefinition): NexumModelD
 
 export function toLegacyConfig(model: NexumStoredModelDefinition): NexumModelConfig {
   return {
+    adapterID: model.adapterID,
+    presetID: model.presetID,
     protocol: model.protocol,
+    modelType: model.modelType,
+    inputModalities: [...model.inputModalities],
+    outputModalities: [...model.outputModalities],
+    capabilities: [...model.capabilities],
     baseUrl: model.baseUrl,
     model: model.model,
     credentialConfigured: model.credential !== undefined || model.credentialRef !== undefined,
@@ -214,13 +270,39 @@ export function readNexumModelConfigState(value: unknown): NexumModelConfigState
   throw new Error("模型配置文件格式无效")
 }
 
-export function serializeNexumModelConfigState(state: NexumModelConfigState): StoredModelConfigEnvelope {
+export function serializeNexumModelConfigState(state: NexumModelConfigState): SafeModelConfigEnvelope {
   return {
     version: 2,
     ...(state.defaultModelID !== undefined ? { defaultModelID: state.defaultModelID } : {}),
     models: state.models.map((model) => ({
       id: model.id,
+      adapterID: model.adapterID,
+      presetID: model.presetID,
       kind: model.kind,
+      modelType: model.modelType,
+      inputModalities: [...model.inputModalities],
+      outputModalities: [...model.outputModalities],
+      capabilities: [...model.capabilities],
+      protocol: model.protocol,
+      baseUrl: model.baseUrl,
+      model: model.model,
+      ...(model.credentialRef !== undefined ? { credentialRef: model.credentialRef } : {}),
+    })),
+  }
+}
+
+export function serializeNexumStoredModelConfigState(state: NexumModelConfigState): StoredModelConfigEnvelope {
+  return {
+    version: 2,
+    ...(state.defaultModelID !== undefined ? { defaultModelID: state.defaultModelID } : {}),
+    models: state.models.map((model) => ({
+      id: model.id,
+      adapterID: model.adapterID,
+      presetID: model.presetID,
+      kind: model.kind,
+      modelType: model.modelType,
+      inputModalities: [...model.inputModalities],
+      outputModalities: [...model.outputModalities],
       capabilities: [...model.capabilities],
       protocol: model.protocol,
       baseUrl: model.baseUrl,
@@ -319,6 +401,40 @@ function validateModelKind(value: NexumStoredModelKind): NexumStoredModelKind {
   return value
 }
 
+function validateModelIdentity(value: unknown, field: "adapterID" | "presetID"): string {
+  if (typeof value !== "string") throw new NexumModelConfigError("invalid_id", `${field} 无效`)
+  const identity = value.trim()
+  if (!identity) throw new NexumModelConfigError("invalid_id", `${field} 不能为空`)
+  return identity
+}
+
+function defaultModelType(kind: NexumStoredModelKind): NexumModelType {
+  return kind === "multimodal" ? "multimodal-generation" : "text-generation"
+}
+
+function validateModelType(value: unknown): NexumModelType {
+  if (value !== "text-generation" && value !== "multimodal-generation") {
+    throw new NexumModelConfigError("invalid_model_type", "模型生成类型无效")
+  }
+  return value
+}
+
+function defaultInputModalities(kind: NexumStoredModelKind): readonly NexumModelInputModality[] {
+  return kind === "multimodal" ? ["text", "image"] : ["text"]
+}
+
+function validateModalities(
+  value: readonly NexumModelInputModality[] | readonly NexumModelOutputModality[],
+  field: "inputModalities" | "outputModalities",
+): readonly NexumModelInputModality[] | readonly NexumModelOutputModality[] {
+  const modalities = [...new Set(value)]
+  const allowed = new Set(["text", "image", "audio", "file"])
+  if (!modalities.length || modalities.some((modality) => !allowed.has(modality))) {
+    throw new NexumModelConfigError("invalid_modalities", `${field} 无效`)
+  }
+  return modalities
+}
+
 function validateModelProtocol(value: NexumModelProtocolID): NexumModelProtocolID {
   const protocol = value.trim()
   if (!protocol) throw new NexumModelConfigError("invalid_protocol", "模型协议不能为空")
@@ -381,7 +497,7 @@ async function persistModelConfig(filePath: string, state: NexumModelConfigState
   const temporaryPath = `${filePath}.${randomUUID()}.tmp`
   let moved = false
   try {
-    await writeFile(temporaryPath, `${JSON.stringify(serializeNexumModelConfigState(state), null, 2)}\n`, { encoding: "utf8", mode: 0o600 })
+    await writeFile(temporaryPath, `${JSON.stringify(serializeNexumStoredModelConfigState(state), null, 2)}\n`, { encoding: "utf8", mode: 0o600 })
     await rename(temporaryPath, filePath)
     moved = true
   } finally {
@@ -439,7 +555,12 @@ function isLegacySqliteConfig(value: unknown): value is LegacySqliteModelConfig 
 function isStoredModelDefinition(value: unknown): value is NexumModelDefinitionInput {
   return isRecord(value)
     && typeof value.id === "string"
+    && (value.adapterID === undefined || typeof value.adapterID === "string")
+    && (value.presetID === undefined || typeof value.presetID === "string")
     && (value.kind === "llm" || value.kind === "multimodal")
+    && (value.modelType === undefined || value.modelType === "text-generation" || value.modelType === "multimodal-generation")
+    && (value.inputModalities === undefined || Array.isArray(value.inputModalities) && value.inputModalities.every(isModelModality))
+    && (value.outputModalities === undefined || Array.isArray(value.outputModalities) && value.outputModalities.every(isModelModality))
     && Array.isArray(value.capabilities)
     && value.capabilities.every(isModelCapability)
     && (value.protocol === undefined || typeof value.protocol === "string")
@@ -452,6 +573,10 @@ function isModelCapability(value: unknown): value is NexumModelCapability {
   return value === "text" || value === "reasoning" || value === "tool_calling" || value === "vision" || value === "streaming"
 }
 
+function isModelModality(value: unknown): value is NexumModelInputModality {
+  return value === "text" || value === "image" || value === "audio" || value === "file"
+}
+
 function isCredentialFields(value: Record<string, unknown>): boolean {
   return (value.credential === undefined || typeof value.credential === "string") && (value.credentialRef === undefined || typeof value.credentialRef === "string")
 }
@@ -462,6 +587,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isMissingFile(error: unknown): boolean {
   return isRecord(error) && error.code === "ENOENT"
+}
+
+interface SafeModelConfigEnvelope {
+  readonly version: 2
+  readonly defaultModelID?: string
+  readonly models: readonly SafeModelDefinition[]
+}
+
+interface SafeModelDefinition {
+  readonly id: string
+  readonly adapterID: NexumModelAdapterID
+  readonly presetID: NexumModelPresetID
+  readonly kind: NexumStoredModelKind
+  readonly modelType: NexumModelType
+  readonly inputModalities: readonly NexumModelInputModality[]
+  readonly outputModalities: readonly NexumModelOutputModality[]
+  readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol: NexumModelProtocolID
+  readonly baseUrl: string
+  readonly model: string
+  readonly credentialRef?: string
 }
 
 interface StoredModelConfigEnvelope {
