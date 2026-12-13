@@ -4837,8 +4837,8 @@ function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogP
       status: provider.status === "unavailable" ? "unavailable" as const : "available" as const,
       models: provider.models.map((model) => ({
         providerID: safeCatalogText(model.providerID, "unknown-provider"),
-        adapterID: safeCatalogText(model.adapterID, "default"),
-        presetID: safeCatalogText(model.presetID, "default"),
+        adapterID: safeCatalogText(model.adapterID ?? "default", "default"),
+        presetID: safeCatalogText(model.presetID ?? "default", "default"),
         protocol: safeCatalogText(model.protocol, "unknown-protocol"),
         modelID: safeCatalogText(model.modelID, "unknown-model"),
         ...(model.displayName ? { displayName: safeCatalogText(model.displayName, "Unknown model") } : {}),
