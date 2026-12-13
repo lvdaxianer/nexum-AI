@@ -4850,6 +4850,9 @@ function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogP
         protocol: safeCatalogText(model.protocol, "unknown-protocol"),
         modelID: safeCatalogText(model.modelID, "unknown-model"),
         ...(model.displayName ? { displayName: safeCatalogText(model.displayName, "Unknown model") } : {}),
+        ...(model.presetSource === "built-in" || model.presetSource === "user-defined" || model.presetSource === "overridden"
+          ? { presetSource: model.presetSource }
+          : {}),
         ...(model.kind === "llm" || model.kind === "multimodal" ? { kind: model.kind } : {}),
         modelType: isModelType(model.modelType) ? model.modelType : model.kind === "multimodal" ? "multimodal-generation" as const : "text-generation" as const,
         inputModalities: (model.inputModalities ?? (model.kind === "multimodal" ? ["text", "image"] : ["text"])).filter(isModelInputModality),

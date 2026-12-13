@@ -630,6 +630,7 @@ export type NexumProviderModel = {
   readonly protocol: string
   readonly modelID: string
   readonly displayName?: string
+  readonly presetSource?: "built-in" | "user-defined" | "overridden"
   readonly kind?: NexumModelKind
   readonly modelType: NexumModelType
   readonly inputModalities: readonly NexumModelInputModality[]

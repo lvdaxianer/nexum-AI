@@ -27,23 +27,23 @@ const DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 const MOONSHOT_BASE_URL = "https://api.moonshot.cn/v1"
 
 const OPENAI_PRESETS = Object.freeze([
-  createPreset({ id: "openai-gpt-5", adapterID: "openai", protocol: "responses", baseUrl: OPENAI_BASE_URL, model: "gpt-5", displayName: "GPT-5", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
-  createPreset({ id: "openai-gpt-5-mini", adapterID: "openai", protocol: "responses", baseUrl: OPENAI_BASE_URL, model: "gpt-5-mini", displayName: "GPT-5 mini", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
+  createPreset({ id: "openai-gpt-6.3-astra", adapterID: "openai", protocol: "responses", baseUrl: OPENAI_BASE_URL, model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
+  createPreset({ id: "openai-gpt-6.2-sol", adapterID: "openai", protocol: "responses", baseUrl: OPENAI_BASE_URL, model: "gpt-6.2-sol", displayName: "GPT-6.2 Sol", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
 ])
 
 const ANTHROPIC_PRESETS = Object.freeze([
-  createPreset({ id: "anthropic-claude-sonnet-4-5", adapterID: "anthropic", protocol: "messages", baseUrl: ANTHROPIC_BASE_URL, model: "claude-sonnet-4-5", displayName: "Claude Sonnet 4.5", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
-  createPreset({ id: "anthropic-claude-haiku-4-5", adapterID: "anthropic", protocol: "messages", baseUrl: ANTHROPIC_BASE_URL, model: "claude-haiku-4-5", displayName: "Claude Haiku 4.5", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "tool_calling", "vision", "streaming"] }),
+  createPreset({ id: "anthropic-claude-opus-5-5", adapterID: "anthropic", protocol: "messages", baseUrl: ANTHROPIC_BASE_URL, model: "claude-opus-5-5", displayName: "Claude Opus 5.5", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
+  createPreset({ id: "anthropic-claude-sonnet-5-5", adapterID: "anthropic", protocol: "messages", baseUrl: ANTHROPIC_BASE_URL, model: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
 ])
 
 const DEEPSEEK_PRESETS = Object.freeze([
-  createPreset({ id: "deepseek-chat", adapterID: "deepseek", protocol: "chat-completions", baseUrl: DEEPSEEK_BASE_URL, model: "deepseek-chat", displayName: "DeepSeek Chat", modelType: "text-generation", inputModalities: ["text"], capabilities: ["text", "tool_calling", "streaming"] }),
-  createPreset({ id: "deepseek-reasoner", adapterID: "deepseek", protocol: "chat-completions", baseUrl: DEEPSEEK_BASE_URL, model: "deepseek-reasoner", displayName: "DeepSeek Reasoner", modelType: "text-generation", inputModalities: ["text"], capabilities: ["text", "reasoning", "tool_calling", "streaming"] }),
+  createPreset({ id: "deepseek-flash", adapterID: "deepseek", protocol: "responses", baseUrl: DEEPSEEK_BASE_URL, model: "deepseek-flash", displayName: "DeepSeek Flash", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
+  createPreset({ id: "deepseek-v4-pro", adapterID: "deepseek", protocol: "responses", baseUrl: DEEPSEEK_BASE_URL, model: "deepseek-v4-pro", displayName: "DeepSeek V4 Pro", modelType: "text-generation", inputModalities: ["text"], capabilities: ["text", "reasoning", "tool_calling", "streaming"] }),
 ])
 
 const MOONSHOT_PRESETS = Object.freeze([
-  createPreset({ id: "kimi-moonshot-v1-128k", adapterID: "moonshot", protocol: "chat-completions", baseUrl: MOONSHOT_BASE_URL, model: "moonshot-v1-128k", displayName: "Kimi Moonshot v1 128K", modelType: "text-generation", inputModalities: ["text"], capabilities: ["text", "tool_calling", "streaming"] }),
-  createPreset({ id: "kimi-k2", adapterID: "moonshot", protocol: "chat-completions", baseUrl: MOONSHOT_BASE_URL, model: "kimi-k2", displayName: "Kimi K2", modelType: "text-generation", inputModalities: ["text"], capabilities: ["text", "reasoning", "tool_calling", "streaming"] }),
+  createPreset({ id: "kimi-k2.6", adapterID: "moonshot", protocol: "chat-completions", baseUrl: MOONSHOT_BASE_URL, model: "kimi-k2.6", displayName: "Kimi K2.6", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
+  createPreset({ id: "kimi-k3", adapterID: "moonshot", protocol: "chat-completions", baseUrl: MOONSHOT_BASE_URL, model: "kimi-k3", displayName: "Kimi K3", modelType: "multimodal-generation", inputModalities: ["text", "image"], capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"] }),
 ])
 
 const ANTHROPIC_MESSAGES_PROFILE: MessagesProtocolProfile = Object.freeze({
@@ -58,15 +58,22 @@ const ANTHROPIC_MESSAGES_PROFILE: MessagesProtocolProfile = Object.freeze({
 export const NEXUM_OFFICIAL_PROVIDER_PROFILES: readonly NexumModelProviderProfile[] = Object.freeze([
   Object.freeze({ providerID: "openai", displayName: "OpenAI", adapterID: "openai", protocol: "responses", baseUrl: OPENAI_BASE_URL, credentialHeader: "authorization", credentialPrefix: "Bearer ", presets: OPENAI_PRESETS }),
   Object.freeze({ providerID: "anthropic", displayName: "Anthropic", adapterID: "anthropic", protocol: "messages", baseUrl: ANTHROPIC_BASE_URL, credentialHeader: "x-api-key", messagesProfile: ANTHROPIC_MESSAGES_PROFILE, presets: ANTHROPIC_PRESETS }),
-  Object.freeze({ providerID: "deepseek", displayName: "DeepSeek", adapterID: "deepseek", protocol: "chat-completions", baseUrl: DEEPSEEK_BASE_URL, credentialHeader: "authorization", credentialPrefix: "Bearer ", presets: DEEPSEEK_PRESETS }),
+  Object.freeze({ providerID: "deepseek", displayName: "DeepSeek", adapterID: "deepseek", protocol: "responses", baseUrl: DEEPSEEK_BASE_URL, credentialHeader: "authorization", credentialPrefix: "Bearer ", presets: DEEPSEEK_PRESETS }),
   Object.freeze({ providerID: "moonshot", displayName: "Moonshot / Kimi", adapterID: "moonshot", protocol: "chat-completions", baseUrl: MOONSHOT_BASE_URL, credentialHeader: "authorization", credentialPrefix: "Bearer ", presets: MOONSHOT_PRESETS }),
 ])
 
-/** 返回官方 profile；结果只包含安全元数据。 */
+/**
+ * 返回官方 Provider profile。
+ *
+ * @returns 只包含安全元数据的官方 profile 集合
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
 export function listNexumOfficialProviderProfiles(): readonly NexumModelProviderProfile[] {
   return NEXUM_OFFICIAL_PROVIDER_PROFILES
 }
 
+/** 创建不携带凭证的官方模型预设。 */
 function createPreset(input: {
   readonly id: string
   readonly adapterID: string
@@ -84,7 +91,7 @@ function createPreset(input: {
     ...input,
     inputModalities,
     capabilities,
-    outputModalities: ["text"] as const,
+    outputModalities: Object.freeze(["text"] as const),
     credentialRequired: true,
   })
 }

@@ -36,3 +36,24 @@ test("serves a safe provider catalog without credentials or raw upstream configu
   expect(JSON.stringify(body)).not.toContain("super-secret-value")
   expect(JSON.stringify(body)).not.toContain("model.example.com")
 })
+
+test("publishes built-in model presets before a user configures a credential", async () => {
+  const server = await startNexumServer({ port: 0, modelConfigStore: createNexumModelConfigStore() })
+  servers.push(server)
+
+  const response = await fetch(new URL("/api/nexum/providers", server.url))
+  const body = (await response.json()) as { data: { providers: Array<{ providerID: string; models: Array<Record<string, unknown>> }> } }
+
+  expect(response.status).toBe(200)
+  expect(body.data.providers.map((provider) => provider.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot"])
+  expect(body.data.providers[0]?.models[0]).toMatchObject({
+    adapterID: "openai",
+    presetID: "openai-gpt-6.3-astra",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    presetSource: "built-in",
+  })
+  expect(JSON.stringify(body)).not.toContain("credential")
+  expect(JSON.stringify(body)).not.toContain("baseUrl")
+})

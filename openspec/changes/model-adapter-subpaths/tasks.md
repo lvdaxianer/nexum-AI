@@ -20,12 +20,12 @@
 
 - [x] 4.1 增加 Responses 协议标准实现，覆盖文本、推理、工具调用、流式事件、用量、取消、回放元数据和错误分类测试
 - [x] 4.2 增加 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi 的 Provider profile 与内置 Preset，验证地址、模型名、鉴权要求、模型类型和能力矩阵
-- [ ] 4.3 验证官方 Adapter 通过 `@nexum/integrations/model-adapters` 注册，用户只提供 credentialRef 即可激活，缺少凭证时不发起请求
+- [x] 4.3 验证官方 Adapter 通过 `@nexum/integrations/model-adapters` 注册，用户只提供 credentialRef 即可激活，缺少凭证时不发起请求
 
 ## 5. Catalog 与 Runtime 集成
 
-- [ ] 5.1 扩展安全 Provider Catalog，返回 adapterID、presetID、模型类型、输入输出模态和能力，并验证内置 Preset 与用户覆盖配置稳定共存
-- [ ] 5.2 运行 Application、Server、Protocol、Client、Integration 和持久化全量测试，确认依赖方向、兼容入口和公共错误契约无回归
+- [x] 5.1 扩展安全 Provider Catalog，返回 adapterID、presetID、模型类型、输入输出模态和能力，并验证内置 Preset 与用户覆盖配置稳定共存
+- [x] 5.2 运行 Application、Server、Protocol、Client、Integration 和持久化全量测试，确认依赖方向、兼容入口和公共错误契约无回归
 
 ## Workflow follow-up
 

@@ -9,6 +9,16 @@ test("publishes the first-party provider profiles and safe presets", () => {
   expect(profiles).toEqual(NEXUM_OFFICIAL_PROVIDER_PROFILES)
   expect(profiles.map((profile) => profile.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot"])
   expect(profiles.flatMap((profile) => profile.presets).length).toBeGreaterThanOrEqual(6)
+  expect(profiles.flatMap((profile) => profile.presets).map((preset) => preset.model)).toEqual([
+    "gpt-6.3-astra",
+    "gpt-6.2-sol",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "deepseek-flash",
+    "deepseek-v4-pro",
+    "kimi-k2.6",
+    "kimi-k3",
+  ])
 
   for (const profile of profiles) {
     expect(profile.baseUrl).toMatch(/^https:\/\//)
@@ -32,6 +42,10 @@ test("publishes the first-party provider profiles and safe presets", () => {
 test("keeps the official preset definitions immutable to callers", () => {
   const profiles = listNexumOfficialProviderProfiles()
   const firstPreset = profiles[0].presets[0]
-  expect(firstPreset.id).toBe("openai-gpt-5")
+  expect(firstPreset.id).toBe("openai-gpt-6.3-astra")
+  expect(Object.isFrozen(firstPreset)).toBe(true)
+  expect(Object.isFrozen(firstPreset.inputModalities)).toBe(true)
+  expect(Object.isFrozen(firstPreset.outputModalities)).toBe(true)
+  expect(Object.isFrozen(firstPreset.capabilities)).toBe(true)
   expect(listNexumOfficialProviderProfiles()[0].presets[0]).toEqual(firstPreset)
 })

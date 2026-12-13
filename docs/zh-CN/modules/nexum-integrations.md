@@ -40,6 +40,34 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 | `createHttpMcpAdapter(options)`            | MCP URL、认证和请求配置 | `McpPort`                 | 连接 HTTP MCP Server            |
 | `createStdioMcpAdapter(options)`           | 命令、参数和环境变量    | `McpPort`                 | 连接 stdio MCP Server           |
 
+## 模型适配器 subpath
+
+模型集成面向协议和抽象。Core 只定义 Model Port、Adapter、Preset、能力和
+输入/输出模态；具体传输可以替换。内置实现继续放在同一个 npm 包中，通过
+subpath 暴露，不拆分新的 npm 包：
+
+```ts
+import {
+  createNexumIntegrationProtocolRegistry,
+  createNexumOfficialModelAdapterRegistry,
+  createNexumOfficialProviderCatalog,
+} from "@nexum/integrations/model-adapters"
+
+const protocols = createNexumIntegrationProtocolRegistry()
+const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })
+const catalog = createNexumOfficialProviderCatalog({ config: modelConfig })
+```
+
+默认官方 profile 包含 OpenAI Responses、Anthropic Messages、DeepSeek 和
+Moonshot/Kimi preset。目录只返回 `adapterID`、`presetID`、`modelType`、输入/输出
+模态和能力等安全元数据，不返回 API Key 或上游地址。内置项标记为
+`presetSource: "built-in"`；同一 preset 的本地配置会保留并标记为
+`"overridden"`；完全自定义的适配器配置标记为 `"user-defined"`。
+
+用户从目录选择模型后，只需在应用设置中提供 credential 引用；Runtime 会在
+请求时解析真实凭据。缺少凭据时返回稳定的 `not_configured` 模型错误，并且不会
+发起上游请求。用户也可以基于同一组 Core Port 自定义 Model Adapter 和 Protocol。
+
 模型适配器的 `config` 决定 `baseUrl`、模型名称和凭据引用；它不会接收角色提示词。角色提示词由 Application 的 `rolePrompt` 注入，用户任务由 Coding Loop 的 `text` 传入。
 
 Model 适配器只访问配置中的活动 `baseUrl`，请求凭据通过 Authorization 发送；错误摘要和日志必须脱敏。Host 适配器拒绝越出 Session 工作目录的路径。
