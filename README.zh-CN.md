@@ -101,7 +101,7 @@ Pi、OpenCode 和 Claude Code 都是开箱即用的终端优先编码 Agent；Ne
 | --- | --- | --- | --- | --- |
 | 核心定位 | UI 无关的 Agent Runtime + 可嵌入 UI | 极简、可自扩展的 Agent Harness | 功能完整的开源编码 Agent | 打磨成熟的商业编码 Agent |
 | 许可证与成本 | MIT；自带模型 Key | MIT；自带模型 Key | MIT；BYOK、本地模型或 Zen/Go | 闭源商业软件；Claude 订阅或 API 按量计费 |
-| 模型支持 | 内置 OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot 官方适配器与模型预设、Provider Catalog；支持自定义兼容端点与 HTTP 热更新 | 15+ Provider；支持会话中切换 | 通过 Models.dev 支持 75+ Provider 及本地模型 | Anthropic Claude（API、Bedrock、Vertex） |
+| 模型支持 | 内置 9 个官方适配器和 50 个模型预设：OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、Mistral、Gemini；支持 Provider Catalog、自定义兼容端点与 HTTP 热更新 | 15+ Provider；支持会话中切换 | 通过 Models.dev 支持 75+ Provider 及本地模型 | Anthropic Claude（API、Bedrock、Vertex） |
 | 嵌入与交互形态 | HTTP/SSE 协议、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node 进程内 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 插件、headless `-p`、Claude Agent SDK（TS/Python） |
 | 工具、MCP 与 Skill | Session 级懒加载工具目录；MCP + OAuth；Skill；可选联网搜索/读取；Plugin Hook | 4 个默认工具（`read`/`write`/`edit`/`bash`）；TS 扩展 + Skill；内置/扩展 MCP | 完整工具集、MCP、Skill、插件 | 完整工具集、MCP、Skill、Hook、插件 |
 | 子代理 | 内置 `subagent`、`subagent_fork`、`subagent_collect` 及实时 UI | 默认不内置，通过扩展/包安装 | 内置主 Agent + 后台子代理 | 内置子代理、fork 子代理、Agent Teams |
@@ -109,7 +109,7 @@ Pi、OpenCode 和 Claude Code 都是开箱即用的终端优先编码 Agent；Ne
 | 运行时与存储 | Bun `>=1.4.4`；Memory、File、SQLite 或 PostgreSQL 端口 | Node.js；本地 JSONL 会话树 | 客户端/服务端（Bun）+ 本地持久化 | Node.js；本地 + 云端会话 |
 | 多模态 | 适配器原生视觉输入 + 可选两段式视觉解析；本地解析 DOCX、PDF、CSV、XLSX | 通过所选模型输入图片 | 通过所选模型输入图片/PDF | 针对 Claude 优化的图片/PDF 输入 |
 | **优点** | 五层端口架构清晰；版本化协议可被任意 UI/语言驱动；可直接嵌入 `ChatSurface`；官方模型适配器与 Provider Catalog；可插拔数据库持久化与崩溃恢复；Core 级权限强制 | 极致精简（4 个工具 + 极短提示词），Token 开销低；可用 TS 扩展原地自改造并通过 npm/git 包分享；树状会话分支；TUI/RPC/SDK 模式灵活 | 同类最大开源生态；75+ Provider 与本地模型；TUI、Web、Desktop、IDE/ACP 成熟；客户端/服务端架构；内置 Agent、子代理、MCP、Skill | 与 Claude 模型深度协同优化；Hook、Skill、Worktree、回滚、Agent Teams 打磨成熟；官方 TS/Python Agent SDK；IDE/CI 集成强 |
-| **缺点** | 处于 Beta 早期（`0.4.0-beta.x`），生态较小；Runtime/Server/CLI 依赖 Bun（暂无 Node.js 服务端目标）；Provider 目录规模小于 OpenCode（4 家官方适配 vs 75+）；终端 UI 以实用为主 | 默认不内置子代理和 Plan 模式；默认无权限审批/沙箱（需装扩展）；本地 JSONL 存储而非多客户端服务后端；无嵌入式 Web 聊天 UI | 完整产品 Monorepo 而非轻量嵌入式聊天库；大版本升级可能破坏服务端 API（如 2.0 迁移）；模块与存储替换不如 Nexum 端口化灵活 | 闭源且绑定 Anthropic 模型；不支持任意 OpenAI 兼容端点或本地模型；需付费订阅或 API 预算；Runtime 非开放中立协议 |
+| **缺点** | 处于 Beta 早期（`0.4.0-beta.x`），生态较小；Runtime/Server/CLI 依赖 Bun（暂无 Node.js 服务端目标）；Provider 目录规模小于 OpenCode（9 家官方适配、50 个模型 vs 75+）；终端 UI 以实用为主 | 默认不内置子代理和 Plan 模式；默认无权限审批/沙箱（需装扩展）；本地 JSONL 存储而非多客户端服务后端；无嵌入式 Web 聊天 UI | 完整产品 Monorepo 而非轻量嵌入式聊天库；大版本升级可能破坏服务端 API（如 2.0 迁移）；模块与存储替换不如 Nexum 端口化灵活 | 闭源且绑定 Anthropic 模型；不支持任意 OpenAI 兼容端点或本地模型；需付费订阅或 API 预算；Runtime 非开放中立协议 |
 | **适合场景** | 自研 Web、桌面端或企业内部 Agent 产品，需要可嵌入聊天 UI、版本化协议、可替换数据库和会话断点恢复 | 想用 TypeScript 自由改造极简终端 Harness、并压低系统提示词开销的开发者 | 需要成熟、模型无关的开源编码 Agent，用于日常终端、IDE 或桌面端开发 | 全面采用 Anthropic Claude，希望开箱即用获得企业级成熟编码 Agent 的团队 |
 
 ## 为什么叫 Nexum

@@ -27,17 +27,17 @@ The current official profiles are:
 
 | Provider | Adapter | Protocol | Authentication | Default endpoint | Built-in models |
 | --- | --- | --- | --- | --- | --- |
-| OpenAI | `openai` | Responses | `Authorization: Bearer` | `https://api.openai.com/v1` | `gpt-6.3-astra`, `gpt-6.2-sol` |
-| Anthropic / Claude | `anthropic` | Messages | `x-api-key` plus `anthropic-version` | `https://api.anthropic.com` | `claude-opus-5-5`, `claude-sonnet-5-5` |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `https://api.openai.com/v1` | `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-luna` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` plus `anthropic-version` | `https://api.anthropic.com` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5`, `claude-opus-5`, `claude-sonnet-5`, `claude-haiku-4-5` |
 | DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `https://api.deepseek.com` | `deepseek-flash`, `deepseek-v4-pro` |
-| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `https://api.moonshot.cn/v1` | `kimi-k2.6`, `kimi-k3` |
-| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen4-max`, `qwen3.7-plus`, `qwen3.8-flash` |
-| Zhipu / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `https://api.moonshot.cn/v1` | `kimi-k2.6`, `kimi-k3`, `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed` |
+| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen4-max`, `qwen3.7-plus`, `qwen3.8-flash`, `qwen3.8-max`, `qwen3.7-max`, `qwen3.6-flash` |
+| Zhipu / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash`, `glm-5.3-flashx`, `glm-5.3-flashx-legal`, `glm-5-turbo`, `glm-4.6` |
 | MiniMax | `minimax` | Chat Completions | `Authorization: Bearer` | `https://api.minimaxi.com/v1` | `MiniMax-M4`, `MiniMax-M3.1-Flash`, `MiniMax-M3`, `MiniMax-M2.5` |
-| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `https://api.mistral.ai/v1` | `mistral-large-4-0`, `mistral-small-2603`, `mistral-medium-3-5`, `magistral-small-latest` |
+| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `https://api.mistral.ai/v1` | `mistral-large-4-0`, `mistral-small-2603`, `mistral-medium-3-5`, `magistral-small-latest`, `mistral-large-2512`, `devstral-2512`, `magistral-medium-2509` |
 | Google Gemini | `gemini` | Chat Completions | `Authorization: Bearer` | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview` |
 
-This first batch provides 9 official Provider profiles and 27 built-in model
+This catalog provides 9 official Provider profiles and 50 built-in model
 presets. The catalog is the source of truth for the exact model ID and
 capability metadata.
 
@@ -47,17 +47,18 @@ capabilities:
 
 | Model family | Model type | Input modalities | Output modalities | Capabilities |
 | --- | --- | --- | --- | --- |
-| GPT-6.3 Astra / GPT-6.2 Sol | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
-| Claude Opus 5.5 / Sonnet 5.5 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| GPT-6.3 Astra / GPT-6.2 Sol / GPT-6.2 Astra / GPT-6.1 Terra / GPT-6.1 Sol / GPT-6 Astra / GPT-6 Sol / GPT-6 Luna / GPT-5.6 Luna | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| Claude Opus 5.5 / Sonnet 5.5 / Fable 5 / Opus 5 / Sonnet 5 / Haiku 4.5 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
 | DeepSeek Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
 | DeepSeek V4 Pro | `text-generation` | text | text | text, reasoning, tool calling, streaming |
-| Kimi K2.6 / Kimi K3 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
-| Qwen 4 Max / 3.7 Plus / 3.8 Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
-| GLM 5.4 / 5.3 Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
-| GLM 5.3 | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| Kimi K2.6 / Kimi K3 / K3.1 Pro / K3.1 Pro HighSpeed | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| Qwen 4 Max / 3.7 Plus / 3.8 Flash / 3.8 Max / 3.6 Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| Qwen 3.7 Max | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| GLM 5.4 / 5.3 Flash / 5.3 FlashX / 5.3 FlashX Legal / 4.6 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| GLM 5.3 / 5 Turbo | `text-generation` | text | text | text, reasoning, tool calling, streaming |
 | MiniMax M4 / M3.1 Flash / M3 / M2.5 | `text-generation` | text | text | text, reasoning, tool calling, streaming |
 | Mistral Large 4 / Small 4 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
-| Mistral Medium 3.5 / Magistral Small | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| Mistral Medium 3.5 / Magistral Small / Large 3 / Devstral 2 / Magistral Medium | `text-generation` | text | text | text, reasoning, tool calling, streaming |
 | Gemini 3.8 Flash / 3.7 Flash / 3.5 Flash / 3.5 Flash-Lite / 3.1 Pro | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
 
 Use the catalog as the runtime source of truth when building a model picker.

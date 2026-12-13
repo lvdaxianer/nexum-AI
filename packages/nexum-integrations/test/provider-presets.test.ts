@@ -7,17 +7,18 @@ import {
 test("publishes the first-party provider profiles and safe presets", () => {
   const profiles = listNexumOfficialProviderProfiles()
   expect(profiles).toEqual(NEXUM_OFFICIAL_PROVIDER_PROFILES)
-  expect(profiles.map((profile) => profile.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot"])
-  expect(profiles.flatMap((profile) => profile.presets).length).toBeGreaterThanOrEqual(6)
+  expect(profiles.map((profile) => profile.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"])
+  expect(profiles.flatMap((profile) => profile.presets)).toHaveLength(50)
   expect(profiles.flatMap((profile) => profile.presets).map((preset) => preset.model)).toEqual([
-    "gpt-6.3-astra",
-    "gpt-6.2-sol",
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
-    "deepseek-flash",
-    "deepseek-v4-pro",
-    "kimi-k2.6",
-    "kimi-k3",
+    "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna",
+    "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5",
+    "deepseek-flash", "deepseek-v4-pro",
+    "kimi-k2.6", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed",
+    "qwen4-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen3.7-max", "qwen3.6-flash",
+    "glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.3-flashx-legal", "glm-5-turbo", "glm-4.6",
+    "MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3", "MiniMax-M2.5",
+    "mistral-large-4-0", "mistral-small-2603", "mistral-medium-3-5", "magistral-small-latest", "mistral-large-2512", "devstral-2512", "magistral-medium-2509",
+    "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview",
   ])
 
   for (const profile of profiles) {

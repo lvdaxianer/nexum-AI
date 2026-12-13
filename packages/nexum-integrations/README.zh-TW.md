@@ -1,6 +1,10 @@
 # Nexum integrations — 環境能力配接器
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · 繁體中文
 本 README 說明 Nexum 的環境能力配接器。此套件維持清楚的公開邊界，可與 Nexum 其他 Runtime 層組合使用。
+
+內建模型目錄包含 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、
+Mistral、Gemini 共 9 個官方配接器與 50 個 preset。所有 preset 都重用 Core 的協議中立
+契約，憑據由使用者提供；自訂配接器仍可透過相同 subpath 註冊。
 ## 安裝
 
 ```bash

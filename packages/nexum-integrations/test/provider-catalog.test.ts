@@ -67,36 +67,11 @@ test("publishes official presets before credentials are configured", async () =>
   const catalog = await createNexumOfficialProviderCatalog({ config }).list()
 
   expect(catalog.providers.map((provider) => provider.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"])
-  expect(catalog.providers.flatMap((provider) => provider.models).map((model) => model.presetSource)).toEqual([
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-    "built-in",
-  ])
-  expect(catalog.providers.flatMap((provider) => provider.models).every((model) => !("baseUrl" in model))).toBe(true)
+  const models = catalog.providers.flatMap((provider) => provider.models)
+  expect(models).toHaveLength(50)
+  expect(models.every((model) => model.presetSource === "built-in")).toBe(true)
+  expect(new Set(models.map((model) => model.presetID)).size).toBe(50)
+  expect(models.every((model) => !("baseUrl" in model))).toBe(true)
 })
 
 test("keeps the built-in preset and marks a matching user configuration as overridden", async () => {

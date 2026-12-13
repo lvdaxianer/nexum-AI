@@ -1,6 +1,11 @@
 # Nexum integrations — adaptadores de capacidades del entorno
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · Español · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
 Este README describe adaptadores de capacidades del entorno de Nexum. Mantiene una frontera pública clara y puede componerse con las demás capas del Runtime de Nexum.
+
+El catálogo de modelos integrado contiene 9 adaptadores oficiales y 50 presets para
+OpenAI, Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral y Gemini.
+Todos reutilizan los contratos neutrales de protocolo de Core y requieren que el
+usuario proporcione la credencial; los adaptadores personalizados siguen soportados.
 ## Instalación
 
 ```bash

@@ -4,6 +4,11 @@ English · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [�
 
 Nexum integrations is published at `nexum-ai/integrations`. It provides the integrations boundary of the Nexum Runtime.
 
+The built-in model catalog contains 9 official adapters and 50 presets for OpenAI,
+Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral, and Gemini.
+All presets reuse the protocol-neutral Core contracts and require the user to provide
+the credential; custom adapters remain supported through the same subpaths.
+
 ## Installation
 
 ```bash

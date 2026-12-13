@@ -6,8 +6,9 @@ Integrations 是环境能力适配层，发布入口为 `nexum-ai/integrations`�
 
 模型适配器继续放在同一个 `@nexum/integrations` 包中，通过
 `@nexum/integrations/model-adapters/*` subpath 暴露。Core 定义协议中立的
-Model Port、Adapter、Preset、能力和模态；内置 profile 提供 OpenAI、Anthropic、
-DeepSeek、Moonshot/Kimi 的安全模型元数据，用户配置 credential 引用即可在运行时激活。
+Model Port、Adapter、Preset、能力和模态；内置 profile 提供 9 个官方适配器和 50 个
+模型 preset，覆盖 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、
+Mistral、Gemini，用户配置 credential 引用即可在运行时激活。
 
 ```ts
 import {
