@@ -174,7 +174,7 @@ export interface NexumSkillSource {
   readonly managed?: NexumManagedSkillSource
 }
 
-export type NexumSkillRegistryErrorCode = "builtin" | "source_not_removable" | "source_remove_failed" | "persistence_failed" | "managed_root_not_configured" | "managed_root_invalid"
+export type NexumSkillRegistryErrorCode = "builtin" | "source_not_removable" | "source_remove_failed" | "persistence_failed" | "managed_root_not_configured" | "managed_root_invalid" | "batch_invalid" | "batch_conflict"
 
 /**
  * Skill Registry 生命周期错误，供控制面映射稳定公共错误。
@@ -194,6 +194,7 @@ export class NexumSkillRegistryError extends Error {
 
 export interface NexumSkillRegistry {
   readonly register: (input: NexumSkillSourceInput | string) => Promise<NexumSkillSummary>
+  readonly registerMany?: (inputs: readonly NexumSkillSourceInput[]) => Promise<readonly NexumSkillSummary[]>
   readonly refresh: (id?: string) => Promise<void>
   readonly list: () => Promise<readonly NexumSkillSummary[]>
   readonly get: (id: string) => Promise<NexumSkillPackage | undefined>

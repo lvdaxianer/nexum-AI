@@ -34,6 +34,7 @@ path) and an optional `fetch` implementation for SSR, tests, or a host runtime.
 | `session.skills.detail(input)` | `sessionID`, `name` | none | Read one Session Skill binding |
 | `session.skills.refresh(input)` | `sessionID` | optional `name` | Re-scan Session-owned Skill metadata |
 | `session.skills.add(input)` | `sessionID`, `name`, optional `path` | none | Copy and bind a private Session Skill |
+| `session.skills.addMany(input)` | `sessionID`, `skills[]` | none | Atomically copy and bind up to 64 private Session Skills |
 | `session.skills.enable(input)` | `sessionID`, `name` | none | Enable a ready global Skill for this Session |
 | `session.skills.update(input)` | `sessionID`, `name`, `path` | none | Atomically replace a private Skill source |
 | `session.skills.disable(input)` | `sessionID`, `name` | none | Remove the Skill binding from this Session |
@@ -89,8 +90,8 @@ former is a Runtime instruction; the latter is the user's current task.
 | Permission | `session.permission.list/reply()` | Read pending requests and submit decisions |
 | Permission policy | `experimental.nexum.permissionPolicy.list/create/update/remove()` | Manage policy rules |
 | Question | `session.question.list/reply/cancel()` | Read, answer, or cancel Questions |
-| Skill | `experimental.nexum.skill.list/detail/register/update/refresh/validate/unregister/remove()` | Manage global Skill sources |
-| Session Skill | `experimental.nexum.session.skills.list/add/enable/update/disable()` | Manage the selected Session's Skill bindings and private copies |
+| Skill | `experimental.nexum.skill.list/detail/register/registerMany/update/refresh/validate/unregister/remove()` | Manage global Skill sources; `registerMany` accepts up to 64 entries |
+| Session Skill | `experimental.nexum.session.skills.list/add/addMany/enable/update/disable()` | Manage the selected Session's Skill bindings and private copies |
 
 JSON requests use `Accept: application/json` and `Content-Type:
 application/json`; SSE uses `Accept: text/event-stream`. Client errors expose a

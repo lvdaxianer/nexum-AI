@@ -218,14 +218,20 @@ test("manages Session Skill bindings through the session client namespace", asyn
   })
 
   await client.experimental.nexum.session.skills.list({ sessionID: "session_001" })
+  await client.experimental.nexum.session.skills.addMany({
+    sessionID: "session_001",
+    skills: [{ name: "review" }, { name: "testing", path: "/workspace/skills/testing" }],
+  })
   await client.experimental.nexum.session.skills.enable({ sessionID: "session_001", name: "review" })
   await client.experimental.nexum.session.skills.disable({ sessionID: "session_001", name: "review" })
 
   expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
     "GET /api/nexum/session/session_001/skills",
+    "POST /api/nexum/session/session_001/skills",
     "PUT /api/nexum/session/session_001/skills/review",
     "DELETE /api/nexum/session/session_001/skills/review",
   ])
+  expect(await requests[1]?.json()).toEqual([{ name: "review" }, { name: "testing", path: "/workspace/skills/testing" }])
 })
 
 test("sends image attachments with the session prompt", async () => {
@@ -669,19 +675,28 @@ test("manages Skill registrations by name and path through the Nexum client", as
   })
 
   await client.experimental.nexum.skill.register({ name: "metric-view-lifecycle", path: "/workspace/skills/metric-view-lifecycle" })
+  await client.experimental.nexum.skill.registerMany([
+    { name: "review", path: "/workspace/skills/review" },
+    { name: "testing", path: "/workspace/skills/testing" },
+  ])
   await client.experimental.nexum.skill.refresh({ name: "metric-view-lifecycle" })
   await client.experimental.nexum.skill.unregister({ name: "metric-view-lifecycle" })
   await client.experimental.nexum.skill.remove({ name: "metric-view-lifecycle" })
 
   expect(requests.map((request) => [request.method, request.url])).toEqual([
     ["POST", "http://nexum.test/api/nexum/skills/register"],
+    ["POST", "http://nexum.test/api/nexum/skills/register"],
     ["POST", "http://nexum.test/api/nexum/skills/refresh"],
     ["DELETE", "http://nexum.test/api/nexum/skills/metric-view-lifecycle"],
     ["DELETE", "http://nexum.test/api/nexum/skills/metric-view-lifecycle/source"],
   ])
   expect(await requests[0]?.json()).toEqual({ name: "metric-view-lifecycle", path: "/workspace/skills/metric-view-lifecycle" })
-  expect(await requests[1]?.json()).toEqual({ name: "metric-view-lifecycle" })
-  expect(await requests[2]?.text()).toBe("")
+  expect(await requests[1]?.json()).toEqual([
+    { name: "review", path: "/workspace/skills/review" },
+    { name: "testing", path: "/workspace/skills/testing" },
+  ])
+  expect(await requests[2]?.json()).toEqual({ name: "metric-view-lifecycle" })
+  expect(await requests[3]?.text()).toBe("")
 })
 
 test("manages the default role prompt through the Nexum client", async () => {

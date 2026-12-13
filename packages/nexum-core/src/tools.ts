@@ -76,7 +76,7 @@ export function normalizeNexumToolRequest(
 }
 
 function skillRegistryPermissionAction(operation: unknown): "skill.manage" | "skill.read" {
-  return operation === "register" || operation === "add" || operation === "update" || operation === "refresh" || operation === "unregister" || operation === "remove" || operation === "delete"
+  return operation === "register" || operation === "register_many" || operation === "add" || operation === "add_many" || operation === "update" || operation === "refresh" || operation === "unregister" || operation === "remove" || operation === "delete"
     ? "skill.manage"
     : "skill.read"
 }

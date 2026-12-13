@@ -60,6 +60,7 @@ const session = await client.experimental.nexum.session.create({
 | `session.events(input, options)` | `sessionID`         | `afterSequence`、`signal`       | 订阅 SSE 事件                                            |
 | `session.skills.list(input)`     | `sessionID`         | 无                              | 查询当前 Session 的 Skill binding 状态和安全摘要          |
 | `session.skills.add(input)`      | `sessionID`、`name`，可选 `path` | 无                | 复制并绑定一个私有 Session Skill                          |
+| `session.skills.addMany(input)`  | `sessionID`、`skills[]`          | 无                | 原子复制并绑定最多 64 个私有 Session Skill                |
 | `session.skills.enable(input)`   | `sessionID`、`name` | 无                           | 为当前 Session 启用一个全局 ready Skill                  |
 | `session.skills.update(input)`   | `sessionID`、`name`、`path` | 无                    | 原子替换私有 Skill 源                                     |
 | `session.skills.disable(input)`  | `sessionID`、`name` | 无                           | 删除当前 Session 的 Skill binding                         |
@@ -117,8 +118,8 @@ if (selectedSessionID) {
 | Permission        | `session.permission.list/reply()`                                  | 查询待处理权限并提交决定                                                   |
 | Permission Policy | `experimental.nexum.permissionPolicy.list/create/update/remove()`  | 查询和管理全局或 Session 级权限策略规则                                    |
 | Question          | `session.question.list/reply/cancel()`                             | 查询问题、提交答案或取消问题                                               |
-| Skill             | `experimental.nexum.skill.list/detail/register/update/refresh/validate/unregister/remove()` | 管理全局 Skill 源 |
-| Session Skill     | `experimental.nexum.session.skills.list/add/enable/update/disable()` | 管理当前 Session 的 binding 和私有源 |
+| Skill             | `experimental.nexum.skill.list/detail/register/registerMany/update/refresh/validate/unregister/remove()` | 管理全局 Skill；`registerMany` 最多接收 64 项 |
+| Session Skill     | `experimental.nexum.session.skills.list/add/addMany/enable/update/disable()` | 管理当前 Session 的 binding 和私有源 |
 
 具体 URL、请求字段和响应状态见 [`apis/nexum.md`](../../../apis/zh-CN/nexum.md)。
 

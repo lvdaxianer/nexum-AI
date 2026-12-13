@@ -587,16 +587,20 @@ DELETE /api/nexum/session/{sessionID}/skills/{skillID}
 
 The create body and `POST` body accept `{ "name": "..." }` to copy the
 current Global source, or `{ "name": "...", "path": "/absolute/or/host-resolved/path" }`
-to scan and copy the supplied local source.
-Both forms are persisted under the controlled Session directory, and the
-operation is idempotent for the same Session and Skill ID. `PATCH` replaces the
-private copy atomically and keeps the binding. `PUT` remains the compatibility
-operation for enabling a Global Skill without copying a private source.
+to scan and copy the supplied local source. The same `POST` endpoint also accepts
+an array of these objects, with at most 64 items. A batch is all-or-nothing:
+same-digest existing entries are idempotent, duplicate names are rejected, and a
+later failure removes only the copies created by that batch. Both forms are
+persisted under the controlled Session directory. `PATCH` replaces the private
+copy atomically and keeps the binding. `PUT` remains the compatibility operation
+for enabling a Global Skill without copying a private source.
 
 The same lifecycle is exposed to the model through the `skill_registry` Runtime
-Tool. Its `operation` values include `list`, `detail`, `register`, `add`,
-`update`, `refresh`, `validate`, `unregister`, `remove`, and `delete`; mutation
+Tool. Its `operation` values include `list`, `detail`, `register`, `register_many`,
+`add`, `add_many`, `update`, `refresh`, `validate`, `unregister`, `remove`, and `delete`; mutation
 inputs use `name` and `path` with the same scope and idempotence rules as REST.
+`register_many` and `add_many` take a `skills` array with at most 64 items and
+return results in input order.
 For Runtime Tool calls, `path` must be an absolute local directory visible to the
 Server and must contain `SKILL.md`; relative paths, URLs, and direct `SKILL.md`
 file paths are rejected. Mutation operations must explicitly provide
@@ -1053,6 +1057,7 @@ later activation.
 | --- | --- |
 | list/detail | Read registered Skill metadata and diagnostics |
 | register | Register a source with stable `name` and `path` |
+| register_many | Register up to 64 Global sources atomically using `{ name, path }` objects |
 | update | Replace a registered Global source by `name` and `path`; the name must stay unchanged |
 | refresh | Rescan the source and update the digest/status |
 | validate | Check the source without activating it |
@@ -1074,6 +1079,20 @@ Content-Type: application/json
 
 `POST /api/nexum/skills/register` is idempotent for the same name and content
 digest.
+The same endpoint accepts an array of up to 64 objects and returns an ordered
+summary array under `data`:
+
+```json
+[
+  { "name": "review", "path": "/workspace/skills/review" },
+  { "name": "testing", "path": "/workspace/skills/testing" }
+]
+```
+
+The batch commits atomically. It returns `409 NEXUM_SKILL_BATCH_CONFLICT` when
+an existing same-name Skill has different content, and `400
+NEXUM_SKILL_BATCH_INVALID` for duplicate names or invalid batch input. Use the
+single `PUT` endpoint for updates.
 Update a registered Global Skill with:
 
 ```http
@@ -1102,6 +1121,15 @@ or copy an existing Global Skill:
 { "name": "review" }
 ```
 
+The same endpoint accepts a batch and returns `data` as an ordered array:
+
+```json
+[
+  { "name": "review" },
+  { "name": "testing", "path": "/workspace/skills/testing" }
+]
+```
+
 `name` is required and `path` is optional. The server copies the source into the
 Session-controlled directory, records `skillID`, description, digest, status,
 and the internal managed path in the metadata index, then evaluates the
@@ -1118,7 +1146,11 @@ Use `GET /api/nexum/session/<SESSION_ID>/skills/<SKILL_ID>` for one binding or
 Replace a private source with `PATCH /api/nexum/session/<SESSION_ID>/skills/review`
 and `{ "name": "review", "path": "/workspace/skills/review-v2" }`; the directory swap is
 atomic and the existing binding is retained. `DELETE` removes the Session
-binding and private source. `DELETE /api/nexum/skills/{id}` unregisters an external
+atomic and the existing binding is retained. `DELETE` removes the Session
+binding, private source, and metadata together. If metadata persistence fails,
+the private source is not silently removed and the request returns an error. A
+successful Session delete also clears any remaining Session Skill metadata.
+`DELETE /api/nexum/skills/{id}` unregisters an external
 Global source and removes its controlled copy. `DELETE /source` removes the
 controlled copy for built-ins.
 

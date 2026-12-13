@@ -15,6 +15,7 @@ import type {
   NexumSubagentCoordinator,
   NexumSkillRegistry,
   NexumSessionSkillSourceInput,
+  NexumSkillSourceInput,
   ToolPort,
   ToolRequest,
   ToolResult,
@@ -352,18 +353,32 @@ function mcpToolName(toolName: string): string {
 
 const skillRegistryDefinition: ModelToolDefinition = {
   name: "skill_registry",
-  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 只是注册或更新时由调用方提供的本地 Skill 源目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Runtime 使用一个 skillRoot 作为受控存储根目录，未配置时默认使用用户家目录；Global 受控目录为 skillRoot/.nexum/skills，Session 受控目录为 skillRoot/.nexum/sessions/<session_id>/skills。注册后 Runtime 只使用受控副本，不能把 path 当作注册落地目录。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。所有会改变状态的操作（register/add/update/unregister/remove/delete）都必须显式传 scope=global 或 scope=session，避免 Session Skill 误写入 Global。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
+  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 只是注册或更新时由调用方提供的本地 Skill 源目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Runtime 使用一个 skillRoot 作为受控存储根目录，未配置时默认使用用户家目录；Global 受控目录为 skillRoot/.nexum/skills，Session 受控目录为 skillRoot/.nexum/sessions/<session_id>/skills。注册后 Runtime 只使用受控副本，不能把 path 当作注册落地目录。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。批量操作使用 skills 数组，最多 64 项；同批次 name 不能重复，全部成功后才提交，失败会回滚本批次新建项。所有会改变状态的操作（register/register_many/add/add_many/update/unregister/remove/delete）都必须显式传 scope=global 或 scope=session，避免 Session Skill 误写入 Global。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
   parameters: {
     type: "object",
     properties: {
       operation: {
         type: "string",
-        enum: ["list", "detail", "register", "add", "update", "refresh", "validate", "unregister", "remove", "delete"],
+        enum: ["list", "detail", "register", "register_many", "add", "add_many", "update", "refresh", "validate", "unregister", "remove", "delete"],
         description: "要执行的注册表操作",
       },
       scope: { type: "string", enum: ["global", "session"], description: "Skill 作用域；所有写操作必填。session 绑定到当前会话，global 写入全局注册表；只读操作省略时查询 global" },
       name: { type: "string", description: "稳定唯一的 Skill name；查询、更新、删除、刷新和注册时使用" },
       path: { type: "string", description: "Runtime Server 可访问的本地 Skill 源目录绝对路径；Global register/update 必填，Session add/update 时可用" },
+      skills: {
+        type: "array",
+        maxItems: 64,
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "稳定唯一的 Skill name" },
+            path: { type: "string", description: "Runtime Server 可访问的本地 Skill 源目录绝对路径；Session 可省略以复制 Global Skill" },
+          },
+          required: ["name"],
+          additionalProperties: false,
+        },
+        description: "批量注册或添加的 Skill 列表，最多 64 项；name 不能重复",
+      },
     },
     required: ["operation"],
     additionalProperties: false,
@@ -637,7 +652,9 @@ async function executeSkillRegistryTool(
     operation !== "list" &&
     operation !== "detail" &&
     operation !== "register" &&
+    operation !== "register_many" &&
     operation !== "add" &&
+    operation !== "add_many" &&
     operation !== "update" &&
     operation !== "refresh" &&
     operation !== "validate" &&
@@ -647,7 +664,7 @@ async function executeSkillRegistryTool(
   ) {
     return { ok: false, output: "skill_registry 工具参数无效" }
   }
-  const mutating = operation === "register" || operation === "add" || operation === "update" || operation === "unregister" || operation === "remove" || operation === "delete"
+  const mutating = operation === "register" || operation === "register_many" || operation === "add" || operation === "add_many" || operation === "update" || operation === "unregister" || operation === "remove" || operation === "delete"
   if (mutating && request.input.scope === undefined) return { ok: false, output: "skill_registry 写操作必须显式指定 scope=global 或 scope=session，避免 Session Skill 写入 Global" }
   const scope = request.input.scope === undefined ? "global" : request.input.scope
   if (scope !== "global" && scope !== "session") return { ok: false, output: "skill_registry scope 参数无效" }
@@ -681,6 +698,19 @@ async function executeSkillRegistryTool(
       const pathError = await validateSkillSourcePath(request.input.path)
       if (pathError) return { ok: false, output: pathError, errorCode: "invalid_input", status: "failed" }
       return safeSkillRegistryResult(await registry.register({ name: request.input.name, path: request.input.path.trim() }))
+    }
+    if (operation === "register_many" || operation === "add_many") {
+      const inputs = skillBatchSourceInputs(request, scope === "global")
+      if (!inputs) return { ok: false, output: "批量 Skill 需要 skills 数组，包含 1 到 64 个合法对象且 name 不能重复", errorCode: "invalid_input", status: "failed" }
+      const pathErrors = await Promise.all(inputs.map((input) => input.path ? validateSkillSourcePath(input.path) : undefined))
+      const pathError = pathErrors.find((value) => value !== undefined)
+      if (pathError) return { ok: false, output: pathError, errorCode: "invalid_input", status: "failed" }
+      if (scope === "session") {
+        if (!sessionSkills!.addMany) return { ok: false, output: "Session Skill Runtime 不支持批量添加", errorCode: "invalid_input", status: "failed" }
+        return safeSkillRegistryResult(await sessionSkills!.addMany(request.sessionID, inputs))
+      }
+      if (!registry.registerMany) return { ok: false, output: "Skill Registry 不支持批量注册", errorCode: "invalid_input", status: "failed" }
+      return safeSkillRegistryResult(await registry.registerMany(inputs as readonly NexumSkillSourceInput[]))
     }
     if (operation === "update") {
       if (typeof request.input.name !== "string" || !request.input.name.trim() || typeof request.input.path !== "string" || !request.input.path.trim()) {
@@ -747,6 +777,30 @@ function sessionSkillSourceInput(request: ToolRequest): NexumSessionSkillSourceI
 }
 
 /**
+ * 解析 Skill Tool 的批量来源参数。
+ *
+ * @param request - 当前 Tool 请求
+ * @param requirePath - 是否要求每个输入都提供源目录
+ * @returns 规范化后的批量来源或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function skillBatchSourceInputs(request: ToolRequest, requirePath: boolean): readonly (NexumSessionSkillSourceInput | NexumSkillSourceInput)[] | undefined {
+  if (!Array.isArray(request.input.skills) || request.input.skills.length === 0 || request.input.skills.length > 64) return undefined
+  const inputs = request.input.skills.map((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+    const item = value as Record<string, unknown>
+    if (typeof item.name !== "string" || !item.name.trim()) return undefined
+    if (typeof item.path === "undefined") return requirePath ? undefined : { name: item.name.trim() }
+    if (typeof item.path !== "string" || !item.path.trim()) return undefined
+    return { name: item.name.trim(), path: item.path.trim() }
+  })
+  if (!inputs.every((input): input is NexumSessionSkillSourceInput | NexumSkillSourceInput => input !== undefined)) return undefined
+  if (new Set(inputs.map((input) => input.name)).size !== inputs.length) return undefined
+  return inputs
+}
+
+/**
  * 将 Registry 内部错误映射为各控制面共用的稳定错误码和操作提示。
  *
  * @param error - Registry 生命周期错误
@@ -762,6 +816,8 @@ function skillRegistryErrorOutput(error: NexumSkillRegistryError): string {
     persistence_failed: ["NEXUM_SKILL_REGISTRY_STORAGE_FAILED", "注册状态保存失败，源目录未改动"],
     managed_root_not_configured: ["NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", "当前 Runtime 未配置 Global/Session Skill 受控目录"],
     managed_root_invalid: ["NEXUM_SKILL_MANAGED_ROOT_INVALID", "Skill 受控目录必须是绝对路径"],
+    batch_invalid: ["NEXUM_SKILL_BATCH_INVALID", "Skill 批次参数无效"],
+    batch_conflict: ["NEXUM_SKILL_BATCH_CONFLICT", "Skill 批次包含内容冲突"],
   }[error.code]
   return `Skill 注册表操作失败：${details[0]}，${details[1]}`
 }
