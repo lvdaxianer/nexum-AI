@@ -24,6 +24,16 @@ test("removes only a real direct-child Skill directory under a configured root",
   await expect(Bun.file(skill).exists()).resolves.toBe(false)
 })
 
+test("treats an already-missing direct-child Skill directory as removed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-local-skill-root-"))
+  const globalRoot = join(root, ".nexum", "skills")
+  const skill = join(globalRoot, "missing-skill")
+  await mkdir(globalRoot, { recursive: true })
+  const source = createLocalSkillSource({ skillRoot: root })
+
+  await expect(source.remove?.(skill)).resolves.toBeUndefined()
+})
+
 test("rejects removing a root, an outside directory, or a symlink", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-local-skill-root-"))
   const outside = await mkdtemp(join(tmpdir(), "nexum-local-skill-outside-"))

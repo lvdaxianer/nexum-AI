@@ -168,7 +168,7 @@ The registry SHALL expose whether a Skill is built-in or externally registered i
 
 ### Requirement: Delete built-in Skill sources safely
 
-The registry SHALL provide a separate destructive operation for deleting a built-in Skill directory, restricted to a configured root's direct child and never applicable to an external source.
+The registry SHALL provide a separate destructive operation for deleting a built-in Skill directory, restricted to a configured root's direct child and never applicable to an external source. If the target controlled directory is already absent, the operation SHALL treat the source as already deleted, remove the stale registration, and complete successfully. Filesystem errors for an existing target SHALL remain failures and SHALL preserve the registration.
 
 #### Scenario: Delete a built-in Skill
 
@@ -176,6 +176,21 @@ The registry SHALL provide a separate destructive operation for deleting a built
 - **WHEN** the caller requests source deletion
 - **THEN** the Skill directory and its files are deleted
 - **AND** the Skill no longer appears in the available registry
+
+#### Scenario: Clean up an already-missing built-in Skill
+
+- **GIVEN** a built-in Skill registration exists but its controlled direct-child directory has already been removed
+- **WHEN** the caller requests source deletion
+- **THEN** the operation succeeds idempotently
+- **AND** the stale registration and derived metadata are removed
+- **AND** the Skill no longer appears in the available registry
+
+#### Scenario: Preserve registration after a real deletion failure
+
+- **GIVEN** a built-in Skill target exists as a real direct-child directory but recursive deletion fails
+- **WHEN** the caller requests source deletion
+- **THEN** the operation returns a stable source-remove-failed error
+- **AND** the registration remains available for retry
 
 #### Scenario: Reject deletion outside a configured root
 

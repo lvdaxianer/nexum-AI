@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createEmbeddedRuntime, createNexumEventHub, createNexumSkillRegistry } from "@nexum/application"
+import { createLocalSkillSource } from "@nexum/integrations"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
 import { createNexumPermissionBroker, createNexumSessionService } from "./test-ports.ts"
 import { startNexumServer, type NexumServer } from "../src/index.ts"
@@ -337,21 +338,53 @@ test("keeps a built-in registration when source deletion fails", async () => {
   await mkdir(skillRoot)
   await writeFile(join(skillRoot, "SKILL.md"), "---\nname: failed-delete-skill\ndescription: failure\n---\n")
   const managedRoot = join(root, "managed")
+  const localSource = createLocalSkillSource({ skillRoot: managedRoot })
+  const failingSource = {
+    ...localSource,
+    remove: async () => {
+      throw new Error("delete failed")
+    },
+  }
   const registry = createNexumSkillRegistry({
     builtins: [{ name: "failed-delete-skill", path: skillRoot }],
     skillRoot: managedRoot,
     filePath: join(root, ".nexum", "skills.json"),
+    source: failingSource,
   })
   const server = await startNexumServer({ port: 0, skillRegistry: registry })
   servers.push(server)
 
-  await rm(join(managedRoot, ".nexum", "skills", "failed-delete-skill"), { recursive: true })
   const response = await fetch(new URL("/api/nexum/skills/failed-delete-skill/source", server.url), { method: "DELETE" })
   const listResponse = await fetch(new URL("/api/nexum/skills", server.url))
 
   expect(response.status).toBe(500)
   expect(await response.json()).toMatchObject({ errorCode: "NEXUM_SKILL_SOURCE_DELETE_FAILED" })
   expect(await listResponse.json()).toMatchObject({ data: [{ id: "failed-delete-skill", sourceKind: "builtin" }] })
+})
+
+test("deletes an already-missing built-in source through the HTTP route", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-missing-api-"))
+  temporaryDirectories.push(root)
+  const skillRoot = join(root, "missing-delete-skill")
+  const managedRoot = join(root, "managed")
+  await mkdir(skillRoot)
+  await writeFile(join(skillRoot, "SKILL.md"), "---\nname: missing-delete-skill\ndescription: missing\n---\n")
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "missing-delete-skill", path: skillRoot }],
+    skillRoot: managedRoot,
+    filePath: join(root, ".nexum", "skills.json"),
+  })
+  const server = await startNexumServer({ port: 0, skillRegistry: registry })
+  servers.push(server)
+
+  await registry.refresh()
+  await rm(join(managedRoot, ".nexum", "skills", "missing-delete-skill"), { recursive: true })
+  const response = await fetch(new URL("/api/nexum/skills/missing-delete-skill/source", server.url), { method: "DELETE" })
+  const listResponse = await fetch(new URL("/api/nexum/skills", server.url))
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ data: { id: "missing-delete-skill", deleted: true, sourceDeleted: true } })
+  expect(await listResponse.json()).toMatchObject({ data: [] })
 })
 
 test("revalidates the registered source before returning validation status", async () => {

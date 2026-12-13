@@ -1861,7 +1861,7 @@ describe.serial("Nexum UI smoke", () => {
 })
 
 async function openDrawer(page: Page, name: RegExp) {
-  await page.getByRole("button", { name }).click()
+  await page.locator("button.nav-item").filter({ hasText: name }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
 }
 
