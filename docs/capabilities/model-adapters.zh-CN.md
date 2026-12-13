@@ -25,21 +25,36 @@ Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请
 
 | Provider | Adapter | Protocol | 鉴权方式 | 内置模型 |
 | --- | --- | --- | --- | --- |
-| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`、`gpt-6.2-sol` |
-| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `claude-opus-5-5`、`claude-sonnet-5-5` |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-5.6-luna` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-fable-5`、`claude-opus-5`、`claude-sonnet-5`、`claude-haiku-4-5` |
 | DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `deepseek-flash`、`deepseek-v4-pro` |
-| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`、`kimi-k3` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`、`kimi-k3`、`kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed` |
+| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `qwen4-max`、`qwen3.7-plus`、`qwen3.8-flash`、`qwen3.8-max`、`qwen3.7-max`、`qwen3.6-flash` |
+| 智谱 / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`glm-5.3-flashx-legal`、`glm-5-turbo`、`glm-4.6` |
+| MiniMax | `minimax` | Chat Completions | `Authorization: Bearer` | `MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.5` |
+| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `mistral-large-4-0`、`mistral-small-2603`、`mistral-medium-3-5`、`magistral-small-latest`、`mistral-large-2512`、`devstral-2512`、`magistral-medium-2509` |
+| Google Gemini | `gemini` | Chat Completions | `Authorization: Bearer` | `gemini-3.8-flash`、`gemini-3.7-flash`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-pro-preview` |
+
+当前共提供 9 个官方 Provider profile 和 50 个内置模型 preset。
 
 内置模型元数据也可以从安全 Provider Catalog 获取。每个模型都会声明
 `modelType`、输入/输出模态和能力：
 
 | 模型系列 | 模型类型 | 输入模态 | 输出模态 | 能力 |
 | --- | --- | --- | --- | --- |
-| GPT-6.3 Astra / GPT-6.2 Sol | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
-| Claude Opus 5.5 / Sonnet 5.5 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| GPT-6.3 Astra / GPT-6.2 Sol / GPT-6.2 Astra / GPT-6.1 Terra / GPT-6.1 Sol / GPT-6 Astra / GPT-6 Sol / GPT-6 Luna / GPT-5.6 Luna | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Claude Opus 5.5 / Sonnet 5.5 / Fable 5 / Opus 5 / Sonnet 5 / Haiku 4.5 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
 | DeepSeek Flash | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
 | DeepSeek V4 Pro | `text-generation` | text | text | text、reasoning、tool calling、streaming |
-| Kimi K2.6 / Kimi K3 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Kimi K2.6 / Kimi K3 / K3.1 Pro / K3.1 Pro HighSpeed | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Qwen 4 Max / 3.7 Plus / 3.8 Flash / 3.8 Max / 3.6 Flash | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Qwen 3.7 Max | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| GLM 5.4 / 5.3 Flash / 5.3 FlashX / 5.3 FlashX Legal / 4.6 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| GLM 5.3 / 5 Turbo | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| MiniMax M4 / M3.1 Flash / M3 / M2.5 | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| Mistral Large 4 / Small 4 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Mistral Medium 3.5 / Magistral Small / Large 3 / Devstral 2 / Magistral Medium | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| Gemini 3.8 Flash / 3.7 Flash / 3.5 Flash / 3.5 Flash-Lite / 3.1 Pro | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
 
 实现模型选择器时，应以 Catalog 作为 Runtime 的事实来源。内置条目标记为
 `presetSource: "built-in"`；同一 adapter/preset 的本地配置会额外显示为
@@ -60,7 +75,7 @@ const adapters = createNexumOfficialModelAdapterRegistry({
 })
 
 console.log(adapters.list())
-// ["default", "openai", "anthropic", "deepseek", "moonshot"]
+// ["default", "openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"]
 console.log(listNexumOfficialProviderProfiles())
 ```
 
