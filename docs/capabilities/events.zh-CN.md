@@ -1,6 +1,6 @@
 # 事件与 SSE 能力
 
-[English](events.md) · [简体中文](events.zh-CN.md) · [日本語](events.ja-JP.md) · [한국어](events.ko-KR.md) · [Español](events.es.md) · [Português (Brasil)](events.pt-BR.md) · [繁體中文](events.zh-TW.md)
+[English](events.md) · 简体中文 · [日本語](events.ja-JP.md) · [한국어](events.ko-KR.md) · [Español](events.es.md) · [Português (Brasil)](events.pt-BR.md) · [繁體中文](events.zh-TW.md)
 
 状态：现状基线
 
@@ -127,10 +127,10 @@ Event Hub 默认只保存在进程内；配置 `filePath` 后按 JSON 文件持�
 
 ## 7. 相关入口
 
-- [Session 会话能力](../zh-CN/capabilities/session.md)
-- [UI 交互协议](../zh-CN/ui/interaction-protocol.md)
-- [UI 状态与恢复](../zh-CN/ui/states.md)
-- [Runtime 运行流程](../zh-CN/architecture/runtime-flow.md)
-- [Nexum HTTP API](../../apis/zh-CN/nexum.md)
+- [Session 会话能力](session.zh-CN.md)
+- [UI 交互协议](../ui/interaction-protocol.zh-CN.md)
+- [UI 状态与恢复](../ui/states.zh-CN.md)
+- [Runtime 运行流程](../architecture/runtime-flow.zh-CN.md)
+- [Nexum HTTP API](../../apis/nexum.zh-CN.md)
 - [Protocol 事件定义](../../packages/nexum-protocol/src/index.ts)
 - [Server SSE 测试](../../packages/nexum-server/test/server.test.ts)

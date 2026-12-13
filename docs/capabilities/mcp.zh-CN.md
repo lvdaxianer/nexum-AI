@@ -1,6 +1,6 @@
 # MCP Server 生命周期
 
-[English](mcp.md) · [简体中文](mcp.zh-CN.md) · [日本語](mcp.ja-JP.md) · [한국어](mcp.ko-KR.md) · [Español](mcp.es.md) · [Português (Brasil)](mcp.pt-BR.md) · [繁體中文](mcp.zh-TW.md)
+[English](mcp.md) · 简体中文 · [日本語](mcp.ja-JP.md) · [한국어](mcp.ko-KR.md) · [Español](mcp.es.md) · [Português (Brasil)](mcp.pt-BR.md) · [繁體中文](mcp.zh-TW.md)
 
 状态：现状基线（2026-11-24）
 

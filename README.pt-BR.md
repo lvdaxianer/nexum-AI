@@ -168,13 +168,13 @@ Acesse diretamente o guia ou referência de que precisa, ou comece pelo [Centro 
 
 | Categoria | Links diretos |
 | --- | --- |
-| **Primeiros passos** | [Guia de início rápido (EN)](QUICKSTART.md) · [Exemplos de composição](docs/zh-CN/examples/README.md) · [Tutorial de chat full-stack](docs/zh-CN/examples/full-stack-chat.md) |
-| **Modelos e ferramentas** | [Modelos e runtime](docs/zh-CN/capabilities/model-runtime.md) · [Adaptadores de modelos](docs/zh-CN/capabilities/model-adapters.md) · [Funções JS locais](docs/zh-CN/capabilities/local-functions.md) · [Integrações externas](docs/zh-CN/capabilities/integrations.md) |
-| **Capacidades do Agent** | [Session](docs/zh-CN/capabilities/session.md) · [Eventos e SSE](docs/zh-CN/capabilities/events.md) · [Contexto e histórico](docs/zh-CN/capabilities/context-and-history.md) · [Skills](docs/zh-CN/capabilities/skills.md) · [Ciclo de vida MCP](docs/zh-CN/capabilities/mcp.md) |
-| **Extensibilidade e Web** | [Guia de integração de Plugins](docs/zh-CN/capabilities/plugin-integration.md) · [Referência de Plugins (EN)](docs/capabilities/plugins.md) · [Busca Web opcional (EN)](QUICKSTART.md#optional-web-access) |
-| **UI e interação** | [Protocolo de interação UI](docs/zh-CN/ui/interaction-protocol.md) · [Permission](docs/zh-CN/ui/permission.md) · [Question](docs/zh-CN/ui/question.md) · [Estados e confiabilidade da UI](docs/zh-CN/ui/states.md) · [Estilos e temas](docs/zh-CN/ui/theming.md) |
-| **Pacotes e referência de API** | [Índice de API dos módulos](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Guia da Runtime API](apis/README.pt-BR.md) ([contrato completo](apis/nexum.md)) |
-| **Arquitetura** | [Limites de módulos](docs/zh-CN/architecture/module-boundaries.md) · [Fluxo do runtime](docs/zh-CN/architecture/runtime-flow.md) |
+| **Primeiros passos** | [Guia de início rápido (EN)](QUICKSTART.md) · [Exemplos de composição](docs/examples/README.zh-CN.md) · [Tutorial de chat full-stack](docs/examples/full-stack-chat.zh-CN.md) |
+| **Modelos e ferramentas** | [Modelos e runtime](docs/capabilities/model-runtime.zh-CN.md) · [Adaptadores de modelos](docs/capabilities/model-adapters.zh-CN.md) · [Funções JS locais](docs/capabilities/local-functions.zh-CN.md) · [Integrações externas](docs/capabilities/integrations.zh-CN.md) |
+| **Capacidades do Agent** | [Session](docs/capabilities/session.zh-CN.md) · [Eventos e SSE](docs/capabilities/events.zh-CN.md) · [Contexto e histórico](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [Ciclo de vida MCP](docs/capabilities/mcp.zh-CN.md) |
+| **Extensibilidade e Web** | [Guia de integração de Plugins](docs/capabilities/plugin-integration.zh-CN.md) · [Referência de Plugins (EN)](docs/capabilities/plugins.md) · [Busca Web opcional (EN)](QUICKSTART.md#optional-web-access) |
+| **UI e interação** | [Protocolo de interação UI](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [Estados e confiabilidade da UI](docs/ui/states.zh-CN.md) · [Estilos e temas](docs/ui/theming.zh-CN.md) |
+| **Pacotes e referência de API** | [Índice de API dos módulos](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Guia da Runtime API](apis/README.pt-BR.md) ([contrato completo](apis/nexum.md)) |
+| **Arquitetura** | [Limites de módulos](docs/architecture/module-boundaries.zh-CN.md) · [Fluxo do runtime](docs/architecture/runtime-flow.zh-CN.md) |
 
 Os documentos de capacidades têm espelhos em chinês simplificado ou inglês; use o link de idioma no topo de cada página para alternar.
 

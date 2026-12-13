@@ -624,7 +624,7 @@ Session/request IDs in the error context when showing a recoverable UI error.
 Non-loopback deployments must configure authentication; health endpoints and
 credential storage follow the Server deployment policy.
 
-For the Chinese translation, use the [中文 API document](zh-CN/nexum.md). For
+For the Chinese translation, use the [中文 API document](nexum.zh-CN.md). For
 TypeScript calls, use the [Client module](../docs/modules/nexum-client.md).
 
 ## Protocol conventions

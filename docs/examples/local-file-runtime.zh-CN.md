@@ -1,6 +1,6 @@
 # 案例：本地文件持久化
 
-[English](local-file-runtime.md) · [简体中文](local-file-runtime.zh-CN.md) · [日本語](local-file-runtime.ja-JP.md) · [한국어](local-file-runtime.ko-KR.md) · [Español](local-file-runtime.es.md) · [Português (Brasil)](local-file-runtime.pt-BR.md) · [繁體中文](local-file-runtime.zh-TW.md)
+[English](local-file-runtime.md) · 简体中文 · [日本語](local-file-runtime.ja-JP.md) · [한국어](local-file-runtime.ko-KR.md) · [Español](local-file-runtime.es.md) · [Português (Brasil)](local-file-runtime.pt-BR.md) · [繁體中文](local-file-runtime.zh-TW.md)
 
 ## 适合谁
 
@@ -16,7 +16,7 @@
        └─ ModelPort
 ```
 
-涉及的公开模块：[Application](../zh-CN/modules/nexum-application.md)、[File Persistence](../zh-CN/modules/nexum-persistence-file.md)、[Core](../zh-CN/modules/nexum-core.md) 和 [Integrations](../zh-CN/modules/nexum-integrations.md)。
+涉及的公开模块：[Application](../modules/nexum-application.zh-CN.md)、[File Persistence](../modules/nexum-persistence-file.zh-CN.md)、[Core](../modules/nexum-core.zh-CN.md) 和 [Integrations](../modules/nexum-integrations.zh-CN.md)。
 
 ## 完整示例
 
@@ -60,7 +60,7 @@ await runtime.close()
 
 MCP 配置会按 `id` 持久化并在重启时恢复；同一配置重复启动是幂等的。本地
 JavaScript handler 不会被序列化，重启后要重新注入 `localFunctions`。详见
-[本地 JavaScript Function Calling](../zh-CN/capabilities/local-functions.md)。
+[本地 JavaScript Function Calling](../capabilities/local-functions.zh-CN.md)。
 
 ## 参数说明
 
@@ -77,6 +77,6 @@ JavaScript handler 不会被序列化，重启后要重新注入 `localFunctions
 
 ## 相关文档
 
-- [File Persistence API](../zh-CN/modules/nexum-persistence-file.md#公开-api)
-- [Session 会话能力](../zh-CN/capabilities/session.md)
-- [Context 与 History](../zh-CN/capabilities/context-and-history.md)
+- [File Persistence API](../modules/nexum-persistence-file.zh-CN.md#公开-api)
+- [Session 会话能力](../capabilities/session.zh-CN.md)
+- [Context 与 History](../capabilities/context-and-history.zh-CN.md)

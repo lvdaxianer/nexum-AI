@@ -1,6 +1,6 @@
 # Context 与 History 能力
 
-[English](context-and-history.md) · [简体中文](context-and-history.zh-CN.md) · [日本語](context-and-history.ja-JP.md) · [한국어](context-and-history.ko-KR.md) · [Español](context-and-history.es.md) · [Português (Brasil)](context-and-history.pt-BR.md) · [繁體中文](context-and-history.zh-TW.md)
+[English](context-and-history.md) · 简体中文 · [日本語](context-and-history.ja-JP.md) · [한국어](context-and-history.ko-KR.md) · [Español](context-and-history.es.md) · [Português (Brasil)](context-and-history.pt-BR.md) · [繁體中文](context-and-history.zh-TW.md)
 
 状态：现状基线
 
@@ -52,8 +52,8 @@ canonical history 保持用户消息、assistant 文本/reasoning、assistant to
 
 ## 6. 相关入口
 
-- [Session 会话能力](../zh-CN/capabilities/session.md)
-- [事件与 SSE](../zh-CN/capabilities/events.md)
+- [Session 会话能力](session.zh-CN.md)
+- [事件与 SSE](events.zh-CN.md)
 - [Session History 规范](../../openspec/specs/headless-session-history/spec.md)
 - [Context 压缩测试](../../packages/nexum-core/test/context-compaction.test.ts)
 - [Project Context 测试](../../packages/nexum-core/test/project-context.test.ts)

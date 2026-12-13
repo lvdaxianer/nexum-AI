@@ -167,13 +167,13 @@ Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義
 
 | 分類 | 直達連結 |
 | --- | --- |
-| **快速入門** | [快速入門指南（英文）](QUICKSTART.md) · [組合範例目錄](docs/zh-CN/examples/README.md) · [全端聊天應用範例](docs/zh-CN/examples/full-stack-chat.md) |
-| **模型與工具** | [模型與執行時](docs/zh-CN/capabilities/model-runtime.md) · [模型適配器](docs/zh-CN/capabilities/model-adapters.md) · [本地 JS 函式呼叫](docs/zh-CN/capabilities/local-functions.md) · [外部整合](docs/zh-CN/capabilities/integrations.md) |
-| **Agent 核心能力** | [Session 工作階段](docs/zh-CN/capabilities/session.md) · [事件與 SSE](docs/zh-CN/capabilities/events.md) · [上下文與歷史](docs/zh-CN/capabilities/context-and-history.md) · [Skill 能力](docs/zh-CN/capabilities/skills.md) · [MCP 生命週期](docs/zh-CN/capabilities/mcp.md) |
-| **擴充與聯網** | [Plugin 接入指南](docs/zh-CN/capabilities/plugin-integration.md) · [Plugin 能力參考（英文）](docs/capabilities/plugins.md) · [可選聯網搜尋（英文）](QUICKSTART.md#optional-web-access) |
-| **UI 與互動協議** | [UI 互動協議](docs/zh-CN/ui/interaction-protocol.md) · [Permission 協議](docs/zh-CN/ui/permission.md) · [Question 協議](docs/zh-CN/ui/question.md) · [UI 狀態與可靠性](docs/zh-CN/ui/states.md) · [樣式與主題適配](docs/zh-CN/ui/theming.md) |
-| **模組與 API 參考** | [模組文件索引](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Runtime API 說明](apis/README.zh-TW.md)（[完整契約](apis/nexum.md)） |
-| **架構設計** | [模組邊界](docs/zh-CN/architecture/module-boundaries.md) · [執行時流程](docs/zh-CN/architecture/runtime-flow.md) |
+| **快速入門** | [快速入門指南（英文）](QUICKSTART.md) · [組合範例目錄](docs/examples/README.zh-CN.md) · [全端聊天應用範例](docs/examples/full-stack-chat.zh-CN.md) |
+| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-CN.md) · [模型適配器](docs/capabilities/model-adapters.zh-CN.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-CN.md) · [外部整合](docs/capabilities/integrations.zh-CN.md) |
+| **Agent 核心能力** | [Session 工作階段](docs/capabilities/session.zh-CN.md) · [事件與 SSE](docs/capabilities/events.zh-CN.md) · [上下文與歷史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命週期](docs/capabilities/mcp.zh-CN.md) |
+| **擴充與聯網** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力參考（英文）](docs/capabilities/plugins.md) · [可選聯網搜尋（英文）](QUICKSTART.md#optional-web-access) |
+| **UI 與互動協議** | [UI 互動協議](docs/ui/interaction-protocol.zh-CN.md) · [Permission 協議](docs/ui/permission.zh-CN.md) · [Question 協議](docs/ui/question.zh-CN.md) · [UI 狀態與可靠性](docs/ui/states.zh-CN.md) · [樣式與主題適配](docs/ui/theming.zh-CN.md) |
+| **模組與 API 參考** | [模組文件索引](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 說明](apis/README.zh-TW.md)（[完整契約](apis/nexum.md)） |
+| **架構設計** | [模組邊界](docs/architecture/module-boundaries.zh-CN.md) · [執行時流程](docs/architecture/runtime-flow.zh-CN.md) |
 
 部分能力文件提供簡體中文或英文鏡像，點擊頁面頂部語言連結即可切換。
 

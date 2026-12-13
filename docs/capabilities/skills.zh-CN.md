@@ -1,6 +1,6 @@
 # Skill 能力
 
-[English](skills.md) · [简体中文](skills.zh-CN.md) · [日本語](skills.ja-JP.md) · [한국어](skills.ko-KR.md) · [Español](skills.es.md) · [Português (Brasil)](skills.pt-BR.md) · [繁體中文](skills.zh-TW.md)
+[English](skills.md) · 简体中文 · [日本語](skills.ja-JP.md) · [한국어](skills.ko-KR.md) · [Español](skills.es.md) · [Português (Brasil)](skills.pt-BR.md) · [繁體中文](skills.zh-TW.md)
 
 状态：现状基线
 
@@ -128,7 +128,7 @@ Session binding 与全局 Registry reconcile，再合并有效的 Session Tool �
 Tool；同名时 Session Tool 优先。Skill 从 `A/B/C` 更新为 `A/D` 后，下一次请求
 立即看到 `A/D`，历史消息不需要改写。
 
-完整的 local、MCP、HTTP Provider 示例见 [Skill Session Tool 案例](../zh-CN/examples/session-tool-runtime.md)。
+完整的 local、MCP、HTTP Provider 示例见 [Skill Session Tool 案例](../examples/session-tool-runtime.zh-CN.md)。
 
 ## 6. 页面和 API 行为
 
@@ -139,7 +139,7 @@ Tool；同名时 Session Tool 优先。Skill 从 `A/B/C` 更新为 `A/D` 后，�
 `{ "name": "code-review", "path": "/path/to/skill" }` 到
 `POST /api/nexum/skills/register`；
 会话新增 Skill 时提交到 `POST /api/nexum/session/{sessionID}/skills`，服务端
-会复制到受控目录；端点字段与错误码见 [Nexum HTTP API](../../apis/zh-CN/nexum.md)。
+会复制到受控目录；端点字段与错误码见 [Nexum HTTP API](../../apis/nexum.zh-CN.md)。
 
 ## 7. 相关入口
 

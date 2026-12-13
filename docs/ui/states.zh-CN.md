@@ -1,6 +1,6 @@
 # UI 状态与操作可靠性
 
-[English](states.md) · [简体中文](states.zh-CN.md) · [日本語](states.ja-JP.md) · [한국어](states.ko-KR.md) · [Español](states.es.md) · [Português (Brasil)](states.pt-BR.md) · [繁體中文](states.zh-TW.md)
+[English](states.md) · 简体中文 · [日本語](states.ja-JP.md) · [한국어](states.ko-KR.md) · [Español](states.es.md) · [Português (Brasil)](states.pt-BR.md) · [繁體中文](states.zh-TW.md)
 
 状态：现状基线
 
@@ -86,5 +86,5 @@ Session 切换后，旧请求返回不能覆盖新 Session；组件使用生命�
 
 ## 6. 相关文档
 
-- [UI 交互协议](../zh-CN/ui/interaction-protocol.md)
-- [Runtime 运行流程](../zh-CN/architecture/runtime-flow.md)
+- [UI 交互协议](interaction-protocol.zh-CN.md)
+- [Runtime 运行流程](../architecture/runtime-flow.zh-CN.md)

@@ -1,6 +1,6 @@
 # Permission 权限协议
 
-[English](permission.md) · [简体中文](permission.zh-CN.md) · [日本語](permission.ja-JP.md) · [한국어](permission.ko-KR.md) · [Español](permission.es.md) · [Português (Brasil)](permission.pt-BR.md) · [繁體中文](permission.zh-TW.md)
+[English](permission.md) · 简体中文 · [日本語](permission.ja-JP.md) · [한국어](permission.ko-KR.md) · [Español](permission.es.md) · [Português (Brasil)](permission.pt-BR.md) · [繁體中文](permission.zh-TW.md)
 
 状态：现状基线
 
@@ -108,7 +108,7 @@ Permission 请求产生时发送 `permission.requested`。回复会改变等待�
 
 ## 6. 相关文档
 
-- [UI 交互协议](../zh-CN/ui/interaction-protocol.md)
-- [UI 状态与操作可靠性](../zh-CN/ui/states.md)
-- [Runtime API](../../apis/zh-CN/nexum.md)
-- [Runtime 运行流程](../zh-CN/architecture/runtime-flow.md)
+- [UI 交互协议](interaction-protocol.zh-CN.md)
+- [UI 状态与操作可靠性](states.zh-CN.md)
+- [Runtime API](../../apis/nexum.zh-CN.md)
+- [Runtime 运行流程](../architecture/runtime-flow.zh-CN.md)

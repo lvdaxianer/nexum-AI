@@ -1,6 +1,6 @@
 # Session 会话能力
 
-[English](session.md) · [简体中文](session.zh-CN.md) · [日本語](session.ja-JP.md) · [한국어](session.ko-KR.md) · [Español](session.es.md) · [Português (Brasil)](session.pt-BR.md) · [繁體中文](session.zh-TW.md)
+[English](session.md) · 简体中文 · [日本語](session.ja-JP.md) · [한국어](session.ko-KR.md) · [Español](session.es.md) · [Português (Brasil)](session.pt-BR.md) · [繁體中文](session.zh-TW.md)
 
 状态：现状基线
 
@@ -56,9 +56,9 @@ for await (const event of client.experimental.nexum.session.events({
 
 ## 3. Session API 查询
 
-当前 stable 聊天 admission 方法位于 `client.session`：`prompt`、`messages`、`continue`、`fork` 和 `model`。Session 生命周期、state、events、Permission/Question 及其他管理方法仍位于 `client.experimental.nexum.session`；对应 HTTP 路由已经稳定在 `/api/nexum`。HTTP/SSE 调用方可以在 [Nexum Runtime API](../../apis/zh-CN/nexum.md) 中查询对应的 URL、请求体、响应和错误码。
+当前 stable 聊天 admission 方法位于 `client.session`：`prompt`、`messages`、`continue`、`fork` 和 `model`。Session 生命周期、state、events、Permission/Question 及其他管理方法仍位于 `client.experimental.nexum.session`；对应 HTTP 路由已经稳定在 `/api/nexum`。HTTP/SSE 调用方可以在 [Nexum Runtime API](../../apis/nexum.zh-CN.md) 中查询对应的 URL、请求体、响应和错误码。
 
-如果页面需要显示会话列表，先调用 `list()`。该列表只包含顶级 Session；通过子代理接口创建的子 Session 仍可使用已知 `id` 或父 Session 的子代理接口查询，但不会重复出现在顶级列表中。用户点击某个会话后，把返回的 `id` 保存为当前 `sessionID`，再交给 [ChatSurface](../zh-CN/modules/nexum-chat-surface.md) 或自定义聊天页面。不要把 `name` 当作唯一标识，切换和后续请求都使用 `id`。
+如果页面需要显示会话列表，先调用 `list()`。该列表只包含顶级 Session；通过子代理接口创建的子 Session 仍可使用已知 `id` 或父 Session 的子代理接口查询，但不会重复出现在顶级列表中。用户点击某个会话后，把返回的 `id` 保存为当前 `sessionID`，再交给 [ChatSurface](../modules/nexum-chat-surface.zh-CN.md) 或自定义聊天页面。不要把 `name` 当作唯一标识，切换和后续请求都使用 `id`。
 
 | 方法                     | 参数                                                   | 返回值                      | 用途                                              |
 | ------------------------ | ------------------------------------------------------ | --------------------------- | ------------------------------------------------- |
@@ -228,12 +228,12 @@ ChatSurface(sessionID={selectedSessionID})
 
 ## 9. 相关入口
 
-- [事件与 SSE 能力](../zh-CN/capabilities/events.md)
-- [Runtime 运行流程](../zh-CN/architecture/runtime-flow.md)
-- [UI 状态与恢复](../zh-CN/ui/states.md)
-- [完整前后端案例](../zh-CN/examples/full-stack-chat.md)
-- [Client Session 方法](../zh-CN/modules/nexum-client.md#session-方法参数)
-- [ChatSurface 参数](../zh-CN/modules/nexum-chat-surface.md#chatsurface-参数)
-- [Nexum HTTP API](../../apis/zh-CN/nexum.md)
+- [事件与 SSE 能力](events.zh-CN.md)
+- [Runtime 运行流程](../architecture/runtime-flow.zh-CN.md)
+- [UI 状态与恢复](../ui/states.zh-CN.md)
+- [完整前后端案例](../examples/full-stack-chat.zh-CN.md)
+- [Client Session 方法](../modules/nexum-client.zh-CN.md#session-方法参数)
+- [ChatSurface 参数](../modules/nexum-chat-surface.zh-CN.md#chatsurface-参数)
+- [Nexum HTTP API](../../apis/nexum.zh-CN.md)
 - [Session Core 测试](../../packages/nexum-core/test/session.test.ts)
 - [Server Session/历史测试](../../packages/nexum-server/test/server.test.ts)

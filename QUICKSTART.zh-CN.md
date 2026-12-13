@@ -18,7 +18,7 @@ import { Nexum } from "nexum-ai/client"
 import { createFilePersistence } from "nexum-ai/persistence/file"
 ```
 
-完整入口和每个模块的使用说明见[模块文档索引](docs/zh-CN/modules/README.md)。
+完整入口和每个模块的使用说明见[模块文档索引](docs/modules/README.zh-CN.md)。
 
 ### 可选联网能力
 
@@ -119,7 +119,7 @@ Plugin 通过 `nexum.plugin-hook.v1` 导出声明 Hook，并接收带版本的�
 其中包含 `sessionID`、未被 Nexum 拆解的 `extensionContext` 和事件 `data`。
 是否统计用量、如何按业务维度聚合、是否发送到其他系统，由 Plugin 或产品自行
 决定。Nexum 只提供事件传输和失败隔离边界；Hook 失败不会导致 Agent 运行失败。
-接入方先阅读 [Plugin 接入指南](docs/zh-CN/capabilities/plugin-integration.md)，
+接入方先阅读 [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md)，
 完整的 Manifest 和控制面约定见 [Plugin 能力文档](docs/capabilities/plugins.md)。
 
 ## 全局角色提示词与 Session 提示词
@@ -215,9 +215,9 @@ export function AgentPanel(props: { sessionID: string; serverUrl: string }) {
 ```
 
 如果自定义 Adapter 没有提供 `updateSessionPrompt`，ChatSurface 仍可读取当前值，
-但编辑器会显示为只读。完整接入边界见[Chat Surface 案例](docs/zh-CN/examples/chat-surface.md)、
-[Session 会话能力](docs/zh-CN/capabilities/session.md)和
-[Surface Adapter API](docs/zh-CN/modules/nexum-surface-adapter.md)。
+但编辑器会显示为只读。完整接入边界见[Chat Surface 案例](docs/examples/chat-surface.zh-CN.md)、
+[Session 会话能力](docs/capabilities/session.zh-CN.md)和
+[Surface Adapter API](docs/modules/nexum-surface-adapter.zh-CN.md)。
 
 ## 使用 Subagent 子代理
 
@@ -259,7 +259,7 @@ Subagent 是由当前主 Agent 委派出去的独立子 Session,适合处理可�
 
 如果你是第一次使用 Nexum，建议先完成这个案例：后端使用 SQLite 保存数据，Server 提供 HTTP/SSE，前端使用 Nexum 的 Client、Surface Adapter 和 Chat Surface 展示聊天界面。
 
-完整案例见[手把手构建一个完整 Agent 应用](docs/zh-CN/examples/full-stack-chat.md)。教程会从 SQLite 后端开始，逐步讲解 Server、Client 和 Chat Surface；Session 的查询、切换、历史、重命名、删除、取消和继续统一见 [Session 会话能力](docs/zh-CN/capabilities/session.md)。
+完整案例见[手把手构建一个完整 Agent 应用](docs/examples/full-stack-chat.zh-CN.md)。教程会从 SQLite 后端开始，逐步讲解 Server、Client 和 Chat Surface；Session 的查询、切换、历史、重命名、删除、取消和继续统一见 [Session 会话能力](docs/capabilities/session.zh-CN.md)。
 
 ## 启动服务时配置普通模型和多模态模型
 
@@ -311,19 +311,19 @@ bun run dev:server
 的后端配置可以直接使用 `credential`，但更推荐使用 `credentialRef`；API 不会返回
 凭据原文。DOCX 和 PDF 的文字由 Chat Surface 在发送前提取；CSV 和 XLSX 会在浏览器端
 按工作表转换为 TSV 文本后交给普通任务模型，表格内嵌图片和图表目前暂不解析，PDF
-内嵌图片也暂不解析。完整契约见[模型运行时能力](docs/zh-CN/capabilities/model-runtime.md)和
-[Runtime API](apis/zh-CN/nexum.md)。
+内嵌图片也暂不解析。完整契约见[模型运行时能力](docs/capabilities/model-runtime.zh-CN.md)和
+[Runtime API](apis/nexum.zh-CN.md)。
 
 ## 怎么组合
 
-Application 提供默认 Runtime Composer。不要从零开始拼接所有模块，先从[组合案例目录](docs/zh-CN/examples/README.md)选择一种部署形态，再按需要替换 Model、Persistence、Host 或其他 Port。
+Application 提供默认 Runtime Composer。不要从零开始拼接所有模块，先从[组合案例目录](docs/examples/README.zh-CN.md)选择一种部署形态，再按需要替换 Model、Persistence、Host 或其他 Port。
 
 | 组合案例                                                  | 主要模块                                                                                               | 适合场景                     |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| [进程内嵌入 Agent](docs/zh-CN/examples/embedded-runtime.md)     | `nexum-ai/application` + `nexum-ai/core` + Memory Persistence                                                | 在自己的程序里直接调用 Agent |
-| [本地文件 Runtime](docs/zh-CN/examples/local-file-runtime.md)   | `nexum-ai/application` + File Persistence                                                                 | CLI、桌面端和单机应用        |
-| [SQLite + HTTP/SSE](docs/zh-CN/examples/sqlite-http-runtime.md) | Application + SQLite + [Server](docs/zh-CN/modules/nexum-server.md) + [Client](docs/zh-CN/modules/nexum-client.md) | Web、多端和跨语言接入        |
-| [聊天 UI](docs/zh-CN/examples/chat-surface.md)                  | [Client](docs/zh-CN/modules/nexum-client.md) + [Protocol](docs/zh-CN/modules/nexum-protocol.md) + Chat Surface     | 快速嵌入聊天界面             |
+| [进程内嵌入 Agent](docs/examples/embedded-runtime.zh-CN.md)     | `nexum-ai/application` + `nexum-ai/core` + Memory Persistence                                                | 在自己的程序里直接调用 Agent |
+| [本地文件 Runtime](docs/examples/local-file-runtime.zh-CN.md)   | `nexum-ai/application` + File Persistence                                                                 | CLI、桌面端和单机应用        |
+| [SQLite + HTTP/SSE](docs/examples/sqlite-http-runtime.zh-CN.md) | Application + SQLite + [Server](docs/modules/nexum-server.zh-CN.md) + [Client](docs/modules/nexum-client.zh-CN.md) | Web、多端和跨语言接入        |
+| [聊天 UI](docs/examples/chat-surface.zh-CN.md)                  | [Client](docs/modules/nexum-client.zh-CN.md) + [Protocol](docs/modules/nexum-protocol.zh-CN.md) + Chat Surface     | 快速嵌入聊天界面             |
 
 每个案例都会解释代码中的参数、数据如何流动，以及下一步应该查哪个模块或协议文档。
 
@@ -331,24 +331,24 @@ Application 提供默认 Runtime Composer。不要从零开始拼接所有模块
 
 | 包                                                                     | 所在边界     | 负责什么                                                                                            | 典型选择                       |
 | ---------------------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------- | ------------------------------ |
-| [`nexum-ai/core`](docs/zh-CN/modules/nexum-core.md)                             | 运行时基础   | Coding Loop、Session、Permission、Question、Context、Skill、Memory/Host/Model/Store Port 和领域错误 | 所有 Runtime 的核心            |
-| [`nexum-ai/persistence`](docs/zh-CN/modules/nexum-persistence.md)               | 持久化契约   | `NexumPersistence`、Store 组合契约和事件 Hub Port，不包含具体存储                                   | 自定义持久化实现的公共边界     |
-| [`nexum-ai/persistence/memory`](docs/zh-CN/modules/nexum-persistence-memory.md) | 持久化实现   | 进程内内存 Store，不创建文件或数据库                                                                | 嵌入式运行、快速测试           |
-| [`nexum-ai/persistence/file`](docs/zh-CN/modules/nexum-persistence-file.md)     | 持久化实现   | 本地 JSON 文件 Store，支持数据目录和原子写入                                                        | CLI、本地单机运行              |
-| [`nexum-ai/persistence/sqlite`](docs/zh-CN/modules/nexum-persistence-sqlite.md) | 持久化实现   | SQLite Store、Schema 初始化、事务和重启恢复                                                         | Web/Server、真实持久化测试     |
-| [`nexum-ai/persistence/postgres`](docs/zh-CN/modules/nexum-persistence-postgres.md) | 持久化实现预览 | PostgreSQL 连接池、启动 migration 和并发 Session 持久化                                         | 生产 Server，尚未发布         |
-| [`nexum-ai/integrations`](docs/zh-CN/modules/nexum-integrations.md)             | 外部集成     | OpenAI-compatible Model、本地 Host、目录校验、项目上下文、Skill 文件来源和 MCP                      | 替换模型、执行环境或 MCP SDK   |
-| [`nexum-ai/application`](docs/zh-CN/modules/nexum-application.md)               | 应用编排     | Skill Registry、Tool Registry、Question Broker、Configured Coding Loop 和 Runtime Composer          | 创建完整 Runtime               |
-| [`nexum-ai/protocol`](docs/zh-CN/modules/nexum-protocol.md)                     | 协议模型     | `nexum.runtime.v1`、JSON Envelope、能力、Session、交互和事件模型                                    | 实现其他语言或传输绑定         |
-| [`nexum-ai/client`](docs/zh-CN/modules/nexum-client.md)                         | 协议消费     | HTTP 请求、响应校验、错误归一化和 SSE 消费                                                          | Web、CLI、桌面端和自定义客户端 |
-| [`nexum-ai/server`](docs/zh-CN/modules/nexum-server.md)                         | 协议绑定     | 将已组合 Runtime 暴露为 HTTP/SSE，负责路由、错误边界和事件投递                                      | 独立本地服务或应用后端         |
-| [`nexum-ai/surface-adapter`](docs/zh-CN/modules/nexum-surface-adapter.md)       | Surface 适配 | `ChatProtocolAdapter`、聊天操作和协议错误归一化                                                     | 复用聊天协议接入不同 UI        |
-| [`nexum-ai/chat-surface`](docs/zh-CN/modules/nexum-chat-surface.md)             | UI 组件      | 可嵌入聊天组件、聊天交互和 Web Component                                                            | 在应用内嵌入聊天体验           |
+| [`nexum-ai/core`](docs/modules/nexum-core.zh-CN.md)                             | 运行时基础   | Coding Loop、Session、Permission、Question、Context、Skill、Memory/Host/Model/Store Port 和领域错误 | 所有 Runtime 的核心            |
+| [`nexum-ai/persistence`](docs/modules/nexum-persistence.zh-CN.md)               | 持久化契约   | `NexumPersistence`、Store 组合契约和事件 Hub Port，不包含具体存储                                   | 自定义持久化实现的公共边界     |
+| [`nexum-ai/persistence/memory`](docs/modules/nexum-persistence-memory.zh-CN.md) | 持久化实现   | 进程内内存 Store，不创建文件或数据库                                                                | 嵌入式运行、快速测试           |
+| [`nexum-ai/persistence/file`](docs/modules/nexum-persistence-file.zh-CN.md)     | 持久化实现   | 本地 JSON 文件 Store，支持数据目录和原子写入                                                        | CLI、本地单机运行              |
+| [`nexum-ai/persistence/sqlite`](docs/modules/nexum-persistence-sqlite.zh-CN.md) | 持久化实现   | SQLite Store、Schema 初始化、事务和重启恢复                                                         | Web/Server、真实持久化测试     |
+| [`nexum-ai/persistence/postgres`](docs/modules/nexum-persistence-postgres.zh-CN.md) | 持久化实现预览 | PostgreSQL 连接池、启动 migration 和并发 Session 持久化                                         | 生产 Server，尚未发布         |
+| [`nexum-ai/integrations`](docs/modules/nexum-integrations.zh-CN.md)             | 外部集成     | OpenAI-compatible Model、本地 Host、目录校验、项目上下文、Skill 文件来源和 MCP                      | 替换模型、执行环境或 MCP SDK   |
+| [`nexum-ai/application`](docs/modules/nexum-application.zh-CN.md)               | 应用编排     | Skill Registry、Tool Registry、Question Broker、Configured Coding Loop 和 Runtime Composer          | 创建完整 Runtime               |
+| [`nexum-ai/protocol`](docs/modules/nexum-protocol.zh-CN.md)                     | 协议模型     | `nexum.runtime.v1`、JSON Envelope、能力、Session、交互和事件模型                                    | 实现其他语言或传输绑定         |
+| [`nexum-ai/client`](docs/modules/nexum-client.zh-CN.md)                         | 协议消费     | HTTP 请求、响应校验、错误归一化和 SSE 消费                                                          | Web、CLI、桌面端和自定义客户端 |
+| [`nexum-ai/server`](docs/modules/nexum-server.zh-CN.md)                         | 协议绑定     | 将已组合 Runtime 暴露为 HTTP/SSE，负责路由、错误边界和事件投递                                      | 独立本地服务或应用后端         |
+| [`nexum-ai/surface-adapter`](docs/modules/nexum-surface-adapter.zh-CN.md)       | Surface 适配 | `ChatProtocolAdapter`、聊天操作和协议错误归一化                                                     | 复用聊天协议接入不同 UI        |
+| [`nexum-ai/chat-surface`](docs/modules/nexum-chat-surface.zh-CN.md)             | UI 组件      | 可嵌入聊天组件、聊天交互和 Web Component                                                            | 在应用内嵌入聊天体验           |
 | `nexum-test`                                                                       | 内部 Demo    | 完整演示工作台，并通过 `import` 引入 `ChatSurface`                                          | 仓库内验证，不作为生产依赖     |
 | `nexum-ai/cli`                                                            | 终端 Surface | REPL、思考动画、交互问答和管理面命令                                                                | 终端 Agent                     |
 | 仓库内部验证组合                                                       | 验证组合     | Server、Runtime、Client 和 Surface 的跨层 POC 与持久化恢复验证                                      | Test Workbench，不作为生产依赖 |
 
-Persistence 实现的细节见 [`nexum-ai/persistence/memory`](docs/zh-CN/modules/nexum-persistence-memory.md)、[`nexum-ai/persistence/file`](docs/zh-CN/modules/nexum-persistence-file.md)、[`nexum-ai/persistence/sqlite`](docs/zh-CN/modules/nexum-persistence-sqlite.md) 和[PostgreSQL 实现预览](docs/zh-CN/modules/nexum-persistence-postgres.md)。每个主要模块的实现边界见[模块文档索引](docs/zh-CN/modules/README.md)。
+Persistence 实现的细节见 [`nexum-ai/persistence/memory`](docs/modules/nexum-persistence-memory.zh-CN.md)、[`nexum-ai/persistence/file`](docs/modules/nexum-persistence-file.zh-CN.md)、[`nexum-ai/persistence/sqlite`](docs/modules/nexum-persistence-sqlite.zh-CN.md) 和[PostgreSQL 实现预览](docs/modules/nexum-persistence-postgres.zh-CN.md)。每个主要模块的实现边界见[模块文档索引](docs/modules/README.zh-CN.md)。
 
 ## 依赖方向
 
@@ -371,13 +371,13 @@ Test Workbench ────────> Application + Server + Client + Core
 
 | 需求                                  | 组合建议                                                            |
 | ------------------------------------- | ------------------------------------------------------------------- |
-| 只想测试 Coding Loop 或嵌入一个 Agent | [进程内嵌入 Agent](docs/zh-CN/examples/embedded-runtime.md)               |
-| 需要本地 CLI 和可查看的运行状态       | [本地文件 Runtime](docs/zh-CN/examples/local-file-runtime.md)             |
-| 需要服务重启后恢复 Session 和事件     | [SQLite + HTTP/SSE](docs/zh-CN/examples/sqlite-http-runtime.md)           |
+| 只想测试 Coding Loop 或嵌入一个 Agent | [进程内嵌入 Agent](docs/examples/embedded-runtime.zh-CN.md)               |
+| 需要本地 CLI 和可查看的运行状态       | [本地文件 Runtime](docs/examples/local-file-runtime.zh-CN.md)             |
+| 需要服务重启后恢复 Session 和事件     | [SQLite + HTTP/SSE](docs/examples/sqlite-http-runtime.zh-CN.md)           |
 | 使用企业模型网关                      | 注入自己的 `ModelPort` 或 Provider Catalog                          |
 | 限制文件和 Shell 能力                 | 注入自己的 `HostPort`/Sandbox，并保留 Core Permission               |
 | 使用远程数据库或事件总线              | 实现 `nexum-ai/persistence` 的 Store/Event Port                        |
-| 换成另一种 UI                         | [接入聊天 UI](docs/zh-CN/examples/chat-surface.md) 或复用 Protocol/Client |
+| 换成另一种 UI                         | [接入聊天 UI](docs/examples/chat-surface.zh-CN.md) 或复用 Protocol/Client |
 
 适配器只负责把 Core Port 接到外部技术。Permission Policy 是 Core 的领域策略；Skill Registry、Tool Registry 和 Question Broker 是 Application 服务，不应被误认为 Persistence 或 Integrations 的实现细节。
 
@@ -396,4 +396,4 @@ Core 产生运行事实，Protocol 表达事实，Surface 决定呈现：
 | Skill 被激活     | `skill.activated`                    | Skill 活动卡片         |
 | Session 到达终态 | `session.completed/failed/cancelled` | 完成、失败或取消状态   |
 
-长任务的输入、事件序列、权限等待、Question 暂停、上下文压缩和终态都可以通过协议观察和恢复。详细生命周期见[Session 文档](docs/zh-CN/capabilities/session.md)、[事件文档](docs/zh-CN/capabilities/events.md)、[Question 协议](docs/zh-CN/ui/question.md)和[Permission 协议](docs/zh-CN/ui/permission.md)。
+长任务的输入、事件序列、权限等待、Question 暂停、上下文压缩和终态都可以通过协议观察和恢复。详细生命周期见[Session 文档](docs/capabilities/session.zh-CN.md)、[事件文档](docs/capabilities/events.zh-CN.md)、[Question 协议](docs/ui/question.zh-CN.md)和[Permission 协议](docs/ui/permission.zh-CN.md)。

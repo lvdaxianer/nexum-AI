@@ -1,6 +1,6 @@
 # `nexum-ai/integrations`
 
-[English](nexum-integrations.md) · [简体中文](nexum-integrations.zh-CN.md) · [日本語](nexum-integrations.ja-JP.md) · [한국어](nexum-integrations.ko-KR.md) · [Español](nexum-integrations.es.md) · [Português (Brasil)](nexum-integrations.pt-BR.md) · [繁體中文](nexum-integrations.zh-TW.md)
+[English](nexum-integrations.md) · 简体中文 · [日本語](nexum-integrations.ja-JP.md) · [한국어](nexum-integrations.ko-KR.md) · [Español](nexum-integrations.es.md) · [Português (Brasil)](nexum-integrations.pt-BR.md) · [繁體中文](nexum-integrations.zh-TW.md)
 
 源码模块：`@nexum/integrations`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/integrations` 导入外部系统适配器。
 
@@ -42,7 +42,7 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 
 ## 模型适配器 subpath
 
-完整的 Provider 矩阵和配置说明见[模型适配器能力文档](../zh-CN/capabilities/model-adapters.md)。
+完整的 Provider 矩阵和配置说明见[模型适配器能力文档](../capabilities/model-adapters.zh-CN.md)。
 
 模型集成面向协议和抽象。Core 只定义 Model Port、Adapter、Preset、能力和
 输入/输出模态；具体传输可以替换。内置实现继续放在同一个 npm 包中，通过
@@ -86,7 +86,7 @@ Model 适配器只访问配置中的活动 `baseUrl`，请求凭据通过 Author
 
 权限、Skill 注册和 Runtime 组合由 Core/Application 负责，不能在 Integration 适配器中绕过这些边界。
 
-外部适配产生的模型、工具和运行状态最终由 Server 映射到 [`apis/nexum.md`](../../apis/zh-CN/nexum.md)；本包不直接暴露 HTTP API。
+外部适配产生的模型、工具和运行状态最终由 Server 映射到 [`apis/nexum.md`](../../apis/nexum.zh-CN.md)；本包不直接暴露 HTTP API。
 
 ## 依赖边界
 
@@ -94,6 +94,6 @@ Integrations 只依赖 Core；不能依赖 Persistence、Application、Server、
 
 ## 修改同步清单
 
-- 修改 Model 错误分类或流式解析：同步 [`docs/capabilities/model-runtime.md`](../zh-CN/capabilities/model-runtime.md)、API 错误说明和 Core/Application 测试。
-- 修改目录/Host/MCP 边界：同步 [`docs/capabilities/context-and-history.md`](../zh-CN/capabilities/context-and-history.md)、Permission 文档和 Runtime 测试。
-- 修改 Skill 来源：同步 [`docs/capabilities/skills.md`](../zh-CN/capabilities/skills.md) 与 Application Skill Registry 文档。
+- 修改 Model 错误分类或流式解析：同步 [`docs/capabilities/model-runtime.md`](../capabilities/model-runtime.zh-CN.md)、API 错误说明和 Core/Application 测试。
+- 修改目录/Host/MCP 边界：同步 [`docs/capabilities/context-and-history.md`](../capabilities/context-and-history.zh-CN.md)、Permission 文档和 Runtime 测试。
+- 修改 Skill 来源：同步 [`docs/capabilities/skills.md`](../capabilities/skills.zh-CN.md) 与 Application Skill Registry 文档。

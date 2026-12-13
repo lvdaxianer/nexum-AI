@@ -1,6 +1,6 @@
 # 外部集成能力
 
-[English](integrations.md) · [简体中文](integrations.zh-CN.md) · [日本語](integrations.ja-JP.md) · [한국어](integrations.ko-KR.md) · [Español](integrations.es.md) · [Português (Brasil)](integrations.pt-BR.md) · [繁體中文](integrations.zh-TW.md)
+[English](integrations.md) · 简体中文 · [日本語](integrations.ja-JP.md) · [한국어](integrations.ko-KR.md) · [Español](integrations.es.md) · [Português (Brasil)](integrations.pt-BR.md) · [繁體中文](integrations.zh-TW.md)
 
 状态：现状基线
 
@@ -25,11 +25,11 @@
 
 工作目录校验由 `createLocalDirectoryValidator()` 提供，Core 只保留路径语义。Host Adapter 将资源解析到 Session 工作目录内；目录外路径返回失败，不通过路径拼接绕过边界。Shell 默认使用 `sh`，可通过 `LocalHostOptions.shell` 替换。
 
-Skill Source 使用单一受控 `skillRoot`，拒绝符号链接和不安全相对路径，只扫描受控 Skill 目录；详情见 [Skill 能力](../zh-CN/capabilities/skills.md)。Project Context Source 只返回成功读取的配置项，并按 `sourceID` 去重。
+Skill Source 使用单一受控 `skillRoot`，拒绝符号链接和不安全相对路径，只扫描受控 Skill 目录；详情见 [Skill 能力](skills.zh-CN.md)。Project Context Source 只返回成功读取的配置项，并按 `sourceID` 去重。
 
 ## 3. 模型与凭据边界
 
-完整的 Provider、Protocol、preset、模型类型和自定义适配器说明见[模型适配器能力文档](../zh-CN/capabilities/model-adapters.md)。
+完整的 Provider、Protocol、preset、模型类型和自定义适配器说明见[模型适配器能力文档](model-adapters.zh-CN.md)。
 
 OpenAI-compatible Adapter 从 `NexumModelConfigStore` 读取配置和凭据，向上游发送 `Authorization: Bearer ...`，但不会把凭据返回到 Protocol、事件、历史或错误详情。响应错误只保留有限、脱敏的摘要和可选 provider code/retry-after 信息。
 
@@ -50,8 +50,8 @@ MCP Adapter 需要宿主提供一个 `McpRpcTransport`，统一调用 `tools/lis
 
 ## 6. 相关入口
 
-- [模块边界](../zh-CN/architecture/module-boundaries.md)
-- [模型运行时](../zh-CN/capabilities/model-runtime.md)
-- [Skill 能力](../zh-CN/capabilities/skills.md)
+- [模块边界](../architecture/module-boundaries.zh-CN.md)
+- [模型运行时](model-runtime.zh-CN.md)
+- [Skill 能力](skills.zh-CN.md)
 - [Application Runtime 组合](../../packages/nexum-application/src/index.ts)
 - [Application 集成测试](../../packages/nexum-application/test/runtime.test.ts)

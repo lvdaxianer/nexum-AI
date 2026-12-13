@@ -1,6 +1,6 @@
 # `nexum-ai/web`
 
-[English](nexum-web.md) · [简体中文](nexum-web.zh-CN.md) · [日本語](nexum-web.ja-JP.md) · [한국어](nexum-web.ko-KR.md) · [Español](nexum-web.es.md) · [Português (Brasil)](nexum-web.pt-BR.md) · [繁體中文](nexum-web.zh-TW.md)
+[English](nexum-web.md) · 简体中文 · [日本語](nexum-web.ja-JP.md) · [한국어](nexum-web.ko-KR.md) · [Español](nexum-web.es.md) · [Português (Brasil)](nexum-web.pt-BR.md) · [繁體中文](nexum-web.zh-TW.md)
 
 源码模块：`@nexum/web`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/web` 导入 Web 契约和绑定注册表。
 

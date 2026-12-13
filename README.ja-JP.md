@@ -168,13 +168,13 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 
 | カテゴリ | 直接リンク |
 | --- | --- |
-| **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/zh-CN/examples/README.md) · [フルスタックチャット例](docs/zh-CN/examples/full-stack-chat.md) |
-| **モデルとツール** | [モデルとランタイム](docs/zh-CN/capabilities/model-runtime.md) · [モデルアダプター](docs/zh-CN/capabilities/model-adapters.md) · [ローカル JS 関数](docs/zh-CN/capabilities/local-functions.md) · [外部連携](docs/zh-CN/capabilities/integrations.md) |
-| **Agent の中核機能** | [Session](docs/zh-CN/capabilities/session.md) · [イベントと SSE](docs/zh-CN/capabilities/events.md) · [コンテキストと履歴](docs/zh-CN/capabilities/context-and-history.md) · [Skills](docs/zh-CN/capabilities/skills.md) · [MCP ライフサイクル](docs/zh-CN/capabilities/mcp.md) |
-| **拡張と Web アクセス** | [Plugin 統合ガイド](docs/zh-CN/capabilities/plugin-integration.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
-| **UI とインタラクション** | [UI インタラクションプロトコル](docs/zh-CN/ui/interaction-protocol.md) · [Permission](docs/zh-CN/ui/permission.md) · [Question](docs/zh-CN/ui/question.md) · [UI 状態と信頼性](docs/zh-CN/ui/states.md) · [スタイルとテーマ](docs/zh-CN/ui/theming.md) |
-| **パッケージと API リファレンス** | [モジュール API 索引](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Runtime API 案内](apis/README.ja-JP.md)（[完全な契約](apis/nexum.md)） |
-| **アーキテクチャ** | [モジュール境界](docs/zh-CN/architecture/module-boundaries.md) · [ランタイムフロー](docs/zh-CN/architecture/runtime-flow.md) |
+| **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/examples/README.zh-CN.md) · [フルスタックチャット例](docs/examples/full-stack-chat.zh-CN.md) |
+| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.zh-CN.md) · [モデルアダプター](docs/capabilities/model-adapters.zh-CN.md) · [ローカル JS 関数](docs/capabilities/local-functions.zh-CN.md) · [外部連携](docs/capabilities/integrations.zh-CN.md) |
+| **Agent の中核機能** | [Session](docs/capabilities/session.zh-CN.md) · [イベントと SSE](docs/capabilities/events.zh-CN.md) · [コンテキストと履歴](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP ライフサイクル](docs/capabilities/mcp.zh-CN.md) |
+| **拡張と Web アクセス** | [Plugin 統合ガイド](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
+| **UI とインタラクション** | [UI インタラクションプロトコル](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 状態と信頼性](docs/ui/states.zh-CN.md) · [スタイルとテーマ](docs/ui/theming.zh-CN.md) |
+| **パッケージと API リファレンス** | [モジュール API 索引](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 案内](apis/README.ja-JP.md)（[完全な契約](apis/nexum.md)） |
+| **アーキテクチャ** | [モジュール境界](docs/architecture/module-boundaries.zh-CN.md) · [ランタイムフロー](docs/architecture/runtime-flow.zh-CN.md) |
 
 機能ドキュメントは中国語（簡体字）または英語のミラーがあります。各ページ上部の言語リンクで切り替えられます。
 

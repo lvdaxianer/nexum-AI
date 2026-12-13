@@ -1,6 +1,6 @@
 # 案例：接入聊天 UI
 
-[English](chat-surface.md) · [简体中文](chat-surface.zh-CN.md) · [日本語](chat-surface.ja-JP.md) · [한국어](chat-surface.ko-KR.md) · [Español](chat-surface.es.md) · [Português (Brasil)](chat-surface.pt-BR.md) · [繁體中文](chat-surface.zh-TW.md)
+[English](chat-surface.md) · 简体中文 · [日本語](chat-surface.ja-JP.md) · [한국어](chat-surface.ko-KR.md) · [Español](chat-surface.es.md) · [Português (Brasil)](chat-surface.pt-BR.md) · [繁體中文](chat-surface.zh-TW.md)
 
 ## 适合谁
 
@@ -16,7 +16,7 @@
                  └─ nexum-ai/protocol
 ```
 
-涉及的公开模块：[Chat Surface](../zh-CN/modules/nexum-chat-surface.md)、[Surface Adapter](../zh-CN/modules/nexum-surface-adapter.md)、[Client](../zh-CN/modules/nexum-client.md) 和 [Protocol](../zh-CN/modules/nexum-protocol.md)。
+涉及的公开模块：[Chat Surface](../modules/nexum-chat-surface.zh-CN.md)、[Surface Adapter](../modules/nexum-surface-adapter.zh-CN.md)、[Client](../modules/nexum-client.zh-CN.md) 和 [Protocol](../modules/nexum-protocol.zh-CN.md)。
 
 ## 完整示例
 
@@ -29,7 +29,7 @@ export function AgentPanel(props: { sessionID: string; serverUrl: string }) {
 }
 ```
 
-Session 不由 Chat Surface 创建。宿主应用应该先通过 [Client Session API](../zh-CN/capabilities/session.md#session-api-查询) 创建或选择 Session，再把 `session.id` 传给组件。
+Session 不由 Chat Surface 创建。宿主应用应该先通过 [Client Session API](../capabilities/session.zh-CN.md#session-api-查询) 创建或选择 Session，再把 `session.id` 传给组件。
 
 ## 参数说明
 
@@ -43,10 +43,10 @@ Session 不由 Chat Surface 创建。宿主应用应该先通过 [Client Session
 
 ## 什么时候自己实现 Surface
 
-如果你需要完全不同的界面，不需要重写 Session、Permission 或事件逻辑。可以继续使用 [Protocol](../zh-CN/modules/nexum-protocol.md) 和 [Client](../zh-CN/modules/nexum-client.md)，或者只实现 [ChatProtocolAdapter](../zh-CN/modules/nexum-surface-adapter.md#公开-api)。
+如果你需要完全不同的界面，不需要重写 Session、Permission 或事件逻辑。可以继续使用 [Protocol](../modules/nexum-protocol.zh-CN.md) 和 [Client](../modules/nexum-client.zh-CN.md)，或者只实现 [ChatProtocolAdapter](../modules/nexum-surface-adapter.zh-CN.md#公开-api)。
 
 ## 相关文档
 
-- [UI 交互协议](../zh-CN/ui/interaction-protocol.md)
-- [UI 状态与恢复](../zh-CN/ui/states.md)
-- [事件与 SSE](../zh-CN/capabilities/events.md)
+- [UI 交互协议](../ui/interaction-protocol.zh-CN.md)
+- [UI 状态与恢复](../ui/states.zh-CN.md)
+- [事件与 SSE](../capabilities/events.zh-CN.md)

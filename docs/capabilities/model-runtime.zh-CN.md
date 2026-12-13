@@ -1,6 +1,6 @@
 # 模型运行时能力
 
-[English](model-runtime.md) · [简体中文](model-runtime.zh-CN.md) · [日本語](model-runtime.ja-JP.md) · [한국어](model-runtime.ko-KR.md) · [Español](model-runtime.es.md) · [Português (Brasil)](model-runtime.pt-BR.md) · [繁體中文](model-runtime.zh-TW.md)
+[English](model-runtime.md) · 简体中文 · [日本語](model-runtime.ja-JP.md) · [한국어](model-runtime.ko-KR.md) · [Español](model-runtime.es.md) · [Português (Brasil)](model-runtime.pt-BR.md) · [繁體中文](model-runtime.zh-TW.md)
 
 状态：现状基线
 
@@ -59,8 +59,8 @@ Core 的 `NexumModelErrorCode` 包括：
 ## 6. 相关入口
 
 - [模型可靠性规范](../../openspec/specs/nexum-model-reliability/spec.md)
-- [Context 与 History](../zh-CN/capabilities/context-and-history.md)
-- [事件与 SSE](../zh-CN/capabilities/events.md)
+- [Context 与 History](context-and-history.zh-CN.md)
+- [事件与 SSE](events.zh-CN.md)
 - [模型适配器测试](../../packages/nexum-core/test/model-adapter.test.ts)
 - [运行时事件测试](../../packages/nexum-core/test/runtime-event.test.ts)
-- [Nexum HTTP API](../../apis/zh-CN/nexum.md)
+- [Nexum HTTP API](../../apis/nexum.zh-CN.md)

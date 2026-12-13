@@ -1,6 +1,6 @@
 # 手把手构建一个完整 Agent 应用
 
-[English](full-stack-chat.md) · [简体中文](full-stack-chat.zh-CN.md) · [日本語](full-stack-chat.ja-JP.md) · [한국어](full-stack-chat.ko-KR.md) · [Español](full-stack-chat.es.md) · [Português (Brasil)](full-stack-chat.pt-BR.md) · [繁體中文](full-stack-chat.zh-TW.md)
+[English](full-stack-chat.md) · 简体中文 · [日本語](full-stack-chat.ja-JP.md) · [한국어](full-stack-chat.ko-KR.md) · [Español](full-stack-chat.es.md) · [Português (Brasil)](full-stack-chat.pt-BR.md) · [繁體中文](full-stack-chat.zh-TW.md)
 
 这篇教程带你从零组合一个最小的 Agent 应用：后端使用 SQLite 保存数据，通过 Nexum Server 提供 HTTP/SSE；前端使用 Nexum Client 和 Chat Surface 显示聊天界面。
 
@@ -30,11 +30,11 @@ npm install nexum-ai
 
 | 入口                                                                 | 用来做什么                               |
 | -------------------------------------------------------------------- | ---------------------------------------- |
-| [`nexum-ai/application`](../zh-CN/modules/nexum-application.md)               | 创建 Runtime、Session 和 Coding Loop     |
-| [`nexum-ai/persistence/sqlite`](../zh-CN/modules/nexum-persistence-sqlite.md) | 保存 Session、消息和事件                 |
-| [`nexum-ai/server`](../zh-CN/modules/nexum-server.md)                         | 提供 HTTP/SSE 接口                       |
-| [`nexum-ai/client`](../zh-CN/modules/nexum-client.md)                         | 前端创建 Session、提交 Prompt 和订阅事件 |
-| [`nexum-ai/chat-surface`](../zh-CN/modules/nexum-chat-surface.md)             | 展示聊天界面                             |
+| [`nexum-ai/application`](../modules/nexum-application.zh-CN.md)               | 创建 Runtime、Session 和 Coding Loop     |
+| [`nexum-ai/persistence/sqlite`](../modules/nexum-persistence-sqlite.zh-CN.md) | 保存 Session、消息和事件                 |
+| [`nexum-ai/server`](../modules/nexum-server.zh-CN.md)                         | 提供 HTTP/SSE 接口                       |
+| [`nexum-ai/client`](../modules/nexum-client.zh-CN.md)                         | 前端创建 Session、提交 Prompt 和订阅事件 |
+| [`nexum-ai/chat-surface`](../modules/nexum-chat-surface.zh-CN.md)             | 展示聊天界面                             |
 
 ## 第 2 步：创建后端 Runtime
 
@@ -53,7 +53,7 @@ const runtime = await createSqliteRuntime({
 - `databasePath` 保存 Session、消息、事件和配置；
 - `directory` 告诉 Agent 可以在哪个项目目录中工作。
 
-SQLite 的详细参数见 [SQLite Persistence API](../zh-CN/modules/nexum-persistence-sqlite.md#公开-api)。
+SQLite 的详细参数见 [SQLite Persistence API](../modules/nexum-persistence-sqlite.zh-CN.md#公开-api)。
 
 ## 第 3 步：配置模型和角色提示词
 
@@ -80,7 +80,7 @@ await runtime.rolePrompt.update("你是一个可靠的项目助手。回答要�
 
 角色提示词不需要随着每次用户 Prompt 重复传入。用户本次要完成的任务，会在后面通过 `text` 传递。
 
-更多说明见 [Model / Runtime 能力](../zh-CN/capabilities/model-runtime.md) 和 [Integrations API](../zh-CN/modules/nexum-integrations.md#公开-api)。
+更多说明见 [Model / Runtime 能力](../capabilities/model-runtime.zh-CN.md) 和 [Integrations API](../modules/nexum-integrations.zh-CN.md#公开-api)。
 
 ## 第 4 步：把 Runtime 暴露为 Server
 
@@ -105,7 +105,7 @@ console.log(`Nexum Server: ${server.url}`)
 - 通过 SSE 推送文本、工具、权限、Question 和终态事件；
 - 返回稳定的错误码。
 
-完整接口见 [Nexum Runtime API](../../apis/zh-CN/nexum.md)。
+完整接口见 [Nexum Runtime API](../../apis/nexum.zh-CN.md)。
 
 ## 第 5 步：前端创建 Session
 
@@ -127,7 +127,7 @@ const session = await client.experimental.nexum.session.create({
 
 创建成功后，`session.id` 就是后面交给聊天界面的 Session 标识。
 
-Session 相关用法统一见 [Session 会话能力](../zh-CN/capabilities/session.md)，包括查询、切换、历史、重命名、删除、取消和继续；本教程只展示它如何和 Client、Chat Surface 组合。
+Session 相关用法统一见 [Session 会话能力](../capabilities/session.zh-CN.md)，包括查询、切换、历史、重命名、删除、取消和继续；本教程只展示它如何和 Client、Chat Surface 组合。
 
 ## 第 6 步：查询和切换已有 Session
 
@@ -194,7 +194,7 @@ export function SessionPicker(props: { onSelect: (sessionID: string) => void }) 
 | `sessions`          | 后端返回的 Session 列表，用来渲染左侧会话列表   |
 | `selectedSessionID` | 用户当前选中的 Session ID，用来驱动右侧聊天区域 |
 
-如果需要刷新列表，再次调用 `session.list()` 即可。Session API 的入口在 `client.experimental.nexum.session`，参数和返回值见 [Client Session 方法](../zh-CN/modules/nexum-client.md#session-方法参数)。
+如果需要刷新列表，再次调用 `session.list()` 即可。Session API 的入口在 `client.experimental.nexum.session`，参数和返回值见 [Client Session 方法](../modules/nexum-client.zh-CN.md#session-方法参数)。
 
 ## 第 7 步：切换 Session 后回显聊天内容
 
@@ -234,7 +234,7 @@ export function App() {
 - 支持取消和继续运行；
 - 在刷新或断线后恢复状态。
 
-UI 不需要自己实现 Coding Loop，也不需要解析模型文本来判断运行状态。组件通过 [Surface Adapter](../zh-CN/modules/nexum-surface-adapter.md) 消费 [Protocol](../zh-CN/modules/nexum-protocol.md) 和 [Client](../zh-CN/modules/nexum-client.md) 的数据。
+UI 不需要自己实现 Coding Loop，也不需要解析模型文本来判断运行状态。组件通过 [Surface Adapter](../modules/nexum-surface-adapter.zh-CN.md) 消费 [Protocol](../modules/nexum-protocol.zh-CN.md) 和 [Client](../modules/nexum-client.zh-CN.md) 的数据。
 
 如果你不使用 Chat Surface，而是自己实现聊天 UI，就需要手动读取目标 Session：
 
@@ -255,7 +255,7 @@ for await (const event of client.experimental.nexum.session.events(
 }
 ```
 
-`state()` 用来恢复状态，`messages()` 用来恢复聊天历史，`events()` 用来接收实时变化。完整字段说明见 [Session 会话能力](../zh-CN/capabilities/session.md) 和 [ChatSurface 参数](../zh-CN/modules/nexum-chat-surface.md#chatsurface-参数)。
+`state()` 用来恢复状态，`messages()` 用来恢复聊天历史，`events()` 用来接收实时变化。完整字段说明见 [Session 会话能力](../capabilities/session.zh-CN.md) 和 [ChatSurface 参数](../modules/nexum-chat-surface.zh-CN.md#chatsurface-参数)。
 
 ## 第 8 步：理解一次请求是怎么走的
 
@@ -291,11 +291,11 @@ Client / ChatSurface
 
 完成这个案例后，可以按需求替换单个模块：
 
-- 想暂时不落盘：换成 [Memory Persistence](../zh-CN/modules/nexum-persistence-memory.md)；
-- 想保存为 JSON 文件：换成 [File Persistence](../zh-CN/modules/nexum-persistence-file.md)；
-- 想接入自己的模型：实现或注入 [ModelPort](../zh-CN/modules/nexum-core.md#公开-api)；
-- 想换自己的 UI：保留 [Protocol](../zh-CN/modules/nexum-protocol.md) 和 [Client](../zh-CN/modules/nexum-client.md)，替换 Chat Surface；
-- 想自己控制聊天交互：实现 [ChatProtocolAdapter](../zh-CN/modules/nexum-surface-adapter.md#公开-api)。
+- 想暂时不落盘：换成 [Memory Persistence](../modules/nexum-persistence-memory.zh-CN.md)；
+- 想保存为 JSON 文件：换成 [File Persistence](../modules/nexum-persistence-file.zh-CN.md)；
+- 想接入自己的模型：实现或注入 [ModelPort](../modules/nexum-core.zh-CN.md#公开-api)；
+- 想换自己的 UI：保留 [Protocol](../modules/nexum-protocol.zh-CN.md) 和 [Client](../modules/nexum-client.zh-CN.md)，替换 Chat Surface；
+- 想自己控制聊天交互：实现 [ChatProtocolAdapter](../modules/nexum-surface-adapter.zh-CN.md#公开-api)。
 
 ## 常见问题
 
@@ -309,4 +309,4 @@ Agent 的工具在后端 Runtime 中执行，所以 `directory` 必须是后端�
 
 ### 我只想先验证调用链怎么办？
 
-先看[进程内嵌入 Agent](../zh-CN/examples/embedded-runtime.md)；不需要 Server 和前端，确认 Runtime 工作后再升级到本教程的 SQLite + HTTP/SSE 组合。
+先看[进程内嵌入 Agent](embedded-runtime.zh-CN.md)；不需要 Server 和前端，确认 Runtime 工作后再升级到本教程的 SQLite + HTTP/SSE 组合。

@@ -1,6 +1,6 @@
 # 案例：在应用内嵌入一个 Agent
 
-[English](embedded-runtime.md) · [简体中文](embedded-runtime.zh-CN.md) · [日本語](embedded-runtime.ja-JP.md) · [한국어](embedded-runtime.ko-KR.md) · [Español](embedded-runtime.es.md) · [Português (Brasil)](embedded-runtime.pt-BR.md) · [繁體中文](embedded-runtime.zh-TW.md)
+[English](embedded-runtime.md) · 简体中文 · [日本語](embedded-runtime.ja-JP.md) · [한국어](embedded-runtime.ko-KR.md) · [Español](embedded-runtime.es.md) · [Português (Brasil)](embedded-runtime.pt-BR.md) · [繁體中文](embedded-runtime.zh-TW.md)
 
 ## 适合谁
 
@@ -16,7 +16,7 @@
        └─ ModelPort
 ```
 
-涉及的公开模块：[Application](../zh-CN/modules/nexum-application.md)、[Core](../zh-CN/modules/nexum-core.md)、[Persistence](../zh-CN/modules/nexum-persistence-memory.md) 和 [Integrations](../zh-CN/modules/nexum-integrations.md)。
+涉及的公开模块：[Application](../modules/nexum-application.zh-CN.md)、[Core](../modules/nexum-core.zh-CN.md)、[Persistence](../modules/nexum-persistence-memory.zh-CN.md) 和 [Integrations](../modules/nexum-integrations.zh-CN.md)。
 
 ## 完整示例
 
@@ -69,7 +69,7 @@ const runtime = createEmbeddedRuntime({
 ```
 
 如果要运行本地 MCP 进程，则使用带 `transport: "stdio"` 的 `mcpServers`；
-完整配置格式见 [MCP 生命周期](../zh-CN/capabilities/mcp.md)。
+完整配置格式见 [MCP 生命周期](../capabilities/mcp.zh-CN.md)。
 
 ## 参数说明
 
@@ -85,10 +85,10 @@ const runtime = createEmbeddedRuntime({
 
 ## 什么时候换成其他案例
 
-这个案例的 Session、消息和事件只存在于当前进程。需要重启后恢复时，改看[本地文件持久化](../zh-CN/examples/local-file-runtime.md)；需要 Web 或其他语言接入时，改看 [SQLite + HTTP/SSE 服务](../zh-CN/examples/sqlite-http-runtime.md)。
+这个案例的 Session、消息和事件只存在于当前进程。需要重启后恢复时，改看[本地文件持久化](local-file-runtime.zh-CN.md)；需要 Web 或其他语言接入时，改看 [SQLite + HTTP/SSE 服务](sqlite-http-runtime.zh-CN.md)。
 
 ## 相关文档
 
-- [Application API](../zh-CN/modules/nexum-application.md#公开-api)
-- [Model / Runtime 能力](../zh-CN/capabilities/model-runtime.md)
-- [Session API](../zh-CN/capabilities/session.md#session-api-查询)
+- [Application API](../modules/nexum-application.zh-CN.md#公开-api)
+- [Model / Runtime 能力](../capabilities/model-runtime.zh-CN.md)
+- [Session API](../capabilities/session.zh-CN.md#session-api-查询)

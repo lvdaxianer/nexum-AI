@@ -1,6 +1,6 @@
 # Nexum 模块边界
 
-[English](module-boundaries.md) · [简体中文](module-boundaries.zh-CN.md) · [日本語](module-boundaries.ja-JP.md) · [한국어](module-boundaries.ko-KR.md) · [Español](module-boundaries.es.md) · [Português (Brasil)](module-boundaries.pt-BR.md) · [繁體中文](module-boundaries.zh-TW.md)
+[English](module-boundaries.md) · 简体中文 · [日本語](module-boundaries.ja-JP.md) · [한국어](module-boundaries.ko-KR.md) · [Español](module-boundaries.es.md) · [Português (Brasil)](module-boundaries.pt-BR.md) · [繁體中文](module-boundaries.zh-TW.md)
 
 状态：现状基线
 

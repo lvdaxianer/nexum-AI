@@ -1,6 +1,6 @@
 # `nexum-ai/cli`
 
-[English](nexum-cli.md) · [简体中文](nexum-cli.zh-CN.md) · [日本語](nexum-cli.ja-JP.md) · [한국어](nexum-cli.ko-KR.md) · [Español](nexum-cli.es.md) · [Português (Brasil)](nexum-cli.pt-BR.md) · [繁體中文](nexum-cli.zh-TW.md)
+[English](nexum-cli.md) · 简体中文 · [日本語](nexum-cli.ja-JP.md) · [한국어](nexum-cli.ko-KR.md) · [Español](nexum-cli.es.md) · [Português (Brasil)](nexum-cli.pt-BR.md) · [繁體中文](nexum-cli.zh-TW.md)
 
 源码模块：`@nexum/cli`。CLI 是随 `nexum-ai` 发布的终端入口，不需要单独安装 `@nexum/cli`。
 
@@ -12,7 +12,7 @@
 
 ## 职责
 
-`@nexum/cli` 是 Nexum 的独立终端入口，与 Web 聊天组件 [`nexum-ai/chat-surface`](../zh-CN/modules/nexum-chat-surface.md) 并列发布。它复用与聊天类 Surface 相同的协议适配层（[`@nexum/surface-adapter`](../zh-CN/modules/nexum-surface-adapter.md)），把 Session 历史、SSE 事件、思考过程、Permission/Question 交互投影为终端文本，并提供 REPL 与一次性管理面命令。
+`@nexum/cli` 是 Nexum 的独立终端入口，与 Web 聊天组件 [`nexum-ai/chat-surface`](nexum-chat-surface.zh-CN.md) 并列发布。它复用与聊天类 Surface 相同的协议适配层（[`@nexum/surface-adapter`](nexum-surface-adapter.zh-CN.md)），把 Session 历史、SSE 事件、思考过程、Permission/Question 交互投影为终端文本，并提供 REPL 与一次性管理面命令。
 
 它不负责 Core 执行语义、协议实现或业务决策；这些由 Server/Application/Core 负责。CLI 只消费协议并投影状态。
 
@@ -84,7 +84,7 @@ nexum session list
 
 assistant 文本与历史回放经流式 markdown 渲染（[`src/markdown.ts`](../../packages/nexum-cli/src/markdown.ts)）：
 
-- 标题 `#`/`##`/`###` 去掉 `#`，h1 洋红加粗、h2/h3 青色加粗；`**粗体**` 加粗、`*斜体*` 斜体、`` `行内代码` `` 黄色、`[文字](../zh-CN/modules/url)` 青色下划线且隐藏 url；表格行原样透传（行内样式仍生效）。
+- 标题 `#`/`##`/`###` 去掉 `#`，h1 洋红加粗、h2/h3 青色加粗；`**粗体**` 加粗、`*斜体*` 斜体、`` `行内代码` `` 黄色、`[文字](url)` 青色下划线且隐藏 url；表格行原样透传（行内样式仍生效）。
 - 围栏代码块：truecolor/256 色下淡底色（深色 `#1e2230`/256 色 234，浅色 `#eef1f6`/256 色 254）+ 青色 `▎` 左边线，16 色降级为暗色文字 + 青色 `▎`；``` 标记行不输出。
 - `-`/`*`/`+` 列表保留缩进并替换为青色 `•`；`>` 引用为暗色文字 + 暗色 `▎` 前缀。
 - 流式按行缓冲：完整行即时渲染；未完成的半行先原样显示（带暗色 `▍`），行完成或其他事件到达时擦除重渲（`\r\x1b[2K`），工具/权限/终态等行不会与半行交织。
@@ -102,16 +102,16 @@ assistant 文本与历史回放经流式 markdown 渲染（[`src/markdown.ts`](.
 
 ## 依赖边界
 
-该包只依赖 [`@nexum/surface-adapter`](../zh-CN/modules/nexum-surface-adapter.md) 和 [`@nexum/client`](../zh-CN/modules/nexum-client.md)，不依赖 Core、Application、Server 或 UI 组件包。协议交互全部经过 `ChatProtocolAdapter`；管理面命令直接使用 `@nexum/client`。
+该包只依赖 [`@nexum/surface-adapter`](nexum-surface-adapter.zh-CN.md) 和 [`@nexum/client`](nexum-client.zh-CN.md)，不依赖 Core、Application、Server 或 UI 组件包。协议交互全部经过 `ChatProtocolAdapter`；管理面命令直接使用 `@nexum/client`。
 
 ## 能力映射
 
-- 事件流：复用 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 的序列与恢复游标，思考展示对应 `assistant.thinking`/`assistant.reasoning` 事件。
-- Permission/Question：终端问答实现 [`docs/ui/permission.md`](../zh-CN/ui/permission.md) 与 [`docs/ui/question.md`](../zh-CN/ui/question.md) 的交互语义；非 TTY 环境自动拒绝权限、自动取消问题。
-- 管理面：model、role-prompt、skill、mcp 命令一一对应 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 的能力分组。
+- 事件流：复用 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 的序列与恢复游标，思考展示对应 `assistant.thinking`/`assistant.reasoning` 事件。
+- Permission/Question：终端问答实现 [`docs/ui/permission.md`](../ui/permission.zh-CN.md) 与 [`docs/ui/question.md`](../ui/question.zh-CN.md) 的交互语义；非 TTY 环境自动拒绝权限、自动取消问题。
+- 管理面：model、role-prompt、skill、mcp 命令一一对应 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 的能力分组。
 
 ## 修改同步清单
 
 - 增加或修改命令：同步 `src/main.ts` 的 `USAGE`、`src/repl.ts` 的 `HELP`、本文档命令表和 [`packages/nexum-cli/README.md`](../../packages/nexum-cli/README.md)。
 - 修改终端能力或主题解析：同步本文档"终端能力分层"和 `term`/`config` 测试。
-- 修改协议消费方式：同步 [`@nexum/surface-adapter`](../zh-CN/modules/nexum-surface-adapter.md) 文档与 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md)。
+- 修改协议消费方式：同步 [`@nexum/surface-adapter`](nexum-surface-adapter.zh-CN.md) 文档与 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)。

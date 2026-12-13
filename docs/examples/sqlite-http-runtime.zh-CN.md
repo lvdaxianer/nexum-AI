@@ -1,6 +1,6 @@
 # 案例：SQLite + HTTP/SSE 服务
 
-[English](sqlite-http-runtime.md) · [简体中文](sqlite-http-runtime.zh-CN.md) · [日本語](sqlite-http-runtime.ja-JP.md) · [한국어](sqlite-http-runtime.ko-KR.md) · [Español](sqlite-http-runtime.es.md) · [Português (Brasil)](sqlite-http-runtime.pt-BR.md) · [繁體中文](sqlite-http-runtime.zh-TW.md)
+[English](sqlite-http-runtime.md) · 简体中文 · [日本語](sqlite-http-runtime.ja-JP.md) · [한국어](sqlite-http-runtime.ko-KR.md) · [Español](sqlite-http-runtime.es.md) · [Português (Brasil)](sqlite-http-runtime.pt-BR.md) · [繁體中文](sqlite-http-runtime.zh-TW.md)
 
 ## 适合谁
 
@@ -18,7 +18,7 @@ Web / Desktop / CLI / 其他语言
  Application + Core + SQLite Persistence
 ```
 
-涉及的公开模块：[Application](../zh-CN/modules/nexum-application.md)、[SQLite Persistence](../zh-CN/modules/nexum-persistence-sqlite.md)、[Server](../zh-CN/modules/nexum-server.md)、[Protocol](../zh-CN/modules/nexum-protocol.md) 和 [Client](../zh-CN/modules/nexum-client.md)。
+涉及的公开模块：[Application](../modules/nexum-application.zh-CN.md)、[SQLite Persistence](../modules/nexum-persistence-sqlite.zh-CN.md)、[Server](../modules/nexum-server.zh-CN.md)、[Protocol](../modules/nexum-protocol.zh-CN.md) 和 [Client](../modules/nexum-client.zh-CN.md)。
 
 ## 服务端组合
 
@@ -47,7 +47,7 @@ const server = await startNexumServer({
 console.log(server.url)
 ```
 
-`runtime` 负责 Session 和 Agent 执行；`server` 只负责路由、JSON 响应、SSE 事件和错误边界。部署到非回环地址时，还需要配置认证和安全策略，详见 [Server API](../zh-CN/modules/nexum-server.md#公开-api)。
+`runtime` 负责 Session 和 Agent 执行；`server` 只负责路由、JSON 响应、SSE 事件和错误边界。部署到非回环地址时，还需要配置认证和安全策略，详见 [Server API](../modules/nexum-server.zh-CN.md#公开-api)。
 
 ## 客户端组合
 
@@ -88,7 +88,7 @@ for await (const event of client.experimental.nexum.session.events({
 
 ## 相关协议
 
-- [Session 会话协议](../zh-CN/capabilities/session.md)
-- [事件与 SSE](../zh-CN/capabilities/events.md)
-- [完整 Runtime API](../../apis/zh-CN/nexum.md)
-- [Protocol API](../zh-CN/modules/nexum-protocol.md#公开-api)
+- [Session 会话协议](../capabilities/session.zh-CN.md)
+- [事件与 SSE](../capabilities/events.zh-CN.md)
+- [完整 Runtime API](../../apis/nexum.zh-CN.md)
+- [Protocol API](../modules/nexum-protocol.zh-CN.md#公开-api)

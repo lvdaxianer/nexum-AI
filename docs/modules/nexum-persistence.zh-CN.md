@@ -1,6 +1,6 @@
 # `nexum-ai/persistence`
 
-[English](nexum-persistence.md) · [简体中文](nexum-persistence.zh-CN.md) · [日本語](nexum-persistence.ja-JP.md) · [한국어](nexum-persistence.ko-KR.md) · [Español](nexum-persistence.es.md) · [Português (Brasil)](nexum-persistence.pt-BR.md) · [繁體中文](nexum-persistence.zh-TW.md)
+[English](nexum-persistence.md) · 简体中文 · [日本語](nexum-persistence.ja-JP.md) · [한국어](nexum-persistence.ko-KR.md) · [Español](nexum-persistence.es.md) · [Português (Brasil)](nexum-persistence.pt-BR.md) · [繁體中文](nexum-persistence.zh-TW.md)
 
 源码模块：`@nexum/persistence`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/persistence` 导入持久化契约和 Store 实现。
 
@@ -35,7 +35,7 @@
 | `createNexumEventHub(options?)`   | `filePath?`、保留策略选项 | `NexumEventHub` | 发布、订阅和回放 Runtime 事件 |
 | `createInMemoryMemory(options?)`  | Memory 配置可选           | `MemoryPort`    | 创建进程内记忆实现            |
 
-具体 Runtime 组合优先使用 `nexum-ai/application` 的创建器；只有需要替换单个 Store 或实现自定义 Persistence 时，才直接调用这些 API。PostgreSQL 适配器正在实现中，连接配置、启动 migration 和表边界见 [`nexum-ai/persistence/postgres`](../zh-CN/modules/nexum-persistence-postgres.md)。
+具体 Runtime 组合优先使用 `nexum-ai/application` 的创建器；只有需要替换单个 Store 或实现自定义 Persistence 时，才直接调用这些 API。PostgreSQL 适配器正在实现中，连接配置、启动 migration 和表边界见 [`nexum-ai/persistence/postgres`](nexum-persistence-postgres.zh-CN.md)。
 
 Session Skill 选择由 Core 的抽象 `NexumSessionSkillBindingStore` Port
 表示，最小契约是 `list(sessionID)`、`replace(sessionID, bindings)` 和
@@ -63,10 +63,10 @@ session-skill-bindings.json
 
 ## 依赖边界
 
-Persistence 依赖 Core 的端口和类型，不依赖 Application、Server、Client 或 UI；Application 组合它，Server 通过 Application 访问它。事件与 Session 的公共行为见 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 和 [`docs/capabilities/session.md`](../zh-CN/capabilities/session.md)。
+Persistence 依赖 Core 的端口和类型，不依赖 Application、Server、Client 或 UI；Application 组合它，Server 通过 Application 访问它。事件与 Session 的公共行为见 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 和 [`docs/capabilities/session.md`](../capabilities/session.zh-CN.md)。
 
 ## 修改同步清单
 
 - 修改文件名、序列化字段或恢复状态：同步 Application、Test POC、Session/Events 能力文档和 Server 测试。
-- 修改 Event Hub 游标/重放：同步 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 的 SSE 章节与 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md)。
-- 新增 Store：同步 [`@nexum/application`](../zh-CN/modules/nexum-application.md) 的 Runtime 组合说明和持久化测试。
+- 修改 Event Hub 游标/重放：同步 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 的 SSE 章节与 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)。
+- 新增 Store：同步 [`@nexum/application`](nexum-application.zh-CN.md) 的 Runtime 组合说明和持久化测试。

@@ -1,6 +1,6 @@
 # UI 交互协议
 
-[English](interaction-protocol.md) · [简体中文](interaction-protocol.zh-CN.md) · [日本語](interaction-protocol.ja-JP.md) · [한국어](interaction-protocol.ko-KR.md) · [Español](interaction-protocol.es.md) · [Português (Brasil)](interaction-protocol.pt-BR.md) · [繁體中文](interaction-protocol.zh-TW.md)
+[English](interaction-protocol.md) · 简体中文 · [日本語](interaction-protocol.ja-JP.md) · [한국어](interaction-protocol.ko-KR.md) · [Español](interaction-protocol.es.md) · [Português (Brasil)](interaction-protocol.pt-BR.md) · [繁體中文](interaction-protocol.zh-TW.md)
 
 状态：现状基线
 
@@ -103,5 +103,5 @@ idle → open → submitting → success
 
 ## 5. 相关文档
 
-- [UI 状态与操作可靠性](../zh-CN/ui/states.md)
-- [Runtime API](../../apis/zh-CN/nexum.md)
+- [UI 状态与操作可靠性](states.zh-CN.md)
+- [Runtime API](../../apis/nexum.zh-CN.md)

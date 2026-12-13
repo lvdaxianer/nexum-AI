@@ -1,6 +1,6 @@
 # Nexum
 
-[English](README.md) · 简体中文 · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [文档中心](docs/zh-CN/README.md) · [快速上手](QUICKSTART.zh-CN.md)
+[English](README.md) · 简体中文 · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [文档中心](docs/README.zh-CN.md) · [快速上手](QUICKSTART.zh-CN.md)
 
 [![npm version](https://img.shields.io/npm/v/nexum-ai?label=npm&color=0f9ba8)](https://www.npmjs.com/package/nexum-ai)
 [![npm downloads](https://img.shields.io/npm/dm/nexum-ai)](https://www.npmjs.com/package/nexum-ai)
@@ -177,21 +177,21 @@ Nexum 当前提供以下运行时能力：
 └───────────────────────────────┘  └─────────────────────────────┘
 ```
 
-依赖方向的核心原则是：Core 不导入实现包；Persistence 和 Integrations 实现 Port；Application 负责组合；Client 不依赖 Core 或 Server；Surface 不复制 Agent Loop。完整的[包职责与依赖方向](QUICKSTART.zh-CN.md#包职责)见快速入门指南，边界细节见[模块边界架构](docs/zh-CN/architecture/module-boundaries.md)。
+依赖方向的核心原则是：Core 不导入实现包；Persistence 和 Integrations 实现 Port；Application 负责组合；Client 不依赖 Core 或 Server；Surface 不复制 Agent Loop。完整的[包职责与依赖方向](QUICKSTART.zh-CN.md#包职责)见快速入门指南，边界细节见[模块边界架构](docs/architecture/module-boundaries.zh-CN.md)。
 
 ## 文档直达
 
-按需直接跳转到对应指南或参考文档；如果是第一次接触 Nexum，建议从 [Nexum 文档中心](docs/zh-CN/README.md) 按学习路径阅读。
+按需直接跳转到对应指南或参考文档；如果是第一次接触 Nexum，建议从 [Nexum 文档中心](docs/README.zh-CN.md) 按学习路径阅读。
 
 | 分类 | 直达链接 |
 | --- | --- |
-| **快速入门** | [快速入门指南](QUICKSTART.zh-CN.md) · [组合案例目录](docs/zh-CN/examples/README.md) · [全栈聊天应用案例](docs/zh-CN/examples/full-stack-chat.md) |
-| **模型与工具** | [模型与运行时](docs/zh-CN/capabilities/model-runtime.md) · [模型适配器](docs/zh-CN/capabilities/model-adapters.md) · [本地 JS 函数调用](docs/zh-CN/capabilities/local-functions.md) · [外部集成](docs/zh-CN/capabilities/integrations.md) |
-| **Agent 核心能力** | [Session 会话](docs/zh-CN/capabilities/session.md) · [事件与 SSE](docs/zh-CN/capabilities/events.md) · [上下文与历史](docs/zh-CN/capabilities/context-and-history.md) · [Skill 能力](docs/zh-CN/capabilities/skills.md) · [MCP 生命周期](docs/zh-CN/capabilities/mcp.md) |
-| **扩展与联网** | [Plugin 接入指南](docs/zh-CN/capabilities/plugin-integration.md) · [Plugin 能力参考（英文）](docs/capabilities/plugins.md) · [可选联网搜索](QUICKSTART.zh-CN.md#可选联网能力) |
-| **UI 与交互协议** | [UI 交互协议](docs/zh-CN/ui/interaction-protocol.md) · [Permission 协议](docs/zh-CN/ui/permission.md) · [Question 协议](docs/zh-CN/ui/question.md) · [UI 状态与可靠性](docs/zh-CN/ui/states.md) · [样式与主题适配](docs/zh-CN/ui/theming.md) |
-| **模块与 API 参考** | [模块文档索引](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Runtime API 说明](apis/README.zh-CN.md)（[完整契约](apis/nexum.md)） |
-| **架构设计** | [模块边界](docs/zh-CN/architecture/module-boundaries.md) · [运行时流程](docs/zh-CN/architecture/runtime-flow.md) |
+| **快速入门** | [快速入门指南](QUICKSTART.zh-CN.md) · [组合案例目录](docs/examples/README.zh-CN.md) · [全栈聊天应用案例](docs/examples/full-stack-chat.zh-CN.md) |
+| **模型与工具** | [模型与运行时](docs/capabilities/model-runtime.zh-CN.md) · [模型适配器](docs/capabilities/model-adapters.zh-CN.md) · [本地 JS 函数调用](docs/capabilities/local-functions.zh-CN.md) · [外部集成](docs/capabilities/integrations.zh-CN.md) |
+| **Agent 核心能力** | [Session 会话](docs/capabilities/session.zh-CN.md) · [事件与 SSE](docs/capabilities/events.zh-CN.md) · [上下文与历史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命周期](docs/capabilities/mcp.zh-CN.md) |
+| **扩展与联网** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力参考（英文）](docs/capabilities/plugins.md) · [可选联网搜索](QUICKSTART.zh-CN.md#可选联网能力) |
+| **UI 与交互协议** | [UI 交互协议](docs/ui/interaction-protocol.zh-CN.md) · [Permission 协议](docs/ui/permission.zh-CN.md) · [Question 协议](docs/ui/question.zh-CN.md) · [UI 状态与可靠性](docs/ui/states.zh-CN.md) · [样式与主题适配](docs/ui/theming.zh-CN.md) |
+| **模块与 API 参考** | [模块文档索引](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 说明](apis/README.zh-CN.md)（[完整契约](apis/nexum.md)） |
+| **架构设计** | [模块边界](docs/architecture/module-boundaries.zh-CN.md) · [运行时流程](docs/architecture/runtime-flow.zh-CN.md) |
 
 公开使用文档均提供中文镜像，点击页面顶部语言链接即可切换。
 

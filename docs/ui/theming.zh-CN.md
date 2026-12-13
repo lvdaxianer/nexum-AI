@@ -1,6 +1,6 @@
 # 样式与主题适配
 
-[English](theming.md) · [简体中文](theming.zh-CN.md) · [日本語](theming.ja-JP.md) · [한국어](theming.ko-KR.md) · [Español](theming.es.md) · [Português (Brasil)](theming.pt-BR.md) · [繁體中文](theming.zh-TW.md)
+[English](theming.md) · 简体中文 · [日本語](theming.ja-JP.md) · [한국어](theming.ko-KR.md) · [Español](theming.es.md) · [Português (Brasil)](theming.pt-BR.md) · [繁體中文](theming.zh-TW.md)
 
 状态：现状基线
 

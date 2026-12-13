@@ -21,7 +21,7 @@ npm install nexum-ai
 - [README.md](../README.md)
 - [README.md](../docs/README.md)
 - [nexum.md](../apis/nexum.md)
-- [README.md](zh-CN/README.md)
+- [README.md](README.zh-CN.md)
 - [README.md#what-problem-does-nexum-solve](../README.md#what-problem-does-nexum-solve)
 - [README.md#what-can-nexum-do](../README.md#what-can-nexum-do)
 - [QUICKSTART.md#choose-a-composition](../QUICKSTART.md#choose-a-composition)

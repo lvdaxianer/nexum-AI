@@ -1,6 +1,6 @@
 # `nexum-ai/chat-surface`
 
-[English](nexum-chat-surface.md) · [简体中文](nexum-chat-surface.zh-CN.md) · [日本語](nexum-chat-surface.ja-JP.md) · [한국어](nexum-chat-surface.ko-KR.md) · [Español](nexum-chat-surface.es.md) · [Português (Brasil)](nexum-chat-surface.pt-BR.md) · [繁體中文](nexum-chat-surface.zh-TW.md)
+[English](nexum-chat-surface.md) · 简体中文 · [日本語](nexum-chat-surface.ja-JP.md) · [한국어](nexum-chat-surface.ko-KR.md) · [Español](nexum-chat-surface.es.md) · [Português (Brasil)](nexum-chat-surface.pt-BR.md) · [繁體中文](nexum-chat-surface.zh-TW.md)
 
 源码模块：`@nexum/chat-surface`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/chat-surface` 导入聊天组件。
 
@@ -75,7 +75,7 @@ updatedAt)` 同步宿主的会话列表。Web Component 对应派发
 
 组件会停止旧 Session 的事件订阅，清空当前投影，然后重新读取新 Session 的 `state` 和 `messages`，最后从对应的事件序号继续订阅 SSE。宿主不需要手动拼接历史，也不应该把 Session 名称代替 `sessionID` 传入。
 
-会话列表和切换的完整示例见[手把手构建一个完整 Agent 应用](../zh-CN/examples/full-stack-chat.md#第-6-步查询和切换已有-session)。
+会话列表和切换的完整示例见[手把手构建一个完整 Agent 应用](../examples/full-stack-chat.zh-CN.md#第-6-步查询和切换已有-session)。
 
 当 Adapter 提供 Session Skill 操作时，Chat Surface 会加载当前 Session 的
 binding，并在全局 Skill 列表旁显示启用/停用控制。这个控制只作用于当前
@@ -105,7 +105,7 @@ Subagent Runtime 时，相关工具和子代理面板不可用。
 
 ## 协议适配边界
 
-协议适配契约已迁至 [`@nexum/surface-adapter`](../zh-CN/modules/nexum-surface-adapter.md)，本包 re-export `ChatProtocolAdapter`、`createChatProtocolAdapter`、`ChatProtocolError` 等符号保持兼容。`ChatProtocolAdapter` 是 UI 与传输之间的稳定边界：默认适配器使用 `@nexum/client`，宿主也可以注入自定义适配器。适配器必须覆盖：
+协议适配契约已迁至 [`@nexum/surface-adapter`](nexum-surface-adapter.zh-CN.md)，本包 re-export `ChatProtocolAdapter`、`createChatProtocolAdapter`、`ChatProtocolError` 等符号保持兼容。`ChatProtocolAdapter` 是 UI 与传输之间的稳定边界：默认适配器使用 `@nexum/client`，宿主也可以注入自定义适配器。适配器必须覆盖：
 
 `loadHistory`、`loadState`、`subscribeEvents`、`listSkills`、`sendMessage`、`replyPermission`、`replyQuestion`、`cancelQuestion`、`cancelRun`、`continueRun`。
 
@@ -116,7 +116,7 @@ Subagent Runtime 时，相关工具和子代理面板不可用。
 `cancelSubagent` 是可选的子代理操作；默认 Adapter 映射到子代理 HTTP 路由，
 未提供时子代理面板不显示，消息流 receipt 只读。
 
-组件以 `eventID` 去重，通过请求/工具 ID 归并交互卡片，并把 SSE 投影为可渲染的 ChatItem。事件顺序、终态和恢复语义见 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md)；Question/Permission 行为见 [`docs/ui/question.md`](../zh-CN/ui/question.md) 和 [`docs/ui/permission.md`](../zh-CN/ui/permission.md)。
+组件以 `eventID` 去重，通过请求/工具 ID 归并交互卡片，并把 SSE 投影为可渲染的 ChatItem。事件顺序、终态和恢复语义见 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)；Question/Permission 行为见 [`docs/ui/question.md`](../ui/question.zh-CN.md) 和 [`docs/ui/permission.md`](../ui/permission.zh-CN.md)。
 
 ## 依赖边界
 
@@ -124,6 +124,6 @@ Subagent Runtime 时，相关工具和子代理面板不可用。
 
 ## 修改同步清单
 
-- 修改 ChatProtocol 方法：同步 [`@nexum/surface-adapter`](../zh-CN/modules/nexum-surface-adapter.md)、[`apis/nexum.md`](../../apis/zh-CN/nexum.md) 和适配器契约测试。
-- 修改事件投影或去重：同步 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md)、[`docs/ui/states.md`](../zh-CN/ui/states.md) 和投影测试。
-- 修改 Permission/Question 控件：同步 [`docs/ui/permission.md`](../zh-CN/ui/permission.md)、[`docs/ui/question.md`](../zh-CN/ui/question.md) 和交互协议文档。
+- 修改 ChatProtocol 方法：同步 [`@nexum/surface-adapter`](nexum-surface-adapter.zh-CN.md)、[`apis/nexum.md`](../../apis/nexum.zh-CN.md) 和适配器契约测试。
+- 修改事件投影或去重：同步 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)、[`docs/ui/states.md`](../ui/states.zh-CN.md) 和投影测试。
+- 修改 Permission/Question 控件：同步 [`docs/ui/permission.md`](../ui/permission.zh-CN.md)、[`docs/ui/question.md`](../ui/question.zh-CN.md) 和交互协议文档。

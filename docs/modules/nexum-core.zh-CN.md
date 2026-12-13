@@ -1,6 +1,6 @@
 # `nexum-ai/core`
 
-[English](nexum-core.md) · [简体中文](nexum-core.zh-CN.md) · [日本語](nexum-core.ja-JP.md) · [한국어](nexum-core.ko-KR.md) · [Español](nexum-core.es.md) · [Português (Brasil)](nexum-core.pt-BR.md) · [繁體中文](nexum-core.zh-TW.md)
+[English](nexum-core.md) · 简体中文 · [日本語](nexum-core.ja-JP.md) · [한국어](nexum-core.ko-KR.md) · [Español](nexum-core.es.md) · [Português (Brasil)](nexum-core.pt-BR.md) · [繁體中文](nexum-core.zh-TW.md)
 
 源码模块：`@nexum/core`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/core` 导入类型和端口。
 
@@ -52,11 +52,11 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 
 ## 能力映射
 
-- Session 状态和运行错误：[`docs/capabilities/session.md`](../zh-CN/capabilities/session.md)。
-- Permission、Question、工具审批：[`docs/ui/permission.md`](../zh-CN/ui/permission.md)、[`docs/ui/question.md`](../zh-CN/ui/question.md)。
-- 上下文预算和压缩：[`docs/capabilities/context-and-history.md`](../zh-CN/capabilities/context-and-history.md)。
-- Model、Skill、Runtime：[`docs/capabilities/model-runtime.md`](../zh-CN/capabilities/model-runtime.md)、[`docs/capabilities/skills.md`](../zh-CN/capabilities/skills.md)。
-- 对外 HTTP/SSE 映射：[`apis/nexum.md`](../../apis/zh-CN/nexum.md)。
+- Session 状态和运行错误：[`docs/capabilities/session.md`](../capabilities/session.zh-CN.md)。
+- Permission、Question、工具审批：[`docs/ui/permission.md`](../ui/permission.zh-CN.md)、[`docs/ui/question.md`](../ui/question.zh-CN.md)。
+- 上下文预算和压缩：[`docs/capabilities/context-and-history.md`](../capabilities/context-and-history.zh-CN.md)。
+- Model、Skill、Runtime：[`docs/capabilities/model-runtime.md`](../capabilities/model-runtime.zh-CN.md)、[`docs/capabilities/skills.md`](../capabilities/skills.zh-CN.md)。
+- 对外 HTTP/SSE 映射：[`apis/nexum.md`](../../apis/nexum.zh-CN.md)。
 
 ## 依赖边界
 
@@ -64,6 +64,6 @@ Core 是领域层，不依赖 Persistence、Application、Server、Client 或任
 
 ## 修改同步清单
 
-- 修改端口或稳定错误码：同步 [`@nexum/protocol`](../zh-CN/modules/nexum-protocol.md)、API 文档和 Application 适配器。
+- 修改端口或稳定错误码：同步 [`@nexum/protocol`](nexum-protocol.zh-CN.md)、API 文档和 Application 适配器。
 - 修改 Loop/Permission/Question/Context：同步对应能力/UI 文档和 Core 测试。
-- 修改依赖方向：同步 [`docs/architecture/module-boundaries.md`](../zh-CN/architecture/module-boundaries.md) 并运行边界测试。
+- 修改依赖方向：同步 [`docs/architecture/module-boundaries.md`](../architecture/module-boundaries.zh-CN.md) 并运行边界测试。

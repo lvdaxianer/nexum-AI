@@ -1,6 +1,6 @@
 # `nexum-ai/application`
 
-[English](nexum-application.md) · [简体中文](nexum-application.zh-CN.md) · [日本語](nexum-application.ja-JP.md) · [한국어](nexum-application.ko-KR.md) · [Español](nexum-application.es.md) · [Português (Brasil)](nexum-application.pt-BR.md) · [繁體中文](nexum-application.zh-TW.md)
+[English](nexum-application.md) · 简体中文 · [日本語](nexum-application.ja-JP.md) · [한국어](nexum-application.ko-KR.md) · [Español](nexum-application.es.md) · [Português (Brasil)](nexum-application.pt-BR.md) · [繁體中文](nexum-application.zh-TW.md)
 
 源码模块：`@nexum/application`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/application` 导入。
 
@@ -16,7 +16,7 @@
 
 Application 不定义通用存储格式，也不直接处理 HTTP/UI。替换模型、Host 或文件 Store 时，应替换端口实现，而不是把适配逻辑复制到编排层。
 
-它通过 Server 映射为 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 中的 HTTP/SSE 能力；Application 本身不是公共 HTTP API。
+它通过 Server 映射为 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 中的 HTTP/SSE 能力；Application 本身不是公共 HTTP API。
 
 ## 公开 API
 
@@ -93,7 +93,7 @@ Prompt。
 | `modelConfig`、`rolePrompt`、`modelProbe`          | Persistence + Integrations      | 模型配置、角色提示和探测   |
 | `memory`、`host`、`mcp`                            | Persistence/Integrations        | 上下文记忆、目录和外部能力 |
 
-Server 使用 Application 提供的 Runtime，再将其映射为 [`@nexum/protocol`](../zh-CN/modules/nexum-protocol.md)；UI 不应直接依赖 Application 的内部组合对象。
+Server 使用 Application 提供的 Runtime，再将其映射为 [`@nexum/protocol`](nexum-protocol.zh-CN.md)；UI 不应直接依赖 Application 的内部组合对象。
 
 ### 面向用户的 Subagent 委派
 
@@ -106,10 +106,10 @@ Core 负责父子关系、并发、取消和恢复；这里没有固定关键词
 
 ## 依赖边界
 
-Application 依赖 Core、Persistence、Integrations，不能被 Client 或 UI 反向依赖。它是运行时组装层，不拥有 HTTP 路由；完整边界见 [`docs/architecture/module-boundaries.md`](../zh-CN/architecture/module-boundaries.md)。
+Application 依赖 Core、Persistence、Integrations，不能被 Client 或 UI 反向依赖。它是运行时组装层，不拥有 HTTP 路由；完整边界见 [`docs/architecture/module-boundaries.md`](../architecture/module-boundaries.zh-CN.md)。
 
 ## 修改同步清单
 
-- 修改 Runtime 组合或默认 Store：同步 [`@nexum/persistence`](../zh-CN/modules/nexum-persistence.md)、[`@nexum/integrations`](../zh-CN/modules/nexum-integrations.md) 和 Test POC。
+- 修改 Runtime 组合或默认 Store：同步 [`@nexum/persistence`](nexum-persistence.zh-CN.md)、[`@nexum/integrations`](nexum-integrations.zh-CN.md) 和 Test POC。
 - 修改应用能力构造器：同步 Server 模块文档、能力文档和对应 Application 测试。
-- 修改依赖方向或端口注入：同步 [`docs/architecture/module-boundaries.md`](../zh-CN/architecture/module-boundaries.md)。
+- 修改依赖方向或端口注入：同步 [`docs/architecture/module-boundaries.md`](../architecture/module-boundaries.zh-CN.md)。

@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/sqlite`
 
-[English](nexum-persistence-sqlite.md) · [简体中文](nexum-persistence-sqlite.zh-CN.md) · [日本語](nexum-persistence-sqlite.ja-JP.md) · [한국어](nexum-persistence-sqlite.ko-KR.md) · [Español](nexum-persistence-sqlite.es.md) · [Português (Brasil)](nexum-persistence-sqlite.pt-BR.md) · [繁體中文](nexum-persistence-sqlite.zh-TW.md)
+[English](nexum-persistence-sqlite.md) · 简体中文 · [日本語](nexum-persistence-sqlite.ja-JP.md) · [한국어](nexum-persistence-sqlite.ko-KR.md) · [Español](nexum-persistence-sqlite.es.md) · [Português (Brasil)](nexum-persistence-sqlite.pt-BR.md) · [繁體中文](nexum-persistence-sqlite.zh-TW.md)
 
 这是 `nexum-ai` 包中的 SQLite Persistence 变体。用户安装 `nexum-ai` 后从 `nexum-ai/persistence/sqlite` 导入 `createSqlitePersistence`。
 

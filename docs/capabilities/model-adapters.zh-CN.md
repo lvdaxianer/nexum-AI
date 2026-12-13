@@ -1,6 +1,6 @@
 # 模型适配器
 
-[English](model-adapters.md) · [简体中文](model-adapters.zh-CN.md) · [日本語](model-adapters.ja-JP.md) · [한국어](model-adapters.ko-KR.md) · [Español](model-adapters.es.md) · [Português (Brasil)](model-adapters.pt-BR.md) · [繁體中文](model-adapters.zh-TW.md)
+[English](model-adapters.md) · 简体中文 · [日本語](model-adapters.ja-JP.md) · [한국어](model-adapters.ko-KR.md) · [Español](model-adapters.es.md) · [Português (Brasil)](model-adapters.pt-BR.md) · [繁體中文](model-adapters.zh-TW.md)
 
 Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请求细节转换为
 协议中立的 Core `ModelPort`；Preset 提供安全的模型默认元数据；Application
@@ -23,19 +23,20 @@ Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请
 
 当前官方 profile 如下：
 
-| Provider | Adapter | Protocol | 鉴权方式 | 内置模型 |
-| --- | --- | --- | --- | --- |
-| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-5.6-luna` |
-| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-fable-5`、`claude-opus-5`、`claude-sonnet-5`、`claude-haiku-4-5` |
-| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `deepseek-flash`、`deepseek-v4-pro` |
-| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`、`kimi-k3`、`kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed` |
-| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `qwen4-max`、`qwen3.7-plus`、`qwen3.8-flash`、`qwen3.8-max`、`qwen3.7-max`、`qwen3.6-flash` |
-| 智谱 / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`glm-5.3-flashx-legal`、`glm-5-turbo`、`glm-4.6` |
-| MiniMax | `minimax` | Chat Completions | `Authorization: Bearer` | `MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.5` |
-| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `mistral-large-4-0`、`mistral-small-2603`、`mistral-medium-3-5`、`magistral-small-latest`、`mistral-large-2512`、`devstral-2512`、`magistral-medium-2509` |
-| Google Gemini | `gemini` | Chat Completions | `Authorization: Bearer` | `gemini-3.8-flash`、`gemini-3.7-flash`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-pro-preview` |
+| Provider | Adapter | Protocol | 鉴权方式 | 默认地址 | 内置模型 |
+| --- | --- | --- | --- | --- | --- |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `https://api.openai.com/v1` | `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-5.6-luna` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `https://api.anthropic.com` | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-fable-5`、`claude-opus-5`、`claude-sonnet-5`、`claude-haiku-4-5` |
+| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `https://api.moonshot.cn/v1` | `kimi-k2.6`、`kimi-k3`、`kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed` |
+| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen4-max`、`qwen3.7-plus`、`qwen3.8-flash`、`qwen3.8-max`、`qwen3.7-max`、`qwen3.6-flash` |
+| 智谱 / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-flashx`、`glm-5.3-flashx-legal`、`glm-5-turbo`、`glm-4.6` |
+| MiniMax | `minimax` | Chat Completions | `Authorization: Bearer` | `https://api.minimaxi.com/v1` | `MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.5` |
+| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `https://api.mistral.ai/v1` | `mistral-large-4-0`、`mistral-small-2603`、`mistral-medium-3-5`、`magistral-small-latest`、`mistral-large-2512`、`devstral-2512`、`magistral-medium-2509` |
+| Google Gemini | `gemini` | Chat Completions | `Authorization: Bearer` | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.8-flash`、`gemini-3.7-flash`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-pro-preview` |
 
-当前共提供 9 个官方 Provider profile 和 50 个内置模型 preset。
+当前共提供 9 个官方 Provider profile 和 50 个内置模型 preset。具体模型 ID、
+类型、模态和能力元数据以 Catalog 为准。
 
 内置模型元数据也可以从安全 Provider Catalog 获取。每个模型都会声明
 `modelType`、输入/输出模态和能力：
@@ -141,7 +142,7 @@ await runtime.modelConfig.update({
 
 | Protocol | 上游形状 | 常见场景 |
 | --- | --- | --- |
-| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible 网关和 Kimi |
+| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible 网关、Kimi、Qwen、GLM、MiniMax、Mistral 和 Gemini 兼容端点 |
 | `messages` | Anthropic 风格 `/v1/messages` | Claude-compatible 服务 |
 | `responses` | Responses 风格 `/responses` | OpenAI Responses-compatible 服务 |
 
@@ -202,5 +203,5 @@ Authorization header、原始上游响应或 Provider 内部配置。
 | `protocol_mismatch` | Preset 和 Adapter 声明了不同协议 | 修正 preset 或 adapter 定义 |
 | `invalid_request` | 上游拒绝规范化请求 | 检查模型能力和网关兼容性 |
 
-另请阅读 [Model / Runtime](../zh-CN/capabilities/model-runtime.md)、[Integrations](../zh-CN/capabilities/integrations.md) 和
-[Integrations 模块参考](../zh-CN/modules/nexum-integrations.md)。
+另请阅读 [Model / Runtime](model-runtime.zh-CN.md)、[Integrations](integrations.zh-CN.md) 和
+[Integrations 模块参考](../modules/nexum-integrations.zh-CN.md)。

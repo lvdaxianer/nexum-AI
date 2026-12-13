@@ -1,6 +1,6 @@
 # Question 反问协议
 
-[English](question.md) · [简体中文](question.zh-CN.md) · [日本語](question.ja-JP.md) · [한국어](question.ko-KR.md) · [Español](question.es.md) · [Português (Brasil)](question.pt-BR.md) · [繁體中文](question.zh-TW.md)
+[English](question.md) · 简体中文 · [日本語](question.ja-JP.md) · [한국어](question.ko-KR.md) · [Español](question.es.md) · [Português (Brasil)](question.pt-BR.md) · [繁體中文](question.zh-TW.md)
 
 状态：现状基线
 
@@ -112,7 +112,7 @@ Question 产生时发送 `question.request`；成功回答发送 `question.resul
 
 ## 6. 相关文档
 
-- [UI 交互协议](../zh-CN/ui/interaction-protocol.md)
-- [UI 状态与操作可靠性](../zh-CN/ui/states.md)
-- [Runtime API](../../apis/zh-CN/nexum.md)
-- [Runtime 运行流程](../zh-CN/architecture/runtime-flow.md)
+- [UI 交互协议](interaction-protocol.zh-CN.md)
+- [UI 状态与操作可靠性](states.zh-CN.md)
+- [Runtime API](../../apis/nexum.zh-CN.md)
+- [Runtime 运行流程](../architecture/runtime-flow.zh-CN.md)

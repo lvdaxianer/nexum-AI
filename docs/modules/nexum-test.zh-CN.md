@@ -1,6 +1,6 @@
 # `@nexum/test`
 
-[English](nexum-test.md) · [简体中文](nexum-test.zh-CN.md) · [日本語](nexum-test.ja-JP.md) · [한국어](nexum-test.ko-KR.md) · [Español](nexum-test.es.md) · [Português (Brasil)](nexum-test.pt-BR.md) · [繁體中文](nexum-test.zh-TW.md)
+[English](nexum-test.md) · 简体中文 · [日本語](nexum-test.ja-JP.md) · [한국어](nexum-test.ko-KR.md) · [Español](nexum-test.es.md) · [Português (Brasil)](nexum-test.pt-BR.md) · [繁體中文](nexum-test.zh-TW.md)
 
 状态：现状基线
 
@@ -40,7 +40,7 @@ Test Workbench 使用文件型 Runtime，目录包含：
 
 ## 依赖与边界
 
-Test 包可以依赖生产层和 UI 组合，用于验收跨层契约；生产包不能反向依赖它。它与 [`docs/ui/interaction-protocol.md`](../zh-CN/ui/interaction-protocol.md)、[`docs/capabilities/session.md`](../zh-CN/capabilities/session.md) 和 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 一起作为端到端行为入口。
+Test 包可以依赖生产层和 UI 组合，用于验收跨层契约；生产包不能反向依赖它。它与 [`docs/ui/interaction-protocol.md`](../ui/interaction-protocol.zh-CN.md)、[`docs/capabilities/session.md`](../capabilities/session.zh-CN.md) 和 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 一起作为端到端行为入口。
 
 ## 测试与验证
 
@@ -54,6 +54,6 @@ bun run typecheck:tsc
 
 ## 修改同步清单
 
-- 修改跨层 Protocol/Client/Server 行为：更新 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 和 POC 断言。
-- 修改 Runtime 数据文件或恢复规则：同步 [`@nexum/persistence`](../zh-CN/modules/nexum-persistence.md)、Session/Events 文档和持久化 POC。
+- 修改跨层 Protocol/Client/Server 行为：更新 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 和 POC 断言。
+- 修改 Runtime 数据文件或恢复规则：同步 [`@nexum/persistence`](nexum-persistence.zh-CN.md)、Session/Events 文档和持久化 POC。
 - 修改 Workbench 启动入口或端口：同步本页与 [`packages/nexum-test`](../../packages/nexum-test/README.md) 的启动说明。

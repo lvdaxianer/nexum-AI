@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/memory`
 
-[English](nexum-persistence-memory.md) · [简体中文](nexum-persistence-memory.zh-CN.md) · [日本語](nexum-persistence-memory.ja-JP.md) · [한국어](nexum-persistence-memory.ko-KR.md) · [Español](nexum-persistence-memory.es.md) · [Português (Brasil)](nexum-persistence-memory.pt-BR.md) · [繁體中文](nexum-persistence-memory.zh-TW.md)
+[English](nexum-persistence-memory.md) · 简体中文 · [日本語](nexum-persistence-memory.ja-JP.md) · [한국어](nexum-persistence-memory.ko-KR.md) · [Español](nexum-persistence-memory.es.md) · [Português (Brasil)](nexum-persistence-memory.pt-BR.md) · [繁體中文](nexum-persistence-memory.zh-TW.md)
 
 这是 `nexum-ai` 包中的进程内 Persistence 变体。用户安装 `nexum-ai` 后从 `nexum-ai/persistence/memory` 导入 `createMemoryPersistence`，不需要安装任何 `@nexum/*` 包。
 

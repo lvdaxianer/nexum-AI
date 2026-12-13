@@ -1,6 +1,6 @@
 # Nexum Runtime 运行流程
 
-[English](runtime-flow.md) · [简体中文](runtime-flow.zh-CN.md) · [日本語](runtime-flow.ja-JP.md) · [한국어](runtime-flow.ko-KR.md) · [Español](runtime-flow.es.md) · [Português (Brasil)](runtime-flow.pt-BR.md) · [繁體中文](runtime-flow.zh-TW.md)
+[English](runtime-flow.md) · 简体中文 · [日本語](runtime-flow.ja-JP.md) · [한국어](runtime-flow.ko-KR.md) · [Español](runtime-flow.es.md) · [Português (Brasil)](runtime-flow.pt-BR.md) · [繁體中文](runtime-flow.zh-TW.md)
 
 状态：现状基线
 
@@ -67,4 +67,4 @@ SSE 事件带有 `eventID`、`runID`、`sessionID`、`sequence` 和 `occurredAt`
 - Server 负责把内部失败映射为安全的错误响应，不把堆栈、内部路径或凭据返回给 Client。
 - 运行结束后，Surface 以 `session.completed`、`session.failed`、`session.cancelled` 或 `run.settled` 等协议事实更新状态。
 
-Question、Permission 和状态细节见后续 UI/能力文档；HTTP/SSE 请求契约见 [`apis/nexum.md`](../../apis/zh-CN/nexum.md)。
+Question、Permission 和状态细节见后续 UI/能力文档；HTTP/SSE 请求契约见 [`apis/nexum.md`](../../apis/nexum.zh-CN.md)。

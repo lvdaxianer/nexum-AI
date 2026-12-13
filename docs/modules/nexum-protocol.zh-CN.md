@@ -1,6 +1,6 @@
 # `nexum-ai/protocol`
 
-[English](nexum-protocol.md) · [简体中文](nexum-protocol.zh-CN.md) · [日本語](nexum-protocol.ja-JP.md) · [한국어](nexum-protocol.ko-KR.md) · [Español](nexum-protocol.es.md) · [Português (Brasil)](nexum-protocol.pt-BR.md) · [繁體中文](nexum-protocol.zh-TW.md)
+[English](nexum-protocol.md) · 简体中文 · [日本語](nexum-protocol.ja-JP.md) · [한국어](nexum-protocol.ko-KR.md) · [Español](nexum-protocol.es.md) · [Português (Brasil)](nexum-protocol.pt-BR.md) · [繁體中文](nexum-protocol.zh-TW.md)
 
 源码模块：`@nexum/protocol`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/protocol` 导入协议类型。
 
@@ -56,11 +56,11 @@ function handleEvent(event: NexumEvent) {
 }
 ```
 
-完整的 Envelope、SSE、事件顺序和恢复语义见 [`docs/ui/interaction-protocol.md`](../zh-CN/ui/interaction-protocol.md)、[`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 和 [`apis/nexum.md`](../../apis/zh-CN/nexum.md)。
+完整的 Envelope、SSE、事件顺序和恢复语义见 [`docs/ui/interaction-protocol.md`](../ui/interaction-protocol.zh-CN.md)、[`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 和 [`apis/nexum.md`](../../apis/nexum.zh-CN.md)。
 
 ## 依赖边界
 
-该包无运行时依赖。依赖方向保持为 Schema/Protocol 位于边界，不能反向依赖 Core、Application、Server 或 UI。模块边界总览见 [`docs/architecture/module-boundaries.md`](../zh-CN/architecture/module-boundaries.md)。
+该包无运行时依赖。依赖方向保持为 Schema/Protocol 位于边界，不能反向依赖 Core、Application、Server 或 UI。模块边界总览见 [`docs/architecture/module-boundaries.md`](../architecture/module-boundaries.zh-CN.md)。
 
 ## 能力映射
 
@@ -75,6 +75,6 @@ function handleEvent(event: NexumEvent) {
 
 ## 修改同步清单
 
-- 修改协议版本、Envelope 或事件字段：同步 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 与 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md)。
-- 修改 Permission/Question/Skill 字段：同步 [`docs/ui/permission.md`](../zh-CN/ui/permission.md)、[`docs/ui/question.md`](../zh-CN/ui/question.md) 和对应 API 章节。
-- 修改公共导出：检查 [`@nexum/client`](../zh-CN/modules/nexum-client.md)、[`@nexum/chat-surface`](../zh-CN/modules/nexum-chat-surface.md) 和协议测试。
+- 修改协议版本、Envelope 或事件字段：同步 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 与 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)。
+- 修改 Permission/Question/Skill 字段：同步 [`docs/ui/permission.md`](../ui/permission.zh-CN.md)、[`docs/ui/question.md`](../ui/question.zh-CN.md) 和对应 API 章节。
+- 修改公共导出：检查 [`@nexum/client`](nexum-client.zh-CN.md)、[`@nexum/chat-surface`](nexum-chat-surface.zh-CN.md) 和协议测试。

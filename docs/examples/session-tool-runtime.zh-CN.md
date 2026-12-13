@@ -1,6 +1,6 @@
 # Skill Session Tool：从声明到执行
 
-[English](session-tool-runtime.md) · [简体中文](session-tool-runtime.zh-CN.md) · [日本語](session-tool-runtime.ja-JP.md) · [한국어](session-tool-runtime.ko-KR.md) · [Español](session-tool-runtime.es.md) · [Português (Brasil)](session-tool-runtime.pt-BR.md) · [繁體中文](session-tool-runtime.zh-TW.md)
+[English](session-tool-runtime.md) · 简体中文 · [日本語](session-tool-runtime.ja-JP.md) · [한국어](session-tool-runtime.ko-KR.md) · [Español](session-tool-runtime.es.md) · [Português (Brasil)](session-tool-runtime.pt-BR.md) · [繁體中文](session-tool-runtime.zh-TW.md)
 
 这个案例回答两个边界问题：Skill 只声明“需要哪些 Tool”，Tool 的实现由宿主注册的 Provider 提供；Session 恢复时只恢复 binding 元数据，Provider 实现仍由当前进程重新注入。
 
@@ -92,6 +92,6 @@ Session binding 的当前元数据由 `NexumSessionToolBindingStore` 持久化�
 
 ## 相关入口
 
-- [Skill 能力](../zh-CN/capabilities/skills.md)
-- [Application 模块](../zh-CN/modules/nexum-application.md)
-- [Persistence 适配器](../zh-CN/modules/nexum-persistence.md)
+- [Skill 能力](../capabilities/skills.zh-CN.md)
+- [Application 模块](../modules/nexum-application.zh-CN.md)
+- [Persistence 适配器](../modules/nexum-persistence.zh-CN.md)

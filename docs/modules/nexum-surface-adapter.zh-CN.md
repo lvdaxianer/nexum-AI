@@ -1,6 +1,6 @@
 # `nexum-ai/surface-adapter`
 
-[English](nexum-surface-adapter.md) · [简体中文](nexum-surface-adapter.zh-CN.md) · [日本語](nexum-surface-adapter.ja-JP.md) · [한국어](nexum-surface-adapter.ko-KR.md) · [Español](nexum-surface-adapter.es.md) · [Português (Brasil)](nexum-surface-adapter.pt-BR.md) · [繁體中文](nexum-surface-adapter.zh-TW.md)
+[English](nexum-surface-adapter.md) · 简体中文 · [日本語](nexum-surface-adapter.ja-JP.md) · [한국어](nexum-surface-adapter.ko-KR.md) · [Español](nexum-surface-adapter.es.md) · [Português (Brasil)](nexum-surface-adapter.pt-BR.md) · [繁體中文](nexum-surface-adapter.zh-TW.md)
 
 源码模块：`@nexum/surface-adapter`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/surface-adapter` 导入聊天协议适配器。
 
@@ -57,7 +57,7 @@ for await (const event of adapter.subscribeEvents({ sessionID, afterSequence: st
 | Question   | `replyQuestion()`、`cancelQuestion()` | 提交问题答案或取消待回答问题                       |
 | 运行控制   | `cancelRun()`、`continueRun()`        | 取消当前运行、继续可恢复的运行                     |
 
-具体 URL、请求字段和响应状态见 [`apis/nexum.md`](../../apis/zh-CN/nexum.md)。
+具体 URL、请求字段和响应状态见 [`apis/nexum.md`](../../apis/nexum.zh-CN.md)。
 
 ## 错误归一化
 
@@ -65,16 +65,16 @@ for await (const event of adapter.subscribeEvents({ sessionID, afterSequence: st
 
 ## 依赖边界
 
-该包运行时只依赖 [`@nexum/client`](../zh-CN/modules/nexum-client.md)，被 [`@nexum/chat-surface`](../zh-CN/modules/nexum-chat-surface.md) 和 [`@nexum/cli`](../zh-CN/modules/nexum-cli.md) 消费。它不能依赖 Core、Application、Server 或具体 UI；聊天 Surface 不各自实现协议逻辑，统一复用本契约。
+该包运行时只依赖 [`@nexum/client`](nexum-client.zh-CN.md)，被 [`@nexum/chat-surface`](nexum-chat-surface.zh-CN.md) 和 [`@nexum/cli`](nexum-cli.zh-CN.md) 消费。它不能依赖 Core、Application、Server 或具体 UI；聊天 Surface 不各自实现协议逻辑，统一复用本契约。
 
 ## 能力映射
 
-- 事件订阅：承载 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 的事件序列与恢复游标（`afterSequence`），去重和投影由 Surface 负责。
-- Permission/Question：把 [`docs/ui/permission.md`](../zh-CN/ui/permission.md) 与 [`docs/ui/question.md`](../zh-CN/ui/question.md) 的用户决定映射为协议回复。
-- 交互协议：方法集对应 [`docs/ui/interaction-protocol.md`](../zh-CN/ui/interaction-protocol.md) 中聊天场景需要的请求/响应通道。
+- 事件订阅：承载 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 的事件序列与恢复游标（`afterSequence`），去重和投影由 Surface 负责。
+- Permission/Question：把 [`docs/ui/permission.md`](../ui/permission.zh-CN.md) 与 [`docs/ui/question.md`](../ui/question.zh-CN.md) 的用户决定映射为协议回复。
+- 交互协议：方法集对应 [`docs/ui/interaction-protocol.md`](../ui/interaction-protocol.zh-CN.md) 中聊天场景需要的请求/响应通道。
 
 ## 修改同步清单
 
-- 增加或修改适配方法：同步 `CHAT_PROTOCOL_METHODS`、`@nexum/chat-surface` 的 re-export、[`@nexum/cli`](../zh-CN/modules/nexum-cli.md) 的消费点和契约测试。
-- 修改错误归一化：同步 [`docs/ui/states.md`](../zh-CN/ui/states.md) 的错误/恢复状态说明和两个消费包的测试。
-- 修改事件订阅参数：同步 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 和 [`apis/nexum.md`](../../apis/zh-CN/nexum.md)。
+- 增加或修改适配方法：同步 `CHAT_PROTOCOL_METHODS`、`@nexum/chat-surface` 的 re-export、[`@nexum/cli`](nexum-cli.zh-CN.md) 的消费点和契约测试。
+- 修改错误归一化：同步 [`docs/ui/states.md`](../ui/states.zh-CN.md) 的错误/恢复状态说明和两个消费包的测试。
+- 修改事件订阅参数：同步 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 和 [`apis/nexum.md`](../../apis/nexum.zh-CN.md)。

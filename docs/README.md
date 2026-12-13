@@ -7,7 +7,7 @@ not need to understand the source tree first: choose a goal, follow one
 composition example, and open the linked module or protocol reference when you
 need its parameters.
 
-The English pages are the default public entry. The [Chinese mirror](zh-CN/README.md)
+The English pages are the default public entry. The [Chinese mirror](README.zh-CN.md)
 contains the same learning path and API details.
 
 ## Start here

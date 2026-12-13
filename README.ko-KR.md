@@ -168,13 +168,13 @@ Nexum은 이 요소들을 독립적으로 이해하고 교체할 수 있도록 �
 
 | 분류 | 바로가기 링크 |
 | --- | --- |
-| **시작하기** | [빠른 시작 가이드(영문)](QUICKSTART.md) · [구성 예시 모음](docs/zh-CN/examples/README.md) · [풀스택 채팅 예시](docs/zh-CN/examples/full-stack-chat.md) |
-| **모델과 도구** | [모델과 런타임](docs/zh-CN/capabilities/model-runtime.md) · [모델 어댑터](docs/zh-CN/capabilities/model-adapters.md) · [로컬 JS 함수 호출](docs/zh-CN/capabilities/local-functions.md) · [외부 통합](docs/zh-CN/capabilities/integrations.md) |
-| **Agent 핵심 기능** | [Session](docs/zh-CN/capabilities/session.md) · [이벤트와 SSE](docs/zh-CN/capabilities/events.md) · [컨텍스트와 기록](docs/zh-CN/capabilities/context-and-history.md) · [Skills](docs/zh-CN/capabilities/skills.md) · [MCP 수명 주기](docs/zh-CN/capabilities/mcp.md) |
-| **확장과 웹 액세스** | [Plugin 통합 가이드](docs/zh-CN/capabilities/plugin-integration.md) · [Plugin 기능 레퍼런스(영문)](docs/capabilities/plugins.md) · [선택형 웹 검색(영문)](QUICKSTART.md#optional-web-access) |
-| **UI와 인터랙션** | [UI 인터랙션 프로토콜](docs/zh-CN/ui/interaction-protocol.md) · [Permission](docs/zh-CN/ui/permission.md) · [Question](docs/zh-CN/ui/question.md) · [UI 상태와 안정성](docs/zh-CN/ui/states.md) · [스타일과 테마](docs/zh-CN/ui/theming.md) |
-| **패키지와 API 레퍼런스** | [모듈 API 색인](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Runtime API 안내](apis/README.ko-KR.md)（[전체 명세](apis/nexum.md)） |
-| **아키텍처** | [모듈 경계](docs/zh-CN/architecture/module-boundaries.md) · [런타임 흐름](docs/zh-CN/architecture/runtime-flow.md) |
+| **시작하기** | [빠른 시작 가이드(영문)](QUICKSTART.md) · [구성 예시 모음](docs/examples/README.zh-CN.md) · [풀스택 채팅 예시](docs/examples/full-stack-chat.zh-CN.md) |
+| **모델과 도구** | [모델과 런타임](docs/capabilities/model-runtime.zh-CN.md) · [모델 어댑터](docs/capabilities/model-adapters.zh-CN.md) · [로컬 JS 함수 호출](docs/capabilities/local-functions.zh-CN.md) · [외부 통합](docs/capabilities/integrations.zh-CN.md) |
+| **Agent 핵심 기능** | [Session](docs/capabilities/session.zh-CN.md) · [이벤트와 SSE](docs/capabilities/events.zh-CN.md) · [컨텍스트와 기록](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP 수명 주기](docs/capabilities/mcp.zh-CN.md) |
+| **확장과 웹 액세스** | [Plugin 통합 가이드](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 기능 레퍼런스(영문)](docs/capabilities/plugins.md) · [선택형 웹 검색(영문)](QUICKSTART.md#optional-web-access) |
+| **UI와 인터랙션** | [UI 인터랙션 프로토콜](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 상태와 안정성](docs/ui/states.zh-CN.md) · [스타일과 테마](docs/ui/theming.zh-CN.md) |
+| **패키지와 API 레퍼런스** | [모듈 API 색인](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 안내](apis/README.ko-KR.md)（[전체 명세](apis/nexum.md)） |
+| **아키텍처** | [모듈 경계](docs/architecture/module-boundaries.zh-CN.md) · [런타임 흐름](docs/architecture/runtime-flow.zh-CN.md) |
 
 기능 문서는 중국어(간체) 또는 영어 미러를 제공합니다. 각 페이지 상단의 언어 링크로 전환할 수 있습니다.
 

@@ -1,6 +1,6 @@
 # `nexum-ai/client`
 
-[English](nexum-client.md) · [简体中文](nexum-client.zh-CN.md) · [日本語](nexum-client.ja-JP.md) · [한국어](nexum-client.ko-KR.md) · [Español](nexum-client.es.md) · [Português (Brasil)](nexum-client.pt-BR.md) · [繁體中文](nexum-client.zh-TW.md)
+[English](nexum-client.md) · 简体中文 · [日本語](nexum-client.ja-JP.md) · [한국어](nexum-client.ko-KR.md) · [Español](nexum-client.es.md) · [Português (Brasil)](nexum-client.pt-BR.md) · [繁體中文](nexum-client.zh-TW.md)
 
 源码模块：`@nexum/client`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/client` 导入。
 
@@ -121,7 +121,7 @@ if (selectedSessionID) {
 | Skill             | `experimental.nexum.skill.list/detail/register/registerMany/update/refresh/validate/unregister/remove()` | 管理全局 Skill；`registerMany` 最多接收 64 项 |
 | Session Skill     | `experimental.nexum.session.skills.list/add/addMany/enable/update/disable()` | 管理当前 Session 的 binding 和私有源 |
 
-具体 URL、请求字段和响应状态见 [`apis/nexum.md`](../../apis/zh-CN/nexum.md)。
+具体 URL、请求字段和响应状态见 [`apis/nexum.md`](../../apis/nexum.zh-CN.md)。
 
 ## 请求与错误行为
 
@@ -146,17 +146,17 @@ try {
 
 ## 依赖边界
 
-Client 运行时只依赖 [`@nexum/protocol`](../zh-CN/modules/nexum-protocol.md)，不能依赖 Core、Application、Server 或 UI。它是浏览器、Node/Bun 和 ChatSurface 之间的协议适配层。
+Client 运行时只依赖 [`@nexum/protocol`](nexum-protocol.zh-CN.md)，不能依赖 Core、Application、Server 或 UI。它是浏览器、Node/Bun 和 ChatSurface 之间的协议适配层。
 
 ## 能力映射
 
-- HTTP JSON：提供 [`docs/ui/interaction-protocol.md`](../zh-CN/ui/interaction-protocol.md) 中的请求/响应通道。
-- SSE：提供 [`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 中的事件序列和恢复游标。
-- Session：被 [`@nexum/chat-surface`](../zh-CN/modules/nexum-chat-surface.md) 默认适配器使用。
+- HTTP JSON：提供 [`docs/ui/interaction-protocol.md`](../ui/interaction-protocol.zh-CN.md) 中的请求/响应通道。
+- SSE：提供 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 中的事件序列和恢复游标。
+- Session：被 [`@nexum/chat-surface`](nexum-chat-surface.zh-CN.md) 默认适配器使用。
 - Skill/Permission/Question：把待处理项和用户回复映射到 API，不在客户端本地决定业务结果。
 
 ## 修改同步清单
 
-- 增加或修改方法：同步 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 的路由表、请求示例和错误说明。
-- 修改 Envelope/SSE 解析：同步 [`@nexum/protocol`](../zh-CN/modules/nexum-protocol.md)、[`docs/capabilities/events.md`](../zh-CN/capabilities/events.md) 和 ChatSurface 适配器。
-- 修改错误码或请求头：同步 [`docs/ui/states.md`](../zh-CN/ui/states.md) 的错误/恢复状态说明，并运行 Client 测试。
+- 增加或修改方法：同步 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 的路由表、请求示例和错误说明。
+- 修改 Envelope/SSE 解析：同步 [`@nexum/protocol`](nexum-protocol.zh-CN.md)、[`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 和 ChatSurface 适配器。
+- 修改错误码或请求头：同步 [`docs/ui/states.md`](../ui/states.zh-CN.md) 的错误/恢复状态说明，并运行 Client 测试。
