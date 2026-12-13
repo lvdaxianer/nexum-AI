@@ -4,6 +4,36 @@
 
 import type { NexumModelProtocolID } from "./model-protocol.js"
 
+/**
+ * 模型适配器的稳定标识。
+ */
+export type NexumModelAdapterID = string
+
+/**
+ * 模型预设的稳定标识。
+ */
+export type NexumModelPresetID = string
+
+/**
+ * 模型生成能力的标准类型。
+ */
+export type NexumModelType = "text-generation" | "multimodal-generation"
+
+/**
+ * 模型输入和输出使用的标准模态。
+ */
+export type NexumModelModality = "text" | "image" | "audio" | "file"
+
+/**
+ * 模型输入使用的标准模态。
+ */
+export type NexumModelInputModality = NexumModelModality
+
+/**
+ * 模型输出使用的标准模态。
+ */
+export type NexumModelOutputModality = NexumModelModality
+
 /** 模型请求失败的稳定错误码。 */
 export type NexumModelErrorCode =
   | "not_configured"
@@ -17,7 +47,7 @@ export type NexumModelErrorCode =
   | "context_overflow"
   | "invalid_response"
 
-/** Provider/model 可以安全展示给调用方的能力。 */
+/** 模型能力集合；新增能力必须保持公共契约兼容。 */
 export type NexumModelCapability = "text" | "reasoning" | "tool_calling" | "vision" | "streaming"
 
 /**
@@ -64,6 +94,23 @@ export interface NexumModelDescriptor {
   readonly contextWindow?: number
   readonly maxOutputTokens?: number
   readonly pricing?: NexumModelPricing
+}
+
+/**
+ * 模型适配器可公开发现的安全预设，不包含任何凭据或鉴权字段。
+ */
+export interface NexumModelPreset {
+  readonly id: NexumModelPresetID
+  readonly adapterID: NexumModelAdapterID
+  readonly protocol: NexumModelProtocolID
+  readonly baseUrl: string
+  readonly model: string
+  readonly modelType: NexumModelType
+  readonly inputModalities: readonly NexumModelInputModality[]
+  readonly outputModalities: readonly NexumModelOutputModality[]
+  readonly capabilities: readonly NexumModelCapability[]
+  readonly credentialRequired: boolean
+  readonly displayName?: string
 }
 
 /** Provider 目录中的安全 Provider 描述。 */
