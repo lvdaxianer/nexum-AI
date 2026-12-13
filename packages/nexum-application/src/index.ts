@@ -819,7 +819,8 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
       const definition = await config.getById(snapshot.modelID)
       const protocol = snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL
       const digestMatches = definition !== undefined && (modelConfigDigest(definition) === snapshot.configDigest
-        || legacyModelConfigDigest(definition) === snapshot.configDigest)
+        || previousModelConfigDigest(definition) === snapshot.configDigest
+        || (snapshot.protocol === undefined && legacyModelConfigDigest(definition) === snapshot.configDigest))
       const identityMatches = definition !== undefined
         && (snapshot.adapterID === undefined || snapshot.adapterID === (definition.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID))
         && (snapshot.presetID === undefined || snapshot.presetID === (definition.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID))
@@ -855,6 +856,24 @@ function modelConfigDigest(definition: {
     modelType: definition.modelType ?? (definition.kind === "multimodal" ? "multimodal-generation" : "text-generation"),
     inputModalities: [...inputModalities].sort(),
     outputModalities: [...outputModalities].sort(),
+    capabilities: [...definition.capabilities].sort(),
+    baseUrl: definition.baseUrl,
+    model: definition.model,
+  })).digest("hex")}`
+}
+
+function previousModelConfigDigest(definition: {
+  readonly id: string
+  readonly kind: string
+  readonly capabilities: readonly string[]
+  readonly protocol: string
+  readonly baseUrl: string
+  readonly model: string
+}): string {
+  return `sha256:${createHash("sha256").update(JSON.stringify({
+    id: definition.id,
+    protocol: definition.protocol,
+    kind: definition.kind,
     capabilities: [...definition.capabilities].sort(),
     baseUrl: definition.baseUrl,
     model: definition.model,

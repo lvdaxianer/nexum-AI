@@ -35,6 +35,7 @@ test("stores one safe OpenAI-compatible model configuration", async () => {
   expect(await store.get()).toEqual(saved)
   expect(await store.list()).toEqual([
     {
+      ...saved,
       id: "default",
       kind: "llm",
       adapterID: "default",
@@ -43,7 +44,6 @@ test("stores one safe OpenAI-compatible model configuration", async () => {
       inputModalities: ["text"],
       outputModalities: ["text"],
       capabilities: ["text", "streaming", "tool_calling"],
-      ...saved,
     },
   ])
 })

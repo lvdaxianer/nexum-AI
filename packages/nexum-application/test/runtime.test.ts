@@ -472,6 +472,7 @@ test("captures model identity metadata and invalidates a snapshot after digest c
   })
   const snapshots = createNexumModelSnapshotPort(modelConfig)
   const snapshot = await snapshots.capture()
+  expect(snapshot).toBeDefined()
 
   expect(snapshot).toEqual({
     modelID: "default",
@@ -487,7 +488,7 @@ test("captures model identity metadata and invalidates a snapshot after digest c
   })
   expect(JSON.stringify(snapshot)).not.toContain("snapshot-secret")
   const legacySnapshot = {
-    ...snapshot,
+    ...snapshot!,
     configDigest: `sha256:${createHash("sha256").update(JSON.stringify({
       id: "default",
       protocol: "chat-completions",
