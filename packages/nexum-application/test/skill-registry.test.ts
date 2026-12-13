@@ -158,6 +158,23 @@ test("cleans stale Session Skill metadata after the managed directory is removed
   await rm(sourceRoot, { recursive: true, force: true })
 })
 
+test("does not return an invalid Session Skill package after its directory is removed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-get-stale-"))
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-session-get-input-"))
+  const sourceDirectory = join(sourceRoot, "review")
+  await mkdir(sourceDirectory)
+  await writeFile(join(sourceDirectory, "SKILL.md"), "---\nname: review\ndescription: review\n---\nReview")
+  const registry = createNexumSkillRegistry({ skillRoot: root })
+  const owner = { namespace: "session" as const, sessionID: "session-get-stale" }
+
+  await registry.registerFor?.(owner, { name: "review", path: sourceDirectory })
+  await rm(join(root, ".nexum", "sessions", owner.sessionID, "skills", "review"), { recursive: true, force: true })
+
+  await expect(registry.getFor?.(owner, "review")).resolves.toBeUndefined()
+  await rm(root, { recursive: true, force: true })
+  await rm(sourceRoot, { recursive: true, force: true })
+})
+
 test("copies Session Skill sources into an independent target Session", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-managed-fork-skills-"))
   const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-fork-skill-source-"))

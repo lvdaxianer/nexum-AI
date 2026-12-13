@@ -1,5 +1,5 @@
 import type { PermissionPort, ToolRequest } from "./index.js"
-import type { NexumSessionSkillBinding, NexumSkillNamespace, NexumSkillOwner, NexumSkillRegistry, NexumSkillSummary, NexumSkillToolDeclaration } from "./skill-registry.js"
+import type { NexumSessionSkillBinding, NexumSkillNamespace, NexumSkillOwner, NexumSkillPackage, NexumSkillRegistry, NexumSkillSummary, NexumSkillToolDeclaration } from "./skill-registry.js"
 
 /** Skill mention 在原始用户输入中的位置。 */
 export interface NexumSkillMention {
@@ -245,11 +245,28 @@ async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAtt
   return {
     id: skill.id,
     name: skill.name,
-    text: await skill.read(SKILL_INSTRUCTION_FILE),
+    text: await readSkillInstruction(skill, id),
     digest: skill.digest,
     toolDeclarations: skill.toolDeclarations ?? [],
     source: input.source,
     mention: input.mention,
+  }
+}
+
+/**
+ * 读取 Skill 主说明，并将文件竞态转换为稳定的不可用错误。
+ *
+ * @param skill - 已通过 Registry 和权限校验的 Skill 包
+ * @param skillID - Skill 稳定标识
+ * @returns 主说明文本
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+async function readSkillInstruction(skill: NexumSkillPackage, skillID: string): Promise<string> {
+  try {
+    return await skill.read(SKILL_INSTRUCTION_FILE)
+  } catch {
+    throw new NexumSkillInvocationError("skill_not_ready", `Skill 不可读取: ${skillID}`, skillID)
   }
 }
 

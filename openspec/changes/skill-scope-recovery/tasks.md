@@ -6,8 +6,8 @@
 
 ## 2. 失效 Session Skill 的刷新与读取保护
 
-- [ ] 2.1 完成 Registry owned 查询、Session reconcile 刷新和 Core `SKILL.md` 读取错误归一化；通过 Registry、Session runtime、Core 的 RED/GREEN 回归测试验证删除或损坏的 Session Skill 不阻断普通 Prompt，且不泄漏底层异常。
-- [ ] 2.2 对两个任务的完整变更运行 `bun run check`，运行受影响包测试，执行 OpenSpec 严格校验，并完成代码审查、计划一致性审计和最终运行时回归检查。
+- [x] 2.1 完成 Registry owned 查询、Session reconcile 刷新和 Core `SKILL.md` 读取错误归一化；通过 Registry、Session runtime、Core 的 RED/GREEN 回归测试验证删除或损坏的 Session Skill 不阻断普通 Prompt，且不泄漏底层异常。
+- [x] 2.2 对两个任务的完整变更运行 `bun run check`，运行受影响包测试，执行 OpenSpec 严格校验，并完成代码审查、计划一致性审计和最终运行时回归检查。
 
 ## Workflow follow-up
 

@@ -72,6 +72,40 @@ test("reconciles Skill digest and marks missing or invalid Skills unavailable", 
   expect(await runtime.reconcile("session-a")).toMatchObject([{ skillID: "review", skillDigest: "digest-review", status: "unavailable" }])
 })
 
+test("refreshes owned Session sources before reconciling enabled bindings", async () => {
+  const store = createInMemorySessionSkillBindingStore()
+  let available = true
+  let refreshCount = 0
+  const summary = {
+    id: "review",
+    name: "review",
+    description: "review skill",
+    digest: "digest-review",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready" as const,
+    diagnostics: [],
+    namespace: "session" as const,
+    sessionID: "session-a",
+  }
+  const registry: NexumSkillRegistry = {
+    async list() { return [] },
+    async listFor() { return available ? [summary] : [] },
+    async get() { return undefined },
+    async register() { return summary },
+    async refresh() {},
+    async refreshFor() { refreshCount += 1; available = false },
+    async unregister() {},
+    async remove() {},
+  }
+  const runtime = createNexumSessionSkillRuntime({ registry, store, permission: { async evaluate() { return "allow" } } })
+
+  await store.replace("session-a", [{ sessionID: "session-a", skillID: "review", skillDigest: "digest-review", status: "enabled", updatedAt: "2026-12-05T00:00:00.000Z" }])
+
+  expect(await runtime.reconcile("session-a")).toMatchObject([{ skillID: "review", status: "unavailable" }])
+  expect(refreshCount).toBe(1)
+})
+
 test("adds a private Skill source and binds it with Session ownership", async () => {
   const registry = registryFor()
   const runtime = createNexumSessionSkillRuntime({
