@@ -23,7 +23,14 @@
 
 ### Requirement: Adapter modules SHALL publish safe model presets
 
-Adapter 模块 SHALL 提供可发现的 Preset 元数据，至少包含稳定标识、Protocol、地址、模型名、模型类型、输入输出模态、能力和凭证要求；Preset 不得包含凭证值。
+Adapter 模块 SHALL 提供可发现的 Preset 元数据，至少包含稳定标识、Protocol、地址、模型名、模型类型、输入输出模态、能力和凭证要求；Preset 不得包含凭证值。第一批官方 Adapter SHALL 包含 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、Mistral 和 Gemini profile。
+
+#### Scenario: List the first official adapter batch
+
+- **WHEN** Runtime 注册官方 Adapter Registry
+- **THEN** 调用方可以通过现有 Integration subpath 发现第一批官方 Provider Adapter 和模型 preset
+- **AND** 每个 preset 暴露地址、模型、协议、类型、模态、能力和 credentialRequired 元数据
+- **AND** preset 不包含 API Key、Authorization header 值或 secret 内容
 
 #### Scenario: List an official preset
 
