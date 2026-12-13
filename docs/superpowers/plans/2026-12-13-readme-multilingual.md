@@ -21,7 +21,7 @@
 - Create: `README.pt-BR.md`
 - Create: `README.zh-TW.md`
 
-- [ ] **Step 1: 定义七语种文件映射**
+- [x] **Step 1: 定义七语种文件映射**
 
   使用以下固定映射，所有 README 顶部都必须包含这七个入口：
 
@@ -35,11 +35,11 @@
   繁體中文 -> README.zh-TW.md
   ```
 
-- [ ] **Step 2: 为现有 README 补齐导航**
+- [x] **Step 2: 为现有 README 补齐导航**
 
   在 `README.md` 和 `README.zh-CN.md` 的现有语言入口前，加入其余五个语言链接；保留原有 npm、Documentation/文档中心和 Quick start/快速上手链接。
 
-- [ ] **Step 3: 为新增 README 写入导航和完整翻译**
+- [x] **Step 3: 为新增 README 写入导航和完整翻译**
 
   每个新增文件的第一段使用对应本地语言名称作为当前语言的纯文本，并链接到另外六个文件；导航之后保留 npm、详细文档和快速上手入口。
 
@@ -54,15 +54,15 @@
 - Modify: `README.pt-BR.md`
 - Modify: `README.zh-TW.md`
 
-- [ ] **Step 1: 保留不可翻译标识**
+- [x] **Step 1: 保留不可翻译标识**
 
   原样保留 `nexum-ai`、`Nexum`、`ChatSurface`、`Session`、`Core`、`Protocol`、`MCP`、`SSE`、Bun 版本、命令、代码块、API 路径和表格中的技术名称。
 
-- [ ] **Step 2: 翻译全部用户可读章节**
+- [x] **Step 2: 翻译全部用户可读章节**
 
   为每种语言覆盖英文 README 中的标题、定位介绍、Highlights、Why Nexum、能力分节、竞品对比、Quick start、问题/能力说明、模块划分、文档、项目状态和 License；不删除限制、Beta 状态或竞品对比信息。
 
-- [ ] **Step 3: 复用现有媒体与详细文档**
+- [x] **Step 3: 复用现有媒体与详细文档**
 
   图片和 GIF 继续使用 `docs/assets/readme/` 的现有路径，仅翻译 alt 文本。由于本次不创建 Quick Start/docs 本地化文件，所有新增版本的详细资料链接指向现有英文 `QUICKSTART.md`、`docs/README.md` 和 `apis/README.md` 等有效目标。
 
@@ -72,7 +72,7 @@
 - Test: repository-local shell checks and `bun run verify:docs`
 - Modify: `openspec/changes/readme-multilingual/tasks.md`
 
-- [ ] **Step 1: 检查七个 README 与导航**
+- [x] **Step 1: 检查七个 README 与导航**
 
   运行：
 
@@ -83,15 +83,15 @@
 
   预期：七个文件全部存在，且每个文件都能找到七个 README 文件名。
 
-- [ ] **Step 2: 检查 Markdown 相对链接和图片路径**
+- [x] **Step 2: 检查 Markdown 相对链接和图片路径**
 
   用仓库已有文档验证脚本检查 README 中的本地相对链接和媒体目标，确认没有新增断链。
 
-- [ ] **Step 3: 运行仓库文档验证**
+- [x] **Step 3: 运行仓库文档验证**
 
   在任务工作区执行 `bun run verify:docs`；若验证覆盖范围超出 README 且暴露既有问题，记录原始输出并区分本次变更造成的问题。
 
-- [ ] **Step 4: 更新 OpenSpec 任务并审查 diff**
+- [x] **Step 4: 更新 OpenSpec 任务并审查 diff**
 
   将 `openspec/changes/readme-multilingual/tasks.md` 中已完成项标记为 `[x]`，运行 `git diff --check`、`git status --short` 和敏感信息检查，确认只包含计划内的 README、设计、计划和 OpenSpec 文件。
 
