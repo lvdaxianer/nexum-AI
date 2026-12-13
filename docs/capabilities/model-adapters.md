@@ -25,12 +25,21 @@ separate adapter npm package.
 
 The current official profiles are:
 
-| Provider | Adapter | Protocol | Authentication | Built-in models |
-| --- | --- | --- | --- | --- |
-| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`, `gpt-6.2-sol` |
-| Anthropic / Claude | `anthropic` | Messages | `x-api-key` plus `anthropic-version` | `claude-opus-5-5`, `claude-sonnet-5-5` |
-| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `deepseek-flash`, `deepseek-v4-pro` |
-| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`, `kimi-k3` |
+| Provider | Adapter | Protocol | Authentication | Default endpoint | Built-in models |
+| --- | --- | --- | --- | --- | --- |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `https://api.openai.com/v1` | `gpt-6.3-astra`, `gpt-6.2-sol` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` plus `anthropic-version` | `https://api.anthropic.com` | `claude-opus-5-5`, `claude-sonnet-5-5` |
+| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `https://api.deepseek.com` | `deepseek-flash`, `deepseek-v4-pro` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `https://api.moonshot.cn/v1` | `kimi-k2.6`, `kimi-k3` |
+| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen4-max`, `qwen3.7-plus`, `qwen3.8-flash` |
+| Zhipu / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash` |
+| MiniMax | `minimax` | Chat Completions | `Authorization: Bearer` | `https://api.minimaxi.com/v1` | `MiniMax-M4`, `MiniMax-M3.1-Flash`, `MiniMax-M3`, `MiniMax-M2.5` |
+| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `https://api.mistral.ai/v1` | `mistral-large-4-0`, `mistral-small-2603`, `mistral-medium-3-5`, `magistral-small-latest` |
+| Google Gemini | `gemini` | Chat Completions | `Authorization: Bearer` | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview` |
+
+This first batch provides 9 official Provider profiles and 27 built-in model
+presets. The catalog is the source of truth for the exact model ID and
+capability metadata.
 
 The built-in model metadata is also available through the safe Provider
 Catalog. Each model declares its `modelType`, input/output modalities, and
@@ -43,6 +52,13 @@ capabilities:
 | DeepSeek Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
 | DeepSeek V4 Pro | `text-generation` | text | text | text, reasoning, tool calling, streaming |
 | Kimi K2.6 / Kimi K3 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| Qwen 4 Max / 3.7 Plus / 3.8 Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| GLM 5.4 / 5.3 Flash | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| GLM 5.3 | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| MiniMax M4 / M3.1 Flash / M3 / M2.5 | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| Mistral Large 4 / Small 4 | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
+| Mistral Medium 3.5 / Magistral Small | `text-generation` | text | text | text, reasoning, tool calling, streaming |
+| Gemini 3.8 Flash / 3.7 Flash / 3.5 Flash / 3.5 Flash-Lite / 3.1 Pro | `multimodal-generation` | text, image | text | text, reasoning, tool calling, vision, streaming |
 
 Use the catalog as the runtime source of truth when building a model picker.
 Built-in entries are marked `presetSource: "built-in"`. A local configuration
@@ -64,7 +80,7 @@ const adapters = createNexumOfficialModelAdapterRegistry({
 })
 
 console.log(adapters.list())
-// ["default", "openai", "anthropic", "deepseek", "moonshot"]
+// ["default", "openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"]
 console.log(listNexumOfficialProviderProfiles())
 ```
 
@@ -134,7 +150,7 @@ Choose the protocol based on the upstream wire contract:
 
 | Protocol | Expected upstream shape | Typical use |
 | --- | --- | --- |
-| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible gateways and Kimi |
+| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible gateways, Kimi, Qwen, GLM, MiniMax, Mistral, and Gemini's compatibility endpoint |
 | `messages` | Anthropic-style `/v1/messages` | Claude-compatible services |
 | `responses` | Responses-style `/responses` | OpenAI Responses-compatible services |
 

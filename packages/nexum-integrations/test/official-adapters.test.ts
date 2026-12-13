@@ -10,9 +10,47 @@ test("registers the official adapters through the model-adapters runtime", () =>
   const protocolRegistry = createNexumIntegrationProtocolRegistry()
   const registry = createNexumOfficialModelAdapterRegistry({ protocolRegistry })
 
-  expect(registry.list()).toEqual(["default", "openai", "anthropic", "deepseek", "moonshot"])
+  expect(registry.list()).toEqual(["default", "openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"])
   expect(registry.resolve("openai").presets.map((preset) => preset.id)).toContain("openai-gpt-6.3-astra")
   expect(registry.resolve("anthropic").presets.map((preset) => preset.protocol)).toEqual(["messages", "messages"])
+})
+
+test("publishes the first official model batch with safe metadata", () => {
+  const registry = createNexumOfficialModelAdapterRegistry({ protocolRegistry: createNexumIntegrationProtocolRegistry() })
+  const expectedPresetIDs = [
+    "qwen-qwen4-max",
+    "qwen-qwen3.7-plus",
+    "qwen-qwen3.8-flash",
+    "glm-glm-5.4",
+    "glm-glm-5.3",
+    "glm-glm-5.3-flash",
+    "minimax-minimax-m4",
+    "minimax-minimax-m3.1-flash",
+    "minimax-minimax-m3",
+    "minimax-minimax-m2.5",
+    "mistral-mistral-large-4-0",
+    "mistral-mistral-small-2603",
+    "mistral-mistral-medium-3-5",
+    "mistral-magistral-small-latest",
+    "gemini-gemini-3.8-flash",
+    "gemini-gemini-3.7-flash",
+    "gemini-gemini-3.5-flash",
+    "gemini-gemini-3.5-flash-lite",
+    "gemini-gemini-3.1-pro-preview",
+  ]
+  const presets = ["qwen", "glm", "minimax", "mistral", "gemini"].flatMap((adapterID) => registry.resolve(adapterID).presets)
+
+  expect(presets.map((preset) => preset.id)).toEqual(expectedPresetIDs)
+  expect(presets.every((preset) => preset.protocol === "chat-completions")).toBe(true)
+  expect(presets.every((preset) => preset.credentialRequired && preset.outputModalities.includes("text"))).toBe(true)
+  expect(presets.filter((preset) => preset.modelType === "multimodal-generation").length).toBeGreaterThan(0)
+  expect(Object.fromEntries(["qwen", "glm", "minimax", "mistral", "gemini"].map((adapterID) => [adapterID, registry.resolve(adapterID).presets[0]?.baseUrl]))).toEqual({
+    qwen: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    glm: "https://open.bigmodel.cn/api/paas/v4",
+    minimax: "https://api.minimaxi.com/v1",
+    mistral: "https://api.mistral.ai/v1",
+    gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+  })
 })
 
 test("does not call upstream when an official preset has no credential", async () => {

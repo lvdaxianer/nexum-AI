@@ -66,8 +66,27 @@ test("publishes official presets before credentials are configured", async () =>
   const config = createNexumModelConfigStore()
   const catalog = await createNexumOfficialProviderCatalog({ config }).list()
 
-  expect(catalog.providers.map((provider) => provider.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot"])
+  expect(catalog.providers.map((provider) => provider.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"])
   expect(catalog.providers.flatMap((provider) => provider.models).map((model) => model.presetSource)).toEqual([
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
+    "built-in",
     "built-in",
     "built-in",
     "built-in",
