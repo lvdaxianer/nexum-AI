@@ -8,12 +8,13 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
-import { NexumModelConfigError } from "@nexum/core"
+import { NEXUM_DEFAULT_MODEL_PROTOCOL, NexumModelConfigError } from "@nexum/core"
 import type {
   NexumModelCapability,
   NexumModelConfig,
   NexumModelConfigInput,
   NexumModelConfigStore,
+  NexumModelProtocolID,
 } from "@nexum/core"
 
 export interface FileModelConfigStoreOptions {
@@ -26,6 +27,7 @@ export interface NexumStoredModelDefinition {
   readonly id: string
   readonly kind: NexumStoredModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credential?: string
@@ -36,6 +38,7 @@ export interface NexumModelDefinitionInput {
   readonly id: string
   readonly kind: NexumStoredModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credential?: string
@@ -46,6 +49,7 @@ export interface NexumModelDefinition {
   readonly id: string
   readonly kind: NexumStoredModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credentialConfigured: boolean
@@ -123,6 +127,7 @@ export function createNexumModelDefinition(input: NexumModelDefinitionInput): Ne
   const id = validateModelID(input.id)
   const kind = validateModelKind(input.kind)
   const capabilities = validateCapabilities(input.capabilities)
+  const protocol = validateModelProtocol(input.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL)
   const baseUrl = validateBaseUrl(input.baseUrl)
   const model = validateModelName(input.model)
   const credential = validateCredential(input.credential, input.credentialRef)
@@ -130,6 +135,7 @@ export function createNexumModelDefinition(input: NexumModelDefinitionInput): Ne
     id,
     kind,
     capabilities,
+    protocol,
     baseUrl,
     model,
     ...(credential.credential !== undefined ? { credential: credential.credential } : {}),
@@ -147,6 +153,7 @@ export function updateNexumModelConfig(
     id: input.id ?? current?.id ?? DEFAULT_MODEL_ID,
     kind: input.kind ?? current?.kind ?? "llm",
     capabilities: input.capabilities ?? current?.capabilities ?? ["text", "streaming", "tool_calling"],
+    protocol: input.protocol ?? current?.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
   })
   const next = upsertState(state, definition, true)
   return { state: next, config: toLegacyConfig(definition) }
@@ -175,6 +182,7 @@ export function toSafeDefinition(model: NexumStoredModelDefinition): NexumModelD
     id: model.id,
     kind: model.kind,
     capabilities: [...model.capabilities],
+    protocol: model.protocol,
     baseUrl: model.baseUrl,
     model: model.model,
     credentialConfigured: model.credential !== undefined || model.credentialRef !== undefined,
@@ -184,6 +192,7 @@ export function toSafeDefinition(model: NexumStoredModelDefinition): NexumModelD
 
 export function toLegacyConfig(model: NexumStoredModelDefinition): NexumModelConfig {
   return {
+    protocol: model.protocol,
     baseUrl: model.baseUrl,
     model: model.model,
     credentialConfigured: model.credential !== undefined || model.credentialRef !== undefined,
@@ -213,6 +222,7 @@ export function serializeNexumModelConfigState(state: NexumModelConfigState): St
       id: model.id,
       kind: model.kind,
       capabilities: [...model.capabilities],
+      protocol: model.protocol,
       baseUrl: model.baseUrl,
       model: model.model,
       ...(model.credential !== undefined ? { credential: model.credential } : {}),
@@ -309,6 +319,12 @@ function validateModelKind(value: NexumStoredModelKind): NexumStoredModelKind {
   return value
 }
 
+function validateModelProtocol(value: NexumModelProtocolID): NexumModelProtocolID {
+  const protocol = value.trim()
+  if (!protocol) throw new NexumModelConfigError("invalid_protocol", "模型协议不能为空")
+  return protocol
+}
+
 function validateCapabilities(value: readonly NexumModelCapability[]): readonly NexumModelCapability[] {
   const capabilities = [...new Set(value)]
   if (capabilities.length === 0) throw new NexumModelConfigError("invalid_capabilities", "模型至少需要一个能力")
@@ -386,6 +402,7 @@ function createV1State(value: StoredV1ModelConfig): NexumModelConfigState {
     id: DEFAULT_MODEL_ID,
     kind: "llm",
     capabilities: ["text", "streaming", "tool_calling"],
+    protocol: value.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
   })
   return { defaultModelID: model.id, models: [model] }
 }
@@ -396,6 +413,7 @@ function createLegacySqliteState(value: LegacySqliteModelConfig): NexumModelConf
     id: DEFAULT_MODEL_ID,
     kind: "llm",
     capabilities: ["text", "streaming", "tool_calling"],
+    protocol: value.safe.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
     credential: value.credential,
     credentialRef: value.credentialRef,
   })
@@ -419,7 +437,15 @@ function isLegacySqliteConfig(value: unknown): value is LegacySqliteModelConfig 
 }
 
 function isStoredModelDefinition(value: unknown): value is NexumModelDefinitionInput {
-  return isRecord(value) && typeof value.id === "string" && (value.kind === "llm" || value.kind === "multimodal") && Array.isArray(value.capabilities) && value.capabilities.every(isModelCapability) && typeof value.baseUrl === "string" && typeof value.model === "string" && isCredentialFields(value)
+  return isRecord(value)
+    && typeof value.id === "string"
+    && (value.kind === "llm" || value.kind === "multimodal")
+    && Array.isArray(value.capabilities)
+    && value.capabilities.every(isModelCapability)
+    && (value.protocol === undefined || typeof value.protocol === "string")
+    && typeof value.baseUrl === "string"
+    && typeof value.model === "string"
+    && isCredentialFields(value)
 }
 
 function isModelCapability(value: unknown): value is NexumModelCapability {
@@ -448,6 +474,7 @@ interface StoredV1ModelConfig {
   readonly version: 1
   readonly baseUrl: string
   readonly model: string
+  readonly protocol?: NexumModelProtocolID
   readonly credential?: string
   readonly credentialRef?: string
 }
@@ -456,6 +483,7 @@ interface LegacySqliteModelConfig {
   readonly safe: {
     readonly baseUrl: string
     readonly model: string
+    readonly protocol?: NexumModelProtocolID
   }
   readonly credential?: string
   readonly credentialRef?: string

@@ -18,7 +18,7 @@ import type {
   NexumModelUsage,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
-import { NexumModelError } from "@nexum/core"
+import { NEXUM_DEFAULT_MODEL_PROTOCOL, NexumModelError } from "@nexum/core"
 
 /** OpenAI-compatible ModelPort 配置。 */
 export interface OpenAICompatibleModelPortOptions {
@@ -124,18 +124,43 @@ export function createOpenAICompatibleModelPort(options: OpenAICompatibleModelPo
 }
 
 function matchesModelSnapshot(
-  config: { readonly id?: string; readonly kind?: string; readonly capabilities?: readonly string[]; readonly baseUrl: string; readonly model: string },
+  config: {
+    readonly id?: string
+    readonly kind?: string
+    readonly capabilities?: readonly string[]
+    readonly protocol?: string
+    readonly baseUrl: string
+    readonly model: string
+  },
   snapshot: NexumModelSnapshot,
 ): boolean {
   if (config.id !== snapshot.modelID || config.kind !== snapshot.kind) return false
-  const digest = createHash("sha256").update(JSON.stringify({
+  if ((snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL) !== (config.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL)) {
+    return false
+  }
+  const digest = modelConfigDigest(config, config.protocol)
+  if (`sha256:${digest}` === snapshot.configDigest) return true
+  return snapshot.protocol === undefined && `sha256:${modelConfigDigest(config, undefined)}` === snapshot.configDigest
+}
+
+function modelConfigDigest(
+  config: {
+    readonly id?: string
+    readonly kind?: string
+    readonly capabilities?: readonly string[]
+    readonly baseUrl: string
+    readonly model: string
+  },
+  protocol: string | undefined,
+): string {
+  return createHash("sha256").update(JSON.stringify({
     id: config.id,
+    protocol,
     kind: config.kind,
     capabilities: [...(config.capabilities ?? [])].sort(),
     baseUrl: config.baseUrl,
     model: config.model,
   })).digest("hex")
-  return `sha256:${digest}` === snapshot.configDigest
 }
 
 interface ResponseError {

@@ -8,6 +8,7 @@ import type {
 test("exposes model snapshot and interaction recovery ports", () => {
   const snapshot: NexumModelSnapshot = {
     modelID: "coding",
+    protocol: "chat-completions",
     kind: "llm",
     capabilities: ["text", "tool_calling"],
     configDigest: "sha256:config",

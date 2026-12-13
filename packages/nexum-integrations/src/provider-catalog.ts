@@ -27,6 +27,7 @@ export function createOpenAICompatibleProviderCatalog(
               status: "available",
               models: models.map((model) => ({
                 providerID: options.providerID ?? "openai-compatible",
+                protocol: model.protocol,
                 modelID: model.id === "default" ? model.model : model.id,
                 displayName: model.model,
                 kind: model.kind,

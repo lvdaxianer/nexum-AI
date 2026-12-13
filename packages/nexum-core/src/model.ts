@@ -2,6 +2,8 @@
  * Nexum Core 的模型端口错误与适配器配置契约。
  */
 
+import type { NexumModelProtocolID } from "./model-protocol.js"
+
 /** 模型请求失败的稳定错误码。 */
 export type NexumModelErrorCode =
   | "not_configured"
@@ -54,6 +56,7 @@ export interface NexumModelUsage {
 /** Provider 目录中的安全模型描述。 */
 export interface NexumModelDescriptor {
   readonly providerID: string
+  readonly protocol: NexumModelProtocolID
   readonly modelID: string
   readonly displayName?: string
   readonly kind?: NexumModelKind

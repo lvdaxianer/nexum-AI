@@ -36,6 +36,7 @@ function createConfiguredMultimodalModel(config: NexumModelConfigStore): ModelPo
       const bindings = (await config.list()).map((definition) => ({
         descriptor: {
           providerID: "openai-compatible",
+          protocol: definition.protocol,
           modelID: definition.id,
           kind: definition.kind,
           capabilities: definition.capabilities,

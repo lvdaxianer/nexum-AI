@@ -1,6 +1,7 @@
 /** Nexum Core 的模型配置端口。 */
 
 import type { NexumModelCapability } from "./model.js"
+import type { NexumModelProtocolID } from "./model-protocol.js"
 
 export type { NexumModelCapability } from "./model.js"
 
@@ -15,6 +16,7 @@ export interface NexumModelConfigInput {
   readonly id?: string
   readonly kind?: NexumModelKind
   readonly capabilities?: readonly NexumModelCapability[]
+  readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credential?: string
@@ -23,6 +25,7 @@ export interface NexumModelConfigInput {
 
 /** 对外安全返回的模型配置。 */
 export interface NexumModelConfig {
+  readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credentialConfigured: boolean
@@ -34,6 +37,7 @@ export interface NexumModelDefinitionInput {
   readonly id: string
   readonly kind: NexumModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credential?: string
@@ -45,6 +49,7 @@ export interface NexumModelDefinition {
   readonly id: string
   readonly kind: NexumModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
   readonly credentialConfigured: boolean
@@ -68,6 +73,7 @@ export type NexumModelConfigErrorCode =
   | "invalid_id"
   | "invalid_kind"
   | "invalid_capabilities"
+  | "invalid_protocol"
   | "invalid_url"
   | "invalid_model"
   | "invalid_credential"

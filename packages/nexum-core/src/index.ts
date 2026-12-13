@@ -2555,6 +2555,18 @@ export type {
   NexumModelConfigInput,
   NexumModelConfigStore,
 } from "./model-config.js"
+export {
+  createNexumModelProtocolRegistry,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
+  NexumModelProtocolError,
+} from "./model-protocol.js"
+export type {
+  NexumModelProtocol,
+  NexumModelProtocolErrorCode,
+  NexumModelProtocolID,
+  NexumModelProtocolOptions,
+  NexumModelProtocolRegistry,
+} from "./model-protocol.js"
 export { NexumModelError } from "./model.js"
 export type {
   NexumAttachmentSummary,

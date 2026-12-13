@@ -9,6 +9,7 @@ import {
   createNexumSkillInvocationPort,
   createNexumPluginInvocationPort,
   createMcpRegistry,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
   McpError,
   NexumRunError,
   NexumSessionError,
@@ -794,6 +795,7 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
       if (!definition) return undefined
       return {
         modelID: definition.id,
+        protocol: definition.protocol,
         kind: definition.kind,
         capabilities: [...definition.capabilities],
         configDigest: modelConfigDigest(definition),
@@ -801,14 +803,35 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
     },
     async resolve(snapshot) {
       const definition = await config.getById(snapshot.modelID)
+      const protocol = snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL
+      const digestMatches = definition !== undefined && (modelConfigDigest(definition) === snapshot.configDigest
+        || (snapshot.protocol === undefined && legacyModelConfigDigest(definition) === snapshot.configDigest))
       return {
-        available: definition !== undefined && definition.kind === snapshot.kind && modelConfigDigest(definition) === snapshot.configDigest,
+        available: definition !== undefined && definition.protocol === protocol && definition.kind === snapshot.kind && digestMatches,
       }
     },
   }
 }
 
 function modelConfigDigest(definition: {
+  readonly id: string
+  readonly kind: string
+  readonly capabilities: readonly string[]
+  readonly protocol: string
+  readonly baseUrl: string
+  readonly model: string
+}): string {
+  return `sha256:${createHash("sha256").update(JSON.stringify({
+    id: definition.id,
+    protocol: definition.protocol,
+    kind: definition.kind,
+    capabilities: [...definition.capabilities].sort(),
+    baseUrl: definition.baseUrl,
+    model: definition.model,
+  })).digest("hex")}`
+}
+
+function legacyModelConfigDigest(definition: {
   readonly id: string
   readonly kind: string
   readonly capabilities: readonly string[]

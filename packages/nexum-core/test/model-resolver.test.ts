@@ -18,6 +18,7 @@ test("selects a binding by kind and every required capability", () => {
   const llm: NexumModelBinding = {
     descriptor: {
       providerID: "provider-a",
+      protocol: "chat-completions",
       modelID: "text-model",
       kind: "llm",
       capabilities: ["text", "streaming"],
@@ -27,6 +28,7 @@ test("selects a binding by kind and every required capability", () => {
   const multimodal: NexumModelBinding = {
     descriptor: {
       providerID: "provider-a",
+      protocol: "chat-completions",
       modelID: "vision-model",
       kind: "multimodal",
       capabilities: ["text", "vision", "streaming"],
@@ -48,6 +50,7 @@ test("reports a stable multimodal_unsupported error when vision has no match", (
       {
         descriptor: {
           providerID: "provider-a",
+          protocol: "chat-completions",
           modelID: "text-model",
           kind: "llm",
           capabilities: ["text"],

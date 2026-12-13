@@ -15,6 +15,7 @@ test("stores one safe OpenAI-compatible model configuration", async () => {
   })
 
   expect(saved).toEqual({
+    protocol: "chat-completions",
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
     credentialConfigured: true,
@@ -55,6 +56,7 @@ test("allows an anonymous model endpoint", async () => {
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
   })).resolves.toEqual({
+    protocol: "chat-completions",
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
     credentialConfigured: false,
@@ -104,6 +106,7 @@ test("registers multiple model kinds without exposing credentials", async () => 
       id: "vision",
       kind: "multimodal",
       capabilities: ["text", "vision"],
+      protocol: "chat-completions",
       baseUrl: "https://vision.example.com/v1",
       model: "vision-model",
       credentialConfigured: true,
@@ -112,6 +115,7 @@ test("registers multiple model kinds without exposing credentials", async () => 
       id: "coding",
       kind: "llm",
       capabilities: ["text", "tool_calling"],
+      protocol: "chat-completions",
       baseUrl: "https://coding.example.com/v1",
       model: "coding-model",
       credentialConfigured: true,
@@ -139,6 +143,7 @@ test("reads v1 file configuration and writes the v2 registry envelope", async ()
 
     const store = createFileModelConfigStore({ filePath })
     expect(await store.get()).toEqual({
+      protocol: "chat-completions",
       baseUrl: "https://legacy.example.com/v1",
       model: "legacy-model",
       credentialConfigured: true,
@@ -178,4 +183,20 @@ test("serializes concurrent file registry writes without losing models", async (
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+test("persists an explicit model protocol and defaults legacy input to Chat Completions", async () => {
+  const store = createNexumModelConfigStore()
+  await store.update({
+    baseUrl: "https://messages.example.com",
+    model: "reasoning-model",
+    protocol: "messages",
+  })
+
+  expect(await store.get()).toMatchObject({ protocol: "messages" })
+  expect(await store.list()).toMatchObject([{ protocol: "messages" }])
+
+  const legacy = createNexumModelConfigStore()
+  await legacy.update({ baseUrl: "https://legacy.example.com", model: "legacy-model" })
+  expect(await legacy.get()).toMatchObject({ protocol: "chat-completions" })
 })
