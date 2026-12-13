@@ -1388,7 +1388,7 @@ describe.serial("Nexum UI smoke", () => {
     const page = await browser.newPage()
     const eventHub = createNexumEventHub()
     const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
-    const registry = createNexumSkillRegistry({ roots: [] })
+    const registry = createNexumSkillRegistry()
     let delaySkillList = false
     let skillListReloadStarted: (() => void) | undefined
     const skillListReload = new Promise<void>((resolve) => {
@@ -1456,7 +1456,7 @@ describe.serial("Nexum UI smoke", () => {
     apiServer = await startNexumServer({
       port: apiPort,
       corsOrigins: [uiOrigin],
-      skillRegistry: createNexumSkillRegistry({ roots: [] }),
+      skillRegistry: createNexumSkillRegistry(),
     })
     uiServer = Bun.serve({ hostname: "127.0.0.1", port: uiPort, fetch: serveBuiltUi })
 
@@ -1563,7 +1563,7 @@ describe.serial("Nexum UI smoke", () => {
     apiServer = await startNexumServer({
       port: apiPort,
       corsOrigins: [uiOrigin],
-      skillRegistry: createNexumSkillRegistry({ roots: [] }),
+      skillRegistry: createNexumSkillRegistry(),
     })
     uiServer = Bun.serve({ hostname: "127.0.0.1", port: uiPort, fetch: serveBuiltUi })
     let failRolePromptSave = true

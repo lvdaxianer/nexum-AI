@@ -45,6 +45,26 @@ type ContextSource = { readonly sourceID: string; readonly kind: string; readonl
 type SurfaceStatus = ChatStatus | ChatStateSnapshot["session"]["status"] | "no session" | "retrying" | "recovering" | "awaiting permission" | "awaiting question"
 const NEXUM_EVENT_GAP_CODE = "NEXUM_EVENT_GAP"
 
+/**
+ * 合并 Global 与当前 Session 的 Skill，Session 同名项覆盖 Global 项。
+ *
+ * @param globalSkills - Runtime 级 Global Skill 摘要
+ * @param sessionSkills - 当前 Session 的 Skill binding
+ * @returns 可用于当前输入框补全的去重 Skill 摘要
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+export function mergeSkillSuggestions(
+  globalSkills: readonly NexumSkill[],
+  sessionSkills: readonly NexumSessionSkill[],
+): readonly NexumSkill[] {
+  const known = new Map(globalSkills.map((skill) => [skill.id, skill]))
+  sessionSkills.forEach((binding) => {
+    if (binding.skill) known.set(binding.skill.id, binding.skill)
+  })
+  return [...known.values()]
+}
+
 export type ChatFileContext = {
   readonly name: string
   readonly text: string
@@ -504,6 +524,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [taskTiming, setTaskTiming] = createSignal<ChatTaskTiming | undefined>()
   const [taskClock, setTaskClock] = createSignal(Date.now())
   let taskTimingSequence = 0
+  const skillRegistryToolCalls = new Set<string>()
   const taskTimer = createTaskTimerController(() => setTaskClock(Date.now()))
 
   const taskElapsed = createMemo(() => {
@@ -727,15 +748,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const match = prompt().match(/(?:^|\s)@([a-z0-9-]*)$/i)
     if (!match) return []
     const query = match[1]?.toLowerCase() ?? ""
-    return skills()
+    return mergeSkillSuggestions(skills(), sessionSkills())
       .filter((skill) => skill.status === "ready" && skill.id.toLowerCase().includes(query))
   })
   const sessionSkillOptions = createMemo(() => {
-    const known = new Map(skills().map((skill) => [skill.id, skill]))
-    for (const binding of sessionSkills()) {
-      if (binding.skill) known.set(binding.skill.id, binding.skill)
-    }
-    return [...known.values()].map((skill) => ({ skill, binding: sessionSkills().find((item) => item.skillID === skill.id) }))
+    return mergeSkillSuggestions(skills(), sessionSkills()).map((skill) => ({ skill, binding: sessionSkills().find((item) => item.skillID === skill.id) }))
   })
 
   /** 建议列表高亮变化时，把高亮项滚动到可视区域内。 */
@@ -1395,6 +1412,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setQuestionAnswers({})
     setSkills([])
     setSessionSkills([])
+    skillRegistryToolCalls.clear()
     setSessionSkillBusy("")
     setActiveSkillIDs([])
     setSelectedSkillReferences([])
@@ -1552,6 +1570,14 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (["assistant.thinking", "assistant.reasoning", "assistant.text", "tool.request", "tool.result"].includes(event.type)) {
       setStatus("running")
       setCanCancel(true)
+    }
+    if (event.type === "tool.request" && stringValue(data.toolName) === "skill_registry") {
+      const toolCallID = stringValue(data.toolCallID)
+      if (toolCallID) skillRegistryToolCalls.add(toolCallID)
+    }
+    if (event.type === "tool.result") {
+      const toolCallID = stringValue(data.toolCallID)
+      if (toolCallID && skillRegistryToolCalls.delete(toolCallID)) void loadSessionSkills(id, currentLifecycle)
     }
     if (event.type === "permission.requested") {
       const request = permissionFromEvent(data, id)

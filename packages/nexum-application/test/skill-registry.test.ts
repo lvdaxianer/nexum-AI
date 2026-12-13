@@ -141,7 +141,7 @@ test("restores Global summaries from metadata without scanning until activation"
   const metadataStore = createInMemorySkillMetadataStore()
   let scans = 0
   const managedRoot = join(root, "managed")
-  const baseSource = createLocalSkillSource({ roots: [], skillRoot: managedRoot })
+  const baseSource = createLocalSkillSource({ skillRoot: managedRoot })
   const source = { ...baseSource, scan: async (registration: Parameters<typeof baseSource.scan>[0]) => { scans += 1; return baseSource.scan(registration) } }
   const first = createNexumSkillRegistry({ source, registrationStore, metadataStore })
   await first.register(sourceRoot)
@@ -166,5 +166,6 @@ async function createRegistryWithSkill(
     ? ""
     : `tools:\n${skillDeclarations.map((declaration) => `  - provider: ${declaration.providerID}\n    names:\n${declaration.names.map((name) => `      - ${name}`).join("\n")}`).join("\n")}\n`
   await writeFile(join(skillRoot, "SKILL.md"), `---\nname: ${id}\ndescription: test workflow\n${tools}---\n`)
-  return createNexumSkillRegistry({ roots: [root] })
+  const managedRoot = await mkdtemp(join(tmpdir(), "nexum-application-managed-skill-"))
+  return createNexumSkillRegistry({ builtins: [{ name: id, path: skillRoot }], skillRoot: managedRoot })
 }

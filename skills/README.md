@@ -37,11 +37,11 @@ Skill 内容由 Core 的注册、校验和权限流程控制；目录中的说�
 - `path` 不支持相对路径、URL 或 `SKILL.md` 文件路径。Runtime Tool 不会把相对路径自动解析到当前 Session 工作目录。
 - `name` 注册后不可通过普通更新修改；改名必须作为独立迁移操作处理。
 
-Global 和 Session 注册都要求 Runtime 配置 `skillRoot`，且必须是绝对路径。注册的
-Global（内置和注册）Skill 统一位于 `<skillRoot>/.nexum/skills/<name>`；内置/注册的区别
+Runtime 使用一个受控 `skillRoot`；未传入时默认为当前运行用户的家目录，显式传入时必须是绝对路径。
+注册的 Global（内置和注册）Skill 统一位于 `<skillRoot>/.nexum/skills/<name>`；内置/注册的区别
 保存在元数据中。Session Skill 位于
-`<skillRoot>/.nexum/sessions/<session_id>/skills/<name>`。未配置受控目录或传入相对路径时，
-注册会直接失败。
+`<skillRoot>/.nexum/sessions/<session_id>/skills/<name>`。这里的 `path` 始终是调用方提供的
+源目录，不是注册后的落地目录；注册、更新时 Runtime 会把源目录复制到上述受控位置。
 
 内置 Skill 的配置示例：
 

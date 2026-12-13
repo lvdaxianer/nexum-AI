@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { NexumSkillRegistry, PermissionPort } from "@nexum/core"
 import { createInMemorySessionSkillBindingStore } from "@nexum/persistence"
-import { createNexumSessionSkillRuntime } from "../src/session-skill-runtime.ts"
+import { createNexumSessionSkillInvocationPort, createNexumSessionSkillRuntime } from "../src/session-skill-runtime.ts"
 
 function registryFor(status: "ready" | "invalid" = "ready", digest = "digest-review"): NexumSkillRegistry {
   const skill = {
@@ -90,6 +90,29 @@ test("adds a private Skill source and binds it with Session ownership", async ()
   await runtime.add("session-a", { name: "review", path: "/tmp/review" })
 
   expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", status: "enabled" }])
+})
+
+test("injects enabled Session Skills into every invocation", async () => {
+  let received: readonly string[] | undefined
+  const runtime = createNexumSessionSkillRuntime({
+    registry: registryFor(),
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+  await runtime.enable("session-a", "review")
+  const invocation = createNexumSessionSkillInvocationPort({
+    invocation: {
+      async resolve(input) {
+        received = input.sessionSkills?.map((binding) => binding.skillID)
+        return { skills: [], systemMessages: [] }
+      },
+    },
+    sessionSkills: runtime,
+  })
+
+  await invocation.resolve({ sessionID: "session-a", text: "继续工作" })
+
+  expect(received).toEqual(["review"])
 })
 
 test("updates a private Skill while preserving its Session binding", async () => {

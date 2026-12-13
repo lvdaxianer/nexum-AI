@@ -24,6 +24,8 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 
 Skill 可以在 `SKILL.md` frontmatter 中声明 `tools`，宿主通过 `skillToolProviders` 注册对应的本地、MCP 或 HTTP Provider。Provider 只在当前 Session 的模型请求需要解析 Tool catalog 时懒加载；Persistence 只保存 binding 元数据，不保存执行函数、连接对象或凭据。完整示例见 [`Skill Session Tool`](../../docs/zh-CN/examples/session-tool-runtime.md)。
 
+Runtime 只使用一个受控 `skillRoot`：未传入时默认为当前运行用户的家目录，显式传入时必须是绝对路径；Global Skill 位于 `<skillRoot>/.nexum/skills`，Session Skill 位于 `<skillRoot>/.nexum/sessions/<sessionID>/skills`。注册参数中的 `path` 是调用方提供的源目录绝对路径，Runtime 只在注册或更新时读取并复制到受控目录，后续激活使用受控副本。内置 Skill 通过 `builtins: [{ name, path }]` 显式安装，不再自动扫描项目目录。
+
 Plugin Hook 使用 Session 级扩展上下文作为产品适配边界。创建 Session 时传入一个 JSON 对象，Runtime 会把它原样传给当前 Session 激活的 `nexum.plugin-hook.v1` Hook。Application 不解释对象字段，也不实现 token 统计、计费或租户聚合；这些行为由接入方自己的 Plugin 实现。Hook 失败会记录诊断，但不会中断宿主 Agent 运行。接入步骤见 [`Plugin 接入指南`](../../docs/zh-CN/capabilities/plugin-integration.md)，协议和示例见 [`Plugin 能力`](../../docs/capabilities/plugins.md)。
 
 Application 不负责 UI 和 HTTP 传输。需要服务端时再组合 `nexum-ai/server`，需要客户端时组合 `nexum-ai/client`；持久化实现见 `nexum-ai/persistence/memory`、`nexum-ai/persistence/file` 和 `nexum-ai/persistence/sqlite`。

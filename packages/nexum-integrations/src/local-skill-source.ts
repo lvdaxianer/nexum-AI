@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { cp, lstat, mkdir, readFile, readdir, rename, rm } from "node:fs/promises"
 import type { Dirent } from "node:fs"
+import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, posix, resolve, sep } from "node:path"
 import { redactNexumSensitiveText } from "@nexum/core"
 import type {
@@ -21,35 +22,35 @@ const skillIDPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** 本地 Skill 来源的配置。 */
 export interface LocalSkillSourceOptions {
-  readonly roots: readonly string[]
   readonly skillRoot?: string
   readonly maxFileBytes?: number
 }
 
 /** 创建本地 Skill 目录来源。 */
-export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumSkillSource {
-  const managedRoot = options.skillRoot === undefined ? undefined : requireManagedRoot(options.skillRoot)
-  const roots = [...new Set([
-    ...options.roots.map((root) => resolve(root)),
-    ...(managedRoot ? [globalDirectory(managedRoot)] : []),
-  ])]
+export function createLocalSkillSource(options: LocalSkillSourceOptions = {}): NexumSkillSource {
+  const managedRoot = requireManagedRoot(options.skillRoot ?? homedir())
+  const globalRoot = globalDirectory(managedRoot)
   const maxFileBytes = options.maxFileBytes ?? defaultMaxFileBytes
   return {
-    discover: async () => (await Promise.all(roots.map((root) => scanRoot(root, maxFileBytes)))).flat(),
+    discover: async () => {
+      await assertManagedRoot()
+      return scanRoot(globalRoot, maxFileBytes)
+    },
     scan: async (registration) => scanSkillDirectory(registration.address, basename(registration.address) || "registered-skill", maxFileBytes, registration),
     normalizeAddress,
     isConfiguredAddress: (address) => findDirectRoot(normalizeAddress(address)) !== undefined,
     remove: removeSkillDirectory,
-    managed: managedRoot ? {
+    managed: {
       managedRoot,
       copyToManaged,
       installBuiltin,
       discoverOwned,
       removeOwned,
-    } : undefined,
+    },
   }
 
   async function copyToManaged(owner: NexumSkillOwner, address: string, skillID?: string): Promise<string> {
+    await assertManagedRoot()
     const normalizedAddress = normalizeAddress(address)
     const source = await inspectCopySource(normalizedAddress, skillID)
     const targetID = skillID ?? source.id
@@ -58,6 +59,7 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
 
   async function installBuiltin(address: string, skillID: string): Promise<string> {
     if (!managedRoot) throw new Error("Skill managed root 未配置")
+    await assertManagedRoot()
     const normalizedAddress = normalizeAddress(address)
     await inspectCopySource(normalizedAddress, skillID)
     return copyDirectoryToManaged(normalizedAddress, globalDirectory(managedRoot), skillID)
@@ -108,12 +110,14 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
   }
 
   async function discoverOwned(owner: NexumSkillOwner): Promise<readonly NexumSkillCandidate[]> {
+    await assertManagedRoot()
     const root = ownerDirectory(owner)
     return scanRoot(root, maxFileBytes)
   }
 
   async function removeOwned(owner: NexumSkillOwner, skillID: string): Promise<void> {
     if (!skillIDPattern.test(skillID)) throw new Error("Skill ID 无效")
+    await assertManagedRoot()
     const target = ownedSkillPath(owner, skillID)
     const metadata = await lstat(target).catch(() => undefined)
     if (!metadata) return
@@ -143,7 +147,7 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
   }
 
   /**
-   * 删除受控全局目录或兼容配置 root 下的真实直接子目录。
+   * 删除受控全局目录下的真实直接子目录。
    *
    * @param address - Skill 源目录地址
    * @author lvdaxianer@yeah.net
@@ -152,16 +156,29 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions): NexumS
   async function removeSkillDirectory(address: string): Promise<void> {
     const normalizedAddress = normalizeAddress(address)
     const root = findDirectRoot(normalizedAddress)
-    if (!root) throw new Error("Skill 源目录不在受控全局目录或配置 root 的直接子目录中")
+    if (!root) throw new Error("Skill 源目录不在受控全局目录的直接子目录中")
+    await assertManagedRoot()
     const rootMetadata = await lstat(root).catch(() => undefined)
-    if (!rootMetadata?.isDirectory() || rootMetadata.isSymbolicLink()) throw new Error("Skill 配置 root 必须是实际目录")
+    if (!rootMetadata?.isDirectory() || rootMetadata.isSymbolicLink()) throw new Error("Skill 受控 Global 目录必须是实际目录")
     const metadata = await lstat(normalizedAddress).catch(() => undefined)
     if (!metadata?.isDirectory() || metadata.isSymbolicLink()) throw new Error("Skill 源目录必须是实际目录")
     await rm(normalizedAddress, { recursive: true, force: false })
   }
 
   function findDirectRoot(address: string): string | undefined {
-    return roots.find((root) => dirname(address) === root)
+    return dirname(address) === globalRoot ? globalRoot : undefined
+  }
+
+  /**
+   * 校验受控 Skill 根目录不是符号链接或普通文件。
+   *
+   * @returns 根目录存在时的安全校验结果
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-13
+   */
+  async function assertManagedRoot(): Promise<void> {
+    const metadata = await lstat(managedRoot).catch(() => undefined)
+    if (metadata && (!metadata.isDirectory() || metadata.isSymbolicLink())) throw new Error("Skill managed root 必须是实际目录")
   }
 
   function isWithin(root: string, candidate: string): boolean {

@@ -41,7 +41,7 @@ await runtime.close()
 | `dataDirectory` | File Persistence directory |
 | `databasePath` | SQLite database path |
 | `host`, `sandbox` | File/Shell capabilities and safety boundary |
-| `skillRoot` | Absolute managed Skill storage root |
+| `skillRoot` | Optional managed Skill storage root; defaults to the current user's home directory, explicit values must be absolute |
 | `builtins` | Builtin Skill `{ name, path }` entries installed into `<skillRoot>/.nexum/skills` |
 | `skillToolProviders` | Host-registered local, MCP, HTTP, or other Skill Tool Providers |
 | `mcp` | Inject an MCP port |

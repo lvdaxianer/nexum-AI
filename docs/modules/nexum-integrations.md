@@ -13,7 +13,7 @@ Integrations connect external systems to Core ports. Import them from
 | `createLocalHostAdapter(options?)` | working directory and execution boundary | `HostPort` | Files and Shell |
 | `createLocalDirectoryValidator()` | none | directory validator | Validate Session directories |
 | `createNexumProjectContextPort(options)` | project and context sources | context port | Project instructions and context |
-| `createLocalSkillSource(options)` | Skill roots | Skill source | Discover local Skills |
+| `createLocalSkillSource(options)` | Optional `skillRoot` (defaults to the user's home directory) | Skill source | Manage the controlled Global/Session Skill directories |
 | `createHttpMcpAdapter(options)` | MCP URL, auth, request settings | `McpPort` | HTTP MCP Server |
 | `createStdioMcpAdapter(options)` | command, args, environment | `McpPort` | stdio MCP Server |
 

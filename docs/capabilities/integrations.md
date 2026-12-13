@@ -33,9 +33,9 @@ that directory; paths outside the boundary are rejected. The default Shell is
 `sh`, and a host can provide another shell through its options.
 
 Project context sources return only successfully read configuration entries and
-deduplicate them by `sourceID`. A Skill source normalizes roots and rejects
-symbolic links, unsafe relative paths, and unreadable files before a Skill is
-shown to a user.
+deduplicate them by `sourceID`. A Skill source validates the single managed
+`skillRoot`, rejects symbolic links, unsafe relative paths, and unreadable files,
+and scans only controlled Skill directories before a Skill is shown to a user.
 
 ## Model and credential boundary
 

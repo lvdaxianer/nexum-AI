@@ -183,24 +183,6 @@ test("skill_registry Tool exposes Global registration lifecycle with name and pa
   expect(await Bun.file(join(root, "managed", ".nexum", "skills", "review", "SKILL.md")).exists()).toBe(false)
 })
 
-test("skill_registry Tool rejects Global registration without a managed root", async () => {
-  const root = await mkdtemp(join(tmpdir(), "nexum-global-skill-no-root-"))
-  const source = join(root, "review")
-  await mkdir(source)
-  await writeFile(join(source, "SKILL.md"), "---\nname: review\ndescription: review\n---\nReview")
-  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
-  const session = await sessions.create({ directory: root })
-  const registry = createNexumSkillRegistry({})
-  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry })
-
-  const result = await tools.port.execute({
-    sessionID: session.sessionID,
-    toolName: "skill_registry",
-    action: "skill_registry",
-    resource: "skill_registry",
-    input: { operation: "register", scope: "global", name: "review", path: source },
-  })
-
-  expect(result.ok).toBe(false)
-  expect(result.output).toContain("NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED")
+test("skill_registry Tool rejects a relative managed root", () => {
+  expect(() => createNexumSkillRegistry({ skillRoot: "relative-managed-root" })).toThrow("Skill managed root 必须是绝对路径")
 })

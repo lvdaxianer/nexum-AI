@@ -24,7 +24,6 @@ import { isAbsolute } from "node:path"
 
 /** Skill Registry 的可替换来源和注册存储配置。 */
 export interface NexumSkillRegistryOptions {
-  readonly roots?: readonly string[]
   readonly builtins?: readonly NexumBuiltinSkillInput[]
   readonly skillRoot?: string
   readonly maxFileBytes?: number
@@ -37,8 +36,8 @@ export interface NexumSkillRegistryOptions {
 const localSourceType = "local-directory" as const
 
 /** 创建只负责 Skill 应用生命周期的 Registry。 */
-export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): NexumSkillRegistry {
-  const source = options.source ?? createLocalSkillSource({ roots: options.roots ?? [], skillRoot: options.skillRoot, maxFileBytes: options.maxFileBytes })
+export function createNexumSkillRegistry(options: NexumSkillRegistryOptions = {}): NexumSkillRegistry {
+  const source = options.source ?? createLocalSkillSource({ skillRoot: options.skillRoot, maxFileBytes: options.maxFileBytes })
   const registrationsStore = options.registrationStore ?? (options.filePath
     ? createFileSkillRegistrationStore({ filePath: options.filePath })
     : createInMemorySkillRegistrationStore())
@@ -497,7 +496,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions): Ne
   }
 
   /**
-   * 根据持久化记录或配置 root 判断地址的来源归属。
+   * 根据持久化记录或受控 Global 目录判断地址的来源归属。
    *
    * @param address - 规范化后的 Skill 地址
    * @param previous - 可选的旧注册记录

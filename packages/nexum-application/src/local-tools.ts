@@ -352,7 +352,7 @@ function mcpToolName(toolName: string): string {
 
 const skillRegistryDefinition: ModelToolDefinition = {
   name: "skill_registry",
-  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 必须是 Runtime Server 可访问的本地 Skill 目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Global 和 Session 注册都要求 Runtime 配置绝对路径的 skillRoot，并复制到受控目录，否则返回受控目录配置错误。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。所有会改变状态的操作（register/add/update/unregister/remove/delete）都必须显式传 scope=global 或 scope=session，避免 Session Skill 误写入 Global。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
+  description: "管理 Nexum 注册表中的 Skill。name 是稳定唯一标识，path 只是注册或更新时由调用方提供的本地 Skill 源目录绝对路径，目录中必须包含 SKILL.md；不支持相对路径、URL 或 SKILL.md 文件路径。Runtime 使用一个 skillRoot 作为受控存储根目录，未配置时默认使用用户家目录；Global 受控目录为 skillRoot/.nexum/skills，Session 受控目录为 skillRoot/.nexum/sessions/<session_id>/skills。注册后 Runtime 只使用受控副本，不能把 path 当作注册落地目录。Session 使用 scope=session 将源复制到当前 Session 的受控目录，省略 path 时复制已有 Global Skill。所有会改变状态的操作（register/add/update/unregister/remove/delete）都必须显式传 scope=global 或 scope=session，避免 Session Skill 误写入 Global。禁止用 shell 搜索 Skill。Session Skill 优先于同名 Global Skill。",
   parameters: {
     type: "object",
     properties: {
