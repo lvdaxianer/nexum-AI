@@ -21,7 +21,7 @@ import {
   createNexumModelConfigStore,
 } from "@nexum/persistence-memory"
 import { createHttpMcpAdapter, createLocalHostAdapter, createOpenAICompatibleModelPort } from "../../nexum-integrations/src/index.ts"
-import { createNexumModelProtocolRegistry, createNexumSessionService, NexumModelError, NexumRunError, normalizeNexumToolRequest, type McpConnection, type McpServerConfigStore, type ModelPort, type NexumCodingLoop } from "@nexum/core"
+import { createNexumModelAdapterRegistry, createNexumModelProtocolRegistry, createNexumSessionService, NexumModelError, NexumRunError, normalizeNexumToolRequest, type McpConnection, type McpServerConfigStore, type ModelPort, type NexumCodingLoop } from "@nexum/core"
 
 const directories: string[] = []
 
@@ -539,6 +539,58 @@ test("routes the configured coding loop through its registered protocol", async 
 
   await expect(runtime.prompt({ sessionID: session.sessionID, text: "调用协议" })).resolves.toMatchObject({ status: "completed" })
   expect(calls).toBe(1)
+  await runtime.close()
+})
+
+test("routes the configured model through an explicit adapter registry", async () => {
+  const modelConfig = createNexumModelConfigStore()
+  await modelConfig.update({
+    adapterID: "custom-adapter",
+    presetID: "custom-preset",
+    protocol: "custom-protocol",
+    baseUrl: "https://custom.example.com",
+    model: "custom-model",
+  })
+  const protocolRegistry = createNexumModelProtocolRegistry({
+    protocols: [{
+      id: "custom-protocol",
+      createModelPort: () => ({
+        async *prompt() {
+          yield { type: "text", content: "custom response" }
+          yield { type: "completed" }
+        },
+      }),
+    }],
+  })
+  let selectedAdapter = ""
+  const adapterRegistry = createNexumModelAdapterRegistry({
+    protocolRegistry,
+    adapters: [{
+      id: "custom-adapter",
+      protocols: ["custom-protocol"],
+      presets: [{
+        id: "custom-preset",
+        adapterID: "custom-adapter",
+        protocol: "custom-protocol",
+        baseUrl: "https://custom.example.com",
+        model: "custom-model",
+        modelType: "text-generation",
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        capabilities: ["text"],
+        credentialRequired: false,
+      }],
+      createModelPort(input) {
+        selectedAdapter = input.preset.adapterID
+        return input.protocol.createModelPort(input)
+      },
+    }],
+  })
+  const runtime = createEmbeddedRuntime({ modelConfig, modelProtocolRegistry: protocolRegistry, modelAdapterRegistry: adapterRegistry })
+  const session = await runtime.sessions.create({ directory: "/tmp" })
+
+  await expect(runtime.prompt({ sessionID: session.sessionID, text: "调用自定义适配器" })).resolves.toMatchObject({ status: "completed" })
+  expect(selectedAdapter).toBe("custom-adapter")
   await runtime.close()
 })
 

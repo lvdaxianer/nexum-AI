@@ -6,12 +6,14 @@ import {
   createNexumModelResolver,
   type NexumCodingLoop,
   type NexumCodingLoopOptions,
+  type NexumModelAdapterRegistry,
   type NexumModelConfigStore,
   type NexumModelProtocolRegistry,
   type ModelPort,
 } from "@nexum/core"
 import {
   createNexumConfiguredModelPort,
+  createNexumIntegrationAdapterRegistry,
   createNexumIntegrationProtocolRegistry,
 } from "@nexum/integrations"
 
@@ -20,11 +22,13 @@ export function createNexumConfiguredCodingLoop(
   options: Omit<NexumCodingLoopOptions, "model"> & {
     readonly modelConfig: NexumModelConfigStore
     readonly modelProtocolRegistry?: NexumModelProtocolRegistry
+    readonly modelAdapterRegistry?: NexumModelAdapterRegistry
   },
 ): NexumCodingLoop {
   const registry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
-  const model = createNexumConfiguredModelPort({ config: options.modelConfig, registry })
-  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(options.modelConfig, registry)
+  const adapterRegistry = options.modelAdapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: registry })
+  const model = createNexumConfiguredModelPort({ config: options.modelConfig, registry, adapterRegistry })
+  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(options.modelConfig, registry, adapterRegistry)
   return createNexumCodingLoop({
     ...options,
     model,
@@ -33,12 +37,13 @@ export function createNexumConfiguredCodingLoop(
 }
 
 /** 创建从模型注册表选择多模态模型的附件解释器。 */
-export function createNexumConfiguredAttachmentInterpreter(config: NexumModelConfigStore, registry?: NexumModelProtocolRegistry) {
-  return createNexumAttachmentInterpreter({ model: createConfiguredMultimodalModel(config, registry ?? createNexumIntegrationProtocolRegistry()) })
+export function createNexumConfiguredAttachmentInterpreter(config: NexumModelConfigStore, registry?: NexumModelProtocolRegistry, adapterRegistry?: NexumModelAdapterRegistry) {
+  const protocolRegistry = registry ?? createNexumIntegrationProtocolRegistry()
+  return createNexumAttachmentInterpreter({ model: createConfiguredMultimodalModel(config, protocolRegistry, adapterRegistry) })
 }
 
 /** 通过注册表动态选择具备 vision 能力的多模态模型。 */
-function createConfiguredMultimodalModel(config: NexumModelConfigStore, registry: NexumModelProtocolRegistry): ModelPort {
+function createConfiguredMultimodalModel(config: NexumModelConfigStore, registry: NexumModelProtocolRegistry, adapterRegistry?: NexumModelAdapterRegistry): ModelPort {
   return {
     async *prompt(input) {
       const bindings = (await config.list()).map((definition) => ({
@@ -49,7 +54,7 @@ function createConfiguredMultimodalModel(config: NexumModelConfigStore, registry
           kind: definition.kind,
           capabilities: definition.capabilities,
         },
-        model: createNexumConfiguredModelPort({ config, modelID: definition.id, registry }),
+          model: createNexumConfiguredModelPort({ config, modelID: definition.id, registry, adapterRegistry }),
       }))
       const selected = createNexumModelResolver({ bindings }).resolve({
         requiredKind: "multimodal",

@@ -7,10 +7,20 @@
 
 import type {
   ModelPort,
+  NexumModelAdapter,
+  NexumModelAdapterRegistry,
   NexumModelConfigStore,
+  NexumModelDefinition,
   NexumModelProtocolRegistry,
 } from "@nexum/core"
-import { createNexumModelProtocolRegistry, NexumModelError } from "@nexum/core"
+import {
+  createNexumModelAdapterRegistry,
+  createNexumModelProtocolRegistry,
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
+  NexumModelError,
+} from "@nexum/core"
+import type { NexumModelPreset } from "@nexum/core"
 import { createChatCompletionsProtocol } from "./chat-completions.ts"
 import { createDeepSeekMessagesProtocol, type DeepSeekMessagesReasoningEffort } from "./messages.ts"
 
@@ -27,7 +37,23 @@ export interface NexumIntegrationProtocolRegistryOptions {
 export interface NexumConfiguredModelPortOptions {
   readonly config: NexumModelConfigStore
   readonly registry: NexumModelProtocolRegistry
+  readonly adapterRegistry?: NexumModelAdapterRegistry
   readonly modelID?: string
+}
+
+/** 创建复用现有协议实现的默认适配器注册表。 */
+export function createNexumIntegrationAdapterRegistry(options: {
+  readonly protocolRegistry: NexumModelProtocolRegistry
+}): NexumModelAdapterRegistry {
+  const adapter: NexumModelAdapter = {
+    id: NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+    protocols: options.protocolRegistry.list(),
+    presets: [],
+    createModelPort(input) {
+      return input.protocol.createModelPort(input)
+    },
+  }
+  return createNexumModelAdapterRegistry({ protocolRegistry: options.protocolRegistry, adapters: [adapter] })
 }
 
 /**
@@ -58,14 +84,40 @@ export function createNexumIntegrationProtocolRegistry(
  * @date 2026-12-13
  */
 export function createNexumConfiguredModelPort(options: NexumConfiguredModelPortOptions): ModelPort {
+  const adapterRegistry = options.adapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: options.registry })
   return {
     async *prompt(input) {
       const modelID = options.modelID ?? input.modelSnapshot?.modelID
-      const definition = modelID ? await options.config.getById(modelID) : await options.config.get()
-      if (!definition) throw new NexumModelError("not_configured", "模型尚未配置")
-      const protocol = options.registry.resolve(definition.protocol)
-      const model = protocol.createModelPort({ config: options.config, ...(modelID ? { modelID } : {}) })
+      const definition = modelID ? await options.config.getById(modelID) : await options.config.getDefaultDefinition?.()
+      const config = definition ?? await options.config.get()
+      if (!config) throw new NexumModelError("not_configured", "模型尚未配置")
+      const preset = createConfiguredPreset(definition, config)
+      const resolution = adapterRegistry.resolveFor(preset)
+      const model = resolution.adapter.createModelPort({
+        config: options.config,
+        ...(modelID ? { modelID } : {}),
+        protocol: resolution.protocol,
+        preset,
+      })
       yield* model.prompt(input)
     },
+  }
+}
+
+function createConfiguredPreset(
+  definition: NexumModelDefinition | undefined,
+  config: Awaited<ReturnType<NexumModelConfigStore["get"]>>,
+): NexumModelPreset {
+  return {
+    id: definition?.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID,
+    adapterID: definition?.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+    protocol: definition?.protocol ?? config?.protocol ?? "chat-completions",
+    baseUrl: definition?.baseUrl ?? config?.baseUrl ?? "",
+    model: definition?.model ?? config?.model ?? "",
+    modelType: definition?.modelType ?? config?.modelType ?? "text-generation",
+    inputModalities: definition?.inputModalities ?? config?.inputModalities ?? ["text"],
+    outputModalities: definition?.outputModalities ?? config?.outputModalities ?? ["text"],
+    capabilities: definition?.capabilities ?? config?.capabilities ?? [],
+    credentialRequired: definition?.credentialConfigured ?? config?.credentialConfigured ?? false,
   }
 }

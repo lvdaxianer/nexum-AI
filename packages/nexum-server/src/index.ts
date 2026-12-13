@@ -44,6 +44,7 @@ import {
   type NexumCodingLoop,
   type NexumExecutionStore,
   type NexumModelConfigStore,
+  type NexumModelAdapterRegistry,
   type NexumModelConfig,
   type NexumModelDefinition,
   type NexumModelInputModality,
@@ -262,6 +263,7 @@ export interface NexumServerOptions {
   readonly providerCatalog?: NexumProviderCatalogPort
   readonly modelConfigStore?: NexumModelConfigStore
   readonly modelProtocolRegistry?: NexumModelProtocolRegistry
+  readonly modelAdapterRegistry?: NexumModelAdapterRegistry
   readonly rolePromptStore?: NexumRolePromptStore
   readonly rolePromptFile?: string
   readonly skillRegistry?: NexumSkillRegistry
@@ -317,6 +319,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.sessionStore ? { sessionStore: options.sessionStore } : {}),
       ...(options.modelConfigStore ? { modelConfig: options.modelConfigStore } : {}),
       ...(options.modelProtocolRegistry ? { modelProtocolRegistry: options.modelProtocolRegistry } : {}),
+      ...(options.modelAdapterRegistry ? { modelAdapterRegistry: options.modelAdapterRegistry } : {}),
       ...(options.rolePromptStore ? { rolePrompt: options.rolePromptStore } : {}),
       ...(options.rolePromptFile ? { rolePromptFile: options.rolePromptFile } : {}),
       ...(options.messageStore ? { messageStore: options.messageStore } : {}),
