@@ -769,9 +769,12 @@ describe.serial("Nexum UI smoke", () => {
 
     await page.goto(uiOrigin)
     await openDrawer(page, /模型配置/)
-    await page.getByLabel("模型来源", { exact: true }).selectOption("preset")
-    await page.getByLabel("Provider 适配器").selectOption("deepseek")
-    await page.getByLabel("模型 Preset").selectOption("deepseek-v4-pro")
+    await page.locator('button[aria-label="模型来源"]').click()
+    await page.getByRole("option", { name: "官方适配器 / 内置 preset" }).click()
+    await page.locator('button[aria-label="Provider 适配器"]').click()
+    await page.getByRole("option", { name: /DeepSeek · deepseek/ }).click()
+    await page.locator('button[aria-label="模型 Preset"]').click()
+    await page.getByRole("option", { name: /DeepSeek V4 Pro · deepseek-v4-pro/ }).click()
 
     await expect(page.getByLabel("服务地址")).toHaveValue("https://api.deepseek.com")
     await expect(page.getByLabel("模型名称")).toHaveValue("deepseek-v4-pro")
@@ -787,6 +790,27 @@ describe.serial("Nexum UI smoke", () => {
       inputModalities: ["text"],
       capabilities: ["text", "reasoning", "tool_calling", "streaming"],
     })
+  })
+
+  test.serial("opens the model source selector as an accessible listbox", { timeout: 15_000 }, async () => {
+    browser = await chromium.launch({ nexum: true })
+    const page = await browser.newPage()
+    apiServer = await startNexumServer({ port: apiPort, corsOrigins: [uiOrigin] })
+    uiServer = Bun.serve({ hostname: "127.0.0.1", port: uiPort, fetch: serveBuiltUi })
+
+    await page.goto(uiOrigin)
+    await openDrawer(page, /模型配置/)
+    const modelSourceTrigger = page.locator('button[aria-label="模型来源"]')
+    await modelSourceTrigger.focus()
+    await expect(modelSourceTrigger).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("listbox")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(modelSourceTrigger).toBeFocused()
+    await expect(modelSourceTrigger).toHaveAttribute("aria-expanded", "false")
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.locator("button.nav-item").filter({ hasText: /模型配置/ })).toBeFocused()
   })
 
   test.serial("keeps an invalid workspace input after server-side validation fails", { timeout: 15_000 }, async () => {

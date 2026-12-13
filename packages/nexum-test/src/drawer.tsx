@@ -1,4 +1,5 @@
-import { createEffect, createSignal, onCleanup, type JSXElement, Show } from "solid-js"
+import { Description, Content, Overlay, Portal, Root, Title, Trigger } from "@kobalte/core/dialog"
+import { createEffect, createSignal, type JSXElement, Show } from "solid-js"
 
 type DrawerProps = {
   title: string
@@ -20,48 +21,24 @@ type DrawerProps = {
  */
 export function Drawer(props: DrawerProps) {
   const [open, setOpen] = createSignal(props.open)
-  let restoreTarget: HTMLElement | undefined
   createEffect(() => setOpen(props.open))
   const changeOpen = (next: boolean) => {
     setOpen(next)
     props.onOpenChange(next)
   }
-  createEffect(() => {
-    if (!open()) {
-      restoreTarget?.focus()
-      restoreTarget = undefined
-      return
-    }
-    restoreTarget = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-    queueMicrotask(() => {
-      if (open()) document.querySelector<HTMLElement>(".drawer-content .drawer-close")?.focus()
-    })
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") changeOpen(false)
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    onCleanup(() => window.removeEventListener("keydown", handleKeyDown))
-  })
   return (
-    <>
-      <button
-        type="button"
-        class={props.triggerClass ?? "drawer-trigger"}
-        title={props.triggerTitle}
-        aria-expanded={open()}
-        aria-haspopup="dialog"
-        onClick={() => changeOpen(!open())}
-      >
+    <Root open={open()} onOpenChange={changeOpen}>
+      <Trigger class={props.triggerClass ?? "drawer-trigger"} title={props.triggerTitle}>
         {props.trigger}
-      </button>
-      <Show when={open()}>
-        <div class="drawer-overlay" onClick={() => changeOpen(false)} />
-        <div class="drawer-content" role="dialog" aria-modal="true" aria-label={props.title}>
+      </Trigger>
+      <Portal>
+        <Overlay class="drawer-overlay" />
+        <Content class="drawer-content">
           <div class="drawer-header">
             <div>
-              <h2 class="drawer-title">{props.title}</h2>
+              <Title class="drawer-title">{props.title}</Title>
               <Show when={props.description}>
-                <p class="drawer-description">{props.description}</p>
+                <Description class="drawer-description">{props.description}</Description>
               </Show>
             </div>
             <button class="drawer-close" type="button" aria-label="关闭抽屉" onClick={() => changeOpen(false)}>
@@ -69,8 +46,8 @@ export function Drawer(props: DrawerProps) {
             </button>
           </div>
           <div class="drawer-body">{props.children}</div>
-        </div>
-      </Show>
-    </>
+        </Content>
+      </Portal>
+    </Root>
   )
 }

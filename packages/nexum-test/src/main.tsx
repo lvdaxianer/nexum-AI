@@ -4,6 +4,7 @@ import { Nexum, NexumClientError } from "@nexum/client"
 import { ChatSurface, chatSurfaceText } from "@nexum/chat-surface"
 import { listNexumOfficialProviderProfiles } from "@nexum/integrations/model-adapters/provider-profiles"
 import { Drawer } from "./drawer"
+import { ModelSelect, ModelTextField } from "./model-form-controls"
 import { ConfirmDialog } from "./confirm-dialog"
 import { mergeSessionSnapshot, mergeSessionStatus } from "./session-state"
 import { applyMcpRuntimeList, markMcpRuntimeUnavailable, mergeMcpServers, mcpScopeLabel, mcpStatusLabel, mcpTransportLabel, summarizeMcpServers } from "./mcp-state"
@@ -1833,150 +1834,135 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               </div>
               <label class="form-field">
                 <span>模型来源</span>
-                <select
-                  aria-label="模型来源"
+                <ModelSelect
+                  ariaLabel="模型来源"
                   value={modelSource()}
-                  onChange={(event) => selectModelSource(event.currentTarget.value as "preset" | "custom")}
-                >
-                  <option value="preset">官方适配器 / 内置 preset</option>
-                  <option value="custom">自定义适配器 / 兼容端点</option>
-                </select>
+                  options={[
+                    { value: "preset", label: "官方适配器 / 内置 preset" },
+                    { value: "custom", label: "自定义适配器 / 兼容端点" },
+                  ]}
+                  onChange={(value) => selectModelSource(value as "preset" | "custom")}
+                />
               </label>
               <Show when={modelSource() === "preset"}>
                 <label class="form-field">
                   <span>Provider / Adapter</span>
-                  <select
-                    aria-label="Provider 适配器"
+                  <ModelSelect
+                    ariaLabel="Provider 适配器"
                     value={adapterID()}
-                    onChange={(event) => {
-                      const provider = OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === event.currentTarget.value)
+                    options={OFFICIAL_PROVIDER_PROFILES.map((profile) => ({ value: profile.adapterID, label: `${profile.displayName} · ${profile.adapterID}` }))}
+                    onChange={(value) => {
+                      const provider = OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === value)
                       const first = provider?.presets[0]
-                      if (first) selectModelPreset(event.currentTarget.value, first.id)
+                      if (first) selectModelPreset(value, first.id)
                     }}
-                  >
-                    <For each={OFFICIAL_PROVIDER_PROFILES}>
-                      {(profile) => <option value={profile.adapterID}>{profile.displayName} · {profile.adapterID}</option>}
-                    </For>
-                  </select>
+                  />
                 </label>
                 <label class="form-field">
                   <span>模型 Preset</span>
-                  <select
-                    aria-label="模型 Preset"
+                  <ModelSelect
+                    ariaLabel="模型 Preset"
                     value={presetID()}
-                    onChange={(event) => selectModelPreset(adapterID(), event.currentTarget.value)}
-                  >
-                    <For each={OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === adapterID())?.presets ?? []}>
-                      {(preset) => <option value={preset.id}>{preset.displayName} · {preset.model}</option>}
-                    </For>
-                  </select>
+                    options={(OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === adapterID())?.presets ?? []).map((preset) => ({ value: preset.id, label: `${preset.displayName} · ${preset.model}` }))}
+                    onChange={(value) => selectModelPreset(adapterID(), value)}
+                  />
                 </label>
                 <p class="field-help">地址、模型名称、协议和能力来自 preset；只需要填写凭据引用或运行时凭据。</p>
               </Show>
               <Show when={modelSource() === "custom"}>
                 <label class="form-field">
                   <span>线协议</span>
-                  <select aria-label="模型线协议" value={protocol()} onChange={(event) => setProtocol(event.currentTarget.value)}>
-                    <option value="chat-completions">Chat Completions</option>
-                    <option value="messages">Messages</option>
-                    <option value="responses">Responses</option>
-                  </select>
+                  <ModelSelect
+                    ariaLabel="模型线协议"
+                    value={protocol()}
+                    options={[
+                      { value: "chat-completions", label: "Chat Completions" },
+                      { value: "messages", label: "Messages" },
+                      { value: "responses", label: "Responses" },
+                    ]}
+                    onChange={setProtocol}
+                  />
                 </label>
                 <label class="form-field">
                   <span>模型类型</span>
-                  <select
-                    aria-label="模型类型"
+                  <ModelSelect
+                    ariaLabel="模型类型"
                     value={modelType()}
-                    onChange={(event) => setModelType(event.currentTarget.value as "text-generation" | "multimodal-generation")}
-                  >
-                    <option value="text-generation">文本生成</option>
-                    <option value="multimodal-generation">多模态生成</option>
-                  </select>
+                    options={[
+                      { value: "text-generation", label: "文本生成" },
+                      { value: "multimodal-generation", label: "多模态生成" },
+                    ]}
+                    onChange={(value) => setModelType(value as "text-generation" | "multimodal-generation")}
+                  />
                 </label>
               </Show>
             </section>
-            <label class={`form-field ${modelErrors().baseUrl ? "field-invalid" : ""}`}>
+            <div class={`form-field ${modelErrors().baseUrl ? "field-invalid" : ""}`}>
               <span>
                 服务地址 <span class="required-mark">必填</span>
               </span>
-              <input
+              <ModelTextField
                 id="model-base-url"
-                aria-label="服务地址"
-                aria-invalid={Boolean(modelErrors().baseUrl)}
-                aria-describedby={modelErrors().baseUrl ? "model-base-url-error" : undefined}
+                ariaLabel="服务地址"
                 value={baseUrl()}
                 readOnly={modelSource() === "preset"}
-                onInput={(event) => {
-                  setBaseUrl(event.currentTarget.value)
+                invalid={Boolean(modelErrors().baseUrl)}
+                error={modelErrors().baseUrl}
+                onChange={(value) => {
+                  setBaseUrl(value)
                   markModelEdited("baseUrl")
                 }}
                 placeholder="https://…/v1"
               />
-              <Show when={modelErrors().baseUrl}>
-                <span id="model-base-url-error" class="field-error" role="alert">
-                  {modelErrors().baseUrl}
-                </span>
-              </Show>
-            </label>
-            <label class={`form-field ${modelErrors().model ? "field-invalid" : ""}`}>
+            </div>
+            <div class={`form-field ${modelErrors().model ? "field-invalid" : ""}`}>
               <span>
                 模型名称 <span class="required-mark">必填</span>
               </span>
-              <input
+              <ModelTextField
                 id="model-name"
-                aria-label="模型名称"
-                aria-invalid={Boolean(modelErrors().model)}
-                aria-describedby={modelErrors().model ? "model-name-error" : undefined}
+                ariaLabel="模型名称"
                 value={model()}
                 readOnly={modelSource() === "preset"}
-                onInput={(event) => {
-                  setModel(event.currentTarget.value)
+                invalid={Boolean(modelErrors().model)}
+                error={modelErrors().model}
+                onChange={(value) => {
+                  setModel(value)
                   markModelEdited("model")
                 }}
                 placeholder="coding-model"
               />
-              <Show when={modelErrors().model}>
-                <span id="model-name-error" class="field-error" role="alert">
-                  {modelErrors().model}
-                </span>
-              </Show>
-            </label>
-            <label class={`form-field ${modelErrors().credential ? "field-invalid" : ""}`}>
-              凭据引用 <span class="label-note">可选</span>
-              <input
-                aria-label="凭据引用"
+            </div>
+            <div class={`form-field ${modelErrors().credential ? "field-invalid" : ""}`}>
+              <span>凭据引用 <span class="label-note">可选</span></span>
+              <ModelTextField
                 value={credentialRef()}
-                aria-invalid={Boolean(modelErrors().credential)}
-                aria-describedby={modelErrors().credential ? "model-credential-error" : undefined}
-                onInput={(event) => {
-                  setCredentialRef(event.currentTarget.value)
+                ariaLabel="凭据引用"
+                id="model-credential-ref"
+                onChange={(value) => {
+                  setCredentialRef(value)
                   markModelEdited("credential")
                 }}
                 placeholder="MODEL_API_KEY"
               />
-            </label>
-            <label class={`form-field ${modelErrors().credential ? "field-invalid" : ""}`}>
-              凭据值 <span class="label-note">可选，仅写入运行时</span>
-              <input
+            </div>
+            <div class={`form-field ${modelErrors().credential ? "field-invalid" : ""}`}>
+              <span>凭据值 <span class="label-note">可选，仅写入运行时</span></span>
+              <ModelTextField
                 id="model-credential"
-                aria-label="凭据值"
+                ariaLabel="凭据值"
                 type="password"
                 value={credential()}
-                aria-invalid={Boolean(modelErrors().credential)}
-                aria-describedby={modelErrors().credential ? "model-credential-error" : undefined}
-                onInput={(event) => {
-                  setCredential(event.currentTarget.value)
+                invalid={Boolean(modelErrors().credential)}
+                error={modelErrors().credential}
+                onChange={(value) => {
+                  setCredential(value)
                   markModelEdited("credential")
                 }}
                 placeholder="输入后不会回显"
               />
               <span class="field-help">凭据引用和凭据值最多填写一项；本地匿名模型可以都不填。</span>
-              <Show when={modelErrors().credential}>
-                <span id="model-credential-error" class="field-error" role="alert">
-                  {modelErrors().credential}
-                </span>
-              </Show>
-            </label>
+            </div>
             <div class="button-stack">
               <button class="button button-primary" disabled={modelSaveBusy()} onClick={saveModel}>
                 {modelSaveBusy() ? "保存中…" : "保存模型配置"}
@@ -2015,147 +2001,140 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               </p>
               <label class="form-field">
                 <span>图片模型来源</span>
-                <select
-                  aria-label="图片模型来源"
+                <ModelSelect
+                  ariaLabel="图片模型来源"
                   value={multimodalSource()}
-                  onChange={(event) => selectMultimodalSource(event.currentTarget.value as "preset" | "custom")}
-                >
-                  <option value="preset">官方适配器 / 视觉 preset</option>
-                  <option value="custom">自定义多模态适配器</option>
-                </select>
+                  options={[
+                    { value: "preset", label: "官方适配器 / 视觉 preset" },
+                    { value: "custom", label: "自定义多模态适配器" },
+                  ]}
+                  onChange={(value) => selectMultimodalSource(value as "preset" | "custom")}
+                />
               </label>
               <Show when={multimodalSource() === "preset"}>
                 <label class="form-field">
                   <span>Provider / Adapter</span>
-                  <select
-                    aria-label="图片 Provider 适配器"
+                  <ModelSelect
+                    ariaLabel="图片 Provider 适配器"
                     value={multimodalAdapterID()}
-                    onChange={(event) => {
-                      const provider = OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === event.currentTarget.value)
+                    options={OFFICIAL_PROVIDER_PROFILES.filter((profile) => profile.presets.some((preset) => preset.inputModalities.includes("image"))).map((profile) => ({ value: profile.adapterID, label: `${profile.displayName} · ${profile.adapterID}` }))}
+                    onChange={(value) => {
+                      const provider = OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === value)
                       const first = provider?.presets.find((preset) => preset.inputModalities.includes("image"))
-                      if (first) selectMultimodalPreset(event.currentTarget.value, first.id)
+                      if (first) selectMultimodalPreset(value, first.id)
                     }}
-                  >
-                    <For each={OFFICIAL_PROVIDER_PROFILES.filter((profile) => profile.presets.some((preset) => preset.inputModalities.includes("image")))}>
-                      {(profile) => <option value={profile.adapterID}>{profile.displayName} · {profile.adapterID}</option>}
-                    </For>
-                  </select>
+                  />
                 </label>
                 <label class="form-field">
                   <span>图片模型 Preset</span>
-                  <select
-                    aria-label="图片模型 Preset"
+                  <ModelSelect
+                    ariaLabel="图片模型 Preset"
                     value={multimodalPresetID()}
-                    onChange={(event) => selectMultimodalPreset(multimodalAdapterID(), event.currentTarget.value)}
-                  >
-                    <For each={OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === multimodalAdapterID())?.presets.filter((preset) => preset.inputModalities.includes("image")) ?? []}>
-                      {(preset) => <option value={preset.id}>{preset.displayName} · {preset.model}</option>}
-                    </For>
-                  </select>
+                    options={(OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === multimodalAdapterID())?.presets.filter((preset) => preset.inputModalities.includes("image")) ?? []).map((preset) => ({ value: preset.id, label: `${preset.displayName} · ${preset.model}` }))}
+                    onChange={(value) => selectMultimodalPreset(multimodalAdapterID(), value)}
+                  />
                 </label>
                 <p class="field-help">视觉 preset 自带协议、地址和模型名称；这里仍只需要凭据。</p>
               </Show>
               <Show when={multimodalSource() === "custom"}>
-                <label class={`form-field ${modelErrors().multimodalID ? "field-invalid" : ""}`}>
+                <div class={`form-field ${modelErrors().multimodalID ? "field-invalid" : ""}`}>
                   <span>
                     图片解析模型 ID <span class="required-mark">必填</span>
                   </span>
-                  <input
+                  <ModelTextField
                     id="multimodal-id"
-                    aria-label="视觉模型 ID"
-                    aria-invalid={Boolean(modelErrors().multimodalID)}
+                    ariaLabel="视觉模型 ID"
                     value={multimodalID()}
-                    onInput={(event) => {
-                      setMultimodalID(event.currentTarget.value)
+                    invalid={Boolean(modelErrors().multimodalID)}
+                    error={modelErrors().multimodalID}
+                    onChange={(value) => {
+                      setMultimodalID(value)
                       markModelEdited("multimodalID")
                     }}
                     placeholder="vision-parser"
                   />
-                  <Show when={modelErrors().multimodalID}>
-                    <span class="field-error" role="alert">{modelErrors().multimodalID}</span>
-                  </Show>
-                </label>
-                <label class="form-field">
+                </div>
+                <div class="form-field">
                   <span>图片线协议</span>
-                  <select aria-label="图片模型线协议" value={multimodalProtocol()} onChange={(event) => setMultimodalProtocol(event.currentTarget.value)}>
-                    <option value="chat-completions">Chat Completions</option>
-                    <option value="messages">Messages</option>
-                    <option value="responses">Responses</option>
-                  </select>
-                </label>
+                  <ModelSelect
+                    ariaLabel="图片模型线协议"
+                    value={multimodalProtocol()}
+                    options={[
+                      { value: "chat-completions", label: "Chat Completions" },
+                      { value: "messages", label: "Messages" },
+                      { value: "responses", label: "Responses" },
+                    ]}
+                    onChange={setMultimodalProtocol}
+                  />
+                </div>
               </Show>
-              <label class={`form-field ${modelErrors().multimodalBaseUrl ? "field-invalid" : ""}`}>
+              <div class={`form-field ${modelErrors().multimodalBaseUrl ? "field-invalid" : ""}`}>
                 <span>
                   图片解析服务地址 <span class="required-mark">必填</span>
                 </span>
-                <input
+                <ModelTextField
                   id="multimodal-base-url"
-                  aria-label="视觉 Endpoint"
-                  aria-invalid={Boolean(modelErrors().multimodalBaseUrl)}
+                  ariaLabel="视觉 Endpoint"
                   value={multimodalBaseUrl()}
                   readOnly={multimodalSource() === "preset"}
-                  onInput={(event) => {
-                    setMultimodalBaseUrl(event.currentTarget.value)
+                  invalid={Boolean(modelErrors().multimodalBaseUrl)}
+                  error={modelErrors().multimodalBaseUrl}
+                  onChange={(value) => {
+                    setMultimodalBaseUrl(value)
                     markModelEdited("multimodalBaseUrl")
                   }}
                   placeholder="https://vision.example.com/v1"
                 />
-                <Show when={modelErrors().multimodalBaseUrl}>
-                  <span class="field-error" role="alert">{modelErrors().multimodalBaseUrl}</span>
-                </Show>
-              </label>
-              <label class={`form-field ${modelErrors().multimodalModel ? "field-invalid" : ""}`}>
+              </div>
+              <div class={`form-field ${modelErrors().multimodalModel ? "field-invalid" : ""}`}>
                 <span>
                   图片解析模型名称 <span class="required-mark">必填</span>
                 </span>
-                <input
+                <ModelTextField
                   id="multimodal-model-name"
-                  aria-label="Vision Model"
-                  aria-invalid={Boolean(modelErrors().multimodalModel)}
+                  ariaLabel="Vision Model"
                   value={multimodalModel()}
                   readOnly={multimodalSource() === "preset"}
-                  onInput={(event) => {
-                    setMultimodalModel(event.currentTarget.value)
+                  invalid={Boolean(modelErrors().multimodalModel)}
+                  error={modelErrors().multimodalModel}
+                  onChange={(value) => {
+                    setMultimodalModel(value)
                     markModelEdited("multimodalModel")
                   }}
                   placeholder="vision-model"
                 />
-                <Show when={modelErrors().multimodalModel}>
-                  <span class="field-error" role="alert">{modelErrors().multimodalModel}</span>
-                </Show>
-              </label>
-              <label class={`form-field ${modelErrors().multimodalCredential ? "field-invalid" : ""}`}>
-                凭据引用 <span class="label-note">可选</span>
-                <input
-                  aria-label="Vision API Key 引用"
+              </div>
+              <div class={`form-field ${modelErrors().multimodalCredential ? "field-invalid" : ""}`}>
+                <span>凭据引用 <span class="label-note">可选</span></span>
+                <ModelTextField
+                  id="multimodal-credential-ref"
+                  ariaLabel="Vision API Key 引用"
                   value={multimodalCredentialRef()}
-                  aria-invalid={Boolean(modelErrors().multimodalCredential)}
-                  onInput={(event) => {
-                    setMultimodalCredentialRef(event.currentTarget.value)
+                  invalid={Boolean(modelErrors().multimodalCredential)}
+                  onChange={(value) => {
+                    setMultimodalCredentialRef(value)
                     markModelEdited("multimodalCredential")
                   }}
                   placeholder="VISION_MODEL_API_KEY"
                 />
-              </label>
-              <label class={`form-field ${modelErrors().multimodalCredential ? "field-invalid" : ""}`}>
-                凭据值 <span class="label-note">可选，仅写入运行时</span>
-                <input
+              </div>
+              <div class={`form-field ${modelErrors().multimodalCredential ? "field-invalid" : ""}`}>
+                <span>凭据值 <span class="label-note">可选，仅写入运行时</span></span>
+                <ModelTextField
                   id="multimodal-credential"
-                  aria-label="Vision API Key 值"
+                  ariaLabel="Vision API Key 值"
                   type="password"
                   value={multimodalCredential()}
-                  aria-invalid={Boolean(modelErrors().multimodalCredential)}
-                  onInput={(event) => {
-                    setMultimodalCredential(event.currentTarget.value)
+                  invalid={Boolean(modelErrors().multimodalCredential)}
+                  error={modelErrors().multimodalCredential}
+                  onChange={(value) => {
+                    setMultimodalCredential(value)
                     markModelEdited("multimodalCredential")
                   }}
                   placeholder="输入后不会回显"
                 />
                 <span class="field-help">凭据引用和凭据值最多填写一项；本地匿名模型可以都不填。</span>
-                <Show when={modelErrors().multimodalCredential}>
-                  <span class="field-error" role="alert">{modelErrors().multimodalCredential}</span>
-                </Show>
-              </label>
+              </div>
               <button class="button button-secondary" disabled={multimodalSaveBusy()} onClick={() => void saveMultimodalModel()}>
                 {multimodalSaveBusy() ? "保存中…" : "保存图片解析模型"}
               </button>

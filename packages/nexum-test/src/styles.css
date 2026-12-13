@@ -299,6 +299,12 @@ label {
 
 .form-field {
   min-width: 0;
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  color: #5f7185;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .required-mark {
@@ -387,6 +393,78 @@ input[readonly] {
   background: #eef3f6;
   color: #526478;
   cursor: default;
+}
+
+.model-form-text-field {
+  display: grid;
+  gap: 4px;
+}
+
+.model-form-select {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid #d3dce6;
+  border-radius: 9px;
+  outline: 0;
+  background: #fbfcfd;
+  color: #1d2b3c;
+  font-size: 13px;
+  text-align: left;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease;
+}
+
+.model-form-select:hover,
+.model-form-select[data-expanded="true"] {
+  border-color: #9dc9c9;
+  background: #ffffff;
+}
+
+.model-form-select:focus-visible,
+.model-form-select[data-focused="true"] {
+  border-color: #1b9b9a;
+  box-shadow: 0 0 0 3px rgba(27, 155, 154, 0.12);
+}
+
+.model-form-select-content {
+  z-index: 100;
+  min-width: var(--kb-popper-anchor-width);
+  max-height: min(280px, var(--kb-popper-available-height));
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid #d3dce6;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(16, 42, 67, 0.18);
+}
+
+.model-form-select-content [role="option"] {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: #30465d;
+  font-size: 12px;
+  outline: 0;
+}
+
+.model-form-select-content [role="option"][data-highlighted] {
+  background: #eef7f6;
+  color: #0c7778;
+}
+
+.model-form-select-content [role="option"][data-selected] {
+  font-weight: 700;
 }
 
 .button-stack {
@@ -3299,6 +3377,33 @@ footer {
 
 :root[data-theme="dark"] .drawer-body {
   scrollbar-color: var(--d-border) transparent;
+}
+
+:root[data-theme="dark"] .model-form-select {
+  border-color: var(--d-border);
+  background: var(--d-panel-2);
+  color: var(--d-text-strong);
+}
+
+:root[data-theme="dark"] .model-form-select:hover,
+:root[data-theme="dark"] .model-form-select[data-expanded="true"] {
+  border-color: var(--d-accent);
+  background: var(--d-panel);
+}
+
+:root[data-theme="dark"] .model-form-select-content {
+  border-color: var(--d-border);
+  background: var(--d-panel);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="dark"] .model-form-select-content [role="option"] {
+  color: var(--d-text);
+}
+
+:root[data-theme="dark"] .model-form-select-content [role="option"][data-highlighted] {
+  background: var(--d-accent-soft);
+  color: var(--d-accent);
 }
 
 :root[data-theme="dark"] .confirm-content {
