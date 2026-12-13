@@ -7,7 +7,7 @@
 
 ### Requirement: Model failures SHALL expose stable retry classification
 
-模型适配器 SHALL 将失败转换为稳定的类别，并提供安全的上游状态信息；调用方 SHALL 能区分网络、超时、限流、上游服务、认证、无效请求、上下文超限和无效响应。
+模型适配器 SHALL 将不同协议和 Provider 的失败转换为稳定的类别，并提供安全的上游状态信息；调用方 SHALL 能区分网络、超时、限流、上游服务、认证、无效请求、上下文超限和无效响应。
 
 #### Scenario: Retryable upstream failure
 
