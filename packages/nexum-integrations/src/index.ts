@@ -13,8 +13,8 @@ export type { McpSdkConnectorOptions } from "./sdk-mcp.ts"
 export type { McpAuthAdapter, McpAuthInjection } from "./mcp-auth.ts"
 export { createOpenAICompatibleModelPort } from "./openai-model.ts"
 export type { NexumFetch, OpenAICompatibleModelPortOptions } from "./openai-model.ts"
-export { createChatCompletionsModelPort, createChatCompletionsProtocol } from "./chat-completions.ts"
-export type { ChatCompletionsModelPortOptions } from "./chat-completions.ts"
+export { createChatCompletionsModelPort, createChatCompletionsProtocol } from "./model-adapters/chat-completions.ts"
+export type { ChatCompletionsModelPortOptions } from "./model-adapters/chat-completions.ts"
 export {
   createDeepSeekMessagesProfile,
   createDeepSeekMessagesProtocol,
@@ -23,13 +23,13 @@ export {
   NEXUM_DEEPSEEK_MESSAGES_BASE_URL,
   NEXUM_DEFAULT_MESSAGES_MAX_TOKENS,
   NEXUM_MESSAGES_PROTOCOL,
-} from "./messages.ts"
-export type { DeepSeekMessagesReasoningEffort, MessagesModelPortOptions, MessagesProtocolProfile } from "./messages.ts"
+} from "./model-adapters/messages.ts"
+export type { DeepSeekMessagesReasoningEffort, MessagesModelPortOptions, MessagesProtocolProfile } from "./model-adapters/messages.ts"
 export { createNexumConfiguredModelPort, createNexumIntegrationProtocolRegistry } from "./model-runtime.ts"
 export type { NexumConfiguredModelPortOptions, NexumIntegrationProtocolRegistryOptions } from "./model-runtime.ts"
-export { createOpenAICompatibleProviderCatalog } from "./provider-catalog.ts"
-export { createNexumProtocolProviderCatalog } from "./provider-catalog.ts"
-export type { NexumProtocolProviderCatalogOptions, NexumProtocolProviderProfile, OpenAICompatibleProviderCatalogOptions } from "./provider-catalog.ts"
+export { createOpenAICompatibleProviderCatalog } from "./model-adapters/provider-catalog.ts"
+export { createNexumProtocolProviderCatalog } from "./model-adapters/provider-catalog.ts"
+export type { NexumProtocolProviderCatalogOptions, NexumProtocolProviderProfile, OpenAICompatibleProviderCatalogOptions } from "./model-adapters/provider-catalog.ts"
 export { createNexumProjectContextPort } from "./project-context.ts"
 export type { NexumFileProjectContextOptions } from "./project-context.ts"
 export { createLocalSkillSource } from "./local-skill-source.ts"
