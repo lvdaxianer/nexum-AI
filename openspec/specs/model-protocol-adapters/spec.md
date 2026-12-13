@@ -8,19 +8,19 @@
 
 ### Requirement: Protocol implementations SHALL be selected by explicit protocol identity
 
-运行时 SHALL 根据模型配置中的显式协议标识选择协议实现；未注册或不支持的协议 SHALL 以稳定的不可用错误结束，且不得静默回退到另一协议。
+运行时 SHALL 根据模型配置中的显式 Adapter 标识选择实现，并使用显式 Protocol 标识校验其线协议；未注册或不支持的 Adapter/Protocol 组合 SHALL 以稳定的不可用错误结束，且不得静默回退到另一实现。
 
 #### Scenario: Resolve a registered protocol
 
-- **WHEN** 模型配置包含已注册的协议标识
-- **THEN** 运行时使用该协议实现构造请求
+- **WHEN** 模型配置包含已注册的 Adapter 标识和该 Adapter 支持的协议标识
+- **THEN** 运行时使用该 Adapter 实现构造请求
 - **AND** Provider 标识只用于端点、凭证和模型能力配置
 
 #### Scenario: Reject an unknown protocol
 
-- **WHEN** 模型配置包含未注册的协议标识
+- **WHEN** 模型配置包含未注册的 Adapter、未知协议或不匹配的组合
 - **THEN** 请求以不可用的稳定模型错误结束
-- **AND** 运行时不得尝试另一协议或猜测请求格式
+- **AND** 运行时不得尝试另一 Adapter、协议或猜测请求格式
 
 ### Requirement: Protocol requests SHALL use provider-neutral model semantics
 
