@@ -1,6 +1,11 @@
 # Nexum
 
-[中文](README.zh-CN.md)
+[中文](README.zh-CN.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [Documentation](docs/README.md) · [Quick start](docs/examples/full-stack-chat.md)
+
+[![npm version](https://img.shields.io/npm/v/nexum-ai?label=npm&color=0f9ba8)](https://www.npmjs.com/package/nexum-ai)
+[![npm downloads](https://img.shields.io/npm/dm/nexum-ai)](https://www.npmjs.com/package/nexum-ai)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Runtime: Bun >=1.4.4](https://img.shields.io/badge/runtime-Bun%20%3E%3D1.4.4-f9f1e1?logo=bun&logoColor=black)](https://bun.sh)
 
 **UI-agnostic · Protocol-first · Composable**
 
