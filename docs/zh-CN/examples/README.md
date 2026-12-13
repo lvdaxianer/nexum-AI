@@ -1,6 +1,6 @@
 # Nexum 组合案例
 
-[English](../../examples/README.md)
+[English](../../examples/README.md) · [简体中文](README.md) · [日本語](../../examples/README.ja-JP.md) · [한국어](../../examples/README.ko-KR.md) · [Español](../../examples/README.es.md) · [Português (Brasil)](../../examples/README.pt-BR.md) · [繁體中文](../../examples/README.zh-TW.md)
 
 这些案例按使用目标拆分。每个案例都给出完整的组合关系、可复制的 TypeScript 代码、参数解释和下一步文档入口。
 

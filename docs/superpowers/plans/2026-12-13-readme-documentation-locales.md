@@ -18,25 +18,25 @@
 - Modify/Create: `skills/README*.md`
 - Modify: `docs/zh-CN/README.md`, `docs/zh-CN/examples/README.md`, `docs/zh-CN/modules/README.md`
 
-- [ ] **Step 1: 写入失败的覆盖率检查**
+- [x] **Step 1: 写入失败的覆盖率检查**
 
   在任务工作区运行以下一次性检查，确认尚未补齐的语言文件会被报告：
 
   ```bash
-  bun -e 'const units=["apis","docs","docs/examples","docs/modules","skills"]; const locales=["",".zh-CN",".ja-JP",".ko-KR",".es",".pt-BR",".zh-TW"]; const missing=units.flatMap((unit)=>locales.filter((locale)=>!Bun.file(`${unit}/README${locale}.md`).exists()).map((locale)=>`${unit}/README${locale}.md`)); if(missing.length){console.error(missing.join("\\n"));process.exit(1)}'
+  bun -e 'const units=["apis","docs","docs/examples","docs/modules","skills"]; const locales=["",".zh-CN",".ja-JP",".ko-KR",".es",".pt-BR",".zh-TW"]; const missing=[]; for(const unit of units) for(const locale of locales) if(!(await Bun.file(`${unit}/README${locale}.md`).exists())) missing.push(`${unit}/README${locale}.md`); if(missing.length){console.error(missing.join("\\n"));process.exit(1)}'
   ```
 
   预期：命令失败并列出缺少的语言文件。
 
-- [ ] **Step 2: 翻译 API、docs 和 Skill 文档**
+- [x] **Step 2: 翻译 API、docs 和 Skill 文档**
 
   为每个文档单元创建 `README.zh-CN.md`、`README.ja-JP.md`、`README.ko-KR.md`、`README.es.md`、`README.pt-BR.md`、`README.zh-TW.md`，保留现有章节、表格、代码和有效链接；将 `apis/README.md` 原有的不存在 `zh-CN/README.md` 入口改为相邻的 `README.zh-CN.md`。
 
-- [ ] **Step 3: 补齐已有中文镜像导航**
+- [x] **Step 3: 补齐已有中文镜像导航**
 
   在 `docs/zh-CN/**/README.md` 顶部加入指向英文入口及其他相邻语言 README 的导航，不改变其现有中文内容和详细 docs 链接。
 
-- [ ] **Step 4: 运行覆盖率检查确认通过**
+- [x] **Step 4: 运行覆盖率检查确认通过**
 
   重跑 Step 1 的命令，预期退出码为 0。
 
@@ -63,7 +63,7 @@
   使用以下命令验证每个 package 目录拥有七个文件：
 
   ```bash
-  bun -e 'const dirs=[...new Set(Bun.glob("packages/*/README.md"))].map((file)=>file.slice(0,-"/README.md".length)); const locales=["",".zh-CN",".ja-JP",".ko-KR",".es",".pt-BR",".zh-TW"]; const missing=dirs.flatMap((dir)=>locales.filter((locale)=>!Bun.file(`${dir}/README${locale}.md`).exists()).map((locale)=>`${dir}/README${locale}.md`)); if(missing.length){console.error(missing.join("\\n"));process.exit(1)}'
+  bun -e 'const dirs=[...new Set((await Array.fromAsync(new Bun.Glob("packages/*/README.md").scan())).map((file)=>file.slice(0,-"/README.md".length)))]; const locales=["",".zh-CN",".ja-JP",".ko-KR",".es",".pt-BR",".zh-TW"]; const missing=[]; for(const dir of dirs) for(const locale of locales) if(!(await Bun.file(`${dir}/README${locale}.md`).exists())) missing.push(`${dir}/README${locale}.md`); if(missing.length){console.error(missing.join("\\n"));process.exit(1)}'
   ```
 
   预期：命令退出码为 0。
@@ -74,9 +74,9 @@
 - Modify: all active README files from Tasks 1–2
 - Modify: `openspec/changes/readme-documentation-locales/tasks.md`
 
-- [ ] **Step 1: 验证语言导航和相对链接**
+- [ ] **Step 1: 验证语言导航、可点击引用和相对链接**
 
-  遍历 23 个有效文档单元，确认每个版本含其他六个语言文件链接；解析 Markdown 相对链接和图片路径，确认目标存在；比较同一单元的二级标题数量，发现漂移即修复。
+  遍历 23 个有效文档单元，确认每个版本含其他六个语言文件链接；确认 README 对 API、模块、Skill、示例和其他文档的引用都使用 Markdown 链接；解析所有相对链接和图片路径，确认目标存在；比较同一单元的二级标题数量，发现漂移即修复。
 
 - [ ] **Step 2: 验证范围与敏感信息**
 

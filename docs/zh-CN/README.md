@@ -1,6 +1,6 @@
 # Nexum 文档中心
 
-[English](../../README.md)
+[English](../README.md) · [简体中文](README.md) · [日本語](../README.ja-JP.md) · [한국어](../README.ko-KR.md) · [Español](../README.es.md) · [Português (Brasil)](../README.pt-BR.md) · [繁體中文](../README.zh-TW.md)
 
 这里是 Nexum 的唯一文档入口。你不需要先了解源码或模块内部实现，先按自己的目标选择一条路径即可。
 
@@ -79,7 +79,7 @@ PostgreSQL 由用户准备数据库、schema 和账号，Nexum 在启动时创�
 
 ## HTTP / SSE 协议
 
-需要从其他语言、Web 前端或自定义客户端接入时，查看 [Nexum Runtime API](../../apis/zh-CN/nexum.md)。这里记录完整的 HTTP 方法、URL、请求参数、响应结构、错误码、认证和 SSE 事件。
+需要从其他语言、Web 前端或自定义客户端接入时，查看 [Nexum Runtime API](../../apis/nexum.md)。这里记录完整的 HTTP 方法、URL、请求参数、响应结构、错误码、认证和 SSE 事件。
 
 ## 模块选择
 

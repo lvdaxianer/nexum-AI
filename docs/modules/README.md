@@ -1,6 +1,6 @@
 # Nexum module documentation
 
-[中文](../zh-CN/modules/README.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
 
 Nexum publishes one package, `nexum-ai`. The paths below are subpath imports from
 that package. `@nexum/*` names describe source boundaries only; they are not
