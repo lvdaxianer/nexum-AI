@@ -23,6 +23,7 @@ import {
 import type { NexumModelPreset } from "@nexum/core"
 import { createChatCompletionsProtocol } from "./chat-completions.ts"
 import { createDeepSeekMessagesProtocol, type DeepSeekMessagesReasoningEffort } from "./messages.ts"
+import { createResponsesProtocol } from "./model-adapters/responses.ts"
 
 /**
  * Integration 层默认提供的协议注册选项。
@@ -71,6 +72,7 @@ export function createNexumIntegrationProtocolRegistry(
     protocols: [
       createChatCompletionsProtocol(),
       createDeepSeekMessagesProtocol({ reasoningEffort: options.deepSeekReasoningEffort }),
+      createResponsesProtocol(),
     ],
   })
 }

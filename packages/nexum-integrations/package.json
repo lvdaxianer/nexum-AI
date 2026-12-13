@@ -10,7 +10,8 @@
     "./model-adapters": "./src/model-adapters/index.ts",
     "./model-adapters/chat-completions": "./src/model-adapters/chat-completions.ts",
     "./model-adapters/messages": "./src/model-adapters/messages.ts",
-    "./model-adapters/provider-catalog": "./src/model-adapters/provider-catalog.ts"
+    "./model-adapters/provider-catalog": "./src/model-adapters/provider-catalog.ts",
+    "./model-adapters/responses": "./src/model-adapters/responses.ts"
   },
   "scripts": {
     "test": "bun test",

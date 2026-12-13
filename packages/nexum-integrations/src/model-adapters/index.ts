@@ -1,5 +1,7 @@
 export * from "./chat-completions.ts"
 export * from "./messages.ts"
 export * from "./provider-catalog.ts"
+export { createResponsesModelPort, createResponsesProtocol, NEXUM_RESPONSES_PROTOCOL } from "./responses.ts"
+export type { ResponsesModelPortOptions } from "./responses.ts"
 export { createNexumConfiguredModelPort, createNexumIntegrationAdapterRegistry, createNexumIntegrationProtocolRegistry } from "../model-runtime.ts"
 export type { NexumConfiguredModelPortOptions, NexumIntegrationProtocolRegistryOptions } from "../model-runtime.ts"
