@@ -23,12 +23,20 @@ Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请
 
 当前官方 profile 如下：
 
-| Provider | Adapter | Protocol | 鉴权方式 | 内置模型 |
-| --- | --- | --- | --- | --- |
-| OpenAI | `openai` | Responses | `Authorization: Bearer` | `gpt-6.3-astra`、`gpt-6.2-sol` |
-| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `claude-opus-5-5`、`claude-sonnet-5-5` |
-| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `deepseek-flash`、`deepseek-v4-pro` |
-| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `kimi-k2.6`、`kimi-k3` |
+| Provider | Adapter | Protocol | 鉴权方式 | 默认地址 | 内置模型 |
+| --- | --- | --- | --- | --- | --- |
+| OpenAI | `openai` | Responses | `Authorization: Bearer` | `https://api.openai.com/v1` | `gpt-6.3-astra`、`gpt-6.2-sol` |
+| Anthropic / Claude | `anthropic` | Messages | `x-api-key` 和 `anthropic-version` | `https://api.anthropic.com` | `claude-opus-5-5`、`claude-sonnet-5-5` |
+| DeepSeek | `deepseek` | Responses | `Authorization: Bearer` | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
+| Moonshot / Kimi | `moonshot` | Chat Completions | `Authorization: Bearer` | `https://api.moonshot.cn/v1` | `kimi-k2.6`、`kimi-k3` |
+| Qwen / DashScope | `qwen` | Chat Completions | `Authorization: Bearer` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen4-max`、`qwen3.7-plus`、`qwen3.8-flash` |
+| 智谱 / GLM | `glm` | Chat Completions | `Authorization: Bearer` | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash` |
+| MiniMax | `minimax` | Chat Completions | `Authorization: Bearer` | `https://api.minimaxi.com/v1` | `MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.5` |
+| Mistral | `mistral` | Chat Completions | `Authorization: Bearer` | `https://api.mistral.ai/v1` | `mistral-large-4-0`、`mistral-small-2603`、`mistral-medium-3-5`、`magistral-small-latest` |
+| Google Gemini | `gemini` | Chat Completions | `Authorization: Bearer` | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.8-flash`、`gemini-3.7-flash`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-pro-preview` |
+
+这一批共提供 9 个官方 Provider profile 和 27 个内置模型 preset。具体模型 ID、
+类型、模态和能力元数据以 Catalog 为准。
 
 内置模型元数据也可以从安全 Provider Catalog 获取。每个模型都会声明
 `modelType`、输入/输出模态和能力：
@@ -40,6 +48,13 @@ Nexum 的模型集成面向协议。Provider Adapter 把供应商的鉴权和请
 | DeepSeek Flash | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
 | DeepSeek V4 Pro | `text-generation` | text | text | text、reasoning、tool calling、streaming |
 | Kimi K2.6 / Kimi K3 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Qwen 4 Max / 3.7 Plus / 3.8 Flash | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| GLM 5.4 / 5.3 Flash | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| GLM 5.3 | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| MiniMax M4 / M3.1 Flash / M3 / M2.5 | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| Mistral Large 4 / Small 4 | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
+| Mistral Medium 3.5 / Magistral Small | `text-generation` | text | text | text、reasoning、tool calling、streaming |
+| Gemini 3.8 Flash / 3.7 Flash / 3.5 Flash / 3.5 Flash-Lite / 3.1 Pro | `multimodal-generation` | text、image | text | text、reasoning、tool calling、vision、streaming |
 
 实现模型选择器时，应以 Catalog 作为 Runtime 的事实来源。内置条目标记为
 `presetSource: "built-in"`；同一 adapter/preset 的本地配置会额外显示为
@@ -60,7 +75,7 @@ const adapters = createNexumOfficialModelAdapterRegistry({
 })
 
 console.log(adapters.list())
-// ["default", "openai", "anthropic", "deepseek", "moonshot"]
+// ["default", "openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"]
 console.log(listNexumOfficialProviderProfiles())
 ```
 
@@ -126,7 +141,7 @@ await runtime.modelConfig.update({
 
 | Protocol | 上游形状 | 常见场景 |
 | --- | --- | --- |
-| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible 网关和 Kimi |
+| `chat-completions` | OpenAI-compatible `/chat/completions` | OpenAI-compatible 网关、Kimi、Qwen、GLM、MiniMax、Mistral 和 Gemini 兼容端点 |
 | `messages` | Anthropic 风格 `/v1/messages` | Claude-compatible 服务 |
 | `responses` | Responses 风格 `/responses` | OpenAI Responses-compatible 服务 |
 

@@ -13,7 +13,7 @@ test("exposes protocol implementations through model-adapters subpaths", () => {
   expect(createMessagesProtocol).toBeFunction()
   expect(createNexumProtocolProviderCatalog).toBe(rootProviderCatalog)
   expect(createNexumOfficialProviderCatalog).toBeFunction()
-  expect(listNexumOfficialProviderProfiles()).toHaveLength(4)
+  expect(listNexumOfficialProviderProfiles()).toHaveLength(9)
 })
 
 test("publishes model-adapters package exports without adding a package", async () => {
