@@ -78,6 +78,10 @@ Content-Type: application/json
 { "name": "code-review", "path": "/path/to/skill" }
 ```
 
+The same endpoint accepts an ordered array of up to 64 `{ name, path }` objects.
+The batch is atomic: duplicate names are rejected, same-digest entries are
+idempotent, and a failure rolls back copies created by that batch.
+
 Registration records the stable name, managed path, and safe metadata. The caller-provided source
 path must be an absolute directory visible to the Server. `skillRoot` is optional and defaults to
 the current user's home directory; an explicitly supplied `skillRoot` must be absolute. Global and
@@ -110,7 +114,8 @@ The `POST` body accepts `{ "name": "..." }` to copy a Global source or
 source; create-session accepts the same array as `sessionSkills`. Both forms
 write private metadata and run
 `skill.use` for the target Session. `PATCH` atomically replaces a private copy;
-`DELETE` removes its binding and private source. `PUT` remains the compatibility
+`POST` also accepts an array of up to 64 items and returns ordered results.
+`DELETE` removes its binding, private source, and metadata together. `PUT` remains the compatibility
 operation for enabling a Global Skill without creating a private copy.
 
 An enabled binding is restored for subsequent model requests. A missing,

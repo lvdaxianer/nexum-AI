@@ -90,6 +90,33 @@ test("exposes safe Skill management and activation routes", async () => {
   })
 })
 
+test("registers multiple Global Skills from one request", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-batch-api-"))
+  temporaryDirectories.push(root)
+  const first = join(root, "first")
+  const second = join(root, "second")
+  const managedRoot = join(root, "managed")
+  await mkdir(first)
+  await mkdir(second)
+  await writeFile(join(first, "SKILL.md"), "---\nname: first\ndescription: first\n---\nFirst")
+  await writeFile(join(second, "SKILL.md"), "---\nname: second\ndescription: second\n---\nSecond")
+  const registry = createNexumSkillRegistry({ skillRoot: managedRoot })
+  const server = await startNexumServer({ port: 0, skillRegistry: registry })
+  servers.push(server)
+
+  const response = await fetch(new URL("/api/nexum/skills/register", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify([{ name: "first", path: first }, { name: "second", path: second }]),
+  })
+  const body = (await response.json()) as { data: readonly { id: string }[] }
+
+  expect(response.status).toBe(200)
+  expect(body.data.map((item) => item.id)).toEqual(["first", "second"])
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "first", "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(managedRoot, ".nexum", "skills", "second", "SKILL.md")).exists()).toBe(true)
+})
+
 test("uses name as the stable Skill identity during registration", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-name-contract-"))
   temporaryDirectories.push(root)
@@ -151,6 +178,45 @@ test("copies initial Session Skills into the controlled Session directory", asyn
   const deleted = await fetch(new URL(`/api/nexum/session/${sessionID}`, server.url), { method: "DELETE" })
   expect(deleted.status).toBe(200)
   expect(await Bun.file(managedFile).exists()).toBe(false)
+})
+
+test("adds multiple Session Skills in one request", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-skill-batch-api-"))
+  temporaryDirectories.push(root)
+  const first = join(root, "first")
+  const second = join(root, "second")
+  const managedRoot = join(root, "managed")
+  await mkdir(first)
+  await mkdir(second)
+  await writeFile(join(first, "SKILL.md"), "---\nname: first\ndescription: first\n---\nFirst")
+  await writeFile(join(second, "SKILL.md"), "---\nname: second\ndescription: second\n---\nSecond")
+  const permission = createNexumPermissionBroker({ isGoalMode: async () => true })
+  const runtime = createEmbeddedRuntime({
+    builtins: [{ name: "first", path: first }, { name: "second", path: second }],
+    skillRoot: managedRoot,
+    permissionBroker: permission,
+    persistence: createMemoryPersistence(),
+  })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+
+  const sessionResponse = await fetch(new URL("/api/nexum/session", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory: root }),
+  })
+  const sessionBody = (await sessionResponse.json()) as { data: { id: string } }
+  const response = await fetch(new URL(`/api/nexum/session/${sessionBody.data.id}/skills`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify([{ name: "first" }, { name: "second" }]),
+  })
+  const body = (await response.json()) as { data: readonly { skillID: string }[] }
+
+  expect(response.status).toBe(200)
+  expect(body.data.map((item) => item.skillID)).toEqual(["first", "second"])
+  expect(await Bun.file(join(managedRoot, ".nexum", "sessions", sessionBody.data.id, "skills", "first", "SKILL.md")).exists()).toBe(true)
+  expect(await Bun.file(join(managedRoot, ".nexum", "sessions", sessionBody.data.id, "skills", "second", "SKILL.md")).exists()).toBe(true)
 })
 
 test("lists, enables, disables and isolates Session Skills", async () => {

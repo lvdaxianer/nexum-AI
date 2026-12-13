@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -96,6 +96,66 @@ test("isolates Session Skill registration under the managed root", async () => {
   expect(await registry.listFor?.({ namespace: "session", sessionID: "session-a" })).toMatchObject([{ id: "review", sessionID: "session-a" }])
   expect(await registry.listFor?.({ namespace: "session", sessionID: "session-b" })).toEqual([])
   expect(await registry.list()).toEqual([])
+})
+
+test("rolls back a Global batch when a later source is invalid", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-global-batch-"))
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-global-batch-source-"))
+  const first = join(sourceRoot, "first")
+  await mkdir(first)
+  await writeFile(join(first, "SKILL.md"), "---\nname: first\ndescription: first\n---\nFirst")
+  const registry = createNexumSkillRegistry({ skillRoot: root })
+  if (!registry.registerMany) throw new Error("批量注册能力未配置")
+
+  await expect(registry.registerMany([
+    { name: "first", path: first },
+    { name: "missing", path: join(sourceRoot, "missing") },
+  ])).rejects.toThrow()
+
+  expect(await registry.list()).toEqual([])
+  expect(await Bun.file(join(root, ".nexum", "skills", "first", "SKILL.md")).exists()).toBe(false)
+})
+
+test("does not delete a Session Skill directory when metadata removal fails", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-remove-consistency-"))
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-session-remove-source-"))
+  const sourceDirectory = join(sourceRoot, "review")
+  await mkdir(sourceDirectory)
+  await writeFile(join(sourceDirectory, "SKILL.md"), "---\nname: review\ndescription: review\n---\nReview")
+  const managedRoot = join(root, "managed")
+  const baseMetadataStore = createInMemorySkillMetadataStore()
+  const metadataStore = {
+    ...baseMetadataStore,
+    remove: async () => { throw new Error("metadata write failed") },
+  }
+  const registry = createNexumSkillRegistry({ skillRoot: managedRoot, metadataStore })
+  const owner = { namespace: "session" as const, sessionID: "session-remove" }
+
+  await registry.registerFor?.(owner, { name: "review", path: sourceDirectory })
+  await expect(registry.removeFor?.(owner, "review")).rejects.toThrow("metadata write failed")
+
+  expect(await Bun.file(join(managedRoot, ".nexum", "sessions", owner.sessionID, "skills", "review", "SKILL.md")).exists()).toBe(true)
+  expect(await baseMetadataStore.list(owner)).toHaveLength(1)
+  await rm(root, { recursive: true, force: true })
+  await rm(sourceRoot, { recursive: true, force: true })
+})
+
+test("cleans stale Session Skill metadata after the managed directory is removed externally", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-refresh-source-"))
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-session-refresh-input-"))
+  const sourceDirectory = join(sourceRoot, "review")
+  await mkdir(sourceDirectory)
+  await writeFile(join(sourceDirectory, "SKILL.md"), "---\nname: review\ndescription: review\n---\nReview")
+  const registry = createNexumSkillRegistry({ skillRoot: root })
+  const owner = { namespace: "session" as const, sessionID: "session-refresh" }
+
+  await registry.registerFor?.(owner, { name: "review", path: sourceDirectory })
+  await rm(join(root, ".nexum", "sessions", owner.sessionID, "skills", "review"), { recursive: true, force: true })
+  await registry.refreshFor?.(owner)
+
+  expect(await registry.listFor?.(owner)).toEqual([])
+  await rm(root, { recursive: true, force: true })
+  await rm(sourceRoot, { recursive: true, force: true })
 })
 
 test("copies Session Skill sources into an independent target Session", async () => {

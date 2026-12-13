@@ -183,6 +183,64 @@ test("skill_registry Tool exposes Global registration lifecycle with name and pa
   expect(await Bun.file(join(root, "managed", ".nexum", "skills", "review", "SKILL.md")).exists()).toBe(false)
 })
 
+test("skill_registry Tool supports bounded Global and Session batch registration", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-batch-skill-tool-"))
+  const first = join(root, "first")
+  const second = join(root, "second")
+  await mkdir(first)
+  await mkdir(second)
+  await writeFile(join(first, "SKILL.md"), "---\nname: first\ndescription: first\n---\nFirst")
+  await writeFile(join(second, "SKILL.md"), "---\nname: second\ndescription: second\n---\nSecond")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: root })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const sessionSkills = createNexumSessionSkillRuntime({
+    registry,
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+  const tools = createNexumToolRegistry({ sessions, skillRegistry: registry, sessionSkillRuntime: sessionSkills })
+  const execute = (input: Record<string, unknown>) => tools.port.execute({
+    sessionID: session.sessionID,
+    toolName: "skill_registry",
+    action: "skill_registry",
+    resource: "skill_registry",
+    input,
+  })
+
+  const global = await execute({ operation: "register_many", scope: "global", skills: [{ name: "first", path: first }, { name: "second", path: second }] })
+  const sessionResult = await execute({ operation: "add_many", scope: "session", skills: [{ name: "first" }, { name: "second" }] })
+
+  expect(global.ok).toBe(true)
+  expect(sessionResult.ok).toBe(true)
+  expect(await registry.list()).toHaveLength(2)
+  expect(await registry.listFor?.({ namespace: "session", sessionID: session.sessionID })).toHaveLength(2)
+})
+
+test("Session batch registration rolls back newly created Skills on failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-batch-rollback-"))
+  const source = join(root, "first")
+  await mkdir(source)
+  await writeFile(join(source, "SKILL.md"), "---\nname: first\ndescription: first\n---\nFirst")
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: root })
+  const registry = createNexumSkillRegistry({ skillRoot: join(root, "managed") })
+  const sessionSkills = createNexumSessionSkillRuntime({
+    registry,
+    store: createInMemorySessionSkillBindingStore(),
+    permission: { async evaluate() { return "allow" } },
+  })
+  if (!sessionSkills.addMany) throw new Error("批量 Session Skill 能力未配置")
+
+  await expect(sessionSkills.addMany(session.sessionID, [
+    { name: "first", path: source },
+    { name: "missing", path: join(root, "missing") },
+  ])).rejects.toThrow()
+
+  expect(await registry.listFor?.({ namespace: "session", sessionID: session.sessionID })).toEqual([])
+  expect(await Bun.file(join(root, "managed", ".nexum", "sessions", session.sessionID, "skills", "first", "SKILL.md")).exists()).toBe(false)
+})
+
 test("skill_registry Tool rejects a relative managed root", () => {
   expect(() => createNexumSkillRegistry({ skillRoot: "relative-managed-root" })).toThrow("Skill managed root 必须是绝对路径")
 })

@@ -30,6 +30,7 @@ export interface NexumSessionSkillRuntime {
   readonly reconcile: (sessionID: string) => Promise<readonly NexumSessionSkillBinding[]>
   readonly refresh: (sessionID: string, skillID?: string) => Promise<readonly NexumSkillSummary[]>
   readonly add: (sessionID: string, input: NexumSessionSkillSourceInput) => Promise<NexumSessionSkillBinding>
+  readonly addMany?: (sessionID: string, inputs: readonly NexumSessionSkillSourceInput[]) => Promise<readonly NexumSessionSkillBinding[]>
   readonly update: (sessionID: string, skillID: string, input: NexumSessionSkillSourceInput) => Promise<NexumSessionSkillBinding>
   readonly remove: (sessionID: string, skillID: string) => Promise<void>
   readonly fork: (sourceSessionID: string, targetSessionID: string) => Promise<void>
@@ -50,7 +51,7 @@ export function createNexumSessionSkillInvocationPort(options: {
 const SKILL_PERMISSION_ACTION = "skill.use"
 
 export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntimeOptions): NexumSessionSkillRuntime {
-  return { list, enable, disable, reconcile, refresh, add, update, remove, fork }
+  return { list, enable, disable, reconcile, refresh, add, addMany, update, remove, fork }
 
   async function add(sessionID: string, input: NexumSessionSkillSourceInput): Promise<NexumSessionSkillBinding> {
     const owner = { namespace: "session" as const, sessionID }
@@ -60,6 +61,37 @@ export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntime
       return await enable(sessionID, summary.id)
     } catch (error) {
       await options.registry.removeFor?.(owner, summary.id)
+      throw error
+    }
+  }
+
+  /**
+   * 按顺序添加一批 Session Skill，失败时回滚本批次新建的 Skill。
+   *
+   * @param sessionID - 目标 Session 标识
+   * @param inputs - 批量 Skill 来源
+   * @returns 按输入顺序返回的 binding
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-13
+   */
+  async function addMany(sessionID: string, inputs: readonly NexumSessionSkillSourceInput[]): Promise<readonly NexumSessionSkillBinding[]> {
+    if (inputs.length === 0 || inputs.length > 64) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 批次必须包含 1 到 64 项", "batch")
+    if (new Set(inputs.map((input) => input.name)).size !== inputs.length) throw new NexumSkillInvocationError("skill_not_found", "Session Skill 批次不能包含重复 name", "batch")
+    const owner = { namespace: "session" as const, sessionID }
+    const existing = new Set((await options.registry.listFor?.(owner) ?? []).map((summary) => summary.id))
+    const previousBindings = await options.store.list(sessionID)
+    const created: string[] = []
+    const bindings: NexumSessionSkillBinding[] = []
+    try {
+      for (const input of inputs) {
+        const binding = await add(sessionID, input)
+        bindings.push(binding)
+        if (!existing.has(binding.skillID)) created.push(binding.skillID)
+      }
+      return bindings
+    } catch (error) {
+      await options.store.replace(sessionID, previousBindings).catch(() => {})
+      await Promise.allSettled(created.map((skillID) => options.registry.removeFor?.(owner, skillID)))
       throw error
     }
   }

@@ -1,0 +1,4 @@
+- [x] Task 1: 补充批量 Global/Session 注册和 Session 删除一致性的失败回归测试
+- [x] Task 2: 实现 Core/Application 的批量注册、回滚和删除补偿
+- [x] Task 3: 接通 REST、Runtime Tool、客户端和 API 文档
+- [ ] Task 4: 完成全量检查、规范审计、提交并合并到 develop

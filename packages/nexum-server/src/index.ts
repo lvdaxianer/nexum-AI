@@ -110,7 +110,7 @@ import {
   type NexumSubagentStartInput,
   type NexumTaskTimingSummary,
 } from "@nexum/protocol"
-import { basename, resolve } from "node:path"
+import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import type { NexumEventHub } from "./events.ts"
 import { createNexumLogger, withNexumLogContext, type NexumLogger } from "./logger.ts"
@@ -1102,22 +1102,64 @@ async function registerSkill(
 ): Promise<Response> {
   if (!skillRegistry) return skillRegistryUnavailable(traceId)
   const payload = await readJsonRequest(request)
-  if (!isRecord(payload) || typeof payload.name !== "string" || !payload.name.trim() || typeof payload.path !== "string" || !payload.path.trim()) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 和 path 必须是非空字符串", traceId)
+  if (Array.isArray(payload)) {
+    const inputs = parseSkillRegisterInputs(payload)
+    if (!inputs) return errorResponse(400, "NEXUM_INVALID_REQUEST", "批量注册必须提供 1 到 64 个合法的 name/path 对象，path 必须是绝对路径", traceId)
+    if (!skillRegistry.registerMany) return errorResponse(501, "NEXUM_SKILL_BATCH_UNSUPPORTED", "当前 Skill Registry 不支持批量注册", traceId)
+    try {
+      const data = await skillRegistry.registerMany(inputs)
+      await Promise.all(data.map((item) => publishSkillUpdate({ change: "registered", skillID: item.id, status: item.status, sourceKind: item.sourceKind })))
+      return jsonResponse({ data }, traceId)
+    } catch (error) {
+      return skillBatchErrorResponse(error, traceId)
+    }
+  }
+  if (!isRecord(payload) || typeof payload.name !== "string" || !payload.name.trim() || typeof payload.path !== "string" || !payload.path.trim() || !isAbsolute(payload.path.trim())) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "name 必须是非空字符串，path 必须是绝对路径", traceId)
   }
   try {
     const data = await skillRegistry.register({ name: payload.name.trim(), path: payload.path.trim() })
     await publishSkillUpdate({ change: "registered", skillID: data.id, status: data.status, sourceKind: data.sourceKind })
     return jsonResponse({ data }, traceId)
   } catch (error) {
-    if (error instanceof NexumSkillRegistryError && error.code === "managed_root_not_configured") {
-      return errorResponse(503, "NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", error.message, traceId)
-    }
-    if (error instanceof NexumSkillRegistryError && error.code === "managed_root_invalid") {
-      return errorResponse(500, "NEXUM_SKILL_MANAGED_ROOT_INVALID", error.message, traceId)
-    }
-    return errorResponse(400, "NEXUM_SKILL_REGISTER_FAILED", "Skill 地址无法注册", traceId)
+    return skillBatchErrorResponse(error, traceId)
   }
+}
+
+/**
+ * 解析 Global Skill 批量注册输入。
+ *
+ * @param value - 请求体中的数组值
+ * @returns 规范化后的批量输入或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function parseSkillRegisterInputs(value: readonly unknown[]): readonly { readonly name: string; readonly path: string }[] | undefined {
+  if (value.length === 0 || value.length > 64) return undefined
+  const inputs = value.map((item) => {
+    if (!isRecord(item) || typeof item.name !== "string" || typeof item.path !== "string") return undefined
+    const name = item.name.trim()
+    const path = item.path.trim()
+    return name && path && isAbsolute(path) ? { name, path } : undefined
+  })
+  return inputs.every((item): item is { readonly name: string; readonly path: string } => item !== undefined) ? inputs : undefined
+}
+
+/**
+ * 将批量 Skill 注册错误映射为稳定的 HTTP 响应。
+ *
+ * @param error - 生命周期操作抛出的错误
+ * @param traceId - 当前请求链路标识
+ * @returns caller-safe 错误响应
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function skillBatchErrorResponse(error: unknown, traceId: string): Response {
+  if (error instanceof NexumSkillRegistryError && error.code === "managed_root_not_configured") return errorResponse(503, "NEXUM_SKILL_MANAGED_ROOT_NOT_CONFIGURED", error.message, traceId)
+  if (error instanceof NexumSkillRegistryError && error.code === "managed_root_invalid") return errorResponse(500, "NEXUM_SKILL_MANAGED_ROOT_INVALID", error.message, traceId)
+  if (error instanceof NexumSkillRegistryError && error.code === "batch_conflict") return errorResponse(409, "NEXUM_SKILL_BATCH_CONFLICT", error.message, traceId)
+  if (error instanceof NexumSkillRegistryError && error.code === "batch_invalid") return errorResponse(400, "NEXUM_SKILL_BATCH_INVALID", error.message, traceId)
+  return errorResponse(400, "NEXUM_SKILL_REGISTER_FAILED", "Skill 地址无法注册", traceId)
 }
 
 async function updateSkill(
@@ -1396,6 +1438,19 @@ async function addSessionSkill(
   if (!sessionSkillRuntime) return sessionSkillRuntimeUnavailable(traceId)
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   const payload = await readJsonRequest(request)
+  if (Array.isArray(payload)) {
+    const inputs = parseSessionSkillSources(payload)
+    if (!inputs || inputs.length === 0) return errorResponse(400, "NEXUM_INVALID_REQUEST", "批量添加必须提供 1 到 64 个合法的 name/path 对象", traceId)
+    if (!sessionSkillRuntime.addMany) return errorResponse(501, "NEXUM_SESSION_SKILL_BATCH_UNSUPPORTED", "当前 Session Skill Runtime 不支持批量添加", traceId)
+    try {
+      const bindings = await sessionSkillRuntime.addMany(sessionID, inputs)
+      const states = await sessionSkillRuntime.list(sessionID)
+      const data = bindings.map((binding) => states.find((item) => item.skillID === binding.skillID)).filter((state): state is NexumSessionSkillState => state !== undefined).map(toSessionSkill)
+      return data.length === bindings.length ? jsonResponse({ data }, traceId) : errorResponse(500, "NEXUM_SESSION_SKILL_STORAGE_FAILED", "Session Skill 状态读取失败", traceId)
+    } catch (error) {
+      return skillInvocationErrorResponse(error, traceId)
+    }
+  }
   const input = parseSessionSkillSources([payload])?.[0]
   if (!input) return errorResponse(400, "NEXUM_INVALID_REQUEST", "必须提供 name，可选 path", traceId)
   try {
@@ -4113,7 +4168,7 @@ async function createSessionRequest(
     (payload.extensionContext !== undefined && !isRecord(payload.extensionContext)) ||
     (payload.sessionSkills !== undefined && parseSessionSkillSources(payload.sessionSkills) === undefined)
   ) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "directory 必须是非空字符串，mode 必须是 plan 或 build，sessionPrompt 必须是字符串或 null，extensionContext 必须是对象，sessionSkills 必须是有效数组", traceId)
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "directory 必须是非空字符串，mode 必须是 plan 或 build，sessionPrompt 必须是字符串或 null，extensionContext 必须是对象，sessionSkills 必须是有效数组且 path 必须是绝对路径", traceId)
   }
 
   try {
@@ -4147,15 +4202,16 @@ async function createSessionRequest(
 }
 
 function parseSessionSkillSources(value: unknown): readonly NexumSessionSkillSourceInput[] | undefined {
-  if (!Array.isArray(value)) return undefined
+  if (!Array.isArray(value) || value.length > 64) return undefined
   const sources: Array<NexumSessionSkillSourceInput | undefined> = value.map((item): NexumSessionSkillSourceInput | undefined => {
     if (!isRecord(item)) return undefined
     const name = typeof item.name === "string" && item.name.trim() ? item.name.trim() : undefined
     const path = typeof item.path === "string" && item.path.trim() ? item.path.trim() : undefined
     if (!name) return undefined
-    return path ? { name, path } : { name }
+    return path && isAbsolute(path) ? { name, path } : path ? undefined : { name }
   })
-  return sources.every((source): source is NexumSessionSkillSourceInput => source !== undefined) ? sources : undefined
+  if (!sources.every((source): source is NexumSessionSkillSourceInput => source !== undefined)) return undefined
+  return new Set(sources.map((source) => source.name)).size === sources.length ? sources : undefined
 }
 
 /**

@@ -50,6 +50,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions = {}
 
   return {
     register: (input) => runExclusive(() => typeof input === "string" ? registerSource(input) : registerSource(input.path, input.name)),
+    registerMany: (inputs) => runExclusive(() => registerMany(inputs)),
     refresh: (id) => runExclusive(() => refreshSkills(id)),
     list: async () => listSkills(),
     get: async (id) => getSkill(id),
@@ -104,6 +105,39 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions = {}
     }
   }
 
+  /**
+   * 原子注册一批 Global Skill，保留同 digest 的幂等项并拒绝内容冲突。
+   *
+   * @param inputs - 批量注册输入
+   * @returns 按输入顺序返回的 Skill 摘要
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-13
+   */
+  async function registerMany(inputs: readonly NexumSkillSourceInput[]): Promise<readonly NexumSkillSummary[]> {
+    const batch = validateSkillBatch(inputs)
+    await ensureLoaded()
+    const plans = await Promise.all(batch.map(async (input) => {
+      const inspected = await source.scan({ address: source.normalizeAddress(input.path), sourceType: localSourceType, sourceKind: "registered", skillID: input.name, registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+      if (inspected.id !== input.name) throw new NexumSkillRegistryError("batch_invalid", "Skill name 与源目录不匹配")
+      const current = candidates.get(input.name)
+      if (current && (current.sourceKind !== "registered" || current.status !== "ready" || current.digest !== inspected.digest)) throw new NexumSkillRegistryError("batch_conflict", `Skill 已存在且内容不同: ${input.name}`)
+      return { input, current }
+    }))
+    const created: string[] = []
+    try {
+      return await plans.reduce(async (pending, plan) => {
+        const summaries = await pending
+        if (plan.current) return [...summaries, copySummary(plan.current)]
+        const summary = await registerSource(plan.input.path, plan.input.name)
+        created.push(summary.id)
+        return [...summaries, summary]
+      }, Promise.resolve([] as NexumSkillSummary[]))
+    } catch (error) {
+      await Promise.allSettled(created.map((id) => removeSkill(id)))
+      throw error
+    }
+  }
+
   async function registerLegacyOwned(owner: NexumSkillOwner, address: string, skillID?: string): Promise<NexumSkillSummary> {
     if (owner.namespace === "global") return registerSource(address, skillID)
     const candidate = await source.scan({ address: source.normalizeAddress(address), sourceType: localSourceType, sourceKind: "registered", ...(skillID ? { skillID } : {}), registeredAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
@@ -138,8 +172,15 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions = {}
       return
     }
     if (!metadataStore) throw new Error("Session Skill managed root 未配置")
+    const managed = source.managed
+    if (!managed) throw new Error("Session Skill managed root 未配置")
+    const discovered = new Set((await managed.discoverOwned(owner)).map((candidate) => candidate.address))
     const entries = (await metadataStore.list(owner)).filter((metadata) => id === undefined || metadata.id === id)
     await Promise.all(entries.map(async (metadata) => {
+      if (!discovered.has(metadata.path)) {
+        await metadataStore.remove(owner, metadata.id)
+        return
+      }
       const candidate = await source.scan({
         address: metadata.path,
         sourceType: localSourceType,
@@ -165,8 +206,14 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions = {}
     if (owner.namespace === "global") return removeSkill(id)
     const managed = source.managed
     if (!managed || !metadataStore) throw new Error("Session Skill managed root 未配置")
-    await managed.removeOwned(owner, id)
+    const metadata = await metadataStore.get(owner, id)
     await metadataStore.remove(owner, id)
+    try {
+      await managed.removeOwned(owner, id)
+    } catch (error) {
+      if (metadata) await metadataStore.upsert(metadata).catch(() => {})
+      throw error
+    }
   }
 
   async function copyOwned(owner: NexumSkillOwner, id: string): Promise<NexumSkillSummary> {
@@ -617,6 +664,20 @@ function createRegistration(
     ...(previous?.status ? { status: previous.status } : {}),
     ...(previous?.diagnostics ? { diagnostics: previous.diagnostics } : {}),
   }
+}
+
+/**
+ * 校验批量注册的数量和稳定名称约束。
+ *
+ * @param inputs - 待校验的批量输入
+ * @returns 通过边界校验的输入
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function validateSkillBatch(inputs: readonly NexumSkillSourceInput[]): readonly NexumSkillSourceInput[] {
+  if (inputs.length === 0 || inputs.length > 64) throw new NexumSkillRegistryError("batch_invalid", "Skill 批次必须包含 1 到 64 项")
+  if (new Set(inputs.map((input) => input.name)).size !== inputs.length) throw new NexumSkillRegistryError("batch_invalid", "Skill 批次不能包含重复 name")
+  return inputs
 }
 
 /**

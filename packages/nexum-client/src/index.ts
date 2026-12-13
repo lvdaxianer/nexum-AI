@@ -418,6 +418,11 @@ export const Nexum = {
                   method: "POST",
                   body: JSON.stringify({ name: input.name, ...(input.path ? { path: input.path } : {}) }),
                 }),
+              addMany: (input: { readonly sessionID: string; readonly skills: readonly NexumSessionSkillSourceInput[] }) =>
+                request<readonly NexumSessionSkill[]>(`/session/${encodeURIComponent(input.sessionID)}/skills`, {
+                  method: "POST",
+                  body: JSON.stringify(input.skills),
+                }),
               update: (input: { readonly sessionID: string; readonly name: string; readonly path: string }) =>
                 request<NexumSessionSkill>(`/session/${encodeURIComponent(input.sessionID)}/skills/${encodeURIComponent(input.name)}`, {
                   method: "PATCH",
@@ -531,6 +536,8 @@ export const Nexum = {
               request<NexumSkill>(`/skills/${encodeURIComponent(input.name)}`, { method: "PUT", body: JSON.stringify(input) }),
             register: (input: NexumSkillRegisterInput) =>
               request<NexumSkill>("/skills/register", { method: "POST", body: JSON.stringify(input) }),
+            registerMany: (input: readonly NexumSkillRegisterInput[]) =>
+              request<readonly NexumSkill[]>("/skills/register", { method: "POST", body: JSON.stringify(input) }),
             refresh: (input: NexumSkillRefreshInput = {}) =>
               request<readonly NexumSkill[]>("/skills/refresh", { method: "POST", body: JSON.stringify(input) }),
             validate: (input: { readonly name?: string } = {}) =>
