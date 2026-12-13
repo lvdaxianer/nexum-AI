@@ -190,3 +190,21 @@ The registry SHALL provide a separate destructive operation for deleting a built
 - **WHEN** the caller requests source deletion
 - **THEN** the registry rejects the operation with a safe path error
 - **AND** no file or directory is deleted
+
+### Requirement: Registry SHALL hide invalid owned Skill packages
+
+Owned Session Skill queries SHALL return only ready, readable packages. A missing or invalid managed source SHALL be excluded from package lookup without exposing a raw filesystem exception.
+
+#### Scenario: Removed Session Skill directory is not readable
+
+- **GIVEN** Session A 的注册 Skill 元数据仍存在，但受控目录已被删除
+- **WHEN** Registry 查询该 Session Skill
+- **THEN** 查询结果不包含可读取的 Skill 包
+- **AND** 查询不会抛出原始文件系统异常
+
+#### Scenario: Invalid refreshed source remains isolated
+
+- **GIVEN** Session A 有一个失效 Skill，Global 仍有其他 ready Skill
+- **WHEN** Registry 刷新 Session A 的来源
+- **THEN** 失效 Skill 被排除或标记为不可用
+- **AND** 其他 Global Skill 继续可查询和激活

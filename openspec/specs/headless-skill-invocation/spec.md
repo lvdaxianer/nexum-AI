@@ -136,3 +136,31 @@ When a Skill is explicitly activated or resolved from the owning Session's enabl
 - **WHEN** the Session Tool catalog is resolved
 - **THEN** the unavailable Tool is omitted from the model catalog
 - **AND** the activation and failure remain visible through the normal Session event and Permission boundaries
+
+### Requirement: Explicit Skill references SHALL preserve and enforce namespace
+
+Structured Skill references SHALL preserve an optional `global` or `session` namespace. When a namespace is supplied, invocation SHALL resolve the matching scope exactly; when omitted, legacy Session-first resolution SHALL remain supported.
+
+#### Scenario: Global reference wins over same-ID Session Skill
+
+- **GIVEN** Global 和当前 Session 都注册了 ID 为 `code-review-spec` 的 ready Skill
+- **WHEN** Prompt 携带 `namespace=global` 的结构化 `@code-review-spec` 引用
+- **THEN** 注入 Global Skill 的指令和 digest
+- **AND** 不读取或注入 Session Skill 的指令
+
+#### Scenario: Session reference selects the Session Skill
+
+- **GIVEN** Global 和当前 Session 都注册了相同 ID 的 ready Skill
+- **WHEN** Prompt 携带 `namespace=session` 的结构化引用
+- **THEN** 注入当前 Session Skill 的指令和 digest
+
+### Requirement: Stale Skill reads SHALL produce a stable diagnostic
+
+Skill activation SHALL convert a missing or unreadable `SKILL.md` discovered after summary validation into a stable `skill_not_ready` diagnostic without exposing the underlying filesystem exception.
+
+#### Scenario: SKILL.md disappears during activation
+
+- **GIVEN** 引用的 Skill 在摘要校验时为 ready
+- **WHEN** 读取主说明文件时发现 `SKILL.md` 已不存在
+- **THEN** Prompt 以 `skill_not_ready` 诊断结束
+- **AND** Coding Loop 不执行模型或 Skill 工具

@@ -759,3 +759,21 @@ ChatSurface SHALL 在刷新、事件流断开和重新连接后从服务端状�
 - **WHEN** 重连后收到当前任务的终态事件
 - **THEN** ChatSurface 显示服务端最终耗时并停止本地计时
 - **AND** 不重复渲染终态状态项
+
+### Requirement: Skill suggestions SHALL keep same-ID scopes distinguishable
+
+ChatSurface SHALL preserve Global and current Session Skill scope when presenting and submitting same-ID suggestions.
+
+#### Scenario: Same-ID Global and Session Skills are both selectable
+
+- **GIVEN** Global 和当前 Session 都提供 ID 为 `code-review-spec` 的 ready Skill
+- **WHEN** 用户在输入框打开 Skill 建议
+- **THEN** 建议列表同时显示两个条目
+- **AND** 两个条目的作用域标签分别为 Global 和当前 Session
+
+#### Scenario: Selected scope is preserved in the request
+
+- **GIVEN** 用户选择了同名 Skill 建议中的 Global 条目
+- **WHEN** 用户发送 Prompt
+- **THEN** `skills` 引用包含 `namespace=global`
+- **AND** Core 可以据此选择 Global Skill
