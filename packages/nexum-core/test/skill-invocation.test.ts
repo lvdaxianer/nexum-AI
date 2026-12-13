@@ -266,6 +266,39 @@ test("returns stable not-found and permission-denied invocation errors", async (
   })
 })
 
+test("normalizes a Skill read race into skill_not_ready", async () => {
+  const unreadable = {
+    id: "race-skill",
+    name: "race-skill",
+    description: "race skill",
+    digest: "digest-race-skill",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready" as const,
+    diagnostics: [],
+    read: async () => { throw new Error("Skill 文件不存在") },
+  }
+  const invocation = createNexumSkillInvocationPort({
+    registry: {
+      async register() { return unreadable },
+      async refresh() {},
+      async list() { return [unreadable] },
+      async get() { return unreadable },
+      async unregister() {},
+      async remove() {},
+    },
+    permission: { async evaluate() { return "allow" } },
+  })
+  const error = await invocation.resolve({
+    sessionID: "session-1",
+    text: "执行 @race-skill",
+    skills: [{ id: "race-skill", name: "race-skill", mention: { start: 3, end: 14, text: "@race-skill" } }],
+  }).then(() => undefined, (value) => value)
+
+  expect(error).toMatchObject({ code: "skill_not_ready", skillID: "race-skill" })
+  expect(error.message).not.toContain("Skill 文件不存在")
+})
+
 test("attaches Skill system message before the user message and publishes activation", async () => {
   const directory = process.cwd()
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })

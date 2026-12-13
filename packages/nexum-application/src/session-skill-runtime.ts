@@ -176,6 +176,7 @@ export function createNexumSessionSkillRuntime(options: NexumSessionSkillRuntime
   async function reconcile(sessionID: string): Promise<readonly NexumSessionSkillBinding[]> {
     const current = await options.store.list(sessionID)
     if (current.length === 0) return current
+    await options.registry.refreshFor?.({ namespace: "session", sessionID })
     const summaries = await visibleSummaries(sessionID)
     const next = current.map((binding) => reconcileBinding(binding, summaries))
     if (next.some((binding, index) => !sameBinding(binding, current[index]!))) await options.store.replace(sessionID, next)

@@ -163,6 +163,7 @@ export function createNexumSkillRegistry(options: NexumSkillRegistryOptions = {}
       registeredAt: metadata.registeredAt ?? metadata.updatedAt,
       updatedAt: metadata.updatedAt,
     })
+    if (candidate.status !== "ready") return undefined
     return { ...copyOwnedSummary(candidate, owner), read: candidate.read }
   }
 
