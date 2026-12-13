@@ -6,7 +6,11 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./model-adapters": "./src/model-adapters/index.ts",
+    "./model-adapters/chat-completions": "./src/model-adapters/chat-completions.ts",
+    "./model-adapters/messages": "./src/model-adapters/messages.ts",
+    "./model-adapters/provider-catalog": "./src/model-adapters/provider-catalog.ts"
   },
   "scripts": {
     "test": "bun test",

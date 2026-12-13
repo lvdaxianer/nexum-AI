@@ -13,7 +13,7 @@
 
 ## 3. Integrations Subpath 模块化
 
-- [ ] 3.1 将现有 Chat Completions、Messages 和 Provider catalog 实现整理到 `@nexum/integrations/model-adapters/*` subpath，并通过 package exports 和兼容 re-export 测试
+- [x] 3.1 将现有 Chat Completions、Messages 和 Provider catalog 实现整理到 `@nexum/integrations/model-adapters/*` subpath，并通过 package exports 和兼容 re-export 测试
 - [ ] 3.2 将 Application 的模型运行时改为接收显式 Adapter Registry，验证自定义 Adapter、多个同协议 Adapter 和未知 Adapter 的解析行为
 
 ## 4. 官方 Adapter 与内置 Preset
