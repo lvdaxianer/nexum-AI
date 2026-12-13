@@ -19,7 +19,7 @@
 ## 4. 官方 Adapter 与内置 Preset
 
 - [x] 4.1 增加 Responses 协议标准实现，覆盖文本、推理、工具调用、流式事件、用量、取消、回放元数据和错误分类测试
-- [ ] 4.2 增加 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi 的 Provider profile 与内置 Preset，验证地址、模型名、鉴权要求、模型类型和能力矩阵
+- [x] 4.2 增加 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi 的 Provider profile 与内置 Preset，验证地址、模型名、鉴权要求、模型类型和能力矩阵
 - [ ] 4.3 验证官方 Adapter 通过 `@nexum/integrations/model-adapters` 注册，用户只提供 credentialRef 即可激活，缺少凭证时不发起请求
 
 ## 5. Catalog 与 Runtime 集成
