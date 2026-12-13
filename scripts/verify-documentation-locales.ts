@@ -29,11 +29,21 @@ const files = new Set([
   ...glob("docs/modules/*.md"),
 ])
 const failures: string[] = []
+const readmeDirs = [...new Set([...files]
+  .filter((file) => /(^|\/)README\.md$/.test(file) && !file.includes("/zh-CN/") && !file.startsWith("openspec/") && !file.startsWith("docs/superpowers/"))
+  .map((file) => dirname(file)))]
 
 for (const stem of stems) {
   for (const suffix of suffixes) {
     const file = `${stem}${suffix}.md`
     if (!files.has(file)) failures.push(`missing locale file: ${file}`)
+  }
+}
+
+for (const directory of readmeDirs) {
+  for (const suffix of suffixes) {
+    const file = `${directory === "." ? "" : `${directory}/`}README${suffix}.md`
+    if (!files.has(file)) failures.push(`missing README locale: ${file}`)
   }
 }
 
@@ -57,7 +67,7 @@ function glob(pattern: string) {
 }
 
 function isPublicDocument(file: string) {
-  return /^(?:QUICKSTART(?:\.[^.]+)?\.md|apis\/(?:zh-CN\/)?nexum(?:\.[^.]+)?\.md|docs\/(?:architecture|capabilities|ui|examples|modules)\/.*\.md)$/.test(file)
+  return /(^|\/)README(?:\.[^.]+)?\.md$/.test(file) && !file.startsWith("openspec/") && !file.startsWith("docs/superpowers/") || /^(?:QUICKSTART(?:\.[^.]+)?\.md|apis\/(?:zh-CN\/)?nexum(?:\.[^.]+)?\.md|docs\/(?:architecture|capabilities|ui|examples|modules)\/.*\.md)$/.test(file)
 }
 
 async function readText(file: string) {
