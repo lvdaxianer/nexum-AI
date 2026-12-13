@@ -1,6 +1,6 @@
 # 案例：在应用内嵌入一个 Agent
 
-[English](../../examples/embedded-runtime.md)
+[English](../../examples/embedded-runtime.md) · [简体中文](../../examples/embedded-runtime.zh-CN.md) · [日本語](../../examples/embedded-runtime.ja-JP.md) · [한국어](../../examples/embedded-runtime.ko-KR.md) · [Español](../../examples/embedded-runtime.es.md) · [Português (Brasil)](../../examples/embedded-runtime.pt-BR.md) · [繁體中文](../../examples/embedded-runtime.zh-TW.md)
 
 ## 适合谁
 

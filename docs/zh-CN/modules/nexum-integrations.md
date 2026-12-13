@@ -1,6 +1,6 @@
 # `nexum-ai/integrations`
 
-[English](../../modules/nexum-integrations.md)
+[English](../../modules/nexum-integrations.md) · [简体中文](../../modules/nexum-integrations.zh-CN.md) · [日本語](../../modules/nexum-integrations.ja-JP.md) · [한국어](../../modules/nexum-integrations.ko-KR.md) · [Español](../../modules/nexum-integrations.es.md) · [Português (Brasil)](../../modules/nexum-integrations.pt-BR.md) · [繁體中文](../../modules/nexum-integrations.zh-TW.md)
 
 源码模块：`@nexum/integrations`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/integrations` 导入外部系统适配器。
 

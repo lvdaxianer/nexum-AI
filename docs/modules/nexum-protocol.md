@@ -1,6 +1,6 @@
 # `nexum-ai/protocol`
 
-[中文](../zh-CN/modules/nexum-protocol.md)
+[English](nexum-protocol.md) · [简体中文](nexum-protocol.zh-CN.md) · [日本語](nexum-protocol.ja-JP.md) · [한국어](nexum-protocol.ko-KR.md) · [Español](nexum-protocol.es.md) · [Português (Brasil)](nexum-protocol.pt-BR.md) · [繁體中文](nexum-protocol.zh-TW.md)
 
 Protocol contains cross-process and cross-language data models. Import types
 from `nexum-ai/protocol`.

@@ -1,6 +1,6 @@
 # `nexum-ai/application`
 
-[English](../../modules/nexum-application.md)
+[English](../../modules/nexum-application.md) · [简体中文](../../modules/nexum-application.zh-CN.md) · [日本語](../../modules/nexum-application.ja-JP.md) · [한국어](../../modules/nexum-application.ko-KR.md) · [Español](../../modules/nexum-application.es.md) · [Português (Brasil)](../../modules/nexum-application.pt-BR.md) · [繁體中文](../../modules/nexum-application.zh-TW.md)
 
 源码模块：`@nexum/application`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/application` 导入。
 

@@ -1,6 +1,6 @@
 # 外部集成能力
 
-[English](../../capabilities/integrations.md)
+[English](../../capabilities/integrations.md) · [简体中文](../../capabilities/integrations.zh-CN.md) · [日本語](../../capabilities/integrations.ja-JP.md) · [한국어](../../capabilities/integrations.ko-KR.md) · [Español](../../capabilities/integrations.es.md) · [Português (Brasil)](../../capabilities/integrations.pt-BR.md) · [繁體中文](../../capabilities/integrations.zh-TW.md)
 
 状态：现状基线
 

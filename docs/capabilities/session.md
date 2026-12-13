@@ -1,6 +1,6 @@
 # Session capability
 
-[中文](../zh-CN/capabilities/session.md)
+[English](session.md) · [简体中文](session.zh-CN.md) · [日本語](session.ja-JP.md) · [한국어](session.ko-KR.md) · [Español](session.es.md) · [Português (Brasil)](session.pt-BR.md) · [繁體中文](session.zh-TW.md)
 
 A Session is a durable, recoverable Agent task. It has a stable ID, a working
 directory, a display name, lifecycle status, message history, pending

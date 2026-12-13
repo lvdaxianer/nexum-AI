@@ -1,6 +1,6 @@
 # 事件与 SSE 能力
 
-[English](../../capabilities/events.md)
+[English](../../capabilities/events.md) · [简体中文](../../capabilities/events.zh-CN.md) · [日本語](../../capabilities/events.ja-JP.md) · [한국어](../../capabilities/events.ko-KR.md) · [Español](../../capabilities/events.es.md) · [Português (Brasil)](../../capabilities/events.pt-BR.md) · [繁體中文](../../capabilities/events.zh-TW.md)
 
 状态：现状基线
 

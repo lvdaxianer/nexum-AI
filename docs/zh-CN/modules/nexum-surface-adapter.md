@@ -1,6 +1,6 @@
 # `nexum-ai/surface-adapter`
 
-[English](../../modules/nexum-surface-adapter.md)
+[English](../../modules/nexum-surface-adapter.md) · [简体中文](../../modules/nexum-surface-adapter.zh-CN.md) · [日本語](../../modules/nexum-surface-adapter.ja-JP.md) · [한국어](../../modules/nexum-surface-adapter.ko-KR.md) · [Español](../../modules/nexum-surface-adapter.es.md) · [Português (Brasil)](../../modules/nexum-surface-adapter.pt-BR.md) · [繁體中文](../../modules/nexum-surface-adapter.zh-TW.md)
 
 源码模块：`@nexum/surface-adapter`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/surface-adapter` 导入聊天协议适配器。
 

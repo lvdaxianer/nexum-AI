@@ -1,6 +1,6 @@
 # Build a complete Agent application
 
-[中文](../zh-CN/examples/full-stack-chat.md)
+[English](full-stack-chat.md) · [简体中文](full-stack-chat.zh-CN.md) · [日本語](full-stack-chat.ja-JP.md) · [한국어](full-stack-chat.ko-KR.md) · [Español](full-stack-chat.es.md) · [Português (Brasil)](full-stack-chat.pt-BR.md) · [繁體中文](full-stack-chat.zh-TW.md)
 
 This beginner-friendly tutorial builds a small Agent application from zero:
 the backend stores data in SQLite and exposes HTTP/SSE, while the frontend

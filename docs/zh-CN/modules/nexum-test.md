@@ -1,6 +1,6 @@
 # `@nexum/test`
 
-[English](../../modules/nexum-test.md)
+[English](../../modules/nexum-test.md) · [简体中文](../../modules/nexum-test.zh-CN.md) · [日本語](../../modules/nexum-test.ja-JP.md) · [한국어](../../modules/nexum-test.ko-KR.md) · [Español](../../modules/nexum-test.es.md) · [Português (Brasil)](../../modules/nexum-test.pt-BR.md) · [繁體中文](../../modules/nexum-test.zh-TW.md)
 
 状态：现状基线
 

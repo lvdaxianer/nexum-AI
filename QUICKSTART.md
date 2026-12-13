@@ -1,6 +1,6 @@
 # Nexum Quick Start
 
-[中文](QUICKSTART.zh-CN.md) · [Back to README](README.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [Documentation](docs/README.md)
+[English](QUICKSTART.md) · [简体中文](QUICKSTART.zh-CN.md) · [日本語](QUICKSTART.ja-JP.md) · [한국어](QUICKSTART.ko-KR.md) · [Español](QUICKSTART.es.md) · [Português (Brasil)](QUICKSTART.pt-BR.md) · [繁體中文](QUICKSTART.zh-TW.md)
 
 This guide covers installation, runtime configuration, and integration
 patterns. For an overview of why Nexum exists and how it compares to Pi,
@@ -423,4 +423,3 @@ Long-running input, event sequences, permission waits, Questions, compaction,
 and terminal states can be observed and recovered. Start with the [Session
 guide](docs/capabilities/session.md), [events and SSE guide](docs/capabilities/events.md),
 [Question protocol](docs/ui/question.md), and [Permission protocol](docs/ui/permission.md).
-

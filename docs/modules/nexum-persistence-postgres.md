@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/postgres`
 
-[中文](../zh-CN/modules/nexum-persistence-postgres.md)
+[English](nexum-persistence-postgres.md) · [简体中文](nexum-persistence-postgres.zh-CN.md) · [日本語](nexum-persistence-postgres.ja-JP.md) · [한국어](nexum-persistence-postgres.ko-KR.md) · [Español](nexum-persistence-postgres.es.md) · [Português (Brasil)](nexum-persistence-postgres.pt-BR.md) · [繁體中文](nexum-persistence-postgres.zh-TW.md)
 
 PostgreSQL Persistence is the production-oriented persistence adapter for a
 Server process that handles many concurrent Sessions. Setting

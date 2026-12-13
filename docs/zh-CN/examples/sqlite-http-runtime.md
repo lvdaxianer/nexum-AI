@@ -1,6 +1,6 @@
 # 案例：SQLite + HTTP/SSE 服务
 
-[English](../../examples/sqlite-http-runtime.md)
+[English](../../examples/sqlite-http-runtime.md) · [简体中文](../../examples/sqlite-http-runtime.zh-CN.md) · [日本語](../../examples/sqlite-http-runtime.ja-JP.md) · [한국어](../../examples/sqlite-http-runtime.ko-KR.md) · [Español](../../examples/sqlite-http-runtime.es.md) · [Português (Brasil)](../../examples/sqlite-http-runtime.pt-BR.md) · [繁體中文](../../examples/sqlite-http-runtime.zh-TW.md)
 
 ## 适合谁
 

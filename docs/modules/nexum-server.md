@@ -1,6 +1,6 @@
 # `nexum-ai/server`
 
-[中文](../zh-CN/modules/nexum-server.md)
+[English](nexum-server.md) · [简体中文](nexum-server.zh-CN.md) · [日本語](nexum-server.ja-JP.md) · [한국어](nexum-server.ko-KR.md) · [Español](nexum-server.es.md) · [Português (Brasil)](nexum-server.pt-BR.md) · [繁體中文](nexum-server.zh-TW.md)
 
 Import `startNexumServer` from `nexum-ai/server` to expose a composed Runtime over
 HTTP/SSE.

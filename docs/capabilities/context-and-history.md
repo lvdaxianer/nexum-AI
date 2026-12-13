@@ -1,6 +1,6 @@
 # Context and History capability
 
-[中文](../zh-CN/capabilities/context-and-history.md)
+[English](context-and-history.md) · [简体中文](context-and-history.zh-CN.md) · [日本語](context-and-history.ja-JP.md) · [한국어](context-and-history.ko-KR.md) · [Español](context-and-history.es.md) · [Português (Brasil)](context-and-history.pt-BR.md) · [繁體中文](context-and-history.zh-TW.md)
 
 Nexum separates the durable message history from the context sent to the model.
 The runtime can load project context, select relevant messages, compact an

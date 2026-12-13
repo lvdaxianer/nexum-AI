@@ -1,6 +1,6 @@
 # Context 与 History 能力
 
-[English](../../capabilities/context-and-history.md)
+[English](../../capabilities/context-and-history.md) · [简体中文](../../capabilities/context-and-history.zh-CN.md) · [日本語](../../capabilities/context-and-history.ja-JP.md) · [한국어](../../capabilities/context-and-history.ko-KR.md) · [Español](../../capabilities/context-and-history.es.md) · [Português (Brasil)](../../capabilities/context-and-history.pt-BR.md) · [繁體中文](../../capabilities/context-and-history.zh-TW.md)
 
 状态：现状基线
 

@@ -1,6 +1,6 @@
 # `nexum-ai/cli`
 
-[English](../../modules/nexum-cli.md)
+[English](../../modules/nexum-cli.md) · [简体中文](../../modules/nexum-cli.zh-CN.md) · [日本語](../../modules/nexum-cli.ja-JP.md) · [한국어](../../modules/nexum-cli.ko-KR.md) · [Español](../../modules/nexum-cli.es.md) · [Português (Brasil)](../../modules/nexum-cli.pt-BR.md) · [繁體中文](../../modules/nexum-cli.zh-TW.md)
 
 源码模块：`@nexum/cli`。CLI 是随 `nexum-ai` 发布的终端入口，不需要单独安装 `@nexum/cli`。
 

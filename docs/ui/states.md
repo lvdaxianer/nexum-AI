@@ -1,6 +1,6 @@
 # UI states and operation reliability
 
-[中文](../zh-CN/ui/states.md)
+[English](states.md) · [简体中文](states.zh-CN.md) · [日本語](states.ja-JP.md) · [한국어](states.ko-KR.md) · [Español](states.es.md) · [Português (Brasil)](states.pt-BR.md) · [繁體中文](states.zh-TW.md)
 
 A Surface should derive its state from Session snapshots and ordered events.
 Do not maintain a second hidden Coding Loop in the browser.

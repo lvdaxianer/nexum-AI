@@ -1,6 +1,6 @@
 # `nexum-ai/chat-surface`
 
-[English](../../modules/nexum-chat-surface.md)
+[English](../../modules/nexum-chat-surface.md) · [简体中文](../../modules/nexum-chat-surface.zh-CN.md) · [日本語](../../modules/nexum-chat-surface.ja-JP.md) · [한국어](../../modules/nexum-chat-surface.ko-KR.md) · [Español](../../modules/nexum-chat-surface.es.md) · [Português (Brasil)](../../modules/nexum-chat-surface.pt-BR.md) · [繁體中文](../../modules/nexum-chat-surface.zh-TW.md)
 
 源码模块：`@nexum/chat-surface`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/chat-surface` 导入聊天组件。
 

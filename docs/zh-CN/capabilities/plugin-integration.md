@@ -1,5 +1,7 @@
 # Plugin 接入指南
 
+[English](../../capabilities/plugin-integration.md) · [简体中文](../../capabilities/plugin-integration.zh-CN.md) · [日本語](../../capabilities/plugin-integration.ja-JP.md) · [한국어](../../capabilities/plugin-integration.ko-KR.md) · [Español](../../capabilities/plugin-integration.es.md) · [Português (Brasil)](../../capabilities/plugin-integration.pt-BR.md) · [繁體中文](../../capabilities/plugin-integration.zh-TW.md)
+
 这份指南面向希望接入 Plugin，或通过 Plugin Hook 接收 Runtime 事件的产品。
 它只介绍最小接入边界：Nexum 提供生命周期、Session 作用域、事件信封和失败隔离；
 业务含义和数据存储由产品自己的 Plugin 负责。

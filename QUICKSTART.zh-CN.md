@@ -1,6 +1,6 @@
 # Nexum 快速入门
 
-[English](QUICKSTART.md) · [返回 README](README.zh-CN.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [文档中心](docs/zh-CN/README.md)
+[English](QUICKSTART.md) · [简体中文](QUICKSTART.zh-CN.md) · [日本語](QUICKSTART.ja-JP.md) · [한국어](QUICKSTART.ko-KR.md) · [Español](QUICKSTART.es.md) · [Português (Brasil)](QUICKSTART.pt-BR.md) · [繁體中文](QUICKSTART.zh-TW.md)
 
 本文介绍 Nexum 的安装、运行时配置和常见接入方式。想了解 Nexum 的定位、核心优势以及与 Pi、OpenCode、Claude Code 的对比，请返回[项目 README](README.zh-CN.md)。
 
@@ -397,4 +397,3 @@ Core 产生运行事实，Protocol 表达事实，Surface 决定呈现：
 | Session 到达终态 | `session.completed/failed/cancelled` | 完成、失败或取消状态   |
 
 长任务的输入、事件序列、权限等待、Question 暂停、上下文压缩和终态都可以通过协议观察和恢复。详细生命周期见[Session 文档](docs/zh-CN/capabilities/session.md)、[事件文档](docs/zh-CN/capabilities/events.md)、[Question 协议](docs/zh-CN/ui/question.md)和[Permission 协议](docs/zh-CN/ui/permission.md)。
-

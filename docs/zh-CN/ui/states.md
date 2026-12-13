@@ -1,6 +1,6 @@
 # UI 状态与操作可靠性
 
-[English](../../ui/states.md)
+[English](../../ui/states.md) · [简体中文](../../ui/states.zh-CN.md) · [日本語](../../ui/states.ja-JP.md) · [한국어](../../ui/states.ko-KR.md) · [Español](../../ui/states.es.md) · [Português (Brasil)](../../ui/states.pt-BR.md) · [繁體中文](../../ui/states.zh-TW.md)
 
 状态：现状基线
 

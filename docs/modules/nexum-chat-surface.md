@@ -1,6 +1,6 @@
 # `nexum-ai/chat-surface`
 
-[中文](../zh-CN/modules/nexum-chat-surface.md)
+[English](nexum-chat-surface.md) · [简体中文](nexum-chat-surface.zh-CN.md) · [日本語](nexum-chat-surface.ja-JP.md) · [한국어](nexum-chat-surface.ko-KR.md) · [Español](nexum-chat-surface.es.md) · [Português (Brasil)](nexum-chat-surface.pt-BR.md) · [繁體中文](nexum-chat-surface.zh-TW.md)
 
 Chat Surface is an embeddable Solid UI. Import it from `nexum-ai/chat-surface`.
 It projects Session history, SSE events, streaming text, tools, Permission,

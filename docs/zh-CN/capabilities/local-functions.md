@@ -1,6 +1,6 @@
 # 本地 JavaScript Function Calling
 
-[English](../../capabilities/local-functions.md)
+[English](../../capabilities/local-functions.md) · [简体中文](../../capabilities/local-functions.zh-CN.md) · [日本語](../../capabilities/local-functions.ja-JP.md) · [한국어](../../capabilities/local-functions.ko-KR.md) · [Español](../../capabilities/local-functions.es.md) · [Português (Brasil)](../../capabilities/local-functions.pt-BR.md) · [繁體中文](../../capabilities/local-functions.zh-TW.md)
 
 本地 JavaScript 函数是进程内工具模式：直接注册到 Runtime，由 JSON Schema
 生成模型可见的工具定义，不经过网络，也不会额外启动 MCP 子进程。

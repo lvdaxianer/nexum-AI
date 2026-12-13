@@ -1,6 +1,6 @@
 # Question protocol
 
-[中文](../zh-CN/ui/question.md)
+[English](question.md) · [简体中文](question.zh-CN.md) · [日本語](question.ja-JP.md) · [한국어](question.ko-KR.md) · [Español](question.es.md) · [Português (Brasil)](question.pt-BR.md) · [繁體中文](question.zh-TW.md)
 
 Questions pause a run until the user supplies structured information. A
 Question belongs to one Session and one tool call, and answers must preserve the

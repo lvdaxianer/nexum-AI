@@ -1,6 +1,6 @@
 # apis
 
-[English](../README.md)
+[English](../README.md) · [简体中文](../README.zh-CN.md) · [日本語](../README.ja-JP.md) · [한국어](../README.ko-KR.md) · [Español](../README.es.md) · [Português (Brasil)](../README.pt-BR.md) · [繁體中文](../README.zh-TW.md)
 
 `apis/` 保存面向外部调用方的 API 说明。它描述 Nexum Runtime 对外暴露的资源、请求参数、响应结构和事件语义，不承载服务端运行时代码。
 

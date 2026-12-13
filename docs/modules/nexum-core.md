@@ -1,6 +1,6 @@
 # `nexum-ai/core`
 
-[中文](../zh-CN/modules/nexum-core.md)
+[English](nexum-core.md) · [简体中文](nexum-core.zh-CN.md) · [日本語](nexum-core.ja-JP.md) · [한국어](nexum-core.ko-KR.md) · [Español](nexum-core.es.md) · [Português (Brasil)](nexum-core.pt-BR.md) · [繁體中文](nexum-core.zh-TW.md)
 
 Import types and ports from `nexum-ai/core`.
 

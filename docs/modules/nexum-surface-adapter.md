@@ -1,6 +1,6 @@
 # `nexum-ai/surface-adapter`
 
-[中文](../zh-CN/modules/nexum-surface-adapter.md)
+[English](nexum-surface-adapter.md) · [简体中文](nexum-surface-adapter.zh-CN.md) · [日本語](nexum-surface-adapter.ja-JP.md) · [한국어](nexum-surface-adapter.ko-KR.md) · [Español](nexum-surface-adapter.es.md) · [Português (Brasil)](nexum-surface-adapter.pt-BR.md) · [繁體中文](nexum-surface-adapter.zh-TW.md)
 
 Surface Adapter is the stable boundary between a chat UI and Nexum transport.
 Import it from `nexum-ai/surface-adapter`.

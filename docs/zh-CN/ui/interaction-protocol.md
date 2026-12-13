@@ -1,6 +1,6 @@
 # UI 交互协议
 
-[English](../../ui/interaction-protocol.md)
+[English](../../ui/interaction-protocol.md) · [简体中文](../../ui/interaction-protocol.zh-CN.md) · [日本語](../../ui/interaction-protocol.ja-JP.md) · [한국어](../../ui/interaction-protocol.ko-KR.md) · [Español](../../ui/interaction-protocol.es.md) · [Português (Brasil)](../../ui/interaction-protocol.pt-BR.md) · [繁體中文](../../ui/interaction-protocol.zh-TW.md)
 
 状态：现状基线
 

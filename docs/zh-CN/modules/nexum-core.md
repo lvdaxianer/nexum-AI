@@ -1,6 +1,6 @@
 # `nexum-ai/core`
 
-[English](../../modules/nexum-core.md)
+[English](../../modules/nexum-core.md) · [简体中文](../../modules/nexum-core.zh-CN.md) · [日本語](../../modules/nexum-core.ja-JP.md) · [한국어](../../modules/nexum-core.ko-KR.md) · [Español](../../modules/nexum-core.es.md) · [Português (Brasil)](../../modules/nexum-core.pt-BR.md) · [繁體中文](../../modules/nexum-core.zh-TW.md)
 
 源码模块：`@nexum/core`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/core` 导入类型和端口。
 

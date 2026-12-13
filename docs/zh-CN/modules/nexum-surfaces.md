@@ -1,6 +1,6 @@
 # 内部 Workbench 迁移说明
 
-[English](../../modules/nexum-surfaces.md)
+[English](../../modules/nexum-surfaces.md) · [简体中文](../../modules/nexum-surfaces.zh-CN.md) · [日本語](../../modules/nexum-surfaces.ja-JP.md) · [한국어](../../modules/nexum-surfaces.ko-KR.md) · [Español](../../modules/nexum-surfaces.es.md) · [Português (Brasil)](../../modules/nexum-surfaces.pt-BR.md) · [繁體中文](../../modules/nexum-surfaces.zh-TW.md)
 
 原 `nexum-surfaces` 包承载完整 Web 演示工作台。现在它不再是公共包，也
 不再提供 `nexum-ai/surfaces` subpath；工作台源码已经迁移到

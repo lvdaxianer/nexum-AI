@@ -1,6 +1,6 @@
 # MCP Server lifecycle
 
-[中文](../zh-CN/capabilities/mcp.md)
+[English](mcp.md) · [简体中文](mcp.zh-CN.md) · [日本語](mcp.ja-JP.md) · [한국어](mcp.ko-KR.md) · [Español](mcp.es.md) · [Português (Brasil)](mcp.pt-BR.md) · [繁體中文](mcp.zh-TW.md)
 
 MCP integration registers either a remote HTTP server or a local stdio server,
 connects it when needed, discovers tools/resources/prompts, and forwards calls

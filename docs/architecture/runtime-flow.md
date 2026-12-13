@@ -1,6 +1,6 @@
 # Nexum Runtime flow
 
-[中文](../zh-CN/architecture/runtime-flow.md)
+[English](runtime-flow.md) · [简体中文](runtime-flow.zh-CN.md) · [日本語](runtime-flow.ja-JP.md) · [한국어](runtime-flow.ko-KR.md) · [Español](runtime-flow.es.md) · [Português (Brasil)](runtime-flow.pt-BR.md) · [繁體中文](runtime-flow.zh-TW.md)
 
 ## Overall path
 

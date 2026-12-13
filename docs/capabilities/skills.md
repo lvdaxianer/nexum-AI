@@ -1,6 +1,6 @@
 # Skill capability
 
-[中文](../zh-CN/capabilities/skills.md)
+[English](skills.md) · [简体中文](skills.zh-CN.md) · [日本語](skills.ja-JP.md) · [한국어](skills.ko-KR.md) · [Español](skills.es.md) · [Português (Brasil)](skills.pt-BR.md) · [繁體中文](skills.zh-TW.md)
 
 Skills are instruction and tool bundles. Nexum validates a Skill before exposing
 it and returns a safe summary suitable for a UI or management command. Runtime

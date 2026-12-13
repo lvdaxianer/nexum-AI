@@ -1,6 +1,6 @@
 # Session 会话能力
 
-[English](../../capabilities/session.md)
+[English](../../capabilities/session.md) · [简体中文](../../capabilities/session.zh-CN.md) · [日本語](../../capabilities/session.ja-JP.md) · [한국어](../../capabilities/session.ko-KR.md) · [Español](../../capabilities/session.es.md) · [Português (Brasil)](../../capabilities/session.pt-BR.md) · [繁體中文](../../capabilities/session.zh-TW.md)
 
 状态：现状基线
 

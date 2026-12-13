@@ -1,6 +1,6 @@
 # Model adapters
 
-[中文](../zh-CN/capabilities/model-adapters.md)
+[English](model-adapters.md) · [简体中文](model-adapters.zh-CN.md) · [日本語](model-adapters.ja-JP.md) · [한국어](model-adapters.ko-KR.md) · [Español](model-adapters.es.md) · [Português (Brasil)](model-adapters.pt-BR.md) · [繁體中文](model-adapters.zh-TW.md)
 
 Nexum model integration is protocol-oriented. A Provider adapter translates a
 provider's authentication and wire details into a protocol-neutral Core

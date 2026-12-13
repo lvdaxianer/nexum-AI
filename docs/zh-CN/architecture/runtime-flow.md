@@ -1,6 +1,6 @@
 # Nexum Runtime 运行流程
 
-[English](../../architecture/runtime-flow.md)
+[English](../../architecture/runtime-flow.md) · [简体中文](../../architecture/runtime-flow.zh-CN.md) · [日本語](../../architecture/runtime-flow.ja-JP.md) · [한국어](../../architecture/runtime-flow.ko-KR.md) · [Español](../../architecture/runtime-flow.es.md) · [Português (Brasil)](../../architecture/runtime-flow.pt-BR.md) · [繁體中文](../../architecture/runtime-flow.zh-TW.md)
 
 状态：现状基线
 

@@ -1,0 +1,1258 @@
+# Nexum Runtime API
+
+[English](nexum.md) · [简体中文](nexum.zh-CN.md) · [日本語](nexum.ja-JP.md) · [한국어](nexum.ko-KR.md) · [Español](nexum.es.md) · [Português (Brasil)](nexum.pt-BR.md) · [繁體中文](nexum.zh-TW.md)
+
+This is the HTTP/SSE reference for Nexum Server. The base API prefix is
+`/api/nexum`; the current experimental prefix is `/api/experimental/nexum`.
+All responses use the versioned JSON envelope and Session events are available
+as ordered SSE frames.
+
+| Item | Contract |
+| --- | --- |
+| Module | Nexum Runtime HTTP/SSE API (`apis/nexum.md`) |
+| Responsibility | Expose Runtime capabilities, Session lifecycle, interactions, events, Skills, and MCP to a Client |
+| Base prefixes | Stable `/api/nexum`; experimental `/api/experimental/nexum` |
+| Callers | Nexum Client, Chat Surface, CLI, Web, desktop, and other-language clients |
+| Authentication | Loopback may be anonymous; non-loopback requires the configured Bearer token |
+
+### Controller/route coverage
+
+| Route group | Endpoints documented in this module |
+| --- | --- |
+| Health and discovery | Health, capabilities, model, model registry, role prompt, experimental locale |
+| Session | List/create, update/delete, mode, goal mode, state, prompt, cancel, events, messages, continue |
+| Human interaction | Permission requests, policy rules, Questions |
+| Skills | Global list, detail, register, refresh, validate, activate, unregister, remove source, and Session bindings |
+| MCP | Registration, connection control, catalogs, OAuth |
+
+## Beginner request flow
+
+1. `GET /api/nexum/capabilities` to discover the protocol and enabled features.
+2. `POST /api/nexum/session` to create a Session, or `GET` to list Sessions.
+3. `POST /api/nexum/session/{sessionID}/prompt` to submit user input.
+4. `GET /api/nexum/session/{sessionID}/events` to stream progress.
+5. `GET /api/nexum/session/{sessionID}/state` and the experimental `messages` endpoint to restore a UI.
+6. Reply to Permission/Question requests, or use cancel/continue when appropriate.
+
+## Health and capabilities
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health/live` | Process is alive |
+| `GET` | `/health/ready` | Server is ready |
+| `GET` | `/api/nexum/capabilities` | Protocol version, features, operations, and event types |
+
+## Model and role prompt
+
+| Method | Path | Body / query | Purpose |
+| --- | --- | --- | --- |
+| `GET` / `PUT` | `/api/nexum/model` | model configuration for `PUT` | Read or save model settings |
+| `POST` | `/api/nexum/model/probe` | probe request | Check model capabilities |
+| `GET` / `PUT` | `/api/experimental/nexum/models` | model definition for `PUT` | List or upsert typed `llm`/`multimodal` model definitions |
+| `PUT` | `/api/experimental/nexum/models/{id}/default` | no body | Select the default task model |
+| `GET` / `PUT` / `DELETE` | `/api/nexum/role-prompt` | `{ "prompt": "..." }` for `PUT` | Read, update, or reset the Runtime role prompt |
+
+The role prompt is configured separately from a Session's optional
+`sessionPrompt` and from each user's `session.prompt({ text })` message.
+Do not send credentials back to the browser; use the backend's credential
+reference/configuration boundary.
+
+## Global language and Prompt Profile
+
+The experimental locale resource controls the Runtime's global language for
+future Sessions. It does not mutate existing Sessions: each Session returns the
+immutable Prompt Profile snapshot that was captured when it was created. The
+public profile contains language metadata only; the internal system prompt is
+never returned over HTTP.
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/experimental/nexum/locale` | none | Read the current global locale and public Prompt Profile metadata |
+| `PUT` | `/api/experimental/nexum/locale` | `{ "locale": "zh-CN" }` | Change the global locale for newly created Sessions |
+
+Supported locales are `zh-CN` (default), `en-US`, and `ja-JP`. The locale
+value is a BCP 47-shaped identifier and the Protocol keeps the catalog
+extensible.
+
+### Read locale
+
+```http
+GET /api/experimental/nexum/locale
+Accept: application/json
+```
+
+Request headers: `Accept` is optional and cookies are not applicable. A
+successful response is `200 OK`:
+
+```json
+{
+  "data": {
+    "locale": "en-US",
+    "promptProfile": {
+      "version": "1",
+      "locale": "en-US",
+      "displayName": "English",
+      "outputLanguage": "English",
+      "reasoningLanguage": "English"
+    }
+  },
+  "meta": {
+    "protocolVersion": "nexum.runtime.v1",
+    "traceId": "trace_locale_001"
+  }
+}
+```
+
+```bash
+curl 'http://127.0.0.1:4097/api/experimental/nexum/locale' \
+  --header 'Accept: application/json'
+```
+
+### Update locale
+
+```http
+PUT /api/experimental/nexum/locale
+Content-Type: application/json
+Accept: application/json
+
+{ "locale": "ja-JP" }
+```
+
+The update is idempotent. It returns the same `NexumLocaleResponse` shape as
+the read operation with `200 OK`; the response includes `x-trace-id` and no
+cookies. A subsequent `POST /api/nexum/session` captures the new locale.
+
+```bash
+curl --request PUT 'http://127.0.0.1:4097/api/experimental/nexum/locale' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"locale":"ja-JP"}'
+```
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `200` | none | Locale response returned successfully. |
+| `400` | `NEXUM_INVALID_LOCALE` | Body is missing or locale is not one of the supported catalog values; keep the current selection and show a validation message. |
+| `405` | `NEXUM_METHOD_NOT_ALLOWED` | Use `GET` to read or `PUT` to update. |
+| `500` | `NEXUM_LOCALE_STORAGE_FAILED` | Locale persistence failed; keep the current UI selection and retry using the returned `traceId`. |
+
+`promptProfile` is also included on newly created and listed Session resources
+when the server has a language snapshot. Session-level language changes are not
+supported: create a new Session after changing the global locale.
+
+## Session resources
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/nexum/session` | List top-level Sessions |
+| `POST` | `/api/nexum/session` | Create a Session |
+| `PUT` | `/api/nexum/session/{sessionID}` | Rename/update a Session |
+| `PUT` | `/api/nexum/session/{sessionID}/mode` | Switch between Plan and Build Agent modes |
+| `PUT` | `/api/nexum/session/{sessionID}/goal-mode` | Enable or disable automatic approval of ask-only permissions |
+| `DELETE` | `/api/nexum/session/{sessionID}` | Delete Session history and runtime records |
+| `GET` | `/api/nexum/session/{sessionID}/state` | Read status, pending interactions, and event cursor |
+| `GET` | `/api/nexum/session/{sessionID}/skills` | List this Session's Skill bindings |
+| `POST` | `/api/nexum/session/{sessionID}/skills` | Add a private Skill by `name`, optionally copying a local source by `path` |
+| `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Read one Session Skill binding |
+| `POST` | `/api/nexum/session/{sessionID}/skills/refresh` | Re-scan Session-owned Skill metadata |
+| `PUT` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Enable a global Skill for this Session |
+| `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Replace a private Skill source by `name` and `path` |
+| `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Disable this Session's Skill binding |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/messages` | Read paginated canonical history |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/fork` | Create an independent Session from canonical history |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/subagents` | List caller-safe child summaries |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents` | Spawn or fork a child Session and return an activation receipt |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}` | Read one child summary/detail |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/prompt` | Send a follow-up Prompt to a continuable child |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/cancel` | Request child cancellation |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/close` | Release a terminal child runtime while retaining its history |
+
+### Create
+
+```http
+POST /api/nexum/session
+Content-Type: application/json
+
+{ "directory": "/workspace/demo", "name": "My Agent", "mode": "plan", "sessionPrompt": "只输出结论，并使用简洁的项目符号。", "sessionSkills": [{ "name": "review", "path": "/workspace/skills/review" }, { "name": "global-review" }] }
+```
+
+`directory` is an absolute path on the Server host. The response contains the
+stable `session.id`; use it for every later operation. `mode` is optional and
+defaults to `build`. `sessionPrompt` is optional, is scoped to this Session,
+and may contain up to 32,000 characters. It is injected after the global role
+prompt for model calls and is not written to canonical message history.
+
+For embedded Application callers, configure `defaultAgentMode` when creating
+the Runtime. A `mode` supplied in this Protocol request overrides that Runtime
+default; HTTP callers that omit both values still receive a Build Session.
+
+### Switch Agent mode
+
+Plan mode is the read-and-plan phase. Core permits reads and writes under the
+current workspace's `.nexum/plans/` directory, and rejects business-file writes,
+Shell, MCP, and Skill-management calls before Permission evaluation. Build mode
+keeps the normal tool and permission behavior. Mode is persisted with the
+Session and cannot change while the Session status is `running`.
+
+#### Method and URL
+
+```http
+PUT /api/nexum/session/{sessionID}/mode
+Content-Type: application/json
+Accept: application/json
+```
+
+| Parameter | Location | Type | Required | Values / constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `{sessionID}` | path | string | yes | URL-encoded Session ID | Target Session |
+| `mode` | JSON body | string | yes | `plan` or `build` | Target Agent mode |
+
+Request headers: `Content-Type: application/json` is required for a JSON body;
+`Accept` is optional. Request cookies are not applicable. No idempotency key is
+used; setting the already active mode is idempotent.
+
+```bash
+curl --request PUT 'http://127.0.0.1:4097/api/nexum/session/<SESSION_ID>/mode' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"mode":"plan"}'
+```
+
+Successful response (`200 OK`):
+
+```json
+{
+  "data": {
+    "id": "session_01",
+    "name": "My Agent",
+    "directory": "/workspace/demo",
+    "status": "idle",
+    "mode": "plan",
+    "createdAt": "2026-11-27T08:00:00.000Z",
+    "updatedAt": "2026-11-27T08:01:00.000Z"
+  },
+  "meta": {
+    "protocolVersion": "nexum.runtime.v1",
+    "traceId": "trace_mode_001"
+  }
+}
+```
+
+The response headers include `Content-Type: application/json` and
+`x-trace-id`; response cookies are not applicable. The `mode` field is returned
+by create, list, update, and state responses as well.
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `400` | `NEXUM_INVALID_REQUEST` | Body is missing or `mode` is not `plan`/`build`; correct the request. |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Session does not exist; refresh the Session list. |
+| `409` | `NEXUM_SESSION_RUN_CONFLICT` | Session is running; wait for a terminal state or cancel it before switching. |
+| `500` | `NEXUM_SESSION_MODE_UPDATE_FAILED` | Server-side update failure; retain the current UI mode and report the `traceId`. |
+
+Example error (`409 Conflict`):
+
+```json
+{
+  "errorCode": "NEXUM_SESSION_RUN_CONFLICT",
+  "message": "Session 当前正在运行，不能切换 Agent 模式",
+  "traceId": "trace_mode_002",
+  "meta": { "protocolVersion": "nexum.runtime.v1", "traceId": "trace_mode_002" }
+}
+```
+
+### Switch Goal mode
+
+Goal mode is a per-Session convenience setting. When enabled, permissions whose
+policy result is `ask` are automatically allowed for the current Session, so
+the main Agent and inherited subagents do not block on confirmation prompts.
+Explicit policy `deny`, Plan-mode restrictions, and Host/Sandbox security
+checks still apply. The setting is persisted with the Session, inherited by
+new child Sessions, and defaults to `false` for new Sessions.
+
+#### Method and URL
+
+```http
+PUT /api/nexum/session/{sessionID}/goal-mode
+Content-Type: application/json
+Accept: application/json
+
+{ "enabled": true }
+```
+
+| Parameter | Location | Type | Required | Values / constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `{sessionID}` | path | string | yes | URL-encoded Session ID | Target Session |
+| `enabled` | JSON body | boolean | yes | `true` or `false` | Whether to enable Goal mode |
+
+Request headers: `Content-Type: application/json` is required for a JSON body;
+`Accept` is optional. Request cookies are not applicable. No idempotency key is
+used; setting the already active value is idempotent.
+
+```bash
+curl --request PUT 'http://127.0.0.1:4097/api/nexum/session/<SESSION_ID>/goal-mode' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"enabled":true}'
+```
+
+Successful response (`200 OK`) returns the updated Session, including its
+`goalMode` boolean:
+
+```json
+{
+  "data": {
+    "id": "session_01",
+    "name": "My Agent",
+    "directory": "/workspace/demo",
+    "status": "idle",
+    "mode": "build",
+    "goalMode": true,
+    "createdAt": "2026-11-27T08:00:00.000Z",
+    "updatedAt": "2026-11-27T08:02:00.000Z"
+  },
+  "meta": {
+    "protocolVersion": "nexum.runtime.v1",
+    "traceId": "trace_goal_mode_001"
+  }
+}
+```
+
+The response headers include `Content-Type: application/json` and `x-trace-id`;
+response cookies are not applicable. The `goalMode` field is returned by
+create, list, update, and state responses as well.
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `400` | `NEXUM_INVALID_REQUEST` | Body is missing or `enabled` is not boolean; correct the request. |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Session does not exist; refresh the Session list. |
+| `405` | `NEXUM_METHOD_NOT_ALLOWED` | Use `PUT` to update Goal mode. |
+| `500` | `NEXUM_SESSION_GOAL_MODE_UPDATE_FAILED` | Server-side update failure; retain the current UI value and report the `traceId`. |
+
+### List, switch, and restore
+
+Call `GET /api/nexum/session` for the sidebar. This list contains only
+top-level Sessions; child Sessions created through the subagent APIs are
+classified from the persisted parent-child relation and are not duplicated in
+the sidebar. When a user selects an item,
+call `state` and `messages` for that ID, then subscribe to `events` using
+`state.lastSequence` as `afterSequence`. Chat Surface performs this sequence
+automatically when its `sessionID` changes. A Session snapshot includes the
+optional `sessionPrompt` only when a non-blank Session-level prompt is set;
+blank values are treated as unset.
+
+### Rename and delete
+
+```http
+PUT /api/nexum/session/{sessionID}
+Content-Type: application/json
+
+{ "name": "Renamed Agent" }
+```
+
+```http
+DELETE /api/nexum/session/{sessionID}
+```
+
+Deletion removes the Session, messages, interactions, and events while keeping
+the working directory and model configuration. Treat it as a destructive user
+action and refresh the Session list after success.
+
+## Run control
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/nexum/session/{sessionID}/prompt` | `{ "text": "...", "skills": [...], "attachments": [...] }` | Admit and run user input with Skills and image attachments |
+| `POST` | `/api/nexum/session/{sessionID}/cancel` | empty | Cancel the active run |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/continue` | `{}` | Continue from a recoverable User/Tool boundary |
+| `GET` | `/api/nexum/session/{sessionID}/events` | `afterSequence` query | Subscribe to SSE |
+
+`prompt` returns an accepted result before the run finishes. Use SSE and a
+terminal event to determine completion; do not treat the HTTP response as the
+final answer.
+
+## Experimental subagents
+
+Subagents are parent-scoped child Sessions. The start body is JSON with a
+non-empty `name` and `text`; `kind` is `spawn` (default) or `fork`, `mode` is
+`continuable` (default) or `one_shot`, and `label`/`idempotencyKey` are
+optional. The response is immediate and contains `parentSessionID`,
+`childSessionID`, `name`, `mode`, `status: "started"`, `executionID`, and an
+`idempotent` flag. The child continues asynchronously on its own Session.
+
+`prompt` accepts `{ "text": "...", "idempotencyKey": "..." }` and only works
+for a continuable child. `cancel` is idempotent for an already terminal child.
+`close` is parent-scoped and only accepts a terminal child. It is idempotent,
+releases the child runtime, and does not delete the child Session, result, or
+child event history. One-shot children are closed automatically after their
+result is settled; clients may still call this endpoint safely after that.
+Use the list/detail routes after reconnect or refresh; they expose status,
+depth, task preview, safe timestamps, elapsed time, failure code, and recovery
+attempt count, watchdog activity state, and close timestamp, but never
+filesystem paths, credentials, request hashes, or raw exceptions.
+
+The parent Session's SSE stream carries `subagent.started`, then one terminal
+`subagent.completed`, `subagent.failed`, `subagent.cancelled`, or
+`subagent.inactive` event. During execution it may additionally carry
+`subagent.heartbeat`, `subagent.progress`, and `subagent.fallback.started`.
+Closing emits `subagent.close.requested` followed by `subagent.closed`. Each
+event keeps the parent `sessionID` and includes
+safe `parentSessionID`/`childSessionID` correlation plus `eventID`, `sequence`,
+`runID`, `executionID`, `executionEpoch`, and optional `traceId`. Progress
+events expose `activityState` (`active`, `waiting_permission`,
+`waiting_response`, `fallback`, or `closed`), `attempt`, `missedAttempts`, and
+`lastEventAt`. Clients must deduplicate by
+`eventID`, reject older `sequence` values, and reconnect using the parent
+cursor. Child transcript events are available only on the child Session's own
+SSE stream.
+
+### Close a terminal child
+
+#### Request
+
+```http
+POST /api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/close
+Accept: application/json
+```
+
+Path parameters are both required strings: `{sessionID}` is the parent Session
+and `{childSessionID}` must belong to that parent. The request body, cookies,
+authentication header, and idempotency key are not applicable. Loopback access
+may be anonymous; non-loopback access follows the Server Bearer-token policy.
+
+#### Success response
+
+```json
+{
+  "data": {
+    "parentSessionID": "session_parent",
+    "childSessionID": "session_child",
+    "status": "closed",
+    "closedAt": "2026-12-07T10:00:00.000Z",
+    "idempotent": false
+  },
+  "meta": { "traceId": "trace_subagent_close" }
+}
+```
+
+`idempotent` is `true` when the child was already closed. The response has
+`Content-Type: application/json` and does not set cookies.
+
+#### Errors
+
+| HTTP status | Error code | Trigger and caller action |
+| --- | --- | --- |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Parent Session does not exist; stop or create the parent first |
+| `404` | `NEXUM_SUBAGENT_PARENT_MISMATCH` | Child is absent or belongs to another parent; do not retry with that parent |
+| `409` | `NEXUM_SUBAGENT_INVALID_TRANSITION` | Child is still starting/running; wait for a terminal event |
+| `503` | `NEXUM_SUBAGENT_NOT_CONFIGURED` | Runtime close capability is unavailable; retry only after configuration is fixed |
+| `500` | `NEXUM_SUBAGENT_FAILED` | Unexpected server-side failure; use `traceId` for diagnosis |
+
+Errors use the normal Nexum JSON envelope, for example:
+
+```json
+{
+  "errorCode": "NEXUM_SUBAGENT_INVALID_TRANSITION",
+  "message": "子代理尚未进入终态，不能关闭",
+  "meta": { "traceId": "trace_subagent_close" }
+}
+```
+
+#### Complete example
+
+```bash
+curl --request POST \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/session_parent/subagents/session_child/close' \
+  --header 'Accept: application/json' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+```
+
+Common control errors are `NEXUM_SUBAGENT_NOT_FOUND`,
+`NEXUM_SUBAGENT_PARENT_MISMATCH`, `NEXUM_SUBAGENT_BUSY`,
+`NEXUM_SUBAGENT_NOT_CONTINUABLE`, and `NEXUM_SUBAGENT_RECOVERY_EXHAUSTED`.
+Watchdog and close errors are `NEXUM_SUBAGENT_NO_RESPONSE` and
+`NEXUM_SUBAGENT_INVALID_TRANSITION`.
+They are stable caller-facing codes; internal stack traces and storage details
+are not returned.
+
+### Prompt request contract
+
+`Content-Type: application/json` is required. `text` is a non-empty string.
+`skills` is optional; when present it must be an array of structured references.
+Each reference may include `namespace`, whose value is `global` or `session`.
+When provided, the Runtime resolves the Skill only from that namespace; omitting
+it preserves the legacy current-Session-first resolution for older clients.
+`attachments` is optional and accepts up to 4 image objects. Each object requires
+`name`, one of `image/png`, `image/jpeg`, `image/gif`, or `image/webp`, and
+canonical Base64 in `base64`. The total decoded image size is limited to 20 MiB;
+the multimodal prompt JSON body is limited to 32 MiB. ChatSurface parses Markdown,
+plain text, PDF, and DOCX files in the browser and sends extracted text through
+`text`; PDF embedded images are intentionally not processed in this flow.
+The server validates that each `mention.start`/`mention.end` range is a valid
+UTF-16 range in `text` and that `text.slice(start, end) === mention.text`.
+The server never scans ordinary text for `@skill`, so an omitted or empty
+`skills` list means no Skill activation.
+
+```http
+POST /api/nexum/session/{sessionID}/prompt
+Content-Type: application/json
+
+{
+  "text": "请执行 @dix-coding-workflow",
+  "skills": [{
+    "id": "dix-coding-workflow",
+    "name": "DIX Coding Workflow",
+    "namespace": "global",
+    "mention": { "start": 4, "end": 24, "text": "@dix-coding-workflow" }
+  }],
+  "attachments": [{
+    "name": "architecture.png",
+    "mime": "image/png",
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+  }]
+}
+```
+
+On success, the response is `200` and confirms durable admission. When the
+runtime has an execution store, `data.executionID` and `data.task` identify the
+accepted task; the response body does not contain the final model answer:
+
+```json
+{
+  "data": {
+    "status": "accepted",
+    "executionID": "exec_01",
+    "task": {
+      "executionID": "exec_01",
+      "status": "running",
+      "taskStartedAt": "2026-12-10T09:00:00.000Z"
+    }
+  }
+}
+```
+
+Invalid Skill metadata returns `400` with `NEXUM_INVALID_REQUEST`. The
+`taskStartedAt` value is the server admission timestamp, after the request has
+passed Session admission and immediately before the first execution claim.
+
+## Permission and Question
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/nexum/session/{sessionID}/permission` | List pending Permission requests |
+| `POST` | `/api/nexum/session/{sessionID}/permission/{requestID}/reply` | Reply with `allow_once`, `allow_always`, or `deny` |
+| `GET` | `/api/nexum/session/{sessionID}/question` | List pending Questions |
+| `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/reply` | Submit the ordered answer array |
+| `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/cancel` | Cancel a pending Question |
+
+Every reply must include the current Session and request IDs. A stale or
+cross-Session request is not safe to retry; refresh state and remove the old UI
+card.
+
+## Events and SSE
+
+```http
+GET /api/nexum/session/{sessionID}/events?afterSequence=42
+Accept: text/event-stream
+```
+
+Each frame carries a JSON `NexumEvent` with `eventID`, `runID`, `sessionID`,
+`sequence`, `type`, `occurredAt`, and type-specific `data`. Deduplicate by
+`eventID`, keep events scoped to one Session, and reconnect from the last
+processed sequence. Common event types include `assistant.text`,
+`tool.request`, `tool.result`, `permission.requested`, `question.request`,
+`context.compaction.*`, `session.name.updated`, and
+`session.completed/failed/cancelled`. The name event carries `{ name,
+updatedAt }` and is emitted after the first accepted Prompt when the Session
+still has its default name; manual names and later Prompts are preserved.
+
+## Skills and MCP
+
+Skills are managed under `/api/nexum/skills`: list, detail, register, refresh,
+validate, activate, unregister, and remove a built-in controlled copy. MCP lifecycle endpoints are under
+`/api/experimental/nexum/mcp`: list/register, connect, disconnect, delete, and
+read tools/resources/prompts. OAuth uses an attempt ID with authorize, status,
+complete, and cancel operations.
+
+Global Skill management and Session Skill management are separate. Global
+registration stores and validates a source in the Runtime-managed registry;
+Session registration copies the source into the private controlled directory
+`<skillRoot>/.nexum/sessions/<sessionID>/skills/<skillID>` before writing metadata. The
+original source path is never used for later activation:
+
+```http
+GET /api/nexum/session/{sessionID}/skills
+POST /api/nexum/session/{sessionID}/skills
+GET /api/nexum/session/{sessionID}/skills/{skillID}
+POST /api/nexum/session/{sessionID}/skills/refresh
+PUT /api/nexum/session/{sessionID}/skills/{skillID}
+PATCH /api/nexum/session/{sessionID}/skills/{skillID}
+DELETE /api/nexum/session/{sessionID}/skills/{skillID}
+```
+
+The create body and `POST` body accept `{ "name": "..." }` to copy the
+current Global source, or `{ "name": "...", "path": "/absolute/or/host-resolved/path" }`
+to scan and copy the supplied local source. The same `POST` endpoint also accepts
+an array of these objects, with at most 64 items. A batch is all-or-nothing:
+same-digest existing entries are idempotent, duplicate names are rejected, and a
+later failure removes only the copies created by that batch. Both forms are
+persisted under the controlled Session directory. `PATCH` replaces the private
+copy atomically and keeps the binding. `PUT` remains the compatibility operation
+for enabling a Global Skill without copying a private source.
+
+The same lifecycle is exposed to the model through the `skill_registry` Runtime
+Tool. Its `operation` values include `list`, `detail`, `register`, `register_many`,
+`add`, `add_many`, `update`, `refresh`, `validate`, `unregister`, `remove`, and `delete`; mutation
+inputs use `name` and `path` with the same scope and idempotence rules as REST.
+`register_many` and `add_many` take a `skills` array with at most 64 items and
+return results in input order.
+For Runtime Tool calls, `path` must be an absolute local directory visible to the
+Server and must contain `SKILL.md`; relative paths, URLs, and direct `SKILL.md`
+file paths are rejected. Mutation operations must explicitly provide
+`scope: "global"` or `scope: "session"`; omitting scope is rejected to prevent
+an intended Session Skill from being written to the Global registry.
+
+The response contains `skillID`, digest, `enabled`/`unavailable` status, update
+time, and an optional safe Skill summary; it never contains Skill source text,
+absolute paths, or credentials. The binding is restored and reconciled before
+later model requests. Explicit `@skill` references remain prompt-scoped, and a
+private Session Skill wins over a same-ID Global Skill.
+
+## Errors and authentication
+
+Use the stable `errorCode` and optional `traceId` in the JSON envelope. Keep
+Session/request IDs in the error context when showing a recoverable UI error.
+Non-loopback deployments must configure authentication; health endpoints and
+credential storage follow the Server deployment policy.
+
+For the Chinese translation, use the [中文 API document](zh-CN/nexum.md). For
+TypeScript calls, use the [Client module](../docs/modules/nexum-client.md).
+
+## Protocol conventions
+
+### Authentication boundary
+
+Loopback development can run without a token. A non-loopback Server must
+configure authentication and a safe Host policy. The browser may receive a
+credential reference or an authenticated session, but the Server must never
+return the model credential, OAuth token, cookie, or secret in a response,
+event, history item, or error detail.
+
+### JSON envelope
+
+Successful JSON responses use the versioned envelope:
+
+```json
+{
+  "data": {},
+  "meta": {
+    "protocolVersion": "nexum.runtime.v1"
+  }
+}
+```
+
+Errors keep a stable `errorCode`, human-readable `message`, and optional
+`traceId`. Clients should branch on `errorCode`, not on English message text.
+
+## Route coverage
+
+| Area | Stable routes | Experimental routes |
+| --- | --- | --- |
+| Health and discovery | `/health/live`, `/health/ready`, `/api/nexum/capabilities` | — |
+| Model and role | `/api/nexum/model`, `/api/nexum/model/probe`, `/api/nexum/role-prompt` | `/api/experimental/nexum/models...` |
+| Session | `/api/nexum/session`, `/api/nexum/session/{sessionID}`, `/api/nexum/session/{sessionID}/mode`, `/api/nexum/session/{sessionID}/skills...` | `messages`, `continue`, `fork` |
+| Run and events | `prompt`, `cancel`, `events` | — |
+| Permission and Question | pending/list/reply/cancel routes | — |
+| Skills | global list/detail/register/refresh/validate/activate/unregister/remove-source; Session list/enable/disable | — |
+| MCP | — | `/api/experimental/nexum/mcp/...` |
+
+Experimental routes may change without compatibility guarantees. Use the
+generated Client namespace shown in the module documentation rather than
+hard-coding a different path.
+
+### Complete endpoint index
+
+The following index keeps the public route list in one place. `{sessionID}`,
+`{requestID}`, `{ruleID}`, `{id}`, and `{attemptID}` are URL path parameters and
+must be encoded as path segments.
+
+| Method | Path |
+| --- | --- |
+| `GET` | `/health/live` |
+| `GET` | `/health/ready` |
+| `GET` | `/api/nexum/capabilities` |
+| `GET`, `PUT` | `/api/nexum/model` |
+| `POST` | `/api/nexum/model/probe` |
+| `GET`, `PUT` | `/api/experimental/nexum/models` |
+| `PUT` | `/api/experimental/nexum/models/{id}/default` |
+| `GET`, `PUT`, `DELETE` | `/api/nexum/role-prompt` |
+| `GET`, `POST` | `/api/nexum/session` |
+| `PUT`, `DELETE` | `/api/nexum/session/{sessionID}` |
+| `PUT` | `/api/nexum/session/{sessionID}/mode` |
+| `GET` | `/api/nexum/session/{sessionID}/state` |
+| `GET` | `/api/nexum/session/{sessionID}/skills` |
+| `POST` | `/api/nexum/session/{sessionID}/skills` |
+| `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
+| `POST` | `/api/nexum/session/{sessionID}/skills/refresh` |
+| `PUT` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
+| `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
+| `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
+| `POST` | `/api/nexum/session/{sessionID}/prompt` |
+| `POST` | `/api/nexum/session/{sessionID}/cancel` |
+| `GET` | `/api/nexum/session/{sessionID}/events` |
+| `GET` | `/api/nexum/session/{sessionID}/permission` |
+| `POST` | `/api/nexum/session/{sessionID}/permission/{requestID}/reply` |
+| `GET` | `/api/nexum/session/{sessionID}/question` |
+| `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/reply` |
+| `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/cancel` |
+| `GET` | `/api/nexum/permission/policy` |
+| `POST` | `/api/nexum/permission/policy` |
+| `PUT` | `/api/nexum/permission/policy/{ruleID}` |
+| `DELETE` | `/api/nexum/permission/policy/{ruleID}` |
+| `GET` | `/api/nexum/skills` |
+| `GET` | `/api/nexum/skills/{id}` |
+| `PUT` | `/api/nexum/skills/{id}` |
+| `POST` | `/api/nexum/skills/register` |
+| `POST` | `/api/nexum/skills/refresh` |
+| `POST` | `/api/nexum/skills/validate` |
+| `POST` | `/api/nexum/skills/{id}/activate` |
+| `DELETE` | `/api/nexum/skills/{id}` |
+| `DELETE` | `/api/nexum/skills/{id}/source` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/messages` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/continue` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/fork` |
+| `GET` | `/api/experimental/nexum/mcp` |
+| `POST` | `/api/experimental/nexum/mcp` |
+| `POST` | `/api/experimental/nexum/mcp/{id}/connect` |
+| `POST` | `/api/experimental/nexum/mcp/{id}/disconnect` |
+| `DELETE` | `/api/experimental/nexum/mcp/{id}` |
+| `GET` | `/api/experimental/nexum/mcp/{id}/tools` |
+| `GET` | `/api/experimental/nexum/mcp/{id}/resources` |
+| `GET` | `/api/experimental/nexum/mcp/{id}/prompts` |
+| `POST` | `/api/experimental/nexum/mcp/{id}/oauth/authorize` |
+| `GET` | `/api/experimental/nexum/mcp/oauth/{attemptID}` |
+| `POST` | `/api/experimental/nexum/mcp/oauth/{attemptID}/complete` |
+| `POST` | `/api/experimental/nexum/mcp/oauth/{attemptID}/cancel` |
+
+## Health, capabilities, and model details
+
+### Health
+
+`GET /health/live` reports that the process is alive. `GET /health/ready`
+reports that the Server can accept Runtime requests. Both are lightweight JSON
+responses and may be called anonymously; they do not require a request body or
+cookie. A caller should use the readiness result before creating a Session.
+
+### Capabilities
+
+`GET /api/nexum/capabilities` returns the protocol version, enabled feature
+names, supported operations, event types, and interaction capabilities. Use the
+returned status instead of assuming that an optional Model, Skill, Question, or
+MCP port is configured.
+
+### `GET` and `PUT /api/nexum/model`
+
+The public model view contains safe configuration only:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `baseUrl` | string | Upstream OpenAI-compatible endpoint |
+| `model` | string | Upstream model name |
+| `credentialConfigured` | boolean | Whether the backend has credentials |
+| `credentialRef` | string, optional | Name/reference of the backend credential source |
+
+`PUT` accepts the model configuration and saves it through the Runtime store.
+It must not include credentials in a browser-visible response.
+
+### Experimental model registry
+
+`GET /api/experimental/nexum/models` returns `{ "data": { "models": [...] } }`.
+Each model definition contains `id`, `kind` (`llm` or `multimodal`),
+`capabilities` (`text`, `vision`, `reasoning`, `tool_calling`, or `streaming`),
+`baseUrl`, `model`, `credentialConfigured`, and an optional `credentialRef`.
+Credential values are never returned.
+
+`PUT /api/experimental/nexum/models` creates or replaces one definition. The
+JSON body requires `id`, `kind`, `capabilities`, `baseUrl`, and `model`, and may
+contain `credential` or `credentialRef` (but not both). A `multimodal` model
+intended for image interpretation must advertise the `vision` capability.
+
+```http
+PUT /api/experimental/nexum/models
+Content-Type: application/json
+
+{
+  "id": "vision-parser",
+  "kind": "multimodal",
+  "capabilities": ["text", "vision", "streaming"],
+  "baseUrl": "https://model.example/v1",
+  "model": "vision-model",
+  "credentialRef": "VISION_MODEL_API_KEY"
+}
+```
+
+`PUT /api/experimental/nexum/models/{id}/default` selects the default task
+model. When a prompt contains an image, the Core admission path first selects a
+configured `multimodal` model with `vision`; it parses the image, keeps only
+the normalized text and safe attachment summary, and then sends that text to
+the default task model. If no suitable model exists, admission fails with
+`422 NEXUM_MULTIMODAL_UNSUPPORTED` and the Session remains idle.
+
+### `POST /api/nexum/model/probe`
+
+The optional body is `{ "mode": "text" | "function_calling" | "both" }`;
+the default is `both`. A successful probe reports capability status, not model
+content or credential values. Invalid mode, missing configuration, upstream
+authentication, timeout, and provider failures have distinct stable error
+codes.
+
+### Role prompt
+
+`GET /api/nexum/role-prompt` returns `{ prompt, source, updatedAt? }`.
+`PUT` accepts `{ "prompt": "..." }` with a non-empty string, and `DELETE`
+restores the built-in default. The role prompt is injected as a Runtime system
+message before model execution and is not copied into Session history. It is
+not the same field as `session.prompt({ text })`.
+
+## Detailed Session requests
+
+### `GET /api/nexum/session`
+
+Returns top-level `NexumSession[]`. Use it to render a sidebar. Child Sessions
+remain stored and independently addressable through their known IDs and the
+parent Session's experimental `subagents` endpoints; this endpoint does not
+infer hierarchy from the working directory or display name. The response includes the
+stable `id`, display `name`, working `directory`, lifecycle `status`, persisted
+Agent `mode`, optional `sessionPrompt`, and other safe summary fields. It does
+not include the full message history. `sessionPrompt` is a string up to 32,000
+characters and is omitted when unset; it is distinct from the user's current
+prompt message and the global Runtime role prompt.
+
+### `POST /api/nexum/session`
+
+Request body:
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `directory` | `string` | yes | Absolute working directory on the Server host |
+| `name` | `string` | no | User-facing display label |
+| `mode` | `string` | no | `plan` or `build`; defaults to `build` |
+| `sessionPrompt` | `string \| null` | no | Session-specific model guidance; `null` or a blank string leaves it unset |
+
+The response contains the newly created stable `session.id`. With File or
+SQLite Persistence, the Session record is written to the backend store before
+the response is returned. The browser must use the returned ID for later calls.
+
+### `PUT /api/nexum/session/{sessionID}`
+
+Use this endpoint to change the display name, update the Session prompt, or
+clear the Session prompt. At least one field is required; omitted fields keep
+their current values.
+
+```json
+{
+  "name": "Renamed Agent",
+  "sessionPrompt": "使用表格输出，并先给结论。"
+}
+```
+
+To clear only the Session prompt, send `{ "sessionPrompt": null }`. A blank
+string is also treated as unset. The response is the updated Session snapshot;
+the prompt is never copied into the canonical user/assistant message history.
+
+This does not change the working directory, history, role prompt, or model.
+Refresh the list or replace the local sidebar snapshot after success.
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `200` | none | Session snapshot returned with the optional `sessionPrompt`. |
+| `400` | `NEXUM_INVALID_REQUEST` | Body is missing, contains neither `name` nor `sessionPrompt`, uses a non-string/non-null `sessionPrompt`, or exceeds 32,000 characters. Correct the request. |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Session does not exist; refresh the Session list. |
+| `500` | `NEXUM_SESSION_UPDATE_FAILED` | Server-side update failure; retain the current snapshot and report the `traceId`. |
+
+### `PUT /api/nexum/session/{sessionID}/mode`
+
+Accepts `{ "mode": "plan" | "build" }` and returns the updated Session
+snapshot. Plan mode allows read operations and writes below `.nexum/plans/` only;
+Core rejects business-file writes, Shell, MCP, and Skill-management calls before
+Permission evaluation. Build mode retains the regular tool and permission
+behavior. The mode is persisted and a running Session cannot switch modes.
+
+### `DELETE /api/nexum/session/{sessionID}`
+
+Deletion is durable and destructive. It removes the Session's messages,
+interactions, events, and runtime records according to the Persistence adapter;
+it does not delete the working directory or global model configuration. The UI
+should ask for confirmation, then clear the selected ID after success.
+
+### `POST /api/experimental/nexum/session/{sessionID}/fork`
+
+Creates a new independent Session from the source Session's persisted
+canonical message history. `{sessionID}` is a required URL path parameter and
+must be encoded as one path segment. There are no query, form, or cookie
+parameters. The source may be running; Fork reads the history snapshot
+available when the request is handled and does not interrupt the source run.
+
+Request body:
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | `string` | no | New display name; whitespace is trimmed |
+
+An empty body object is valid. If `name` is omitted, the server uses
+`<source name> (Fork)`. The response is the normal `NexumSession` envelope;
+the new Session ID is in `data.id`. The new resource preserves the source
+`directory`, `mode`, `promptProfile`, and optional `sessionPrompt`, starts
+`idle`, and contains a copy of canonical history. It does not inherit events,
+execution state, pending Permission/Question requests, or the source ID.
+
+Each successful request creates a new Session and a new ID; the operation is
+not idempotent. If history copying fails, the server compensates by removing
+the partially created Session and returns a caller-safe error.
+
+```bash
+curl --request POST \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/session_001/fork' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{"name":"Alternative approach"}'
+```
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `200` | none | Fork created; store `data.id` and use it for later Session calls. |
+| `400` | `NEXUM_INVALID_REQUEST` | Body is not an object or `name` is not a non-empty string; fix the request. |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Source Session does not exist; refresh the Session list. |
+| `500` | `NEXUM_SESSION_FORK_FAILED` | Metadata/history copy failed; retry only if the caller can tolerate another new Session. |
+
+### `GET /api/nexum/session/{sessionID}/state`
+
+Returns `NexumSessionState`, including the Session snapshot, `canContinue`,
+pending Permission and Question requests, the latest task timing summary, and
+`lastSequence`. It is the first request after a page load or reconnect.
+
+The optional `data.task` object has this shape:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `executionID` | string | Stable identity for one accepted Prompt and all of its Goal Mode steps |
+| `status` | `running \| waiting \| final` | `waiting` means recovery is possible; `final` means the task is completed, failed, cancelled, or recovery-exhausted |
+| `taskStartedAt` | ISO-8601 string | Server admission time |
+| `taskCompletedAt` | ISO-8601 string, optional | First final settlement time |
+| `taskElapsedMs` | non-negative integer, optional | `taskCompletedAt - taskStartedAt` when final |
+
+Permission waits, Question waits, tool calls, subagents, retries, and process
+recovery remain part of the same running task. A legacy execution record that
+has no task timing fields omits `data.task`; clients must not infer a duration
+from Session `createdAt` or `updatedAt`.
+
+```json
+{
+  "data": {
+    "session": { "id": "session_01", "status": "running" },
+    "task": {
+      "executionID": "exec_01",
+      "status": "running",
+      "taskStartedAt": "2026-12-10T09:00:00.000Z"
+    },
+    "canContinue": false,
+    "canCancel": true,
+    "pendingPermissions": [],
+    "pendingQuestions": [],
+    "lastSequence": 42
+  }
+}
+```
+
+## Session history
+
+### `GET /api/experimental/nexum/session/{sessionID}/messages`
+
+Query parameters:
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `before` | string | Page boundary for older messages |
+| `limit` | non-negative integer | Maximum number of messages |
+| `snapshotID` | string | Keep pagination stable while new messages arrive |
+
+The response is `NexumSessionMessages` with `messages`, `total`, `hasMore`, and
+an optional `snapshotID`. Load `state()` first, load the initial history, then
+subscribe to events from `state.lastSequence`. A custom UI should follow this
+same order when switching Sessions. User history messages may include image
+`attachments`; clients should render the attachment name and type as a summary,
+not the Base64 payload.
+
+## Run control details
+
+### Prompt
+
+```http
+POST /api/nexum/session/{sessionID}/prompt
+Content-Type: application/json
+
+{ "text": "Summarize this project" }
+```
+
+The response only confirms durable admission. The model result arrives through
+SSE. `text` is the user's current task; the Runtime role prompt is configured
+separately through `/api/nexum/role-prompt`. Image attachments remain in the
+canonical user message and are lowered by the OpenAI integration to data-URL
+`image_url` content. Text attachments use explicit context delimiters so the
+ChatSurface history shows the question and filename without exposing image
+Base64. The task timer starts at server admission and continues while the
+runtime is running or waiting; a new accepted Prompt gets a new `executionID`
+and timer.
+
+### Cancel and continue
+
+`POST /api/nexum/session/{sessionID}/cancel` requests cancellation of the active
+run and pending interaction. `POST
+/api/experimental/nexum/session/{sessionID}/continue` resumes only when state
+reports that continuation is allowed. Both operations should be followed by a
+state read and event subscription.
+
+## Permission policy
+
+Pending requests are Session-scoped:
+
+```http
+GET /api/nexum/session/{sessionID}/permission
+POST /api/nexum/session/{sessionID}/permission/{requestID}/reply
+```
+
+The reply decision is one of `allow_once`, `allow_always`, or `deny`. Policy
+rules are managed separately:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/nexum/permission/policy` | List rules |
+| `POST` | `/api/nexum/permission/policy` | Create a rule |
+| `PUT` | `/api/nexum/permission/policy/{ruleID}` | Update a rule |
+| `DELETE` | `/api/nexum/permission/policy/{ruleID}` | Remove a rule |
+
+The server validates the request ID and owning Session. A stale, missing, or
+cross-Session ID must return a stable error; the client should refresh rather
+than retry the old card.
+
+## Question operations
+
+| Method | Path | Body |
+| --- | --- | --- |
+| `GET` | `/api/nexum/session/{sessionID}/question` | — |
+| `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/reply` | Ordered two-dimensional answer array |
+| `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/cancel` | — |
+
+The answer array preserves the original Question order and supports both
+single- and multi-select options. A UI should disable duplicate submission,
+observe the matching event, and refresh state after a protocol error.
+
+## Skill registration
+
+Skill operations use safe summaries and never return absolute source paths,
+secrets, or raw command output. The server's `skillRoot` option controls the
+managed Skill storage base and must be an absolute path. Builtins supplied through
+`builtins: [{ name, path }]` and registered Global copies are both stored under
+`<skillRoot>/.nexum/skills`; private Session copies are stored under
+`<skillRoot>/.nexum/sessions/<sessionID>/skills`. The original source is used
+only during builtin installation, registration, or update and is never used for
+later activation.
+
+| Operation | Purpose |
+| --- | --- |
+| list/detail | Read registered Skill metadata and diagnostics |
+| register | Register a source with stable `name` and `path` |
+| register_many | Register up to 64 Global sources atomically using `{ name, path }` objects |
+| update | Replace a registered Global source by `name` and `path`; the name must stay unchanged |
+| refresh | Rescan the source and update the digest/status |
+| validate | Check the source without activating it |
+| activate | Use a ready Skill for a Session after Permission |
+| unregister | Remove an external registry entry and its controlled Global copy; leave the original import source untouched; built-in entries return `NEXUM_SKILL_BUILTIN` |
+| remove | Delete a registered Global controlled copy or a builtin controlled copy; unsupported entries return `NEXUM_SKILL_SOURCE_NOT_REMOVABLE` |
+
+`ready`, `invalid`, and `conflict` are distinct states. A duplicate Skill ID
+is not silently selected. Activation emits `skill.activated` or `skill.failed`.
+
+### Global registration and update
+
+```http
+POST /api/nexum/skills/register
+Content-Type: application/json
+
+{ "name": "review", "path": "/workspace/skills/review" }
+```
+
+`POST /api/nexum/skills/register` is idempotent for the same name and content
+digest.
+The same endpoint accepts an array of up to 64 objects and returns an ordered
+summary array under `data`:
+
+```json
+[
+  { "name": "review", "path": "/workspace/skills/review" },
+  { "name": "testing", "path": "/workspace/skills/testing" }
+]
+```
+
+The batch commits atomically. It returns `409 NEXUM_SKILL_BATCH_CONFLICT` when
+an existing same-name Skill has different content, and `400
+NEXUM_SKILL_BATCH_INVALID` for duplicate names or invalid batch input. Use the
+single `PUT` endpoint for updates.
+Update a registered Global Skill with:
+
+```http
+PUT /api/nexum/skills/review
+Content-Type: application/json
+
+{ "name": "review", "path": "/workspace/skills/review-v2" }
+```
+
+The update validates the replacement before changing registrations and keeps
+the operation serialized. A replacement with another Skill ID is rejected;
+built-in entries return `409 NEXUM_SKILL_BUILTIN`.
+
+### Session registration, update, and removal
+
+```http
+POST /api/nexum/session/<SESSION_ID>/skills
+Content-Type: application/json
+
+{ "name": "review", "path": "/workspace/skills/review" }
+```
+
+or copy an existing Global Skill:
+
+```json
+{ "name": "review" }
+```
+
+The same endpoint accepts a batch and returns `data` as an ordered array:
+
+```json
+[
+  { "name": "review" },
+  { "name": "testing", "path": "/workspace/skills/testing" }
+]
+```
+
+`name` is required and `path` is optional. The server copies the source into the
+Session-controlled directory, records `skillID`, description, digest, status,
+and the internal managed path in the metadata index, then evaluates the
+Session's `skill.use` permission. In ordinary mode, an unmatched permission
+request is emitted as `permission.requested` for the control plane to approve;
+Goal Mode auto-allows it. `skill.manage` approval alone is not sufficient for
+Session activation. Later list/catalog operations use metadata; activation is
+the point that reads the controlled Skill files.
+
+Use `GET /api/nexum/session/<SESSION_ID>/skills/<SKILL_ID>` for one binding or
+`POST /api/nexum/session/<SESSION_ID>/skills/refresh` (optionally with
+`{ "name": "..." }`) to reconcile the private source and metadata digest.
+
+Replace a private source with `PATCH /api/nexum/session/<SESSION_ID>/skills/review`
+and `{ "name": "review", "path": "/workspace/skills/review-v2" }`; the directory swap is
+atomic and the existing binding is retained. `DELETE` removes the Session
+atomic and the existing binding is retained. `DELETE` removes the Session
+binding, private source, and metadata together. If metadata persistence fails,
+the private source is not silently removed and the request returns an error. A
+successful Session delete also clears any remaining Session Skill metadata.
+`DELETE /api/nexum/skills/{id}` unregisters an external
+Global source and removes its controlled copy. `DELETE /source` removes the
+controlled copy for built-ins.
+
+### `DELETE /api/nexum/skills/{id}/source`
+
+This destructive endpoint deletes a registered Global controlled copy or a `builtin`
+Skill installed in `<skillRoot>/.nexum/skills`. It never deletes the original import
+source. Callers must use the same
+authentication and trace headers described above; the `{id}` path segment must
+be URL-encoded.
+
+On success the response is `{ "data": { "id": "example-skill", "deleted": true, "sourceDeleted": true } }`
+and a `skill.updated` event with `change: "removed"` is published. A built-in
+unregister request returns `409 NEXUM_SKILL_BUILTIN`; attempting this endpoint
+for an unknown or unsupported Skill returns `409 NEXUM_SKILL_SOURCE_NOT_REMOVABLE`; an
+unknown Skill returns `404 NEXUM_SKILL_NOT_FOUND`. Clients should keep the
+current row and offer retry when a destructive request fails. A filesystem
+failure that leaves the registration intact returns `500
+NEXUM_SKILL_SOURCE_DELETE_FAILED`.
+If Registry persistence fails before deletion, the source remains untouched and
+the response is `500 NEXUM_SKILL_REGISTRY_STORAGE_FAILED`.
+
+## MCP lifecycle and OAuth
+
+The experimental prefix is `/api/experimental/nexum`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/mcp` | List safe connection status |
+| `POST` | `/mcp` | Register a remote URL |
+| `POST` | `/mcp/{id}/connect` | Connect |
+| `POST` | `/mcp/{id}/disconnect` | Disconnect |
+| `DELETE` | `/mcp/{id}` | Remove registration |
+| `GET` | `/mcp/{id}/tools` | Read tools |
+| `GET` | `/mcp/{id}/resources` | Read resources |
+| `GET` | `/mcp/{id}/prompts` | Read prompts |
+
+OAuth is an attempt lifecycle: create an authorization attempt, query its
+status, complete it with a loopback/redirect URL, or cancel it. Tokens and
+client secrets are stored on the backend and are not returned by these routes.
+
+## Event semantics
+
+The SSE request is:
+
+```http
+GET /api/nexum/session/{sessionID}/events?afterSequence=42
+Accept: text/event-stream
+```
+
+Each frame contains an event ID and a JSON `NexumEvent`. Clients should store
+both `eventID` and `sequence`, deduplicate by event ID, and keep events scoped to
+one Session. `run.started`, `run.completed`, `run.failed`, `run.cancelled`,
+`run.timeout`, and `run.settled` may carry the optional nested `data.task`
+summary described above. The existing `data.elapsedMs` remains the elapsed
+time for the current run lifecycle; use `data.task.taskElapsedMs` for the full
+Prompt-to-final duration. Terminal task summaries are immutable, so duplicate
+terminal events must not reset a client timer. `run.settled` can be used to
+release a local busy lock.
+
+For example, a terminal SSE payload is:
+
+```json
+{
+  "type": "run.completed",
+  "runID": "exec_01",
+  "data": {
+    "elapsedMs": 17,
+    "task": {
+      "executionID": "exec_01",
+      "status": "final",
+      "taskStartedAt": "2026-12-10T09:00:00.000Z",
+      "taskCompletedAt": "2026-12-10T09:00:04.125Z",
+      "taskElapsedMs": 4125
+    }
+  }
+}
+```
+
+## Minimal client example
+
+```ts
+const sessions = await client.experimental.nexum.session.list()
+const sessionID = sessions[0]?.id
+
+if (sessionID) {
+  const state = await client.experimental.nexum.session.state({ sessionID })
+  const history = await client.experimental.nexum.session.messages({ sessionID, limit: 50 })
+
+  for await (const event of client.experimental.nexum.session.events(
+    { sessionID },
+    { afterSequence: state.lastSequence },
+  )) {
+    render(history, event)
+  }
+}
+```
+
+This is the complete restore pattern: query the Session, read its state and
+history, then subscribe from the returned cursor. For the beginner walkthrough,
+see [Build a complete Agent application](../docs/examples/full-stack-chat.md).

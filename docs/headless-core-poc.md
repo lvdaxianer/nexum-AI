@@ -1,5 +1,7 @@
 # Headless Core POC
 
+[English](headless-core-poc.md) · [简体中文](headless-core-poc.zh-CN.md) · [日本語](headless-core-poc.ja-JP.md) · [한국어](headless-core-poc.ko-KR.md) · [Español](headless-core-poc.es.md) · [Português (Brasil)](headless-core-poc.pt-BR.md) · [繁體中文](headless-core-poc.zh-TW.md)
+
 本 POC 将 Coding Loop、Function Calling、Permission、Question、上下文压缩和项目上下文抽成 UI 无关能力。UI 只调用 Headless Server/Client，不直接依赖 App、TUI 或 Desktop。
 
 ## 启动

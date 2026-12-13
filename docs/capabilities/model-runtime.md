@@ -1,6 +1,6 @@
 # Model and Runtime capability
 
-[中文](../zh-CN/capabilities/model-runtime.md)
+[English](model-runtime.md) · [简体中文](model-runtime.zh-CN.md) · [日本語](model-runtime.ja-JP.md) · [한국어](model-runtime.ko-KR.md) · [Español](model-runtime.es.md) · [Português (Brasil)](model-runtime.pt-BR.md) · [繁體中文](model-runtime.zh-TW.md)
 
 The Runtime combines a model, host capabilities, Persistence, permissions,
 Skills, and the Coding Loop. The model provider is replaceable; the Runtime

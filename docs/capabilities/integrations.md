@@ -1,6 +1,6 @@
 # External integrations capability
 
-[中文](../zh-CN/capabilities/integrations.md)
+[English](integrations.md) · [简体中文](integrations.zh-CN.md) · [日本語](integrations.ja-JP.md) · [한국어](integrations.ko-KR.md) · [Español](integrations.es.md) · [Português (Brasil)](integrations.pt-BR.md) · [繁體中文](integrations.zh-TW.md)
 
 Integrations connect Core ports to external technology. They provide models,
 host/file operations, project context, Skill sources, and MCP without changing

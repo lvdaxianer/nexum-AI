@@ -1,6 +1,6 @@
 # Internal Workbench Migration
 
-[中文](../zh-CN/modules/nexum-surfaces.md)
+[English](nexum-surfaces.md) · [简体中文](nexum-surfaces.zh-CN.md) · [日本語](nexum-surfaces.ja-JP.md) · [한국어](nexum-surfaces.ko-KR.md) · [Español](nexum-surfaces.es.md) · [Português (Brasil)](nexum-surfaces.pt-BR.md) · [繁體中文](nexum-surfaces.zh-TW.md)
 
 The former `nexum-surfaces` package was the complete Web workbench. It is no
 longer a public package or a `nexum-ai/surfaces` subpath. The workbench source

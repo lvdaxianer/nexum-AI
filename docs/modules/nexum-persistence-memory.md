@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/memory`
 
-[中文](../zh-CN/modules/nexum-persistence-memory.md)
+[English](nexum-persistence-memory.md) · [简体中文](nexum-persistence-memory.zh-CN.md) · [日本語](nexum-persistence-memory.ja-JP.md) · [한국어](nexum-persistence-memory.ko-KR.md) · [Español](nexum-persistence-memory.es.md) · [Português (Brasil)](nexum-persistence-memory.pt-BR.md) · [繁體中文](nexum-persistence-memory.zh-TW.md)
 
 Memory Persistence is useful for embedded runtimes and fast tests. It creates
 no file or database and each composition starts with independent state.

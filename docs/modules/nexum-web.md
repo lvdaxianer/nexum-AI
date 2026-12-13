@@ -1,6 +1,6 @@
 # `nexum-ai/web`
 
-[中文](../zh-CN/modules/nexum-web.md)
+[English](nexum-web.md) · [简体中文](nexum-web.zh-CN.md) · [日本語](nexum-web.ja-JP.md) · [한국어](nexum-web.ko-KR.md) · [Español](nexum-web.es.md) · [Português (Brasil)](nexum-web.pt-BR.md) · [繁體中文](nexum-web.zh-TW.md)
 
 The Web module is the vendor-neutral seam for optional network search and page fetching. The workspace package is `@nexum/web`; public consumers import it from `nexum-ai/web`.
 

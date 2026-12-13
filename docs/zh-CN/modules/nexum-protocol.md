@@ -1,6 +1,6 @@
 # `nexum-ai/protocol`
 
-[English](../../modules/nexum-protocol.md)
+[English](../../modules/nexum-protocol.md) · [简体中文](../../modules/nexum-protocol.zh-CN.md) · [日本語](../../modules/nexum-protocol.ja-JP.md) · [한국어](../../modules/nexum-protocol.ko-KR.md) · [Español](../../modules/nexum-protocol.es.md) · [Português (Brasil)](../../modules/nexum-protocol.pt-BR.md) · [繁體中文](../../modules/nexum-protocol.zh-TW.md)
 
 源码模块：`@nexum/protocol`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/protocol` 导入协议类型。
 

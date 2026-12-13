@@ -1,6 +1,6 @@
 # Skill Session Tool：从声明到执行
 
-[English](../../examples/session-tool-runtime.md)
+[English](../../examples/session-tool-runtime.md) · [简体中文](../../examples/session-tool-runtime.zh-CN.md) · [日本語](../../examples/session-tool-runtime.ja-JP.md) · [한국어](../../examples/session-tool-runtime.ko-KR.md) · [Español](../../examples/session-tool-runtime.es.md) · [Português (Brasil)](../../examples/session-tool-runtime.pt-BR.md) · [繁體中文](../../examples/session-tool-runtime.zh-TW.md)
 
 这个案例回答两个边界问题：Skill 只声明“需要哪些 Tool”，Tool 的实现由宿主注册的 Provider 提供；Session 恢复时只恢复 binding 元数据，Provider 实现仍由当前进程重新注入。
 
