@@ -519,6 +519,7 @@ test("allows five parallel one-shot children with the default capacity", async (
 
   expect(receipts).toHaveLength(5)
   expect(await coordinator.list(parent.sessionID)).toHaveLength(5)
+  await Promise.all(receipts.map((receipt) => waitForStatus(store, receipt.childSessionID, "running")))
   releaseChildren()
   await coordinator.closeChildren(parent.sessionID, "parent_cancelled")
 })
