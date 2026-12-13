@@ -83,16 +83,22 @@ La mayoría de los frameworks de Agent te entregan un bucle de chat y dejan la r
 
 ## Nexum frente a Pi, OpenCode y Claude Code
 
-Pi, OpenCode y Claude Code son coding Agents terminal-first que instalas y usas directamente. Nexum es un **Agent Runtime integrable y protocol-first** para equipos que construyen sus propios productos de Agent, aunque también ofrece CLI, TUI y ChatSurface desde el mismo Runtime.
+Pi, OpenCode y Claude Code son coding Agents terminal-first que instalas y usas directamente. Nexum es un **Agent Runtime integrable y protocol-first** para equipos que construyen sus propios productos de Agent, aunque también ofrece CLI, TUI y ChatSurface desde el mismo Runtime. La tabla resume las diferencias según la documentación pública a finales de 2026.
 
-| Dimensión | Nexum | Pi | OpenCode | Claude Code |
+| Dimensión | Nexum (`nexum-ai`) | Pi (`pi-coding-agent`) | OpenCode | Claude Code |
 | --- | --- | --- | --- | --- |
-| Enfoque principal | Runtime independiente de UI + UI integrable | Agent harness mínimo y extensible | Coding Agent open source completo | Coding Agent comercial pulido |
-| Modelos | Endpoints compatibles con OpenAI; registro HTTP | Muchos Providers | Muchos Providers mediante Models.dev | Anthropic Claude |
-| Integración y Surface | HTTP/SSE, `ChatSurface`, CLI/TUI | TUI, RPC, Node SDK | TUI, Web/Desktop, IDE/ACP | CLI, IDE, headless, SDK |
-| Tools, MCP y Skills | Catálogos perezosos por Session; MCP + OAuth | Herramientas básicas y extensiones | Conjunto completo, MCP, Skills | Tools, MCP, Skills, Hooks, Plugins |
-| Permisos y recuperación | Aprobación en Core; inbox durable y eventos | Depende de extensiones | Reglas de permisos y snapshots | Permisos granulares, Hooks, Worktrees, rewind |
-| Ideal para | Productos Agent propios Web, Desktop o internos | Harness de terminal mínimo | Coding diario en terminal, IDE o Desktop | Equipos centrados en Claude |
+| Enfoque principal | Agent Runtime independiente de UI + UI integrable | Agent Harness mínimo y autoextensible | Coding Agent open source completo | Coding Agent comercial pulido |
+| Licencia y coste | MIT; trae tu propia clave de modelo | MIT; trae tu propia clave de modelo | MIT; BYOK, modelos locales o Zen/Go | Propietario; suscripción a Claude o uso de API |
+| Modelos | Adaptadores y presets oficiales para OpenAI (Responses), Anthropic (Messages), DeepSeek y Moonshot; Provider Catalog; endpoints compatibles personalizados; registro actualizado por HTTP | 15+ Providers; cambio de modelo a mitad de sesión | 75+ Providers mediante Models.dev, incluidos modelos locales | Anthropic Claude (API, Bedrock, Vertex) |
+| Integración y Surface | Protocolo HTTP/SSE, `ChatSurface` Web Component, CLI/TUI | TUI, print/JSON, RPC, SDK Node en proceso | TUI, Web/Desktop, IDE/ACP, `@opencode/client` | CLI, extensiones IDE, `-p` headless, Claude Agent SDK (TS/Python) |
+| Tools, MCP y Skills | Catálogos perezosos por Session; MCP + OAuth; Skills; búsqueda/lectura Web opcional; Plugin Hooks | 4 herramientas base (`read`, `write`, `edit`, `bash`); extensiones TS + Skills; MCP integrado/de extensión | Conjunto completo, MCP, Skills, plugins | Conjunto completo, MCP, Skills, Hooks, plugins |
+| Subagentes | `subagent`, `subagent_fork`, `subagent_collect` integrados con UI en vivo | No integrados; se añaden por extensiones/paquetes | Agent principal integrado + subagentes en segundo plano | Subagentes integrados, fork de subagentes, Agent Teams |
+| Permisos y recuperación | Aprobación impuesta por Core; inbox durable + registro ordenado de eventos (`lastSequence`) | Sin ventanas de aprobación por defecto; sesiones JSONL en árbol (`/tree`) | Reglas de permisos, modos Build/Plan, snapshots locales | Permisos granulares, Hooks, Worktrees, `/rewind` |
+| Runtime y almacenamiento | Bun `>=1.4.4`; Ports de Memory, File, SQLite o PostgreSQL | Node.js; árboles de sesión JSONL locales | Cliente/servidor (Bun) + persistencia local | Node.js; sesiones locales + nube |
+| Multimodal | Visión nativa mediante adaptadores; pipeline opcional de visión en dos etapas; DOCX, PDF, CSV y XLSX locales | Entrada de imágenes mediante el modelo seleccionado | Entrada de imagen/PDF mediante el modelo seleccionado | Entrada de imagen/PDF optimizada para Claude |
+| **Ventajas** | Arquitectura limpia de cinco capas de Ports; protocolo versionado que puede usar cualquier UI/lenguaje; `ChatSurface` integrable; adaptadores oficiales + Provider Catalog; persistencia DB intercambiable con recuperación ante fallos; permisos impuestos por Core | Minimalismo radical (4 herramientas, prompt diminuto) que reduce tokens; autoedición mediante extensiones TS + paquetes npm/git; ramificación de sesiones en árbol; modos flexibles TUI/RPC/SDK | El mayor ecosistema open source del grupo; 75+ Providers + modelos locales; TUI, Web, Desktop e IDE/ACP maduros; servicio cliente/servidor; Agents, subagentes, MCP y Skills integrados | Cooptimización estrecha entre modelo y harness para Claude; Hooks, Skills, Worktrees, rewind y Agent Teams pulidos; Agent SDK oficial TS/Python; sólida integración IDE/CI |
+| **Desventajas** | Beta temprana (`0.4.0-beta.x`) con ecosistema menor; Runtime/Server/CLI requieren Bun (sin objetivo de servidor Node.js aún); catálogo de Providers menor que OpenCode (4 oficiales frente a 75+); la TUI es funcional más que líder | Sin subagentes ni modo Plan integrados; sin puertas de permisos ni sandbox por defecto (requiere extensiones); almacenamiento JSONL local en lugar de backend multi-cliente; sin UI de chat web integrable | Monorepo de producto completo en lugar de una librería ligera de chat integrable; las versiones mayores pueden romper la API del servidor (p. ej., migración 2.0); la composición es menos flexible que los Ports de Nexum | Código cerrado y ligado a modelos Anthropic; sin endpoints OpenAI compatibles ni modelos locales arbitrarios; requiere plan de pago o presupuesto de API; el runtime no es un protocolo abierto y neutral |
+| **Ideal para** | Construir tus propios productos Agent Web, Desktop o internos con UI de chat integrable, protocolo versionado, DB intercambiable y recuperación durable | Desarrolladores que quieren un harness de terminal mínimo y personalizable en TypeScript con mínimo overhead de prompt | Coding diario en terminal, IDE o Desktop con un Agent open source maduro e independiente del modelo | Equipos comprometidos con Anthropic Claude que quieren el Agent empresarial más pulido listo para usar |
 
 ## ¿Por qué el nombre Nexum?
 
@@ -156,18 +162,21 @@ Estas capacidades sirven para coding Agents, asistentes internos, workbenches de
 
 La regla central de dependencias es que Core no importa paquetes de implementación; Persistence e Integrations implementan Ports; Application compone; Client no depende de Core ni Server; y Surface no duplica el Agent loop. Consulta los detalles en [Arquitectura de módulos](docs/architecture/module-boundaries.md).
 
-## Documentación
+## Enlaces directos de documentación
 
-Empieza por el [Centro de documentación de Nexum](docs/README.md).
+Salta directamente a la guía o referencia que necesites, o empieza por el [Centro de documentación](docs/README.es.md) para seguir una ruta guiada.
 
-- [Ejemplos de composición](docs/examples/README.md)
-- [Capacidades](docs/capabilities/session.md)
-- [Índice de API de módulos](docs/modules/README.md)
-- [Referencia de la API del Runtime](apis/nexum.md)
-- [Protocolos de interacción de UI](docs/ui/interaction-protocol.md)
-- [Arquitectura](docs/architecture/module-boundaries.md)
+| Categoría | Enlaces directos |
+| --- | --- |
+| **Primeros pasos** | [Guía de inicio rápido (EN)](QUICKSTART.md) · [Ejemplos de composición](docs/zh-CN/examples/README.md) · [Tutorial de chat full-stack](docs/zh-CN/examples/full-stack-chat.md) |
+| **Modelos y herramientas** | [Modelos y runtime](docs/zh-CN/capabilities/model-runtime.md) · [Adaptadores de modelos](docs/zh-CN/capabilities/model-adapters.md) · [Funciones JS locales](docs/zh-CN/capabilities/local-functions.md) · [Integraciones externas](docs/zh-CN/capabilities/integrations.md) |
+| **Capacidades del Agent** | [Session](docs/zh-CN/capabilities/session.md) · [Eventos y SSE](docs/zh-CN/capabilities/events.md) · [Contexto e historial](docs/zh-CN/capabilities/context-and-history.md) · [Skills](docs/zh-CN/capabilities/skills.md) · [Ciclo de vida MCP](docs/zh-CN/capabilities/mcp.md) |
+| **Extensibilidad y Web** | [Guía de integración de Plugins](docs/zh-CN/capabilities/plugin-integration.md) · [Referencia de Plugins (EN)](docs/capabilities/plugins.md) · [Búsqueda Web opcional (EN)](QUICKSTART.md#optional-web-access) |
+| **UI e interacción** | [Protocolo de interacción UI](docs/zh-CN/ui/interaction-protocol.md) · [Permission](docs/zh-CN/ui/permission.md) · [Question](docs/zh-CN/ui/question.md) · [Estados y fiabilidad de UI](docs/zh-CN/ui/states.md) · [Estilos y temas](docs/zh-CN/ui/theming.md) |
+| **Paquetes y referencia de API** | [Índice de API de módulos](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Guía de Runtime API](apis/README.es.md) ([contrato completo](apis/nexum.md)) |
+| **Arquitectura** | [Límites de módulos](docs/zh-CN/architecture/module-boundaries.md) · [Flujo del runtime](docs/zh-CN/architecture/runtime-flow.md) |
 
-Todas las páginas de uso público tienen un espejo en chino. Usa el enlace de idioma en la parte superior de cada página para cambiar; las versiones conservan las mismas secciones, ejemplos, nombres de módulos y referencias de API.
+Los documentos de capacidades tienen espejos en chino simplificado o inglés; usa el enlace de idioma en la parte superior de cada página para cambiar.
 
 ## Estado del proyecto
 

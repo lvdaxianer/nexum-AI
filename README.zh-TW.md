@@ -83,16 +83,22 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 
 ## Nexum 與 Pi、OpenCode、Claude Code 的比較
 
-Pi、OpenCode 和 Claude Code 都是安裝後即可使用的 terminal-first coding Agent。Nexum 則是面向自建 Agent 產品團隊的**可嵌入、協議優先 Agent Runtime**，同時也用同一套 Runtime 提供 CLI、TUI 與 ChatSurface。
+Pi、OpenCode 和 Claude Code 都是安裝後即可使用的 terminal-first coding Agent。Nexum 則是面向自建 Agent 產品團隊的**可嵌入、協議優先 Agent Runtime**，同時也用同一套 Runtime 提供 CLI、TUI 與 ChatSurface。下表根據 2026 年底的公開資料整理。
 
-| 面向 | Nexum | Pi | OpenCode | Claude Code |
+| 面向 | Nexum (`nexum-ai`) | Pi (`pi-coding-agent`) | OpenCode | Claude Code |
 | --- | --- | --- | --- | --- |
-| 主要定位 | UI 無關 Runtime + 可嵌入 UI | 極簡且可擴充的 Agent harness | 完整的開源 coding Agent | 打磨成熟的商用 coding Agent |
-| 模型 | OpenAI 相容端點；HTTP 註冊表 | 多個 Provider | 透過 Models.dev 支援多個 Provider | Anthropic Claude |
-| Surface | HTTP/SSE、`ChatSurface`、CLI/TUI | TUI、RPC、Node SDK | TUI、Web/Desktop、IDE/ACP | CLI、IDE、headless、SDK |
-| Tools、MCP、Skills | Session 級延遲載入；MCP + OAuth | 基本工具與擴充功能 | 完整工具集、MCP、Skills | Tools、MCP、Skills、Hooks、Plugins |
-| 權限與復原 | Core 核准、durable inbox、有序事件 | 依賴擴充功能 | 權限規則與 Session snapshot | 細緻權限、Hooks、Worktree、rewind |
-| 適合場景 | 自建 Web、Desktop 或企業 Agent 產品 | 極簡 terminal harness | 日常 terminal、IDE 或 Desktop coding | 以 Claude 為核心的團隊 |
+| 主要定位 | UI 無關的 Agent Runtime + 可嵌入 UI | 極簡、可自擴充的 Agent Harness | 功能完整的開源編碼 Agent | 打磨成熟的商用編碼 Agent |
+| 授權與成本 | MIT；自備模型 Key | MIT；自備模型 Key | MIT；BYOK、本地模型或 Zen/Go | 閉源商業軟體；Claude 訂閱或 API 計費 |
+| 模型支援 | 內建 OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot 官方適配器與模型預設、Provider Catalog；支援自訂相容端點與 HTTP 熱更新 | 15+ Provider；支援工作階段中切換 | 透過 Models.dev 支援 75+ Provider 及本地模型 | Anthropic Claude（API、Bedrock、Vertex） |
+| 嵌入與介面 | HTTP/SSE 協議、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node 行程內 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 外掛、headless `-p`、Claude Agent SDK（TS/Python） |
+| 工具、MCP 與 Skill | Session 級延遲載入工具目錄；MCP + OAuth；Skill；可選聯網搜尋/讀取；Plugin Hook | 4 個預設工具（`read`/`write`/`edit`/`bash`）；TS 擴充 + Skill；內建/擴充 MCP | 完整工具集、MCP、Skill、外掛 | 完整工具集、MCP、Skill、Hook、外掛 |
+| 子代理 | 內建 `subagent`、`subagent_fork`、`subagent_collect` 及即時 UI | 預設不內建，透過擴充/套件安裝 | 內建主 Agent + 背景子代理 | 內建子代理、fork 子代理、Agent Teams |
+| 權限與復原 | Core 強制審批；durable 收件匣 + 有序事件日誌（`lastSequence`） | 預設無審批彈窗；樹狀 JSONL 工作階段（`/tree`） | 權限規則、Build/Plan 模式、本地工作階段快照 | 細緻權限、Hook、Worktree、`/rewind` |
+| 執行環境與儲存 | Bun `>=1.4.4`；Memory、File、SQLite 或 PostgreSQL 埠 | Node.js；本地 JSONL 工作階段樹 | 用戶端/伺服器（Bun）+ 本地持久化 | Node.js；本地 + 雲端工作階段 |
+| 多模態 | 適配器原生視覺輸入 + 可選兩段式視覺解析；本地解析 DOCX、PDF、CSV、XLSX | 透過所選模型輸入圖片 | 透過所選模型輸入圖片/PDF | 針對 Claude 優化的圖片/PDF 輸入 |
+| **優點** | 五層埠架構清晰；版本化協議可被任意 UI/語言驅動；可直接嵌入 `ChatSurface`；官方模型適配器與 Provider Catalog；可插拔資料庫持久化與當機復原；Core 級權限強制 | 極致精簡（4 個工具 + 極短提示詞），Token 開銷低；可用 TS 擴充原地自改造並透過 npm/git 套件分享；樹狀工作階段分支；TUI/RPC/SDK 模式彈性 | 同類最大開源生態；75+ Provider 與本地模型；TUI、Web、Desktop、IDE/ACP 成熟；用戶端/伺服器架構；內建 Agent、子代理、MCP、Skill | 與 Claude 模型深度協同最佳化；Hook、Skill、Worktree、復原、Agent Teams 打磨成熟；官方 TS/Python Agent SDK；IDE/CI 整合強 |
+| **缺點** | 處於 Beta 早期（`0.4.0-beta.x`），生態較小；Runtime/Server/CLI 依賴 Bun（尚無 Node.js 伺服器目標）；Provider 目錄規模小於 OpenCode（4 家官方適配 vs 75+）；終端 UI 以實用為主 | 預設不內建子代理和 Plan 模式；預設無權限審批/沙箱（需裝擴充）；本地 JSONL 儲存而非多用戶端服務後端；無嵌入式 Web 聊天 UI | 完整產品 Monorepo 而非輕量嵌入式聊天庫；大版本升級可能破壞伺服器 API（如 2.0 遷移）；模組與儲存替換不如 Nexum 埠化彈性 | 閉源且綁定 Anthropic 模型；不支援任意 OpenAI 相容端點或本地模型；需付費訂閱或 API 預算；Runtime 非開放中立協議 |
+| **適合場景** | 自建 Web、桌面端或企業內部 Agent 產品，需要可嵌入聊天 UI、版本化協議、可替換資料庫和工作階段斷點復原 | 想用 TypeScript 自由改造極簡終端 Harness、並壓低系統提示詞開銷的開發者 | 需要成熟、模型無關的開源編碼 Agent，用於日常終端、IDE 或桌面端開發 | 全面採用 Anthropic Claude，希望開箱即用獲得企業級成熟編碼 Agent 的團隊 |
 
 ## 為什麼叫 Nexum
 
@@ -155,18 +161,21 @@ Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義
 
 依賴方向的核心原則是：Core 不 import 實作套件；Persistence 和 Integrations 實作 Port；Application 負責組合；Client 不依賴 Core 或 Server；Surface 不複製 Agent loop。詳細內容請參閱[模組邊界](docs/architecture/module-boundaries.md)。
 
-## 文件
+## 文件直達
 
-請從 [Nexum 文件中心](docs/README.md) 開始。
+按需直接跳轉到對應指南或參考文件；入門導覽請見 [Nexum 文件中心](docs/README.zh-TW.md)。
 
-- [組合範例](docs/examples/README.md)
-- [能力](docs/capabilities/session.md)
-- [模組 API 索引](docs/modules/README.md)
-- [Runtime API 參考](apis/nexum.md)
-- [UI 互動協議](docs/ui/interaction-protocol.md)
-- [架構](docs/architecture/module-boundaries.md)
+| 分類 | 直達連結 |
+| --- | --- |
+| **快速入門** | [快速入門指南（英文）](QUICKSTART.md) · [組合範例目錄](docs/zh-CN/examples/README.md) · [全端聊天應用範例](docs/zh-CN/examples/full-stack-chat.md) |
+| **模型與工具** | [模型與執行時](docs/zh-CN/capabilities/model-runtime.md) · [模型適配器](docs/zh-CN/capabilities/model-adapters.md) · [本地 JS 函式呼叫](docs/zh-CN/capabilities/local-functions.md) · [外部整合](docs/zh-CN/capabilities/integrations.md) |
+| **Agent 核心能力** | [Session 工作階段](docs/zh-CN/capabilities/session.md) · [事件與 SSE](docs/zh-CN/capabilities/events.md) · [上下文與歷史](docs/zh-CN/capabilities/context-and-history.md) · [Skill 能力](docs/zh-CN/capabilities/skills.md) · [MCP 生命週期](docs/zh-CN/capabilities/mcp.md) |
+| **擴充與聯網** | [Plugin 接入指南](docs/zh-CN/capabilities/plugin-integration.md) · [Plugin 能力參考（英文）](docs/capabilities/plugins.md) · [可選聯網搜尋（英文）](QUICKSTART.md#optional-web-access) |
+| **UI 與互動協議** | [UI 互動協議](docs/zh-CN/ui/interaction-protocol.md) · [Permission 協議](docs/zh-CN/ui/permission.md) · [Question 協議](docs/zh-CN/ui/question.md) · [UI 狀態與可靠性](docs/zh-CN/ui/states.md) · [樣式與主題適配](docs/zh-CN/ui/theming.md) |
+| **模組與 API 參考** | [模組文件索引](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Runtime API 說明](apis/README.zh-TW.md)（[完整契約](apis/nexum.md)） |
+| **架構設計** | [模組邊界](docs/zh-CN/architecture/module-boundaries.md) · [執行時流程](docs/zh-CN/architecture/runtime-flow.md) |
 
-所有公開使用頁面都有中文鏡像。請使用頁面頂部的語言連結切換；各版本保留相同的章節、範例、模組名稱和 API 參考。
+部分能力文件提供簡體中文或英文鏡像，點擊頁面頂部語言連結即可切換。
 
 ## 專案狀態
 

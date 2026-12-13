@@ -83,16 +83,22 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 
 ## Nexum と Pi、OpenCode、Claude Code の比較
 
-Pi、OpenCode、Claude Code はすぐに使える terminal-first の coding Agent です。Nexum は自分の Agent 製品を構築するチーム向けの、**埋め込み可能でプロトコル優先の Agent Runtime** です。同じ Runtime から CLI、TUI、ChatSurface も提供します。比較は公開ドキュメントに基づく概要です。
+Pi、OpenCode、Claude Code はすぐに使える terminal-first の coding Agent です。Nexum は自分の Agent 製品を構築するチーム向けの、**埋め込み可能でプロトコル優先の Agent Runtime** で、同じ Runtime から CLI、TUI、ChatSurface も提供します。以下は 2026 年末時点の公開ドキュメントに基づく比較です。
 
-| 観点 | Nexum | Pi | OpenCode | Claude Code |
+| 観点 | Nexum (`nexum-ai`) | Pi (`pi-coding-agent`) | OpenCode | Claude Code |
 | --- | --- | --- | --- | --- |
-| 主な目的 | UI 非依存 Runtime と埋め込み UI | 最小で拡張可能な Agent harness | 完成度の高い OSS coding Agent | 洗練された商用 coding Agent |
-| モデル | OpenAI 互換 endpoint、HTTP 更新 | 多数の Provider | Models.dev 経由で多数の Provider | Anthropic Claude |
-| Surface | HTTP/SSE、`ChatSurface`、CLI/TUI | TUI、RPC、Node SDK | TUI、Web/Desktop、IDE/ACP | CLI、IDE、headless、SDK |
-| Tools/MCP/Skills | Session 単位の遅延ロード、MCP + OAuth | 少数の標準ツール、拡張機能 | 完全なツールセット、MCP、Skills | ツール、MCP、Skills、Hooks、Plugins |
-| 復旧と権限 | Core 強制の承認、durable inbox、イベントログ | 拡張機能に依存 | 権限ルールと Session snapshot | 細かな権限、Hooks、Worktree、rewind |
-| 最適な用途 | 自分の Web、Desktop、社内 Agent 製品 | 最小の terminal harness | 日常の端末、IDE、Desktop coding | Claude 中心の企業利用 |
+| 主な目的 | UI 非依存の Agent Runtime + 埋め込み UI | 最小で自己拡張可能な Agent Harness | 機能豊富な OSS coding Agent | 洗練された商用 coding Agent |
+| ライセンスと費用 | MIT。モデルキーは持ち込み | MIT。モデルキーは持ち込み | MIT。BYOK、ローカルモデル、または Zen/Go | プロプライエタリ。Claude サブスクまたは API 従量課金 |
+| モデル対応 | OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot の公式アダプターとプリセット、Provider Catalog を内蔵。カスタム互換エンドポイントと HTTP ホット更新に対応 | 15+ プロバイダー。セッション中の切り替えに対応 | Models.dev 経由で 75+ プロバイダーとローカルモデル | Anthropic Claude（API、Bedrock、Vertex） |
+| 埋め込みと Surface | HTTP/SSE プロトコル、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node プロセス内 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 拡張、headless `-p`、Claude Agent SDK（TS/Python） |
+| Tools・MCP・Skills | Session 単位の遅延ツールカタログ。MCP + OAuth。Skills。オプションの Web 検索/取得。Plugin Hook | 4 つの標準ツール（`read`/`write`/`edit`/`bash`）。TS 拡張 + Skills。組み込み/拡張 MCP | 完全なツールセット、MCP、Skills、プラグイン | 完全なツールセット、MCP、Skills、Hooks、プラグイン |
+| サブエージェント | `subagent`、`subagent_fork`、`subagent_collect` とライブ UI を内蔵 | 標準未搭載。拡張/パッケージで追加 | 組み込みメイン Agent + バックグラウンドサブエージェント | 組み込みサブエージェント、fork サブエージェント、Agent Teams |
+| 権限と復旧 | Core 強制の承認。durable inbox + 順序付きイベントログ（`lastSequence`） | 標準で承認ポップアップなし。ツリー構造の JSONL セッション（`/tree`） | 権限ルール、Build/Plan モード、ローカルスナップショット | きめ細かな権限、Hooks、Worktree、`/rewind` |
+| ランタイムと保存 | Bun `>=1.4.4`。Memory、File、SQLite、PostgreSQL のポート | Node.js。ローカル JSONL セッションツリー | クライアント/サーバー（Bun）+ ローカル永続化 | Node.js。ローカル + クラウドセッション |
+| マルチモーダル | アダプターによるネイティブ Vision 入力 + オプションの 2 段階 Vision 解析。DOCX、PDF、CSV、XLSX をローカル解析 | 選択モデル経由の画像入力 | 選択モデル経由の画像/PDF 入力 | Claude 向けに最適化された画像/PDF 入力 |
+| **長所** | 明快な 5 層ポート構成。任意の UI/言語から駆動できるバージョン付きプロトコル。`ChatSurface` をそのまま埋め込み可能。公式モデルアダプター + Provider Catalog。クラッシュ復旧付き差し替え可能な DB 永続化。Core 強制の権限 | 4 ツールと極小プロンプトによる極限のミニマリズムでトークン消費を抑制。TS 拡張でその場で自己改造し npm/git パッケージで共有可能。ツリー型セッション分岐。柔軟な TUI/RPC/SDK | 同カテゴリ最大の OSS エコシステム。75+ プロバイダーとローカルモデル。成熟した TUI、Web、Desktop、IDE/ACP。クライアント/サーバー構成。Agent、サブエージェント、MCP、Skills 内蔵 | Claude モデルとの緊密な共同最適化。Hooks、Skills、Worktree、rewind、Agent Teams が洗練。公式 TS/Python Agent SDK。強力な IDE/CI 連携 |
+| **短所** | Beta 初期（`0.4.0-beta.x`）でエコシステムが小さい。Runtime/Server/CLI は Bun 必須（Node.js サーバー未対応）。Provider カタログは OpenCode より小規模（公式 4 社 vs 75+）。ターミナル UI は実用重視 | サブエージェントと Plan モードは標準未搭載。権限ゲートやサンドボックスは標準なし（拡張が必要）。複数クライアント向けバックエンドではなくローカル JSONL 保存。埋め込み Web チャット UI なし | 軽量な埋め込みチャットライブラリではなくフル製品の Monorepo。2.0 のような大型更新でサーバー API の互換性が壊れる場合あり。モジュール/保存先の差し替えは Nexum のポート設計ほど柔軟ではない | クローズドソースで Anthropic モデルに依存。任意の OpenAI 互換やローカルモデルは不可。有料プランまたは API 予算が必要。Runtime はオープンで中立なプロトコルではない |
+| **最適な用途** | 埋め込みチャット UI、バージョン付きプロトコル、差し替え可能な DB、耐久性のある復旧を備えた自社 Web/Desktop/社内 Agent 製品の構築 | 最小限のプロンプトオーバーヘッドで TypeScript から自由に改造できるターミナルハーネスを求める開発者 | 日常のターミナル、IDE、Desktop 開発で使う成熟したモデル非依存の OSS coding Agent | Anthropic Claude を全面的に採用し、最も洗練されたエンタープライズ向け Agent を即日使いたいチーム |
 
 ## なぜ Nexum という名前なのか
 
@@ -156,18 +162,21 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 
 依存方向の原則は、Core が実装パッケージを import しないこと、Persistence と Integrations が Port を実装すること、Application が構成を担うこと、Client が Core や Server に依存しないこと、Surface が Agent loop を複製しないことです。詳細は [モジュール境界](docs/architecture/module-boundaries.md) を参照してください。
 
-## ドキュメント
+## ドキュメント直接リンク
 
-[Nexum Documentation Center](docs/README.md) から始めてください。
+必要なガイドやリファレンスへ直接移動できます。順序立てて学ぶ場合は [Nexum ドキュメントセンター](docs/README.ja-JP.md) をご覧ください。
 
-- [Composition examples](docs/examples/README.md)
-- [Capabilities](docs/capabilities/session.md)
-- [Module API index](docs/modules/README.md)
-- [Runtime API reference](apis/nexum.md)
-- [UI interaction protocols](docs/ui/interaction-protocol.md)
-- [Architecture](docs/architecture/module-boundaries.md)
+| カテゴリ | 直接リンク |
+| --- | --- |
+| **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/zh-CN/examples/README.md) · [フルスタックチャット例](docs/zh-CN/examples/full-stack-chat.md) |
+| **モデルとツール** | [モデルとランタイム](docs/zh-CN/capabilities/model-runtime.md) · [モデルアダプター](docs/zh-CN/capabilities/model-adapters.md) · [ローカル JS 関数](docs/zh-CN/capabilities/local-functions.md) · [外部連携](docs/zh-CN/capabilities/integrations.md) |
+| **Agent の中核機能** | [Session](docs/zh-CN/capabilities/session.md) · [イベントと SSE](docs/zh-CN/capabilities/events.md) · [コンテキストと履歴](docs/zh-CN/capabilities/context-and-history.md) · [Skills](docs/zh-CN/capabilities/skills.md) · [MCP ライフサイクル](docs/zh-CN/capabilities/mcp.md) |
+| **拡張と Web アクセス** | [Plugin 統合ガイド](docs/zh-CN/capabilities/plugin-integration.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
+| **UI とインタラクション** | [UI インタラクションプロトコル](docs/zh-CN/ui/interaction-protocol.md) · [Permission](docs/zh-CN/ui/permission.md) · [Question](docs/zh-CN/ui/question.md) · [UI 状態と信頼性](docs/zh-CN/ui/states.md) · [スタイルとテーマ](docs/zh-CN/ui/theming.md) |
+| **パッケージと API リファレンス** | [モジュール API 索引](docs/zh-CN/modules/README.md) · [Core](docs/zh-CN/modules/nexum-core.md) · [Application](docs/zh-CN/modules/nexum-application.md) · [Chat Surface](docs/zh-CN/modules/nexum-chat-surface.md) · [Runtime API 案内](apis/README.ja-JP.md)（[完全な契約](apis/nexum.md)） |
+| **アーキテクチャ** | [モジュール境界](docs/zh-CN/architecture/module-boundaries.md) · [ランタイムフロー](docs/zh-CN/architecture/runtime-flow.md) |
 
-すべての公開利用ページには中国語ミラーがあります。ページ上部の言語リンクで切り替えられます。
+機能ドキュメントは中国語（簡体字）または英語のミラーがあります。各ページ上部の言語リンクで切り替えられます。
 
 ## プロジェクトの状態
 
