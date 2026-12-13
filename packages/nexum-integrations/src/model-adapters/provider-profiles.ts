@@ -1,8 +1,9 @@
 /** 官方 Provider profile 与安全模型预设。 */
 
 import type { NexumModelPreset } from "@nexum/core"
-import { NEXUM_DEFAULT_MESSAGES_MAX_TOKENS } from "../messages.ts"
 import type { MessagesProtocolProfile } from "../messages.ts"
+
+const NEXUM_DEFAULT_MESSAGES_MAX_TOKENS = 8_192
 
 /**
  * Integration 层的官方 Provider profile。

@@ -761,6 +761,34 @@ describe.serial("Nexum UI smoke", () => {
     await expect(page.getByText("多模态 / vision")).toBeVisible()
   })
 
+  test.serial("maps an official adapter preset to the model protocol", { timeout: 15_000 }, async () => {
+    browser = await chromium.launch({ nexum: true })
+    const page = await browser.newPage()
+    apiServer = await startNexumServer({ port: apiPort, corsOrigins: [uiOrigin] })
+    uiServer = Bun.serve({ hostname: "127.0.0.1", port: uiPort, fetch: serveBuiltUi })
+
+    await page.goto(uiOrigin)
+    await openDrawer(page, /模型配置/)
+    await page.getByLabel("模型来源", { exact: true }).selectOption("preset")
+    await page.getByLabel("Provider 适配器").selectOption("deepseek")
+    await page.getByLabel("模型 Preset").selectOption("deepseek-v4-pro")
+
+    await expect(page.getByLabel("服务地址")).toHaveValue("https://api.deepseek.com")
+    await expect(page.getByLabel("模型名称")).toHaveValue("deepseek-v4-pro")
+    const modelUpdateRequest = page.waitForRequest(
+      (request) => request.method() === "PUT" && request.url().includes("/api/nexum/model"),
+    )
+    await page.getByRole("button", { name: "保存模型配置" }).click()
+    expect((await modelUpdateRequest).postDataJSON()).toMatchObject({
+      adapterID: "deepseek",
+      presetID: "deepseek-v4-pro",
+      protocol: "responses",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      capabilities: ["text", "reasoning", "tool_calling", "streaming"],
+    })
+  })
+
   test.serial("keeps an invalid workspace input after server-side validation fails", { timeout: 15_000 }, async () => {
     browser = await chromium.launch({ nexum: true })
     const page = await browser.newPage()

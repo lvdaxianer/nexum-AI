@@ -2,6 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount }
 import { DropdownMenu } from "@kobalte/core/dropdown-menu"
 import { Nexum, NexumClientError } from "@nexum/client"
 import { ChatSurface, chatSurfaceText } from "@nexum/chat-surface"
+import { listNexumOfficialProviderProfiles } from "@nexum/integrations/model-adapters/provider-profiles"
 import { Drawer } from "./drawer"
 import { ConfirmDialog } from "./confirm-dialog"
 import { mergeSessionSnapshot, mergeSessionStatus } from "./session-state"
@@ -37,6 +38,34 @@ type ActiveSessionDeletionTargets = { readonly parentActive: boolean; readonly c
 
 const CHILD_SESSION_STOP_TIMEOUT_MS = 5_000
 const CHILD_SESSION_POLL_INTERVAL_MS = 100
+const OFFICIAL_PROVIDER_PROFILES = listNexumOfficialProviderProfiles()
+const OFFICIAL_MODEL_PRESETS = OFFICIAL_PROVIDER_PROFILES.flatMap((profile) => profile.presets.map((preset) => ({ profile, preset })))
+
+function findOfficialPreset(adapterID: string, presetID: string) {
+  return OFFICIAL_MODEL_PRESETS.find((entry) => entry.profile.adapterID === adapterID && entry.preset.id === presetID)
+}
+
+function modelMetadata(modelType: "text-generation" | "multimodal-generation", preset?: (typeof OFFICIAL_MODEL_PRESETS)[number]["preset"]) {
+  if (preset) {
+    return {
+      inputModalities: preset.inputModalities,
+      outputModalities: preset.outputModalities,
+      capabilities: preset.capabilities,
+    }
+  }
+  if (modelType === "multimodal-generation") {
+    return {
+      inputModalities: ["text", "image"] as const,
+      outputModalities: ["text"] as const,
+      capabilities: ["text", "vision", "streaming"] as const,
+    }
+  }
+  return {
+    inputModalities: ["text"] as const,
+    outputModalities: ["text"] as const,
+    capabilities: ["text", "streaming"] as const,
+  }
+}
 
 export type NexumSurfacesProps = {
   /** 宿主注入的 Nexum Server API 基地址；未提供时使用构建配置或当前页面默认地址。 */
@@ -48,12 +77,22 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const client = Nexum.make({ baseUrl: apiBaseUrl })
   const [baseUrl, setBaseUrl] = createSignal("")
   const [model, setModel] = createSignal("")
+  const [modelSource, setModelSource] = createSignal<"preset" | "custom">("custom")
+  const [adapterID, setAdapterID] = createSignal("default")
+  const [presetID, setPresetID] = createSignal("default")
+  const [protocol, setProtocol] = createSignal("chat-completions")
+  const [modelType, setModelType] = createSignal<"text-generation" | "multimodal-generation">("text-generation")
   const [credentialRef, setCredentialRef] = createSignal("")
   const [credential, setCredential] = createSignal("")
   const [modelDefinitions, setModelDefinitions] = createSignal<NexumModelDefinition[]>([])
   const [multimodalID, setMultimodalID] = createSignal("vision-parser")
   const [multimodalBaseUrl, setMultimodalBaseUrl] = createSignal("")
   const [multimodalModel, setMultimodalModel] = createSignal("")
+  const [multimodalSource, setMultimodalSource] = createSignal<"preset" | "custom">("custom")
+  const [multimodalAdapterID, setMultimodalAdapterID] = createSignal("default")
+  const [multimodalPresetID, setMultimodalPresetID] = createSignal("default")
+  const [multimodalProtocol, setMultimodalProtocol] = createSignal("chat-completions")
+  const [multimodalModelType, setMultimodalModelType] = createSignal<"text-generation" | "multimodal-generation">("multimodal-generation")
   const [multimodalCredentialRef, setMultimodalCredentialRef] = createSignal("")
   const [multimodalCredential, setMultimodalCredential] = createSignal("")
   const [sessionCreateName, setSessionCreateName] = createSignal("")
@@ -176,6 +215,12 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     if (active?.data) {
       setBaseUrl(active.data.baseUrl)
       setModel(active.data.model)
+      const activePreset = findOfficialPreset(active.data.adapterID, active.data.presetID)
+      setModelSource(activePreset ? "preset" : "custom")
+      setAdapterID(active.data.adapterID)
+      setPresetID(active.data.presetID)
+      setProtocol(active.data.protocol)
+      setModelType(active.data.modelType)
       setCredentialRef(active.data.credentialRef ?? "")
       setModelConfigured(true)
       setSavedModel(active.data.model)
@@ -249,6 +294,12 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       setMultimodalID(vision.id)
       setMultimodalBaseUrl(vision.baseUrl)
       setMultimodalModel(vision.model)
+      const visionPreset = findOfficialPreset(vision.adapterID, vision.presetID)
+      setMultimodalSource(visionPreset ? "preset" : "custom")
+      setMultimodalAdapterID(vision.adapterID)
+      setMultimodalPresetID(vision.presetID)
+      setMultimodalProtocol(vision.protocol)
+      setMultimodalModelType(vision.modelType)
       setMultimodalCredentialRef(vision.credentialRef ?? "")
     } catch {
       setModelDefinitions([])
@@ -257,6 +308,63 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
 
   function visionModelDefinition() {
     return modelDefinitions().find((definition) => definition.kind === "multimodal" && definition.capabilities.includes("vision"))
+  }
+
+  function selectModelPreset(nextAdapterID: string, nextPresetID: string) {
+    const selected = findOfficialPreset(nextAdapterID, nextPresetID)
+    if (!selected) return
+    setModelSource("preset")
+    setAdapterID(selected.profile.adapterID)
+    setPresetID(selected.preset.id)
+    setProtocol(selected.preset.protocol)
+    setModelType(selected.preset.modelType)
+    setBaseUrl(selected.preset.baseUrl)
+    setModel(selected.preset.model)
+    markModelEdited("model")
+  }
+
+  function selectModelSource(nextSource: "preset" | "custom") {
+    if (nextSource === "custom") {
+      setModelSource("custom")
+      setAdapterID("default")
+      setPresetID("default")
+      setProtocol("chat-completions")
+      setModelType("text-generation")
+      markModelEdited("model")
+      return
+    }
+    const first = OFFICIAL_MODEL_PRESETS[0]
+    if (first) selectModelPreset(first.profile.adapterID, first.preset.id)
+  }
+
+  function selectMultimodalPreset(nextAdapterID: string, nextPresetID: string) {
+    const selected = OFFICIAL_MODEL_PRESETS.find(
+      (entry) => entry.profile.adapterID === nextAdapterID && entry.preset.id === nextPresetID && entry.preset.inputModalities.includes("image"),
+    )
+    if (!selected) return
+    setMultimodalSource("preset")
+    setMultimodalAdapterID(selected.profile.adapterID)
+    setMultimodalPresetID(selected.preset.id)
+    setMultimodalProtocol(selected.preset.protocol)
+    setMultimodalModelType(selected.preset.modelType)
+    setMultimodalID(selected.preset.id)
+    setMultimodalBaseUrl(selected.preset.baseUrl)
+    setMultimodalModel(selected.preset.model)
+    markModelEdited("multimodalModel")
+  }
+
+  function selectMultimodalSource(nextSource: "preset" | "custom") {
+    if (nextSource === "custom") {
+      setMultimodalSource("custom")
+      setMultimodalAdapterID("default")
+      setMultimodalPresetID("default")
+      setMultimodalProtocol("chat-completions")
+      setMultimodalModelType("multimodal-generation")
+      markModelEdited("multimodalModel")
+      return
+    }
+    const first = OFFICIAL_MODEL_PRESETS.find((entry) => entry.preset.inputModalities.includes("image"))
+    if (first) selectMultimodalPreset(first.profile.adapterID, first.preset.id)
   }
 
 
@@ -399,7 +507,16 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
    * @author lvdaxianer@yeah.net
    */
   async function persistModelConfiguration() {
+    const metadata = modelMetadata(
+      modelType(),
+      modelSource() === "preset" ? findOfficialPreset(adapterID(), presetID())?.preset : undefined,
+    )
     const saved = await client.experimental.nexum.model.update({
+      adapterID: modelSource() === "preset" ? adapterID() : "default",
+      presetID: modelSource() === "preset" ? presetID() : "default",
+      protocol: protocol(),
+      modelType: modelType(),
+      ...metadata,
       baseUrl: baseUrl().trim(),
       model: model().trim(),
       credential: credential().trim() || undefined,
@@ -437,10 +554,18 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     setMultimodalSaveState("pending")
     setMultimodalSaveMessage("正在保存图片解析模型…")
     try {
+      const metadata = modelMetadata(
+        multimodalModelType(),
+        multimodalSource() === "preset" ? findOfficialPreset(multimodalAdapterID(), multimodalPresetID())?.preset : undefined,
+      )
       const saved = await client.experimental.nexum.models.upsert({
         id: multimodalID().trim(),
+        adapterID: multimodalSource() === "preset" ? multimodalAdapterID() : "default",
+        presetID: multimodalSource() === "preset" ? multimodalPresetID() : "default",
         kind: "multimodal",
-        capabilities: ["text", "vision", "streaming"],
+        protocol: multimodalProtocol(),
+        modelType: multimodalModelType(),
+        ...metadata,
         baseUrl: multimodalBaseUrl().trim(),
         model: multimodalModel().trim(),
         ...(multimodalCredential().trim() ? { credential: multimodalCredential().trim() } : {}),
@@ -1685,7 +1810,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
             </button>
           <Drawer
             title="模型服务"
-            description="配置默认任务模型和图片解析模型；图片输入会先经过多模态模型。"
+            description="按模型适配器和 preset 配置默认任务模型与图片解析模型；自定义适配器仍可填写兼容端点。"
             open={modelDrawerOpen()}
             onOpenChange={setModelDrawerOpen}
             triggerClass="nav-item"
@@ -1698,6 +1823,78 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               </>
             }
           >
+            <section class="model-adapter-selector" aria-labelledby="task-model-adapter-title">
+              <div class="model-section-heading">
+                <div>
+                  <span class="section-kicker">任务模型</span>
+                  <h3 id="task-model-adapter-title">模型适配器</h3>
+                </div>
+                <span class="label-note">Provider → Adapter → Preset</span>
+              </div>
+              <label class="form-field">
+                <span>模型来源</span>
+                <select
+                  aria-label="模型来源"
+                  value={modelSource()}
+                  onChange={(event) => selectModelSource(event.currentTarget.value as "preset" | "custom")}
+                >
+                  <option value="preset">官方适配器 / 内置 preset</option>
+                  <option value="custom">自定义适配器 / 兼容端点</option>
+                </select>
+              </label>
+              <Show when={modelSource() === "preset"}>
+                <label class="form-field">
+                  <span>Provider / Adapter</span>
+                  <select
+                    aria-label="Provider 适配器"
+                    value={adapterID()}
+                    onChange={(event) => {
+                      const provider = OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === event.currentTarget.value)
+                      const first = provider?.presets[0]
+                      if (first) selectModelPreset(event.currentTarget.value, first.id)
+                    }}
+                  >
+                    <For each={OFFICIAL_PROVIDER_PROFILES}>
+                      {(profile) => <option value={profile.adapterID}>{profile.displayName} · {profile.adapterID}</option>}
+                    </For>
+                  </select>
+                </label>
+                <label class="form-field">
+                  <span>模型 Preset</span>
+                  <select
+                    aria-label="模型 Preset"
+                    value={presetID()}
+                    onChange={(event) => selectModelPreset(adapterID(), event.currentTarget.value)}
+                  >
+                    <For each={OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === adapterID())?.presets ?? []}>
+                      {(preset) => <option value={preset.id}>{preset.displayName} · {preset.model}</option>}
+                    </For>
+                  </select>
+                </label>
+                <p class="field-help">地址、模型名称、协议和能力来自 preset；只需要填写凭据引用或运行时凭据。</p>
+              </Show>
+              <Show when={modelSource() === "custom"}>
+                <label class="form-field">
+                  <span>线协议</span>
+                  <select aria-label="模型线协议" value={protocol()} onChange={(event) => setProtocol(event.currentTarget.value)}>
+                    <option value="chat-completions">Chat Completions</option>
+                    <option value="messages">Messages</option>
+                    <option value="responses">Responses</option>
+                  </select>
+                </label>
+                <label class="form-field">
+                  <span>模型类型</span>
+                  <select
+                    aria-label="模型类型"
+                    value={modelType()}
+                    onChange={(event) => setModelType(event.currentTarget.value as "text-generation" | "multimodal-generation")}
+                  >
+                    <option value="text-generation">文本生成</option>
+                    <option value="multimodal-generation">多模态生成</option>
+                  </select>
+                </label>
+              </Show>
+            </section>
             <label class={`form-field ${modelErrors().baseUrl ? "field-invalid" : ""}`}>
               <span>
                 服务地址 <span class="required-mark">必填</span>
@@ -1708,6 +1905,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 aria-invalid={Boolean(modelErrors().baseUrl)}
                 aria-describedby={modelErrors().baseUrl ? "model-base-url-error" : undefined}
                 value={baseUrl()}
+                readOnly={modelSource() === "preset"}
                 onInput={(event) => {
                   setBaseUrl(event.currentTarget.value)
                   markModelEdited("baseUrl")
@@ -1730,6 +1928,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 aria-invalid={Boolean(modelErrors().model)}
                 aria-describedby={modelErrors().model ? "model-name-error" : undefined}
                 value={model()}
+                readOnly={modelSource() === "preset"}
                 onInput={(event) => {
                   setModel(event.currentTarget.value)
                   markModelEdited("model")
@@ -1807,32 +2006,84 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                   <span class="section-kicker">图片输入</span>
                   <h3 id="multimodal-model-title">多模态解析模型</h3>
                 </div>
-                <span class={`status-badge ${visionModelDefinition() ? "success" : "muted"}`}>
-                  {visionModelDefinition() ? "已配置" : "可选"}
+                <span class={`status-badge ${visionModelDefinition() || multimodalSource() === "preset" ? "success" : "muted"}`}>
+                  {visionModelDefinition() || multimodalSource() === "preset" ? "已配置" : "可选"}
                 </span>
               </div>
               <p class="field-help">
                 需要支持视觉输入的模型。图片会先由它解析成文字，再交给上面的任务模型；普通文本不会调用它。
               </p>
-              <label class={`form-field ${modelErrors().multimodalID ? "field-invalid" : ""}`}>
-                <span>
-                  图片解析模型 ID <span class="required-mark">必填</span>
-                </span>
-                <input
-                  id="multimodal-id"
-                  aria-label="视觉模型 ID"
-                  aria-invalid={Boolean(modelErrors().multimodalID)}
-                  value={multimodalID()}
-                  onInput={(event) => {
-                    setMultimodalID(event.currentTarget.value)
-                    markModelEdited("multimodalID")
-                  }}
-                  placeholder="vision-parser"
-                />
-                <Show when={modelErrors().multimodalID}>
-                  <span class="field-error" role="alert">{modelErrors().multimodalID}</span>
-                </Show>
+              <label class="form-field">
+                <span>图片模型来源</span>
+                <select
+                  aria-label="图片模型来源"
+                  value={multimodalSource()}
+                  onChange={(event) => selectMultimodalSource(event.currentTarget.value as "preset" | "custom")}
+                >
+                  <option value="preset">官方适配器 / 视觉 preset</option>
+                  <option value="custom">自定义多模态适配器</option>
+                </select>
               </label>
+              <Show when={multimodalSource() === "preset"}>
+                <label class="form-field">
+                  <span>Provider / Adapter</span>
+                  <select
+                    aria-label="图片 Provider 适配器"
+                    value={multimodalAdapterID()}
+                    onChange={(event) => {
+                      const provider = OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === event.currentTarget.value)
+                      const first = provider?.presets.find((preset) => preset.inputModalities.includes("image"))
+                      if (first) selectMultimodalPreset(event.currentTarget.value, first.id)
+                    }}
+                  >
+                    <For each={OFFICIAL_PROVIDER_PROFILES.filter((profile) => profile.presets.some((preset) => preset.inputModalities.includes("image")))}>
+                      {(profile) => <option value={profile.adapterID}>{profile.displayName} · {profile.adapterID}</option>}
+                    </For>
+                  </select>
+                </label>
+                <label class="form-field">
+                  <span>图片模型 Preset</span>
+                  <select
+                    aria-label="图片模型 Preset"
+                    value={multimodalPresetID()}
+                    onChange={(event) => selectMultimodalPreset(multimodalAdapterID(), event.currentTarget.value)}
+                  >
+                    <For each={OFFICIAL_PROVIDER_PROFILES.find((profile) => profile.adapterID === multimodalAdapterID())?.presets.filter((preset) => preset.inputModalities.includes("image")) ?? []}>
+                      {(preset) => <option value={preset.id}>{preset.displayName} · {preset.model}</option>}
+                    </For>
+                  </select>
+                </label>
+                <p class="field-help">视觉 preset 自带协议、地址和模型名称；这里仍只需要凭据。</p>
+              </Show>
+              <Show when={multimodalSource() === "custom"}>
+                <label class={`form-field ${modelErrors().multimodalID ? "field-invalid" : ""}`}>
+                  <span>
+                    图片解析模型 ID <span class="required-mark">必填</span>
+                  </span>
+                  <input
+                    id="multimodal-id"
+                    aria-label="视觉模型 ID"
+                    aria-invalid={Boolean(modelErrors().multimodalID)}
+                    value={multimodalID()}
+                    onInput={(event) => {
+                      setMultimodalID(event.currentTarget.value)
+                      markModelEdited("multimodalID")
+                    }}
+                    placeholder="vision-parser"
+                  />
+                  <Show when={modelErrors().multimodalID}>
+                    <span class="field-error" role="alert">{modelErrors().multimodalID}</span>
+                  </Show>
+                </label>
+                <label class="form-field">
+                  <span>图片线协议</span>
+                  <select aria-label="图片模型线协议" value={multimodalProtocol()} onChange={(event) => setMultimodalProtocol(event.currentTarget.value)}>
+                    <option value="chat-completions">Chat Completions</option>
+                    <option value="messages">Messages</option>
+                    <option value="responses">Responses</option>
+                  </select>
+                </label>
+              </Show>
               <label class={`form-field ${modelErrors().multimodalBaseUrl ? "field-invalid" : ""}`}>
                 <span>
                   图片解析服务地址 <span class="required-mark">必填</span>
@@ -1842,6 +2093,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                   aria-label="视觉 Endpoint"
                   aria-invalid={Boolean(modelErrors().multimodalBaseUrl)}
                   value={multimodalBaseUrl()}
+                  readOnly={multimodalSource() === "preset"}
                   onInput={(event) => {
                     setMultimodalBaseUrl(event.currentTarget.value)
                     markModelEdited("multimodalBaseUrl")
@@ -1861,6 +2113,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                   aria-label="Vision Model"
                   aria-invalid={Boolean(modelErrors().multimodalModel)}
                   value={multimodalModel()}
+                  readOnly={multimodalSource() === "preset"}
                   onInput={(event) => {
                     setMultimodalModel(event.currentTarget.value)
                     markModelEdited("multimodalModel")

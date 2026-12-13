@@ -383,6 +383,12 @@ input[aria-invalid="true"]:focus {
   box-shadow: 0 0 0 3px rgba(196, 91, 82, 0.12);
 }
 
+input[readonly] {
+  background: #eef3f6;
+  color: #526478;
+  cursor: default;
+}
+
 .button-stack {
   display: grid;
   gap: 8px;
@@ -501,6 +507,20 @@ input[aria-invalid="true"]:focus {
   height: 1px;
   margin: 22px 0 18px;
   background: #e5eaf0;
+}
+
+.model-adapter-selector {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 18px;
+  padding: 12px;
+  border: 1px solid #dbe5ec;
+  border-radius: 12px;
+  background: #f8fbfc;
+}
+
+.model-adapter-selector .field-help {
+  margin: 2px 0 8px;
 }
 
 .model-config-section {
