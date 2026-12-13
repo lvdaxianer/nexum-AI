@@ -18,7 +18,7 @@ NEXUM_POSTGRES_URL='postgresql://nexum_runtime:<password>@postgres.example.com:5
 适配器通过 `createPostgresPersistence` 接收连接串：
 
 ```ts
-import { createPostgresPersistence } from "@nexum/persistence-postgres"
+import { createPostgresPersistence } from "nexum-ai/persistence/postgres"
 
 const persistence = await createPostgresPersistence({
   databaseUrl: process.env.NEXUM_POSTGRES_URL,

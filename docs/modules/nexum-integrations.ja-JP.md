@@ -33,7 +33,7 @@ import {
   createNexumIntegrationProtocolRegistry,
   createNexumOfficialModelAdapterRegistry,
   createNexumOfficialProviderCatalog,
-} from "@nexum/integrations/model-adapters"
+} from "nexum-ai/integrations/model-adapters"
 
 const protocols = createNexumIntegrationProtocolRegistry()
 const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })

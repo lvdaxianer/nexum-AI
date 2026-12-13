@@ -19,7 +19,7 @@ NEXUM_POSTGRES_URL='postgresql://nexum_runtime:<password>@postgres.example.com:5
 The adapter receives that value through `createPostgresPersistence`:
 
 ```ts
-import { createPostgresPersistence } from "@nexum/persistence-postgres"
+import { createPostgresPersistence } from "nexum-ai/persistence/postgres"
 
 const persistence = await createPostgresPersistence({
   databaseUrl: process.env.NEXUM_POSTGRES_URL,

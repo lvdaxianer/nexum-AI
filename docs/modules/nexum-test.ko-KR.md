@@ -10,7 +10,7 @@ navigation and management panels, and imports the public Chat Surface for the
 right chat area:
 
 ```tsx
-import { ChatSurface } from "@nexum/chat-surface"
+import { ChatSurface } from "nexum-ai/chat-surface"
 ```
 
 The public consumer entry is `nexum-ai/chat-surface`; the complete workbench is

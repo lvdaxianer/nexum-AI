@@ -166,8 +166,8 @@ different request or response contract, implement the Core adapter contract in
 your host application or integration module:
 
 ```ts
-import type { NexumModelAdapter } from "@nexum/core"
-import { createNexumModelAdapterRegistry } from "@nexum/core"
+import type { NexumModelAdapter } from "nexum-ai/core"
+import { createNexumModelAdapterRegistry } from "nexum-ai/core"
 
 const customAdapter: NexumModelAdapter = {
   id: "company-protocol",

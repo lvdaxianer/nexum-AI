@@ -10,7 +10,7 @@
 
 ## 职责
 
-`@nexum/test` 是 Nexum 的内部跨层验证包和完整 Test Workbench。它不是生产 Runtime，也不是公共 UI 包；左侧导航、Session、模型、Skill、权限和 MCP 管理都在这里，右侧聊天区通过 `import { ChatSurface } from "@nexum/chat-surface"` 引入。
+`@nexum/test` 是 Nexum 的内部跨层验证包和完整 Test Workbench。它不是生产 Runtime，也不是公共 UI 包；左侧导航、Session、模型、Skill、权限和 MCP 管理都在这里，右侧聊天区通过 `import { ChatSurface } from "nexum-ai/chat-surface"` 引入。
 
 外部项目只应安装 `nexum-ai` 并导入 `nexum-ai/chat-surface`，完整工作台不再发布为 `nexum-ai/surfaces`。
 

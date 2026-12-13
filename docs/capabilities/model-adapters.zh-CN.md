@@ -113,14 +113,34 @@ Catalog 提供模型名称和元数据。Application 保存用户选择的 prese
 的引用。在 UI 中，用户选择 preset 并填写 credential 引用，其他字段由选中的
 Catalog 条目自动带出。
 
+实际使用时不需要手写 `baseUrl`、`model` 等字段——它们都在 preset 里，展开后
+直接传入即可：
+
 ```ts
 import { createEmbeddedRuntime } from "nexum-ai/application"
+import { listNexumOfficialProviderProfiles } from "nexum-ai/integrations/model-adapters"
 
 const runtime = createEmbeddedRuntime()
 
-// 不传 id 表示更新默认模型（NEXUM_DEFAULT_MODEL_ID = "default"）。
-// 除 credentialRef 外的字段都可以从选中的 preset 原样复制：
-// runtime.modelConfig.update({ ...preset, credentialRef: "..." })
+// 从 Catalog 选中一个预设
+const preset = listNexumOfficialProviderProfiles()
+  .flatMap((profile) => profile.presets)
+  .find((candidate) => candidate.id === "anthropic-claude-sonnet-5-5")
+
+// preset 已包含 baseUrl、model、protocol、modelType、模态和能力，
+// 只需补上 presetID、kind 和凭据引用
+const { id: presetID, credentialRequired: _ignored, displayName: _name, ...defaults } = preset!
+await runtime.modelConfig.update({
+  ...defaults,
+  presetID,                    // 记入配置，目录据此标记 built-in / overridden
+  kind: "multimodal",         // preset 不含 kind，由运行时路由用途决定
+  credentialRef: "ANTHROPIC_API_KEY",
+})
+```
+
+展开 `{ ...defaults }` 后等价于下面这个完整写法（每个字段的含义）：
+
+```ts
 await runtime.modelConfig.update({
   adapterID: "anthropic",              // 使用哪个 Provider 适配器
   presetID: "anthropic-claude-sonnet-5-5", // 选中的 Catalog 预设 ID
@@ -146,6 +166,47 @@ await runtime.modelConfig.setDefault("fast-cheap")
 const models = await runtime.modelConfig.list() // 列出所有已配置模型
 ```
 
+### 哪些字段必填，哪些有默认值
+
+`modelConfig.update` 只需要三项必填：`baseUrl`、`model`，以及 `credential` /
+`credentialRef` 之一。其余字段都有默认值，省略时按 `update` 的输入 → 现有
+配置 → 内置默认的顺序取值：
+
+| 字段 | 默认值 | 对应常量（`nexum-ai/core`） |
+| --- | --- | --- |
+| `id` | `"default"` | `NEXUM_DEFAULT_MODEL_ID` |
+| `adapterID` | `"default"` | `NEXUM_DEFAULT_MODEL_ADAPTER_ID` |
+| `presetID` | `"default"` | `NEXUM_DEFAULT_MODEL_PRESET_ID` |
+| `kind` | `"llm"` | `NEXUM_MODEL_KINDS[0]` |
+| `modelType` | 由 `kind` 推导 | `"llm"` → `NEXUM_MODEL_TYPES[0]`，`"multimodal"` → `NEXUM_MODEL_TYPES[1]` |
+| `inputModalities` | 由 `kind` 推导 | `"llm"` → `["text"]`，`"multimodal"` → `["text", "image"]` |
+| `outputModalities` | `["text"]` | |
+| `capabilities` | `["text", "streaming", "tool_calling"]` | 取值为 `NEXUM_MODEL_CAPABILITIES` 的子集 |
+| `protocol` | `"chat-completions"` | `NEXUM_DEFAULT_MODEL_PROTOCOL` |
+
+所以最小配置只需：
+
+```ts
+await runtime.modelConfig.update({
+  baseUrl: "https://api.deepseek.com",
+  model: "deepseek-flash",
+  credentialRef: "DEEPSEEK_API_KEY",
+})
+```
+
+这些枚举值（`kind`、`modelType`、模态、能力、`protocol`）在 Core 中定义为
+string union 类型（`NexumModelKind`、`NexumModelType`、`NexumModelModality`、
+`NexumModelCapability`），并导出对应的只读常量数组供 UI 遍历：
+`NEXUM_MODEL_KINDS`、`NEXUM_MODEL_TYPES`、`NEXUM_MODEL_MODALITIES`、
+`NEXUM_MODEL_CAPABILITIES`。默认值常量有 `NEXUM_DEFAULT_MODEL_ID`、
+`NEXUM_DEFAULT_MODEL_ADAPTER_ID`、`NEXUM_DEFAULT_MODEL_PRESET_ID` 和
+`NEXUM_DEFAULT_MODEL_PROTOCOL`。
+
+以上常量全部从 `nexum-ai/core` 导入；在仓库源码中，枚举常量数组定义在
+`packages/nexum-core/src/model.ts`，默认值常量定义在
+`packages/nexum-core/src/model-config.ts`。传错取值会抛出 `invalid_kind`、
+`invalid_model_type` 等稳定的 `NexumModelConfigError`，不会静默回退。
+
 `credentialRef` 会在请求边界解析。缺少凭据时，在发起上游请求前返回稳定的
 `not_configured` 模型错误。真实凭据不会进入 Protocol 响应、事件、历史或目录输出。
 
@@ -155,17 +216,19 @@ const models = await runtime.modelConfig.list() // 列出所有已配置模型
 协议、类型、模态、能力和凭据引用：
 
 ```ts
+import { NEXUM_MODEL_CAPABILITIES, NEXUM_MODEL_MODALITIES } from "nexum-ai/core"
+
 // 自定义模型没有内置 preset，presetID 是自己起的标识，
-// 目录中会被标记为 "user-defined"
+// 目录中会被标记为 "user-defined"；枚举值可从 Core 常量中挑选
 await runtime.modelConfig.update({
   adapterID: "default",                // 复用 default 适配器，无需新增代码
   presetID: "company-gateway-model",
   protocol: "chat-completions",        // 上游必须实现该协议
   kind: "llm",
   modelType: "text-generation",
-  inputModalities: ["text"],
+  inputModalities: NEXUM_MODEL_MODALITIES.filter((m) => m === "text"),
   outputModalities: ["text"],
-  capabilities: ["text", "tool_calling", "streaming"],
+  capabilities: NEXUM_MODEL_CAPABILITIES.filter((c) => c !== "vision" && c !== "reasoning"),
   baseUrl: "https://llm-gateway.example.com/v1",
   model: "company-coder",
   credentialRef: "COMPANY_LLM_API_KEY",
@@ -189,8 +252,8 @@ await runtime.modelConfig.update({
 宿主应用或自己的 Integration 模块中实现 Core Adapter contract：
 
 ```ts
-import type { NexumModelAdapter } from "@nexum/core"
-import { createNexumModelAdapterRegistry } from "@nexum/core"
+import type { NexumModelAdapter } from "nexum-ai/core"
+import { createNexumModelAdapterRegistry } from "nexum-ai/core"
 
 const customAdapter: NexumModelAdapter = {
   id: "company-protocol",
