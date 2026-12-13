@@ -17,6 +17,6 @@
 
 ## 4. 验证与交付
 
-- [ ] 4.1 运行语言覆盖率、导航、可点击引用、相对链接、图片路径、章节一致性和敏感信息检查；验证：全部通过且 `openspec/**` 无变更
-- [ ] 4.2 运行 `bun run verify:docs`、`bun run lint`、OpenSpec 严格校验和 `git diff --check`；验证：全部通过
+- [x] 4.1 运行语言覆盖率、导航、可点击引用、相对链接、图片路径、章节一致性和敏感信息检查；验证：全部通过且 `openspec/**` 无变更
+- [x] 4.2 运行 `bun run verify:docs`、`bun run lint`、OpenSpec 严格校验和 `git diff --check`；验证：全部通过；全量 `bun run check` 仅因 `@nexum/test` OOM 退出
 - [ ] 4.3 完成分批提交、合并回 `develop` 并归档 OpenSpec；验证：集成分支干净且包含全部 README 语言版本

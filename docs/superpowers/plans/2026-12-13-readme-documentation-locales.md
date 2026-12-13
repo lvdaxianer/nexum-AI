@@ -74,15 +74,15 @@
 - Modify: all active README files from Tasks 1–2
 - Modify: `openspec/changes/readme-documentation-locales/tasks.md`
 
-- [ ] **Step 1: 验证语言导航、可点击引用和相对链接**
+- [x] **Step 1: 验证语言导航、可点击引用和相对链接**
 
   遍历 23 个有效文档单元，确认每个版本含其他六个语言文件链接；确认 README 对 API、模块、Skill、示例和其他文档的引用都使用 Markdown 链接；解析所有相对链接和图片路径，确认目标存在；比较同一单元的二级标题数量，发现漂移即修复。
 
-- [ ] **Step 2: 验证范围与敏感信息**
+- [x] **Step 2: 验证范围与敏感信息**
 
   运行 `git diff --name-only -- openspec`，预期无输出；扫描新增 Markdown 中的私钥、API token、密码和临时文件模式，预期无匹配。
 
-- [ ] **Step 3: 运行仓库验证**
+- [x] **Step 3: 运行仓库验证**
 
   运行 `bun run verify:docs`、`bun run lint`、`openspec validate readme-documentation-locales --type change --strict` 和 `git diff --check`。全量 `bun run check` 若再次因 `@nexum/test` 的既有 OOM 失败，记录原始输出并单独验证其余 packages。
 
