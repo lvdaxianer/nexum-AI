@@ -9,7 +9,7 @@
 ## 2. 模型配置与持久化边界
 
 - [x] 2.1 扩展模型配置、模型定义、快照和摘要以保存 adapterID、presetID、protocol、modelType、模态和能力，并为旧配置提供兼容默认值；通过内存、文件和 SQLite 测试
-- [ ] 2.2 扩展 Protocol/Server/Client 的模型配置与 Catalog 类型，验证凭证、授权头、Adapter 内部配置和原始上游响应不会进入公共结果
+- [x] 2.2 扩展 Protocol/Server/Client 的模型配置与 Catalog 类型，验证凭证、授权头、Adapter 内部配置和原始上游响应不会进入公共结果
 
 ## 3. Integrations Subpath 模块化
 

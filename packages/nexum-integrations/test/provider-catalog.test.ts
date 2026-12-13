@@ -19,10 +19,15 @@ test("lists a safe configured OpenAI-compatible model catalog", async () => {
       models: [
         {
           providerID: "openai-compatible",
+          adapterID: "default",
+          presetID: "default",
           protocol: "chat-completions",
           modelID: "coding-model",
           displayName: "coding-model",
           kind: "llm",
+          modelType: "text-generation",
+          inputModalities: ["text"],
+          outputModalities: ["text"],
           capabilities: ["text", "streaming", "tool_calling"],
         },
       ],
@@ -53,6 +58,6 @@ test("groups configured models by their protocol profile", async () => {
   expect(catalog.providers).toMatchObject([{
     providerID: "deepseek",
     displayName: "DeepSeek",
-    models: [{ protocol: "messages", modelID: "deepseek-chat" }],
+    models: [{ protocol: "messages", modelID: "deepseek-chat", adapterID: "default", presetID: "default", modelType: "text-generation", inputModalities: ["text"], outputModalities: ["text"] }],
   }])
 })

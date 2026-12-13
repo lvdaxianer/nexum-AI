@@ -47,6 +47,57 @@ test("queries the provider catalog through the model client namespace", async ()
   expect(requests[0]?.method).toBe("GET")
 })
 
+test("sends protocol-neutral model adapter metadata without exposing credentials in the client type", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({
+        data: {
+          adapterID: "deepseek",
+          presetID: "deepseek-chat",
+          protocol: "messages",
+          modelType: "text-generation",
+          inputModalities: ["text"],
+          outputModalities: ["text"],
+          capabilities: ["text", "reasoning", "streaming"],
+          baseUrl: "https://api.deepseek.com/anthropic",
+          model: "deepseek-chat",
+          credentialConfigured: true,
+        },
+        meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_model" },
+      })
+    },
+  })
+
+  const result = await client.experimental.nexum.model.update({
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    protocol: "messages",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    baseUrl: "https://api.deepseek.com/anthropic",
+    model: "deepseek-chat",
+    credentialRef: "DEEPSEEK_API_KEY",
+  })
+
+  expect(result.data.adapterID).toBe("deepseek")
+  expect(await requests[0]?.json()).toEqual({
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    protocol: "messages",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    baseUrl: "https://api.deepseek.com/anthropic",
+    model: "deepseek-chat",
+    credentialRef: "DEEPSEEK_API_KEY",
+  })
+})
+
 test("reads and updates the experimental global locale", async () => {
   const requests: Request[] = []
   const client = Nexum.make({

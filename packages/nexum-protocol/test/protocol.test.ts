@@ -59,6 +59,9 @@ import type {
   NexumInteractionRecoveryStatus,
   NexumEventCursor,
   NexumSubagentCloseResponse,
+  NexumModelConfig,
+  NexumModelDefinition,
+  NexumProviderCatalog,
 } from "../src/index.ts"
 
 test("uses Nexum protocol identity and API boundary", () => {
@@ -101,6 +104,58 @@ test("types chat runtime recovery contracts", () => {
   expect(NEXUM_IDEMPOTENCY_CONFLICT).toBe("NEXUM_IDEMPOTENCY_CONFLICT")
   expect(NEXUM_EVENT_CURSOR_EXPIRED).toBe("NEXUM_EVENT_CURSOR_EXPIRED")
   expect(NEXUM_INTERACTION_RECOVERY_REQUIRED).toBe("NEXUM_INTERACTION_RECOVERY_REQUIRED")
+})
+
+test("exposes protocol-neutral model adapter metadata without credential fields", () => {
+  const config: NexumModelConfig = {
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    protocol: "messages",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "reasoning", "streaming"],
+    baseUrl: "https://api.deepseek.com/anthropic",
+    model: "deepseek-chat",
+    credentialConfigured: true,
+  }
+  const definition: NexumModelDefinition = {
+    id: "deepseek-chat",
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    kind: "llm",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "reasoning", "streaming"],
+    protocol: "messages",
+    baseUrl: "https://api.deepseek.com/anthropic",
+    model: "deepseek-chat",
+    credentialConfigured: true,
+  }
+  const catalog: NexumProviderCatalog = {
+    generatedAt: "2026-12-13T00:00:00.000Z",
+    providers: [{
+      providerID: "deepseek",
+      displayName: "DeepSeek",
+      status: "available",
+      models: [{
+        providerID: "deepseek",
+        adapterID: "deepseek",
+        presetID: "deepseek-chat",
+        protocol: "messages",
+        modelID: "deepseek-chat",
+        modelType: "text-generation",
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        capabilities: ["text", "reasoning", "streaming"],
+      }],
+    }],
+  }
+
+  expect(config.credentialConfigured).toBe(true)
+  expect(definition).not.toHaveProperty("credential")
+  expect(catalog).not.toHaveProperty("authorization")
 })
 
 test("exposes Session Skill binding metadata without Skill source content", () => {
