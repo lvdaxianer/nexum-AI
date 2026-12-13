@@ -1,5 +1,5 @@
 import type { PermissionPort, ToolRequest } from "./index.js"
-import type { NexumSessionSkillBinding, NexumSkillOwner, NexumSkillRegistry, NexumSkillSummary, NexumSkillToolDeclaration } from "./skill-registry.js"
+import type { NexumSessionSkillBinding, NexumSkillNamespace, NexumSkillOwner, NexumSkillRegistry, NexumSkillSummary, NexumSkillToolDeclaration } from "./skill-registry.js"
 
 /** Skill mention 在原始用户输入中的位置。 */
 export interface NexumSkillMention {
@@ -17,6 +17,8 @@ export interface NexumSkillReference {
   readonly id: string
   /** UI 展示的 Skill 名称。 */
   readonly name: string
+  /** Skill 所属的 Registry 命名空间；缺省时使用旧版兼容解析。 */
+  readonly namespace?: NexumSkillNamespace
   /** 引用在原始用户输入中的范围。 */
   readonly mention: NexumSkillMention
 }
@@ -106,6 +108,7 @@ export interface NexumSkillInvocationOptions {
 interface SkillActivationInput {
   readonly sessionID: string
   readonly skillID: string
+  readonly namespace?: NexumSkillNamespace
   readonly mention?: NexumSkillMention
   readonly source: NexumSkillActivationSource
   readonly ignoreUnavailable: boolean
@@ -158,6 +161,7 @@ async function resolveSkillPrompt(
     const attachment = await activateSkill({
       sessionID: input.sessionID,
       skillID: reference.id,
+      namespace: reference.namespace,
       mention: reference.mention,
       source: "explicit",
       ignoreUnavailable: false,
@@ -172,6 +176,7 @@ async function resolveSkillPrompt(
     const attachment = await activateSkill({
       sessionID: input.sessionID,
       skillID: binding.skillID,
+      namespace: "session",
       source: "session",
       ignoreUnavailable: true,
       summaries,
@@ -228,7 +233,7 @@ function deduplicateSessionBindings(bindings: readonly NexumSessionSkillBinding[
  */
 async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAttachment | undefined> {
   const id = input.skillID
-  const summary = findSkillSummary(input.summaries, id)
+  const summary = findSkillSummary(input.summaries, id, input.namespace)
   if (!summary && input.ignoreUnavailable) return undefined
   if (summary && summary.status !== "ready" && input.ignoreUnavailable) return undefined
   assertSkillReady(summary, id)
@@ -251,9 +256,7 @@ async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAtt
 async function visibleSkillSummaries(registry: NexumSkillRegistry, sessionID: string): Promise<readonly NexumSkillSummary[]> {
   const global = await registry.list()
   const session = await registry.listFor?.({ namespace: "session", sessionID }) ?? []
-  const merged = new Map(global.map((summary) => [summary.id, summary]))
-  session.forEach((summary) => merged.set(summary.id, summary))
-  return [...merged.values()]
+  return [...global, ...session]
 }
 
 async function getVisibleSkill(registry: NexumSkillRegistry, sessionID: string, summary: NexumSkillSummary): Promise<Awaited<ReturnType<NexumSkillRegistry["get"]>>> {
@@ -269,8 +272,10 @@ async function getVisibleSkill(registry: NexumSkillRegistry, sessionID: string, 
  * @author lvdaxianer@yeah.net
  * @date 2026-11-20
  */
-function findSkillSummary(summaries: readonly NexumSkillSummary[], skillID: string): NexumSkillSummary | undefined {
-  return summaries.find((item) => item.id === skillID)
+function findSkillSummary(summaries: readonly NexumSkillSummary[], skillID: string, namespace?: NexumSkillNamespace): NexumSkillSummary | undefined {
+  if (namespace === "session") return summaries.find((item) => item.id === skillID && item.namespace === namespace) ?? summaries.find((item) => item.id === skillID && item.namespace === undefined)
+  if (namespace === "global") return summaries.find((item) => item.id === skillID && (item.namespace ?? "global") === namespace)
+  return summaries.find((item) => item.id === skillID && item.namespace === "session") ?? summaries.find((item) => item.id === skillID)
 }
 
 /**

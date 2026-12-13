@@ -52,6 +52,56 @@ function registryFor(
   }
 }
 
+function scopedRegistryFor(): NexumSkillRegistry {
+  const global = {
+    id: "review",
+    name: "Global Review",
+    description: "global test skill",
+    version: "0.1.0",
+    digest: "digest-global-review",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready" as const,
+    diagnostics: [],
+    namespace: "global" as const,
+    read: async (relativePath: string) => {
+      expect(relativePath).toBe("SKILL.md")
+      return "# Global Review"
+    },
+  }
+  const session = {
+    ...global,
+    name: "Session Review",
+    digest: "digest-session-review",
+    namespace: "session" as const,
+    sessionID: "session-1",
+    read: async (relativePath: string) => {
+      expect(relativePath).toBe("SKILL.md")
+      return "# Session Review"
+    },
+  }
+  return {
+    async register() {
+      return global
+    },
+    async refresh() {},
+    async list() {
+      return [global]
+    },
+    async get(id) {
+      return id === global.id ? global : undefined
+    },
+    async listFor(owner) {
+      return owner.namespace === "session" && owner.sessionID === "session-1" ? [session] : []
+    },
+    async getFor(owner, id) {
+      return owner.namespace === "session" && owner.sessionID === "session-1" && id === session.id ? session : undefined
+    },
+    async unregister() {},
+    async remove() {},
+  }
+}
+
 test("activates selected Skills, preserves mention range, injects SKILL.md, and deduplicates", async () => {
   const requests: Array<{ action: string; resource: string }> = []
   const permission: PermissionPort = {
@@ -87,6 +137,25 @@ test("activates selected Skills, preserves mention range, injects SKILL.md, and 
   })
   expect(prompt.systemMessages[0]?.content).toContain("Skill instructions for example-skill")
   expect(requests).toEqual([{ action: "skill.use", resource: "example-skill" }])
+})
+
+test("resolves explicit Skill references by namespace when IDs collide", async () => {
+  const permission: PermissionPort = { async evaluate() { return "allow" } }
+  const invocation = createNexumSkillInvocationPort({ registry: scopedRegistryFor(), permission })
+
+  const globalPrompt = await invocation.resolve({
+    sessionID: "session-1",
+    text: "执行 @review",
+    skills: [{ id: "review", name: "Global Review", namespace: "global", mention: { start: 3, end: 10, text: "@review" } }],
+  })
+  const sessionPrompt = await invocation.resolve({
+    sessionID: "session-1",
+    text: "执行 @review",
+    skills: [{ id: "review", name: "Session Review", namespace: "session", mention: { start: 3, end: 10, text: "@review" } }],
+  })
+
+  expect(globalPrompt.skills).toMatchObject([{ digest: "digest-global-review", text: "# Global Review" }])
+  expect(sessionPrompt.skills).toMatchObject([{ digest: "digest-session-review", text: "# Session Review" }])
 })
 
 test("does not activate a Skill when the text only explains the literal @skill", async () => {

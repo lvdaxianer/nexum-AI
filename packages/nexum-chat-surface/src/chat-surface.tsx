@@ -46,15 +46,31 @@ type SurfaceStatus = ChatStatus | ChatStateSnapshot["session"]["status"] | "no s
 const NEXUM_EVENT_GAP_CODE = "NEXUM_EVENT_GAP"
 
 /**
- * 合并 Global 与当前 Session 的 Skill，Session 同名项覆盖 Global 项。
+ * 合并 Global 与当前 Session 的 Skill，保留同名项的作用域差异。
  *
  * @param globalSkills - Runtime 级 Global Skill 摘要
  * @param sessionSkills - 当前 Session 的 Skill binding
- * @returns 可用于当前输入框补全的去重 Skill 摘要
+ * @returns 可用于当前输入框补全的 Skill 摘要
  * @author lvdaxianer@yeah.net
  * @date 2026-12-13
  */
 export function mergeSkillSuggestions(
+  globalSkills: readonly NexumSkill[],
+  sessionSkills: readonly NexumSessionSkill[],
+): readonly NexumSkill[] {
+  return [...globalSkills, ...sessionSkills.flatMap((binding) => binding.skill ? [binding.skill] : [])]
+}
+
+/**
+ * 合并 Session Skill 管理项；管理面板对同名项只保留当前 Session 版本。
+ *
+ * @param globalSkills - Runtime 级 Global Skill 摘要
+ * @param sessionSkills - 当前 Session 的 Skill binding
+ * @returns 管理面板使用的去重 Skill 摘要
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-13
+ */
+function mergeSessionSkillOptions(
   globalSkills: readonly NexumSkill[],
   sessionSkills: readonly NexumSessionSkill[],
 ): readonly NexumSkill[] {
@@ -752,7 +768,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       .filter((skill) => skill.status === "ready" && skill.id.toLowerCase().includes(query))
   })
   const sessionSkillOptions = createMemo(() => {
-    return mergeSkillSuggestions(skills(), sessionSkills()).map((skill) => ({ skill, binding: sessionSkills().find((item) => item.skillID === skill.id) }))
+    return mergeSessionSkillOptions(skills(), sessionSkills()).map((skill) => ({ skill, binding: sessionSkills().find((item) => item.skillID === skill.id) }))
   })
 
   /** 建议列表高亮变化时，把高亮项滚动到可视区域内。 */
@@ -1886,7 +1902,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (!match || match.index === undefined) return
     const tokenStart = match.index + (match[0].startsWith(" ") ? 1 : 0)
     const nextValue = `${value.slice(0, tokenStart)}@${skill.id} `
-    const reference = { id: skill.id, name: skill.name, mention: { start: tokenStart, end: tokenStart + skill.id.length + 1, text: `@${skill.id}` } }
+    const reference = { id: skill.id, name: skill.name, ...(skill.namespace ? { namespace: skill.namespace } : {}), mention: { start: tokenStart, end: tokenStart + skill.id.length + 1, text: `@${skill.id}` } }
     setPrompt(nextValue)
     setSelectedSkillReferences((current) => [...rebaseSkillReferences(value, nextValue, current.filter((item) => item.id !== skill.id)), reference])
     setActiveSkillIDs((current) => (current.includes(skill.id) ? current : [...current, skill.id]))
@@ -2245,7 +2261,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
               </Show>
             </div>
             <div class="nexum-chat-composer-entry">
-            <Show when={skillSuggestions().length > 0}><div class="nexum-chat-suggestions" role="listbox" aria-label={copy("skillSuggestions")}><For each={skillSuggestions()}>{(skill, index) => <button type="button" role="option" classList={{ "is-active": index() === activeSuggestion() % skillSuggestions().length }} aria-selected={index() === activeSuggestion() % skillSuggestions().length} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}><span class="nexum-chat-suggestion-name">@{skill.id}</span><small class="nexum-chat-suggestion-desc">{skill.description}</small></button>}</For></div></Show>
+            <Show when={skillSuggestions().length > 0}><div class="nexum-chat-suggestions" role="listbox" aria-label={copy("skillSuggestions")}><For each={skillSuggestions()}>{(skill, index) => <button type="button" role="option" classList={{ "is-active": index() === activeSuggestion() % skillSuggestions().length }} aria-selected={index() === activeSuggestion() % skillSuggestions().length} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}><span class="nexum-chat-suggestion-name">@{skill.id}</span><small class="nexum-chat-suggestion-desc">{copy(skill.namespace === "session" ? "skillScopeSession" : "skillScopeGlobal")} · {skill.description}</small></button>}</For></div></Show>
             <textarea aria-label={copy("codingPrompt")} ref={(element) => { composerTextarea = element; resizeComposerToContent(element) }} rows={3} value={prompt()} onPaste={(event) => void handleComposerPaste(event)} onInput={(event) => { const nextValue = event.currentTarget.value; const nextReferences = rebaseSkillReferences(prompt(), nextValue, selectedSkillReferences()); setSelectedSkillReferences(nextReferences); setActiveSkillIDs(nextReferences.map((skill) => skill.id)); setActiveSuggestion(0); setSuggestionsDismissed(false); setPrompt(nextValue) }} onKeyDown={(event) => {
               const suggestions = skillSuggestions()
               if (suggestions.length > 0 && !event.isComposing) {
