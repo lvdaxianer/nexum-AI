@@ -8,8 +8,8 @@
 
 ## 2. Chat Completions 协议
 
-- [ ] 2.1 将现有 OpenAI-compatible 请求体、SSE/JSON 流解析、工具调用和错误映射收敛为通用 Chat Completions 协议实现，验证现有 `ModelPort` 注入入口继续可用
-- [ ] 2.2 覆盖 Chat Completions 的多消息转换、工具参数原始 JSON、reasoning、用量、完成顺序、取消、错误脱敏和快照不匹配场景，并通过 Integration 测试与类型检查
+- [x] 2.1 将现有 OpenAI-compatible 请求体、SSE/JSON 流解析、工具调用和错误映射收敛为通用 Chat Completions 协议实现，验证现有 `ModelPort` 注入入口继续可用
+- [x] 2.2 覆盖 Chat Completions 的多消息转换、工具参数原始 JSON、reasoning、用量、完成顺序、取消、错误脱敏和快照不匹配场景，并通过 Integration 测试与类型检查
 
 ## 3. Messages 协议与 DeepSeek 配置剖面
 

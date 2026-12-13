@@ -9,13 +9,13 @@ import {
   type NexumModelConfigStore,
   type ModelPort,
 } from "@nexum/core"
-import { createOpenAICompatibleModelPort } from "@nexum/integrations"
+import { createChatCompletionsModelPort } from "@nexum/integrations"
 
 /** 使用活动模型配置创建 Coding Loop。 */
 export function createNexumConfiguredCodingLoop(
   options: Omit<NexumCodingLoopOptions, "model"> & { readonly modelConfig: NexumModelConfigStore },
 ): NexumCodingLoop {
-  const model = createOpenAICompatibleModelPort({ config: options.modelConfig })
+  const model = createChatCompletionsModelPort({ config: options.modelConfig })
   const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(options.modelConfig)
   return createNexumCodingLoop({
     ...options,
@@ -41,7 +41,7 @@ function createConfiguredMultimodalModel(config: NexumModelConfigStore): ModelPo
           kind: definition.kind,
           capabilities: definition.capabilities,
         },
-        model: createOpenAICompatibleModelPort({ config, modelID: definition.id }),
+        model: createChatCompletionsModelPort({ config, modelID: definition.id }),
       }))
       const selected = createNexumModelResolver({ bindings }).resolve({
         requiredKind: "multimodal",

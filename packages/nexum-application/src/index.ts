@@ -119,7 +119,7 @@ import {
   createMcpOAuthManager,
   createMcpOAuthProvider,
   createMcpSdkConnector,
-  createOpenAICompatibleModelPort,
+  createChatCompletionsModelPort,
   createOpenAICompatibleProviderCatalog,
 } from "@nexum/integrations"
 import type { NexumSandboxOptions } from "@nexum/integrations"
@@ -529,7 +529,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.compactionKeepRecent !== undefined ? { compactionKeepRecent: options.compactionKeepRecent } : {}),
   }
-  const model = options.model ?? createOpenAICompatibleModelPort({ config: modelConfig })
+  const model = options.model ?? createChatCompletionsModelPort({ config: modelConfig })
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
   const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig)
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })
