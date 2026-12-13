@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 import type { ModelPort, ModelPrompt } from "@nexum/core"
 import { createNexumModelConfigStore } from "../../nexum-persistence/src/model-config.ts"
 import {
@@ -12,6 +13,52 @@ async function collect(model: ModelPort, input: ModelPrompt = { sessionID: "sess
   for await (const chunk of model.prompt(input)) chunks.push(chunk)
   return chunks
 }
+
+test("accepts the current adapter-aware Messages snapshot digest", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    baseUrl: "https://api.deepseek.com/anthropic",
+    model: "deepseek-chat",
+    protocol: "messages",
+    capabilities: ["text", "reasoning", "streaming"],
+  })
+  const model = createMessagesModelPort({
+    config,
+    profile: createDeepSeekMessagesProfile(),
+    fetch: async () => Response.json({ id: "message_001", stop_reason: "end_turn", content: [{ type: "text", text: "回答" }] }),
+  })
+  const snapshot = {
+    modelID: "default",
+    adapterID: "deepseek",
+    presetID: "deepseek-chat",
+    protocol: "messages",
+    kind: "llm" as const,
+    modelType: "text-generation" as const,
+    inputModalities: ["text" as const],
+    outputModalities: ["text" as const],
+    capabilities: ["text" as const, "reasoning" as const, "streaming" as const],
+    configDigest: `sha256:${createHash("sha256").update(JSON.stringify({
+      id: "default",
+      adapterID: "deepseek",
+      presetID: "deepseek-chat",
+      protocol: "messages",
+      kind: "llm",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+      capabilities: ["reasoning", "streaming", "text"],
+      baseUrl: "https://api.deepseek.com/anthropic",
+      model: "deepseek-chat",
+    })).digest("hex")}`,
+  }
+
+  await expect(collect(model, { sessionID: "session", text: "你好", modelSnapshot: snapshot })).resolves.toEqual([
+    { type: "text", content: "回答" },
+    { type: "completed", finishReason: "end_turn" },
+  ])
+})
 
 test("maps neutral messages to DeepSeek Messages content blocks", async () => {
   const config = createNexumModelConfigStore()

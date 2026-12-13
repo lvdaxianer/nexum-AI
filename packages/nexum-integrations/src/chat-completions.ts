@@ -19,7 +19,12 @@ import type {
   NexumModelProtocolOptions,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
-import { NEXUM_DEFAULT_MODEL_PROTOCOL, NexumModelError } from "@nexum/core"
+import {
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
+  NexumModelError,
+} from "@nexum/core"
 
 /**
  * Chat Completions 协议创建 ModelPort 时的运行时依赖。
@@ -140,7 +145,12 @@ export function createChatCompletionsProtocol(): NexumModelProtocol {
 function matchesModelSnapshot(
   config: {
     readonly id?: string
+    readonly adapterID?: string
+    readonly presetID?: string
     readonly kind?: string
+    readonly modelType?: string
+    readonly inputModalities?: readonly string[]
+    readonly outputModalities?: readonly string[]
     readonly capabilities?: readonly string[]
     readonly protocol?: string
     readonly baseUrl: string
@@ -152,24 +162,71 @@ function matchesModelSnapshot(
   if ((snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL) !== (config.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL)) {
     return false
   }
-  const digest = modelConfigDigest(config, config.protocol)
-  if (`sha256:${digest}` === snapshot.configDigest) return true
-  return snapshot.protocol === undefined && `sha256:${modelConfigDigest(config, undefined)}` === snapshot.configDigest
+  if (snapshot.adapterID !== undefined && snapshot.adapterID !== (config.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID)) return false
+  if (snapshot.presetID !== undefined && snapshot.presetID !== (config.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID)) return false
+  if (snapshot.modelType !== undefined && snapshot.modelType !== (config.modelType ?? (config.kind === "multimodal" ? "multimodal-generation" : "text-generation"))) return false
+  if (`sha256:${currentModelConfigDigest(config)}` === snapshot.configDigest) return true
+  if (`sha256:${previousModelConfigDigest(config)}` === snapshot.configDigest) return true
+  return snapshot.protocol === undefined && `sha256:${legacyModelConfigDigest(config)}` === snapshot.configDigest
 }
 
-function modelConfigDigest(
+function currentModelConfigDigest(
   config: {
     readonly id?: string
+    readonly adapterID?: string
+    readonly presetID?: string
+    readonly modelType?: string
+    readonly inputModalities?: readonly string[]
+    readonly outputModalities?: readonly string[]
     readonly kind?: string
     readonly capabilities?: readonly string[]
+    readonly protocol?: string
     readonly baseUrl: string
     readonly model: string
   },
-  protocol: string | undefined,
 ): string {
   return createHash("sha256").update(JSON.stringify({
     id: config.id,
-    protocol,
+    adapterID: config.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+    presetID: config.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID,
+    protocol: config.protocol,
+    kind: config.kind,
+    modelType: config.modelType ?? (config.kind === "multimodal" ? "multimodal-generation" : "text-generation"),
+    inputModalities: [...(config.inputModalities ?? (config.kind === "multimodal" ? ["text", "image"] : ["text"]))].sort(),
+    outputModalities: [...(config.outputModalities ?? ["text"])].sort(),
+    capabilities: [...(config.capabilities ?? [])].sort(),
+    baseUrl: config.baseUrl,
+    model: config.model,
+  })).digest("hex")
+}
+
+function previousModelConfigDigest(config: {
+  readonly id?: string
+  readonly kind?: string
+  readonly capabilities?: readonly string[]
+  readonly protocol?: string
+  readonly baseUrl: string
+  readonly model: string
+}): string {
+  return createHash("sha256").update(JSON.stringify({
+    id: config.id,
+    protocol: config.protocol,
+    kind: config.kind,
+    capabilities: [...(config.capabilities ?? [])].sort(),
+    baseUrl: config.baseUrl,
+    model: config.model,
+  })).digest("hex")
+}
+
+function legacyModelConfigDigest(config: {
+  readonly id?: string
+  readonly kind?: string
+  readonly capabilities?: readonly string[]
+  readonly baseUrl: string
+  readonly model: string
+}): string {
+  return createHash("sha256").update(JSON.stringify({
+    id: config.id,
     kind: config.kind,
     capabilities: [...(config.capabilities ?? [])].sort(),
     baseUrl: config.baseUrl,
