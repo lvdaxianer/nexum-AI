@@ -1,10 +1,20 @@
-# Nexum Application
+# Nexum application
 
-Application 是 Nexum 的 Runtime Composer。源码 workspace 名称是 `@nexum/application`，发布后通过 `nexum-ai/application` 使用；用户只需要安装一个 `nexum-ai` 包。
+English · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
+
+Nexum application is published at `nexum-ai/application`. It provides the application boundary of the Nexum Runtime.
+
+## Installation
 
 ```bash
 npm install nexum-ai
 ```
+
+## Public entry
+
+Import the package from `nexum-ai/application`. Keep Core, Protocol, Server, Client and Surface boundaries separate when composing a Runtime.
+
+## Example
 
 ```ts
 import { createEmbeddedRuntime } from "nexum-ai/application"
@@ -20,45 +30,12 @@ const session = await runtime.sessionService.create({
 await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前项目" })
 ```
 
-它把 Core、Persistence 和 Integrations 组合成可运行 Runtime。快速嵌入使用 `createEmbeddedRuntime`，本地文件运行使用 `createLocalRuntime`，SQLite/服务端恢复使用 `createSqliteRuntime`；也可以通过 `NexumRuntimeOptions` 注入自己的 Model、Host、Permission、Store、`defaultAgentMode` 或初始 `locale`。Runtime 的 `localeStore` 支持动态切换，但切换只作用于之后创建的 Session；已有 Session 使用创建时保存的 Prompt Profile。Runtime 默认模式同样只作用于未显式指定 mode 的新 Session，Session 创建参数优先级更高。
+## Related documentation
 
-Skill 可以在 `SKILL.md` frontmatter 中声明 `tools`，宿主通过 `skillToolProviders` 注册对应的本地、MCP 或 HTTP Provider。Provider 只在当前 Session 的模型请求需要解析 Tool catalog 时懒加载；Persistence 只保存 binding 元数据，不保存执行函数、连接对象或凭据。完整示例见 [`Skill Session Tool`](../../docs/zh-CN/examples/session-tool-runtime.md)。
+- [Nexum documentation hub](../../docs/README.md)
+- [Module documentation](../../docs/modules/nexum-application.md)
+- [Runtime API](../../apis/nexum.md)
 
-Runtime 只使用一个受控 `skillRoot`：未传入时默认为当前运行用户的家目录，显式传入时必须是绝对路径；Global Skill 位于 `<skillRoot>/.nexum/skills`，Session Skill 位于 `<skillRoot>/.nexum/sessions/<sessionID>/skills`。注册参数中的 `path` 是调用方提供的源目录绝对路径，Runtime 只在注册或更新时读取并复制到受控目录，后续激活使用受控副本。内置 Skill 通过 `builtins: [{ name, path }]` 显式安装，不再自动扫描项目目录。
+## License
 
-Plugin Hook 使用 Session 级扩展上下文作为产品适配边界。创建 Session 时传入一个 JSON 对象，Runtime 会把它原样传给当前 Session 激活的 `nexum.plugin-hook.v1` Hook。Application 不解释对象字段，也不实现 token 统计、计费或租户聚合；这些行为由接入方自己的 Plugin 实现。Hook 失败会记录诊断，但不会中断宿主 Agent 运行。接入步骤见 [`Plugin 接入指南`](../../docs/zh-CN/capabilities/plugin-integration.md)，协议和示例见 [`Plugin 能力`](../../docs/capabilities/plugins.md)。
-
-Application 不负责 UI 和 HTTP 传输。需要服务端时再组合 `nexum-ai/server`，需要客户端时组合 `nexum-ai/client`；持久化实现见 `nexum-ai/persistence/memory`、`nexum-ai/persistence/file` 和 `nexum-ai/persistence/sqlite`。
-
-## 子代理 Runtime
-
-Application 通过 Core 的 `NexumSubagentCoordinator` 组合子代理能力，默认注册
-`subagent` 和 `subagent_fork` 两个本地 Tool。Tool 只负责校验并异步提交
-activation receipt；子代理目录、父子关系、并发限制、幂等键、取消和恢复由
-Core 负责，子代理自己的事件仍写入 child Session，而父 Session 只接收安全的
-`subagent.*` summary event。
-
-从用户视角看，Subagent 通过主 Agent 的自然语言委派使用。用户可以直接说
-“请启动一个前端子代理，负责实现登录页面并补充测试”；模型在看到已注册的
-`subagent` Tool 后会生成 `name` 和 `text` 参数并请求 Application 激活子代理。
-如果任务需要当前 Session 的历史上下文，用户可以说“基于当前会话 fork 一个
-质量检查子代理”，主 Agent 会选择 `subagent_fork`。Application 负责工具参数
-校验，Core 负责父子关系、并发、取消和恢复；这不是固定关键词匹配，也不需要
-`@subagent` 语法。
-
-子代理完成后，用户可以在 ChatSurface 的消息流和右侧列表观察状态，并点击条目
-查看 child Session 的完整只读交互过程。详情窗口不提供输入框；后续要求仍然
-通过父 Session 的自然语言请求发送。
-
-`createLocalRuntime`、`createSqliteRuntime` 和 `createPostgresRuntime` 使用对应
-Persistence 的子代理 Store。启动时 Application 会异步扫描 `starting`/`running`
-条目并执行有限次数恢复；不可继续或超过尝试次数的条目会变成 `inactive`，不会
-把父 Session 标记为失败。恢复是 best-effort 的后台动作，不会阻塞 Server 就绪。
-
-依赖方向保持为 Schema → Core/Protocol → Server；Application 只做组合，Client
-和 ChatSurface 通过 Protocol/Client 的 API 操作子代理，不直接依赖 Core、Store
-或 child transcript。
-
-运行约束：`model`、工作目录和敏感能力由宿主提供；生产服务应使用可恢复的文件或 SQLite Persistence，不要把内存状态当作重启恢复方案。
-
-仓库内开发：`bun test --cwd packages/nexum-application`、`bun run --cwd packages/nexum-application typecheck`。
+MIT

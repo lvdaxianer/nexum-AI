@@ -1,6 +1,6 @@
 # Nexum 模块文档索引
 
-[English](../../modules/README.md)
+[English](../../modules/README.md) · [简体中文](README.md) · [日本語](../../modules/README.ja-JP.md) · [한국어](../../modules/README.ko-KR.md) · [Español](../../modules/README.es.md) · [Português (Brasil)](../../modules/README.pt-BR.md) · [繁體中文](../../modules/README.zh-TW.md)
 
 返回[文档中心](../README.md)。如果你还不确定应该选择哪个模块，先阅读文档中心的[模块选择](../README.md#模块选择)。
 

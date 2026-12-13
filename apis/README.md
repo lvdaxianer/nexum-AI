@@ -1,6 +1,6 @@
 # API reference
 
-[中文](zh-CN/README.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
 
 This directory documents the public Nexum HTTP/SSE contract: resources,
 parameters, responses, errors, authentication, and event semantics. Start with

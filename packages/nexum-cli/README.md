@@ -1,13 +1,25 @@
-# Nexum CLI
+# Nexum cli
 
-CLI 是 Nexum 的终端 Surface。安装 `nexum-ai` 后即可使用 `nexum` 可执行文件；程序化入口为 `nexum-ai/cli`。
+English · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
+
+Nexum cli is published at `nexum-ai/cli`. It provides the cli boundary of the Nexum Runtime.
+
+## Installation
 
 ```bash
 npm install nexum-ai
-npx nexum --help
-npx nexum --server http://127.0.0.1:4097
 ```
 
-CLI 复用 `nexum-ai/surface-adapter` 和 `nexum-ai/client`，提供 REPL、Session、Model、Skill、MCP、Permission 和 Question 命令，不直接依赖 Core 或 Server 执行实现。Server 需要由宿主或单独的 Nexum 服务启动。
+## Public entry
 
-仓库内开发使用源码入口：`bun run --cwd packages/nexum-cli start -- --help`。源码包只用于 workspace 开发，发布物中的 CLI 已经编译到 `nexum` tarball，不要求用户下载仓库源码。
+Import the package from `nexum-ai/cli`. Keep Core, Protocol, Server, Client and Surface boundaries separate when composing a Runtime.
+
+## Related documentation
+
+- [Nexum documentation hub](../../docs/README.md)
+- [Module documentation](../../docs/modules/nexum-cli.md)
+- [Runtime API](../../apis/nexum.md)
+
+## License
+
+MIT
