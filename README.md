@@ -1,6 +1,6 @@
 # Nexum
 
-[中文](README.zh-CN.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [Documentation](docs/README.md) · [Quick start](QUICKSTART.md)
+English · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [Documentation](docs/README.md) · [Quick start](QUICKSTART.md)
 
 [![npm version](https://img.shields.io/npm/v/nexum-ai?label=npm&color=0f9ba8)](https://www.npmjs.com/package/nexum-ai)
 [![npm downloads](https://img.shields.io/npm/dm/nexum-ai)](https://www.npmjs.com/package/nexum-ai)

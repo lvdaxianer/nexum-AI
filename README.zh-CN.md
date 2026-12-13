@@ -1,6 +1,6 @@
 # Nexum
 
-[English](README.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [文档中心](docs/zh-CN/README.md) · [快速上手](QUICKSTART.zh-CN.md)
+[English](README.md) · 简体中文 · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md) · [npm](https://www.npmjs.com/package/nexum-ai) · [文档中心](docs/zh-CN/README.md) · [快速上手](QUICKSTART.zh-CN.md)
 
 [![npm version](https://img.shields.io/npm/v/nexum-ai?label=npm&color=0f9ba8)](https://www.npmjs.com/package/nexum-ai)
 [![npm downloads](https://img.shields.io/npm/dm/nexum-ai)](https://www.npmjs.com/package/nexum-ai)
@@ -183,7 +183,7 @@ Nexum 当前提供以下运行时能力：
 
 从 [Nexum 文档中心](docs/zh-CN/README.md) 开始。文档中心按新手入门、Session/事件等运行能力、模块 API 参数、HTTP/SSE 协议和架构说明组织内容。
 
-如果你已经知道要调用哪个模块，也可以直接查看[模块文档索引](docs/zh-CN/modules/README.md)；如果要做跨语言或自定义 UI 集成，查看[完整 Runtime API](apis/zh-CN/nexum.md)；如果在做 Web 界面的响应式布局或明暗主题适配，查看[样式与主题适配](docs/zh-CN/ui/theming.md)。
+如果你已经知道要调用哪个模块，也可以直接查看[模块文档索引](docs/zh-CN/modules/README.md)；如果要做跨语言或自定义 UI 集成，查看[完整 Runtime API](apis/nexum.md)；如果在做 Web 界面的响应式布局或明暗主题适配，查看[样式与主题适配](docs/zh-CN/ui/theming.md)。
 
 ## 项目状态
 
