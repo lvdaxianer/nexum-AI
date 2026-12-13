@@ -53,7 +53,7 @@ test("starts timing at accepted prompt admission and settles the execution once"
   expect(typeof settled?.taskCompletedAt).toBe("string")
   expect(typeof settled?.taskElapsedMs).toBe("number")
   expect(Date.parse(settled?.taskStartedAt ?? "")).toBeGreaterThanOrEqual(beforeAdmission)
-  expect(Date.parse(settled?.taskStartedAt ?? "")).toBeGreaterThanOrEqual(claimAt)
+  expect(Date.parse(settled?.taskStartedAt ?? "")).toBeLessThanOrEqual(claimAt)
   expect(settled?.taskElapsedMs ?? -1).toBeGreaterThanOrEqual(0)
   await rm(directory, { recursive: true, force: true })
 })
