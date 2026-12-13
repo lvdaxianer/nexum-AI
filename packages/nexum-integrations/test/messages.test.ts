@@ -167,3 +167,23 @@ test("classifies Messages upstream rate limits without exposing credentials", as
   })
   await expect(collect(model)).rejects.not.toMatchObject({ message: expect.stringContaining("secret-token") })
 })
+
+test("forwards the caller AbortSignal to Messages transport", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ baseUrl: "https://messages.example.com", model: "messages-model", protocol: "messages" })
+  const controller = new AbortController()
+  controller.abort()
+  let signal: AbortSignal | null | undefined
+  const model = createMessagesModelPort({
+    config,
+    profile: createDeepSeekMessagesProfile(),
+    fetch: async (_url, init) => {
+      signal = init?.signal
+      return Response.json({ content: [{ type: "text", text: "响应" }] })
+    },
+  })
+
+  await collect(model, { sessionID: "session", text: "测试", signal: controller.signal })
+
+  expect(signal).toBe(controller.signal)
+})
