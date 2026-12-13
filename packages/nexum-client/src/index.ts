@@ -280,7 +280,7 @@ export const Nexum = {
           },
           model: {
             get: () => request<NexumModelConfig | null>("/model"),
-            update: (input: { readonly baseUrl: string; readonly model: string; readonly credential?: string; readonly credentialRef?: string }) =>
+            update: (input: { readonly protocol?: string; readonly baseUrl: string; readonly model: string; readonly credential?: string; readonly credentialRef?: string }) =>
               request<NexumModelConfig>("/model", { method: "PUT", body: JSON.stringify(input) }),
             probe: (input: { readonly mode?: "text" | "function_calling" | "both" }) =>
               request<NexumModelProbe>("/model/probe", { method: "POST", body: JSON.stringify(input) }),

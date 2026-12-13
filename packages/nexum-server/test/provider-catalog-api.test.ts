@@ -24,6 +24,7 @@ test("serves a safe provider catalog without credentials or raw upstream configu
   expect(response.status).toBe(200)
   expect(body.data.providers[0]?.models[0]).toMatchObject({
     providerID: "openai-compatible",
+    protocol: "chat-completions",
     modelID: "coding-model",
     capabilities: ["text", "streaming", "tool_calling"],
   })

@@ -25,8 +25,11 @@ export {
   NEXUM_MESSAGES_PROTOCOL,
 } from "./messages.ts"
 export type { DeepSeekMessagesReasoningEffort, MessagesModelPortOptions, MessagesProtocolProfile } from "./messages.ts"
+export { createNexumConfiguredModelPort, createNexumIntegrationProtocolRegistry } from "./model-runtime.ts"
+export type { NexumConfiguredModelPortOptions, NexumIntegrationProtocolRegistryOptions } from "./model-runtime.ts"
 export { createOpenAICompatibleProviderCatalog } from "./provider-catalog.ts"
-export type { OpenAICompatibleProviderCatalogOptions } from "./provider-catalog.ts"
+export { createNexumProtocolProviderCatalog } from "./provider-catalog.ts"
+export type { NexumProtocolProviderCatalogOptions, NexumProtocolProviderProfile, OpenAICompatibleProviderCatalogOptions } from "./provider-catalog.ts"
 export { createNexumProjectContextPort } from "./project-context.ts"
 export type { NexumFileProjectContextOptions } from "./project-context.ts"
 export { createLocalSkillSource } from "./local-skill-source.ts"

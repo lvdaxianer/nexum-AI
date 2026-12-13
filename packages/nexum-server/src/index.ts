@@ -19,6 +19,7 @@ import {
 } from "@nexum/application"
 import {
   NexumModelConfigError,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumPermissionError,
   NexumPermissionPolicyError,
   NexumQuestionError,
@@ -43,6 +44,7 @@ import {
   type NexumCodingLoop,
   type NexumExecutionStore,
   type NexumModelConfigStore,
+  type NexumModelProtocolRegistry,
   type NexumModelSnapshotPort,
   type NexumModelCapability,
   type NexumPermissionBroker,
@@ -254,6 +256,7 @@ export interface NexumServerOptions {
   readonly modelProbe?: NexumModelProbePort
   readonly providerCatalog?: NexumProviderCatalogPort
   readonly modelConfigStore?: NexumModelConfigStore
+  readonly modelProtocolRegistry?: NexumModelProtocolRegistry
   readonly rolePromptStore?: NexumRolePromptStore
   readonly rolePromptFile?: string
   readonly skillRegistry?: NexumSkillRegistry
@@ -308,6 +311,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.sessionService ? { sessions: options.sessionService } : {}),
       ...(options.sessionStore ? { sessionStore: options.sessionStore } : {}),
       ...(options.modelConfigStore ? { modelConfig: options.modelConfigStore } : {}),
+      ...(options.modelProtocolRegistry ? { modelProtocolRegistry: options.modelProtocolRegistry } : {}),
       ...(options.rolePromptStore ? { rolePrompt: options.rolePromptStore } : {}),
       ...(options.rolePromptFile ? { rolePromptFile: options.rolePromptFile } : {}),
       ...(options.messageStore ? { messageStore: options.messageStore } : {}),
@@ -2250,6 +2254,7 @@ function toPublicSession(session: SessionRecord) {
     ...(session.modelSnapshot ? {
       modelSnapshot: {
         modelID: session.modelSnapshot.modelID,
+        protocol: session.modelSnapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
         kind: session.modelSnapshot.kind,
         capabilities: [...session.modelSnapshot.capabilities],
         configDigest: session.modelSnapshot.configDigest,
@@ -4676,6 +4681,7 @@ async function upsertModelDefinition(
   if (
     typeof payload.baseUrl !== "string" ||
     typeof payload.model !== "string" ||
+    (payload.protocol !== undefined && typeof payload.protocol !== "string") ||
     (payload.credential !== undefined && typeof payload.credential !== "string") ||
     (payload.credentialRef !== undefined && typeof payload.credentialRef !== "string")
   ) {
@@ -4687,6 +4693,7 @@ async function upsertModelDefinition(
         id: payload.id,
         kind: payload.kind,
         capabilities: payload.capabilities,
+        ...(payload.protocol !== undefined ? { protocol: payload.protocol } : {}),
         baseUrl: payload.baseUrl,
         model: payload.model,
         ...(payload.credential !== undefined ? { credential: payload.credential } : {}),
@@ -4761,6 +4768,7 @@ function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogP
       status: provider.status === "unavailable" ? "unavailable" as const : "available" as const,
       models: provider.models.map((model) => ({
         providerID: safeCatalogText(model.providerID, "unknown-provider"),
+        protocol: safeCatalogText(model.protocol, "unknown-protocol"),
         modelID: safeCatalogText(model.modelID, "unknown-model"),
         ...(model.displayName ? { displayName: safeCatalogText(model.displayName, "Unknown model") } : {}),
         ...(model.kind === "llm" || model.kind === "multimodal" ? { kind: model.kind } : {}),
@@ -4832,6 +4840,7 @@ async function updateModelConfig(
   const payload = await readJsonRequest(request)
   if (
     !isRecord(payload) ||
+    (payload.protocol !== undefined && typeof payload.protocol !== "string") ||
     typeof payload.baseUrl !== "string" ||
     typeof payload.model !== "string" ||
     (payload.credential !== undefined && typeof payload.credential !== "string") ||
@@ -4844,6 +4853,7 @@ async function updateModelConfig(
     const config = await modelConfigStore.update({
       baseUrl: payload.baseUrl,
       model: payload.model,
+      ...(payload.protocol !== undefined ? { protocol: payload.protocol } : {}),
       ...(payload.credential !== undefined ? { credential: payload.credential } : {}),
       ...(payload.credentialRef !== undefined ? { credentialRef: payload.credentialRef } : {}),
     })

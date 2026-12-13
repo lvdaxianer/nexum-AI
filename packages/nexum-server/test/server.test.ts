@@ -2420,6 +2420,7 @@ test("stores model configuration without returning its credential", async () => 
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
+      protocol: "chat-completions",
       baseUrl: "https://model.example.com/v1",
       model: "coding-model",
       credential: "super-secret-value",
@@ -2428,6 +2429,7 @@ test("stores model configuration without returning its credential", async () => 
   const updateBody = (await updateResponse.json()) as { data: Record<string, unknown> }
   expect(updateResponse.status).toBe(200)
   expect(updateBody.data).toEqual({
+    protocol: "chat-completions",
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
     credentialConfigured: true,
@@ -2497,6 +2499,7 @@ test("configures and selects a multimodal model through the experimental registr
     body: JSON.stringify({
       id: "vision-parser",
       kind: "multimodal",
+      protocol: "messages",
       capabilities: ["text", "vision", "streaming"],
       baseUrl: "https://vision.example.com/v1",
       model: "vision-model",
@@ -2507,7 +2510,7 @@ test("configures and selects a multimodal model through the experimental registr
   const selected = await fetch(new URL("/api/experimental/nexum/models/vision-parser/default", server.url), { method: "PUT" })
 
   expect(upsert.status).toBe(200)
-  expect(await upsert.json()).toMatchObject({ data: { id: "vision-parser", kind: "multimodal", credentialConfigured: true } })
+  expect(await upsert.json()).toMatchObject({ data: { id: "vision-parser", kind: "multimodal", protocol: "messages", credentialConfigured: true } })
   expect(listed.status).toBe(200)
   expect(await listed.json()).toMatchObject({ data: { models: [{ id: "vision-parser", kind: "multimodal" }] } })
   expect(selected.status).toBe(200)

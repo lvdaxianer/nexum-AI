@@ -19,8 +19,8 @@
 
 ## 4. 应用、服务和公共 API 接入
 
-- [ ] 4.1 让 Application 的模型解析、探针和 Coding Loop 使用协议运行时，同时保留显式注入的 `ModelPort` 优先级，并验证多协议模型可以并列解析
-- [ ] 4.2 更新 Protocol/Server 的配置、快照和 Catalog 边界，验证凭证、授权头和原始上游错误不会出现在响应中
+- [x] 4.1 让 Application 的模型解析、探针和 Coding Loop 使用协议运行时，同时保留显式注入的 `ModelPort` 优先级，并验证多协议模型可以并列解析
+- [x] 4.2 更新 Protocol/Server 的配置、快照和 Catalog 边界，验证凭证、授权头和原始上游错误不会出现在响应中
 - [ ] 4.3 若公共 `HttpApi` 发生变化，从 `packages/client` 运行 `bun run generate`，并通过相关 Protocol、Server、Client 测试和类型检查
 
 ## 5. 集成验证

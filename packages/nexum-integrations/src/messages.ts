@@ -118,8 +118,8 @@ export function createMessagesProtocol(profile: MessagesProtocolProfile): NexumM
 /**
  * 创建 DeepSeek Messages 协议实现。
  */
-export function createDeepSeekMessagesProtocol(): NexumModelProtocol {
-  return createMessagesProtocol(createDeepSeekMessagesProfile())
+export function createDeepSeekMessagesProtocol(options: { readonly reasoningEffort?: DeepSeekMessagesReasoningEffort } = {}): NexumModelProtocol {
+  return createMessagesProtocol(createDeepSeekMessagesProfile(options))
 }
 
 interface MessagesConfig {

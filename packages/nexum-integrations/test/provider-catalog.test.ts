@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createNexumModelConfigStore } from "../../nexum-persistence/src/model-config.ts"
-import { createOpenAICompatibleProviderCatalog } from "../src/index.ts"
+import { createNexumProtocolProviderCatalog, createOpenAICompatibleProviderCatalog } from "../src/provider-catalog.ts"
 
 test("lists a safe configured OpenAI-compatible model catalog", async () => {
   const config = createNexumModelConfigStore()
@@ -35,4 +35,24 @@ test("lists a safe configured OpenAI-compatible model catalog", async () => {
 test("returns an empty catalog before a model is configured", async () => {
   const config = createNexumModelConfigStore()
   expect((await createOpenAICompatibleProviderCatalog({ config }).list()).providers).toEqual([])
+})
+
+test("groups configured models by their protocol profile", async () => {
+  const config = createNexumModelConfigStore()
+  await config.upsert({
+    id: "deepseek-chat",
+    kind: "llm",
+    capabilities: ["text", "reasoning", "streaming"],
+    protocol: "messages",
+    baseUrl: "https://api.deepseek.com/anthropic",
+    model: "deepseek-chat",
+  })
+
+  const catalog = await createNexumProtocolProviderCatalog({ config }).list()
+
+  expect(catalog.providers).toMatchObject([{
+    providerID: "deepseek",
+    displayName: "DeepSeek",
+    models: [{ protocol: "messages", modelID: "deepseek-chat" }],
+  }])
 })

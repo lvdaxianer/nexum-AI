@@ -88,7 +88,7 @@ test("manages typed model registry entries through the experimental client names
       const request = new Request(typeof input === "string" ? input : input.toString(), init)
       requests.push(request)
       return Response.json({
-        data: { id: "vision-parser", kind: "multimodal", capabilities: ["text", "vision"], credentialConfigured: true },
+        data: { id: "vision-parser", kind: "multimodal", protocol: "messages", capabilities: ["text", "vision"], credentialConfigured: true },
         meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_models" },
       })
     },
@@ -97,6 +97,7 @@ test("manages typed model registry entries through the experimental client names
   await client.experimental.nexum.models.upsert({
     id: "vision-parser",
     kind: "multimodal",
+    protocol: "messages",
     capabilities: ["text", "vision"],
     baseUrl: "https://vision.example.com/v1",
     model: "vision-model",
@@ -106,6 +107,7 @@ test("manages typed model registry entries through the experimental client names
 
   expect(requests[0]?.url).toBe("http://nexum.test/api/experimental/nexum/models")
   expect(requests[0]?.method).toBe("PUT")
+  expect(await requests[0]?.clone().json()).toMatchObject({ protocol: "messages" })
   expect(requests[1]?.url).toBe("http://nexum.test/api/experimental/nexum/models/vision-parser/default")
   expect(requests[1]?.method).toBe("PUT")
 })

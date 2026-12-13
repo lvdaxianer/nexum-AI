@@ -508,6 +508,7 @@ export type NexumCapability = {
 }
 
 export type NexumModelConfig = {
+  readonly protocol: string
   readonly baseUrl: string
   readonly model: string
   readonly credentialConfigured: boolean
@@ -520,6 +521,7 @@ export type NexumModelDefinition = {
   readonly id: string
   readonly kind: NexumModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol: string
   readonly baseUrl: string
   readonly model: string
   readonly credentialConfigured: boolean
@@ -528,6 +530,7 @@ export type NexumModelDefinition = {
 
 export type NexumModelSnapshot = {
   readonly modelID: string
+  readonly protocol: string
   readonly kind: NexumModelKind
   readonly capabilities: readonly NexumModelCapability[]
   readonly configDigest: string
@@ -562,6 +565,7 @@ export type NexumModelDefinitionInput = {
   readonly id: string
   readonly kind: NexumModelKind
   readonly capabilities: readonly NexumModelCapability[]
+  readonly protocol?: string
   readonly baseUrl: string
   readonly model: string
   readonly credential?: string
@@ -582,6 +586,7 @@ export type NexumModelPricing = {
 
 export type NexumProviderModel = {
   readonly providerID: string
+  readonly protocol: string
   readonly modelID: string
   readonly displayName?: string
   readonly kind?: NexumModelKind

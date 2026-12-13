@@ -22,6 +22,7 @@ import {
   type NexumInteractionStore,
   type NexumExecutionStore,
   type NexumModelConfigStore,
+  type NexumModelProtocolRegistry,
   type NexumSessionService,
   type NexumSkillInvocationPort,
   type NexumPluginInvocationPort,
@@ -119,8 +120,9 @@ import {
   createMcpOAuthManager,
   createMcpOAuthProvider,
   createMcpSdkConnector,
-  createChatCompletionsModelPort,
-  createOpenAICompatibleProviderCatalog,
+  createNexumConfiguredModelPort,
+  createNexumIntegrationProtocolRegistry,
+  createNexumProtocolProviderCatalog,
 } from "@nexum/integrations"
 import type { NexumSandboxOptions } from "@nexum/integrations"
 import {
@@ -197,6 +199,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
   readonly modelConfig?: NexumModelConfigStore
+  readonly modelProtocolRegistry?: NexumModelProtocolRegistry
   readonly modelSnapshotPort?: NexumModelSnapshotPort
   readonly rolePrompt?: NexumRolePromptStore
   readonly sessions?: NexumSessionService
@@ -333,6 +336,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       }
     : rawSessions
   const modelConfig = options.modelConfig ?? persistence.modelConfig
+  const modelProtocolRegistry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
   const modelSnapshotPort = options.modelSnapshotPort ?? createNexumModelSnapshotPort(modelConfig)
   const rolePrompt = options.rolePrompt ?? (options.rolePromptFile
     ? createFileRolePromptStore({ filePath: options.rolePromptFile })
@@ -529,15 +533,15 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.compactionKeepRecent !== undefined ? { compactionKeepRecent: options.compactionKeepRecent } : {}),
   }
-  const model = options.model ?? createChatCompletionsModelPort({ config: modelConfig })
+  const model = options.model ?? createNexumConfiguredModelPort({ config: modelConfig, registry: modelProtocolRegistry })
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
-  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig)
+  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry)
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })
-  const providerCatalog = options.providerCatalog ?? createOpenAICompatibleProviderCatalog({ config: modelConfig })
+  const providerCatalog = options.providerCatalog ?? createNexumProtocolProviderCatalog({ config: modelConfig })
   const loop = options.codingLoop ??
     (options.model
       ? createNexumCodingLoop({ ...loopOptions, model: options.model, attachmentInterpreter })
-      : createNexumConfiguredCodingLoop({ ...loopOptions, modelConfig }))
+      : createNexumConfiguredCodingLoop({ ...loopOptions, modelConfig, modelProtocolRegistry }))
   const mcpReady = options.mcp
     ? options.mcpReady
       ? options.mcpReady.then(() => tools.refresh())

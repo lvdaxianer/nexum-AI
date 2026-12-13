@@ -18,12 +18,14 @@ import type {
 test("publishes compatible model kinds and preserves existing capabilities", () => {
   const llmModel = {
     providerID: "provider-a",
+    protocol: "chat-completions",
     modelID: "text-model",
     kind: "llm",
     capabilities: ["text", "streaming"],
   } satisfies NexumProviderModel
   const multimodalModel = {
     providerID: "provider-a",
+    protocol: "chat-completions",
     modelID: "vision-model",
     kind: "multimodal",
     capabilities: ["text", "vision"],

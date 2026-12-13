@@ -83,12 +83,13 @@ test("persists runtime records across database reopen", async () => {
   })
   const settled = await second.executionStore.settle("exec_sqlite", "completed")
   expect(await second.executionStore.settle("exec_sqlite", "failed", "timeout")).toEqual(settled)
-  expect(await second.modelConfig.get()).toEqual({ baseUrl: "https://model.example.test/v1", model: "demo", credentialConfigured: true })
+  expect(await second.modelConfig.get()).toEqual({ protocol: "chat-completions", baseUrl: "https://model.example.test/v1", model: "demo", credentialConfigured: true })
   expect(await second.modelConfig.resolveCredential()).toBe("secret")
   expect(await second.modelConfig.list()).toEqual([{
     id: "default",
     kind: "llm",
     capabilities: ["text", "streaming", "tool_calling"],
+    protocol: "chat-completions",
     baseUrl: "https://model.example.test/v1",
     model: "demo",
     credentialConfigured: true,
@@ -225,6 +226,7 @@ test("reads the legacy SQLite active record before writing v2", async () => {
 
   const persistence = await createSqlitePersistence({ databasePath })
   expect(await persistence.modelConfig.get()).toEqual({
+    protocol: "chat-completions",
     baseUrl: "https://legacy.example.test/v1",
     model: "legacy-model",
     credentialConfigured: true,

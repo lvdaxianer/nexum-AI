@@ -19,7 +19,7 @@ import {
   createNexumModelConfigStore,
 } from "@nexum/persistence-memory"
 import { createHttpMcpAdapter, createLocalHostAdapter, createOpenAICompatibleModelPort } from "../../nexum-integrations/src/index.ts"
-import { createNexumSessionService, NexumModelError, NexumRunError, normalizeNexumToolRequest, type McpConnection, type McpServerConfigStore, type ModelPort, type NexumCodingLoop } from "@nexum/core"
+import { createNexumModelProtocolRegistry, createNexumSessionService, NexumModelError, NexumRunError, normalizeNexumToolRequest, type McpConnection, type McpServerConfigStore, type ModelPort, type NexumCodingLoop } from "@nexum/core"
 
 const directories: string[] = []
 
@@ -451,6 +451,32 @@ test("composes a provider catalog without changing the coding loop", async () =>
 
   expect((await runtime.providerCatalog.list()).providers[0]?.models[0]?.modelID).toBe("coding-model")
   expect(JSON.stringify(await runtime.providerCatalog.list())).not.toContain("super-secret-value")
+  await runtime.close()
+})
+
+test("routes the configured coding loop through its registered protocol", async () => {
+  const modelConfig = createNexumModelConfigStore()
+  await modelConfig.update({ baseUrl: "https://protocol.example.com", model: "protocol-model", protocol: "test-protocol" })
+  let calls = 0
+  const runtime = createEmbeddedRuntime({
+    modelConfig,
+    modelProtocolRegistry: createNexumModelProtocolRegistry({
+      protocols: [{
+        id: "test-protocol",
+        createModelPort: () => ({
+          async *prompt() {
+            calls += 1
+            yield { type: "text", content: "协议响应" }
+            yield { type: "completed" }
+          },
+        }),
+      }],
+    }),
+  })
+  const session = await runtime.sessions.create({ directory: "/tmp" })
+
+  await expect(runtime.prompt({ sessionID: session.sessionID, text: "调用协议" })).resolves.toMatchObject({ status: "completed" })
+  expect(calls).toBe(1)
   await runtime.close()
 })
 

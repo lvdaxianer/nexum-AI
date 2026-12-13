@@ -73,6 +73,7 @@ test("uses Nexum protocol identity and API boundary", () => {
 test("types chat runtime recovery contracts", () => {
   const snapshot: NexumModelSnapshot = {
     modelID: "model-primary",
+    protocol: "chat-completions",
     kind: "llm",
     capabilities: ["text", "streaming"],
     configDigest: "sha256:model-config",
