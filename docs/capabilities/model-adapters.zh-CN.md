@@ -70,15 +70,34 @@ import {
   listNexumOfficialProviderProfiles,
 } from "nexum-ai/integrations/model-adapters"
 
+// 1. 先实例化协议注册表：chat-completions / messages / responses 三种线协议
 const protocols = createNexumIntegrationProtocolRegistry()
+
+// 2. 再实例化官方适配器注册表，把协议注册表注入进去
 const adapters = createNexumOfficialModelAdapterRegistry({
   protocolRegistry: protocols,
 })
 
 console.log(adapters.list())
 // ["default", "openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"]
-console.log(listNexumOfficialProviderProfiles())
 ```
+
+获取预设（preset）有两种方式。直接读官方 profile：
+
+```ts
+// 每个 profile 包含 providerID、adapterID、protocol、baseUrl、
+// credentialHeader（鉴权头名称，不含凭据值）和 presets 列表
+const profiles = listNexumOfficialProviderProfiles()
+
+// 按 preset ID 找到某个模型的完整默认元数据
+const anthropic = profiles.find((p) => p.adapterID === "anthropic")
+const preset = anthropic?.presets.find((p) => p.id === "anthropic-claude-sonnet-5-5")
+// preset = { id, adapterID, protocol, baseUrl, model, modelType,
+//            inputModalities, outputModalities, capabilities, credentialRequired, ... }
+```
+
+或通过 Provider Catalog 查询（见下文「Catalog 和 Server 使用」），它会把内置
+preset 和当前用户配置合并成安全目录，客户端按这个目录渲染模型选择器。
 
 也可以分别导入协议实现：
 
@@ -99,19 +118,32 @@ import { createEmbeddedRuntime } from "nexum-ai/application"
 
 const runtime = createEmbeddedRuntime()
 
+// 不传 id 表示更新默认模型（NEXUM_DEFAULT_MODEL_ID = "default"）。
+// 除 credentialRef 外的字段都可以从选中的 preset 原样复制：
+// runtime.modelConfig.update({ ...preset, credentialRef: "..." })
 await runtime.modelConfig.update({
-  adapterID: "anthropic",
-  presetID: "anthropic-claude-sonnet-5-5",
-  protocol: "messages",
-  kind: "multimodal",
-  modelType: "multimodal-generation",
-  inputModalities: ["text", "image"],
-  outputModalities: ["text"],
-  capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"],
-  baseUrl: "https://api.anthropic.com",
-  model: "claude-sonnet-5-5",
-  credentialRef: "ANTHROPIC_API_KEY",
+  adapterID: "anthropic",              // 使用哪个 Provider 适配器
+  presetID: "anthropic-claude-sonnet-5-5", // 选中的 Catalog 预设 ID
+  protocol: "messages",                // 该适配器的线协议，必须已在协议注册表中
+  kind: "multimodal",                  // 运行时角色："llm" 纯文本 | "multimodal" 图文
+  modelType: "multimodal-generation",  // 模型类型：multimodal-generation | text-generation
+  inputModalities: ["text", "image"],  // 接受的输入模态
+  outputModalities: ["text"],          // 产生的输出模态
+  capabilities: ["text", "reasoning", "tool_calling", "vision", "streaming"], // 声明的能力
+  baseUrl: "https://api.anthropic.com", // 上游 API 地址
+  model: "claude-sonnet-5-5",          // 发给上游的模型名
+  credentialRef: "ANTHROPIC_API_KEY",  // 环境变量名，请求边界才解析，不落盘到目录
 })
+```
+
+注册额外的命名模型（不影响默认模型）：
+
+```ts
+// 用 upsert 添加/覆盖一个命名模型，再用 setDefault 切换默认模型
+await runtime.modelConfig.upsert({ id: "fast-cheap", ...preset, credentialRef: "..." })
+await runtime.modelConfig.setDefault("fast-cheap")
+
+const models = await runtime.modelConfig.list() // 列出所有已配置模型
 ```
 
 `credentialRef` 会在请求边界解析。缺少凭据时，在发起上游请求前返回稳定的
@@ -123,10 +155,12 @@ await runtime.modelConfig.update({
 协议、类型、模态、能力和凭据引用：
 
 ```ts
+// 自定义模型没有内置 preset，presetID 是自己起的标识，
+// 目录中会被标记为 "user-defined"
 await runtime.modelConfig.update({
-  adapterID: "default",
+  adapterID: "default",                // 复用 default 适配器，无需新增代码
   presetID: "company-gateway-model",
-  protocol: "chat-completions",
+  protocol: "chat-completions",        // 上游必须实现该协议
   kind: "llm",
   modelType: "text-generation",
   inputModalities: ["text"],
