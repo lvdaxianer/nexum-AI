@@ -1,10 +1,20 @@
-# Nexum Memory Persistence
+# Nexum persistence-Memory
 
-Memory Persistence 是进程内存储实现，发布入口为 `nexum-ai/persistence/memory`。
+English · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
+
+Nexum persistence-Memory is published at `nexum-ai/persistence/memory`. It provides the persistence/memory boundary of the Nexum Runtime.
+
+## Installation
 
 ```bash
 npm install nexum-ai
 ```
+
+## Public entry
+
+Import the package from `nexum-ai/persistence/memory`. Keep Core, Protocol, Server, Client and Surface boundaries separate when composing a Runtime.
+
+## Example
 
 ```ts
 import { createMemoryPersistence } from "nexum-ai/persistence/memory"
@@ -14,6 +24,12 @@ const persistence = createMemoryPersistence()
 const runtime = createEmbeddedRuntime({ persistence })
 ```
 
-每次创建组合都会得到独立状态，不创建文件或 SQLite 数据库，适合嵌入式运行、快速测试和一次性任务。它不提供进程重启恢复；需要恢复语义时改用 `nexum-ai/persistence/file` 或 `nexum-ai/persistence/sqlite`。
+## Related documentation
 
-仓库内开发：`bun test --cwd packages/nexum-persistence-memory`、`bun run --cwd packages/nexum-persistence-memory typecheck`。
+- [Nexum documentation hub](../../docs/README.md)
+- [Module documentation](../../docs/modules/nexum-persistence-memory.md)
+- [Runtime API](../../apis/nexum.md)
+
+## License
+
+MIT

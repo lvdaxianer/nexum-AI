@@ -46,19 +46,19 @@
 - Modify/Create: `packages/README*.md`
 - Modify/Create: `packages/nexum-*/README*.md`
 
-- [ ] **Step 1: 固定 package 文档单元**
+- [x] **Step 1: 固定 package 文档单元**
 
   从 `rg --files packages -g 'README.md'` 获取 17 个 package 文档目录；每个目录必须最终拥有七个 README 文件，且不创建 `openspec` 文件。
 
-- [ ] **Step 2: 整理英文主入口**
+- [x] **Step 2: 整理英文主入口**
 
   对当前中文主导的 `packages/*/README.md`，将职责、安装、导入、边界、验证和状态说明整理为英文；先把原有中文内容保存为同目录 `README.zh-CN.md`，再按同一事实源生成其他五种语言版本。
 
-- [ ] **Step 3: 翻译所有 package 功能说明**
+- [x] **Step 3: 翻译所有 package 功能说明**
 
   为每个 package 文档补齐六个区域版本。保持 `npm install nexum-ai`、`nexum-ai/*` subpath、TypeScript 代码块、`@nexum/*` workspace 名称、协议/API 标识和内部模块限制原样。
 
-- [ ] **Step 4: 运行 package 覆盖率检查**
+- [x] **Step 4: 运行 package 覆盖率检查**
 
   使用以下命令验证每个 package 目录拥有七个文件：
 
