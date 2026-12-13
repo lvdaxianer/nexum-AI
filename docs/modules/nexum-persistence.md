@@ -1,6 +1,6 @@
 # `nexum-ai/persistence`
 
-[中文](../zh-CN/modules/nexum-persistence.md)
+[English](nexum-persistence.md) · [简体中文](nexum-persistence.zh-CN.md) · [日本語](nexum-persistence.ja-JP.md) · [한국어](nexum-persistence.ko-KR.md) · [Español](nexum-persistence.es.md) · [Português (Brasil)](nexum-persistence.pt-BR.md) · [繁體中文](nexum-persistence.zh-TW.md)
 
 Persistence provides Store and Event Hub implementations for the Core ports.
 Import its contracts and low-level stores from `nexum-ai/persistence`.

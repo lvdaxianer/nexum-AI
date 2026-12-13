@@ -98,7 +98,7 @@ function withNavigation(source: string, navigation: string) {
     navigation,
     "",
     ...lines.slice(cursor),
-  ].join("\n").replace(/\n{3,}/g, "\n\n")
+  ].join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n+$/, "\n")
 }
 
 function relocateLinks(source: string, from: string, to: string) {

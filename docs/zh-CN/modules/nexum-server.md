@@ -1,6 +1,6 @@
 # `nexum-ai/server`
 
-[English](../../modules/nexum-server.md)
+[English](../../modules/nexum-server.md) · [简体中文](../../modules/nexum-server.zh-CN.md) · [日本語](../../modules/nexum-server.ja-JP.md) · [한국어](../../modules/nexum-server.ko-KR.md) · [Español](../../modules/nexum-server.es.md) · [Português (Brasil)](../../modules/nexum-server.pt-BR.md) · [繁體中文](../../modules/nexum-server.zh-TW.md)
 
 源码模块：`@nexum/server`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/server` 导入 HTTP/SSE Server。
 

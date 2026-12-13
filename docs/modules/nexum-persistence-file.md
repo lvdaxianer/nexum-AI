@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/file`
 
-[中文](../zh-CN/modules/nexum-persistence-file.md)
+[English](nexum-persistence-file.md) · [简体中文](nexum-persistence-file.zh-CN.md) · [日本語](nexum-persistence-file.ja-JP.md) · [한국어](nexum-persistence-file.ko-KR.md) · [Español](nexum-persistence-file.es.md) · [Português (Brasil)](nexum-persistence-file.pt-BR.md) · [繁體中文](nexum-persistence-file.zh-TW.md)
 
 File Persistence stores Sessions, messages, events, interactions, and runtime
 configuration in a local data directory. It is intended for local CLI and

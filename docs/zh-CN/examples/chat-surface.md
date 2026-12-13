@@ -1,6 +1,6 @@
 # 案例：接入聊天 UI
 
-[English](../../examples/chat-surface.md)
+[English](../../examples/chat-surface.md) · [简体中文](../../examples/chat-surface.zh-CN.md) · [日本語](../../examples/chat-surface.ja-JP.md) · [한국어](../../examples/chat-surface.ko-KR.md) · [Español](../../examples/chat-surface.es.md) · [Português (Brasil)](../../examples/chat-surface.pt-BR.md) · [繁體中文](../../examples/chat-surface.zh-TW.md)
 
 ## 适合谁
 

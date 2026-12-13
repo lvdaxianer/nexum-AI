@@ -1,6 +1,6 @@
 # `@nexum/test` Test Workbench
 
-[中文](../zh-CN/modules/nexum-test.md)
+[English](nexum-test.md) · [简体中文](nexum-test.zh-CN.md) · [日本語](nexum-test.ja-JP.md) · [한국어](nexum-test.ko-KR.md) · [Español](nexum-test.es.md) · [Português (Brasil)](nexum-test.pt-BR.md) · [繁體中文](nexum-test.zh-TW.md)
 
 <!-- 内部模块 / Internal module -->
 

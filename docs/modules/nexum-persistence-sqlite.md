@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/sqlite`
 
-[中文](../zh-CN/modules/nexum-persistence-sqlite.md)
+[English](nexum-persistence-sqlite.md) · [简体中文](nexum-persistence-sqlite.zh-CN.md) · [日本語](nexum-persistence-sqlite.ja-JP.md) · [한국어](nexum-persistence-sqlite.ko-KR.md) · [Español](nexum-persistence-sqlite.es.md) · [Português (Brasil)](nexum-persistence-sqlite.pt-BR.md) · [繁體中文](nexum-persistence-sqlite.zh-TW.md)
 
 SQLite Persistence stores runtime state transactionally and is the recommended
 choice for a Server or any application that must recover after restart.

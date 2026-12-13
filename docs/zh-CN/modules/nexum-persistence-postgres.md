@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/postgres`
 
-[English](../../modules/nexum-persistence-postgres.md)
+[English](../../modules/nexum-persistence-postgres.md) · [简体中文](../../modules/nexum-persistence-postgres.zh-CN.md) · [日本語](../../modules/nexum-persistence-postgres.ja-JP.md) · [한국어](../../modules/nexum-persistence-postgres.ko-KR.md) · [Español](../../modules/nexum-persistence-postgres.es.md) · [Português (Brasil)](../../modules/nexum-persistence-postgres.pt-BR.md) · [繁體中文](../../modules/nexum-persistence-postgres.zh-TW.md)
 
 PostgreSQL Persistence 是面向生产 Server 的持久层适配器，目标是在单个
 Server 进程中支撑多个并发 Session。设置 `NEXUM_POSTGRES_URL`（或显式

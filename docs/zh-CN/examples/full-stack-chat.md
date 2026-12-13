@@ -1,6 +1,6 @@
 # 手把手构建一个完整 Agent 应用
 
-[English](../../examples/full-stack-chat.md)
+[English](../../examples/full-stack-chat.md) · [简体中文](../../examples/full-stack-chat.zh-CN.md) · [日本語](../../examples/full-stack-chat.ja-JP.md) · [한국어](../../examples/full-stack-chat.ko-KR.md) · [Español](../../examples/full-stack-chat.es.md) · [Português (Brasil)](../../examples/full-stack-chat.pt-BR.md) · [繁體中文](../../examples/full-stack-chat.zh-TW.md)
 
 这篇教程带你从零组合一个最小的 Agent 应用：后端使用 SQLite 保存数据，通过 Nexum Server 提供 HTTP/SSE；前端使用 Nexum Client 和 Chat Surface 显示聊天界面。
 

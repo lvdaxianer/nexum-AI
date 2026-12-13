@@ -1,6 +1,6 @@
 # Example: Embed an Agent in an application
 
-[中文](../zh-CN/examples/embedded-runtime.md)
+[English](embedded-runtime.md) · [简体中文](embedded-runtime.zh-CN.md) · [日本語](embedded-runtime.ja-JP.md) · [한국어](embedded-runtime.ko-KR.md) · [Español](embedded-runtime.es.md) · [Português (Brasil)](embedded-runtime.pt-BR.md) · [繁體中文](embedded-runtime.zh-TW.md)
 
 ## When to use this
 

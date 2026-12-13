@@ -1,6 +1,6 @@
 # `nexum-ai/persistence`
 
-[English](../../modules/nexum-persistence.md)
+[English](../../modules/nexum-persistence.md) · [简体中文](../../modules/nexum-persistence.zh-CN.md) · [日本語](../../modules/nexum-persistence.ja-JP.md) · [한국어](../../modules/nexum-persistence.ko-KR.md) · [Español](../../modules/nexum-persistence.es.md) · [Português (Brasil)](../../modules/nexum-persistence.pt-BR.md) · [繁體中文](../../modules/nexum-persistence.zh-TW.md)
 
 源码模块：`@nexum/persistence`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/persistence` 导入持久化契约和 Store 实现。
 

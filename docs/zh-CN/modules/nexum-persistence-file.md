@@ -1,6 +1,6 @@
 # `nexum-ai/persistence/file`
 
-[English](../../modules/nexum-persistence-file.md)
+[English](../../modules/nexum-persistence-file.md) · [简体中文](../../modules/nexum-persistence-file.zh-CN.md) · [日本語](../../modules/nexum-persistence-file.ja-JP.md) · [한국어](../../modules/nexum-persistence-file.ko-KR.md) · [Español](../../modules/nexum-persistence-file.es.md) · [Português (Brasil)](../../modules/nexum-persistence-file.pt-BR.md) · [繁體中文](../../modules/nexum-persistence-file.zh-TW.md)
 
 这是 `nexum-ai` 包中的 JSON 文件 Persistence 变体。用户安装 `nexum-ai` 后从 `nexum-ai/persistence/file` 导入 `createFilePersistence`。
 

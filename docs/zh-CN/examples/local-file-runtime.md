@@ -1,6 +1,6 @@
 # 案例：本地文件持久化
 
-[English](../../examples/local-file-runtime.md)
+[English](../../examples/local-file-runtime.md) · [简体中文](../../examples/local-file-runtime.zh-CN.md) · [日本語](../../examples/local-file-runtime.ja-JP.md) · [한국어](../../examples/local-file-runtime.ko-KR.md) · [Español](../../examples/local-file-runtime.es.md) · [Português (Brasil)](../../examples/local-file-runtime.pt-BR.md) · [繁體中文](../../examples/local-file-runtime.zh-TW.md)
 
 ## 适合谁
 

@@ -1,6 +1,6 @@
 # `nexum-ai/client`
 
-[中文](../zh-CN/modules/nexum-client.md)
+[English](nexum-client.md) · [简体中文](nexum-client.zh-CN.md) · [日本語](nexum-client.ja-JP.md) · [한국어](nexum-client.ko-KR.md) · [Español](nexum-client.es.md) · [Português (Brasil)](nexum-client.pt-BR.md) · [繁體中文](nexum-client.zh-TW.md)
 
 The Client is the TypeScript consumer for Nexum HTTP/SSE. Import it from
 `nexum-ai/client`.

@@ -1,6 +1,6 @@
 # `nexum-ai/application`
 
-[中文](../zh-CN/modules/nexum-application.md)
+[English](nexum-application.md) · [简体中文](nexum-application.zh-CN.md) · [日本語](nexum-application.ja-JP.md) · [한국어](nexum-application.ko-KR.md) · [Español](nexum-application.es.md) · [Português (Brasil)](nexum-application.pt-BR.md) · [繁體中文](nexum-application.zh-TW.md)
 
 Import from the one published package: `nexum-ai/application`.
 

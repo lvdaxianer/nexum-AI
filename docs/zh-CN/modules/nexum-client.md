@@ -1,6 +1,6 @@
 # `nexum-ai/client`
 
-[English](../../modules/nexum-client.md)
+[English](../../modules/nexum-client.md) · [简体中文](../../modules/nexum-client.zh-CN.md) · [日本語](../../modules/nexum-client.ja-JP.md) · [한국어](../../modules/nexum-client.ko-KR.md) · [Español](../../modules/nexum-client.es.md) · [Português (Brasil)](../../modules/nexum-client.pt-BR.md) · [繁體中文](../../modules/nexum-client.zh-TW.md)
 
 源码模块：`@nexum/client`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/client` 导入。
 

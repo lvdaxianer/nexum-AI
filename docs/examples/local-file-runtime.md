@@ -1,6 +1,6 @@
 # Example: Local file Persistence
 
-[中文](../zh-CN/examples/local-file-runtime.md)
+[English](local-file-runtime.md) · [简体中文](local-file-runtime.zh-CN.md) · [日本語](local-file-runtime.ja-JP.md) · [한국어](local-file-runtime.ko-KR.md) · [Español](local-file-runtime.es.md) · [Português (Brasil)](local-file-runtime.pt-BR.md) · [繁體中文](local-file-runtime.zh-TW.md)
 
 ## When to use this
 

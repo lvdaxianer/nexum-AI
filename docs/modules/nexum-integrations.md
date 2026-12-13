@@ -1,6 +1,6 @@
 # `nexum-ai/integrations`
 
-[中文](../zh-CN/modules/nexum-integrations.md)
+[English](nexum-integrations.md) · [简体中文](nexum-integrations.zh-CN.md) · [日本語](nexum-integrations.ja-JP.md) · [한국어](nexum-integrations.ko-KR.md) · [Español](nexum-integrations.es.md) · [Português (Brasil)](nexum-integrations.pt-BR.md) · [繁體中文](nexum-integrations.zh-TW.md)
 
 Integrations connect external systems to Core ports. Import them from
 `nexum-ai/integrations`.

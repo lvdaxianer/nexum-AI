@@ -1,6 +1,6 @@
 # Example: SQLite + HTTP/SSE service
 
-[中文](../zh-CN/examples/sqlite-http-runtime.md)
+[English](sqlite-http-runtime.md) · [简体中文](sqlite-http-runtime.zh-CN.md) · [日本語](sqlite-http-runtime.ja-JP.md) · [한국어](sqlite-http-runtime.ko-KR.md) · [Español](sqlite-http-runtime.es.md) · [Português (Brasil)](sqlite-http-runtime.pt-BR.md) · [繁體中文](sqlite-http-runtime.zh-TW.md)
 
 ## When to use this
 

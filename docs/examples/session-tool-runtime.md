@@ -1,6 +1,6 @@
 # Skill Session Tools: declaration to execution
 
-[中文](../zh-CN/examples/session-tool-runtime.md)
+[English](session-tool-runtime.md) · [简体中文](session-tool-runtime.zh-CN.md) · [日本語](session-tool-runtime.ja-JP.md) · [한국어](session-tool-runtime.ko-KR.md) · [Español](session-tool-runtime.es.md) · [Português (Brasil)](session-tool-runtime.pt-BR.md) · [繁體中文](session-tool-runtime.zh-TW.md)
 
 This example answers two boundary questions: a Skill declares which Tools it
 needs, while the host registers the Provider that implements them. A Session

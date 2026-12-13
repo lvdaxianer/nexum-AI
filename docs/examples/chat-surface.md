@@ -1,6 +1,6 @@
 # Example: Add a Chat Surface
 
-[中文](../zh-CN/examples/chat-surface.md)
+[English](chat-surface.md) · [简体中文](chat-surface.zh-CN.md) · [日本語](chat-surface.ja-JP.md) · [한국어](chat-surface.ko-KR.md) · [Español](chat-surface.es.md) · [Português (Brasil)](chat-surface.pt-BR.md) · [繁體中文](chat-surface.zh-TW.md)
 
 ## When to use this
 

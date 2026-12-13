@@ -1,0 +1,115 @@
+# `nexum-ai/application`
+
+[English](nexum-application.md) · [简体中文](nexum-application.zh-CN.md) · [日本語](nexum-application.ja-JP.md) · [한국어](nexum-application.ko-KR.md) · [Español](nexum-application.es.md) · [Português (Brasil)](nexum-application.pt-BR.md) · [繁體中文](nexum-application.zh-TW.md)
+
+源码模块：`@nexum/application`。用户安装唯一公共包 `nexum-ai` 后，从 `nexum-ai/application` 导入。
+
+状态：现状基线
+
+权威来源：[`packages/nexum-application/src/index.ts`](../../packages/nexum-application/src/index.ts)、[`packages/nexum-application/README.md`](../../packages/nexum-application/README.md)
+
+最后核对：2026-11-24
+
+## 职责
+
+`@nexum/application` 是 Nexum 的应用编排层。它把 Core 端口、Persistence Store 和 Integrations Adapter 组合成可运行的 Runtime，并提供 Skill Registry、Tool Registry、Question Port、Permission Broker、Configured Coding Loop 和 Event Hub 的应用级构造器。
+
+Application 不定义通用存储格式，也不直接处理 HTTP/UI。替换模型、Host 或文件 Store 时，应替换端口实现，而不是把适配逻辑复制到编排层。
+
+它通过 Server 映射为 [`apis/nexum.md`](../../apis/zh-CN/nexum.md) 中的 HTTP/SSE 能力；Application 本身不是公共 HTTP API。
+
+## 公开 API
+
+入口 [`src/index.ts`](../../packages/nexum-application/src/index.ts) 主要导出：
+
+- `createEmbeddedRuntime(options)`：使用内存/显式注入组件，适合嵌入和单元测试。
+- `createLocalRuntime(options)`：使用文件 Store，适合本地服务和可恢复运行。
+- `createDefaultRuntime`：`createLocalRuntime` 的别名。
+- `createNexumQuestionPort`、`createNexumSkillRegistry`、`createNexumToolRegistry`、`createNexumConfiguredCodingLoop`。
+- `createNexumSessionToolRuntime`：把 Skill Tool 声明解析为当前 Session 的懒加载 Tool catalog。
+- `createNexumEventHub` 及相关 Event 类型。
+
+```ts
+import { createLocalRuntime } from "nexum-ai/application"
+
+const runtime = createLocalRuntime({ dataDirectory: ".nexum" })
+const session = await runtime.sessionService.create({ directory: process.cwd() })
+await runtime.close()
+```
+
+`createEmbeddedRuntime` 会组合 Session、Model、Permission、Question、Skill、Tool、Host、Memory、Event Hub 和 Coding Loop；`createLocalRuntime` 在此基础上把各 Store 指向数据目录。
+
+### Runtime 创建器
+
+| API                               | 参数                  | 返回值                         | 适用场景                       |
+| --------------------------------- | --------------------- | ------------------------------ | ------------------------------ |
+| `createEmbeddedRuntime(options?)` | `NexumRuntimeOptions` | `NexumDefaultRuntime`          | 内存运行、嵌入宿主和一次性任务 |
+| `createLocalRuntime(options?)`    | `NexumRuntimeOptions` | `NexumDefaultRuntime`          | 文件持久化的本地应用           |
+| `createSqliteRuntime(options?)`   | `NexumRuntimeOptions` | `Promise<NexumDefaultRuntime>` | SQLite 事务和重启恢复          |
+
+### `NexumRuntimeOptions` 常用参数
+
+| 参数             | 类型                    | 必填 | 说明                                                          |
+| ---------------- | ----------------------- | ---- | ------------------------------------------------------------- |
+| `model`          | `ModelPort`             | 否   | 注入自定义模型；省略时使用 `modelConfig` 创建默认模型适配器   |
+| `modelConfig`    | `NexumModelConfigStore` | 否   | 保存和读取模型配置                                            |
+| `rolePrompt`     | `NexumRolePromptStore`  | 否   | Runtime 级角色提示词；每次模型调用前临时注入为 system message |
+| `rolePromptFile` | `string`                | 否   | 使用文件保存角色提示词                                        |
+| `dataDirectory`  | `string`                | 否   | File Persistence 的数据目录                                   |
+| `databasePath`   | `string`                | 否   | SQLite Persistence 的数据库路径                               |
+| `host`           | `HostPort`              | 否   | 文件、Shell 等宿主能力                                        |
+| `sandbox`        | `NexumSandboxOptions`   | 否   | 宿主能力的安全边界                                            |
+| `skillRoot`      | `string`                | 否   | Skill 受控存储根目录；省略时默认为用户家目录，显式值必须是绝对路径 |
+| `builtins`       | `{ name, path }[]`      | 否   | 启动时复制到 `.nexum/skills` 的内置 Skill 源目录               |
+| `skillToolProviders` | `NexumSkillToolProvider[]` | 否 | 宿主注册的 local、MCP、HTTP 或其他 Skill Tool Provider |
+| `mcp`            | `McpPort`               | 否   | 注入 MCP 外部能力                                             |
+| `persistence`    | `NexumPersistence`      | 否   | 完整替换默认存储组合                                          |
+
+Runtime 创建后最常用的成员是 `sessionService`、`codingLoop`、`sessionToolRuntime`、`rolePrompt`、`permissionBroker`、`questionPort`、`eventHub` 和 `messageStore`。普通用户通常只需要选择一个 Runtime 创建器，再调用 `sessionService.create()` 和 `codingLoop.run()`。
+
+### Session Skill Runtime
+
+Runtime 还会使用 Core 的 `NexumSessionSkillBindingStore` Port、全局 Skill
+Registry 和 Permission Port 组合 `sessionSkillRuntime`。它提供 `list`、
+`enable`、`disable` 和 digest `reconcile`。`enable` 先确认全局 Skill 为
+`ready`，再在目标 Session 中执行 `skill.use` 权限判断；之后每次模型请求
+都会 reconcile 并自动注入已启用的 Session Skill。
+
+这个服务不认识任何具体持久层。`createEmbeddedRuntime` 使用内存 Port，
+`createLocalRuntime` 使用 File Port，`createSqliteRuntime` 使用 SQLite Port。
+PostgreSQL 包当前仍是 not-ready，但保持相同的组合契约。Session Skill 状态
+只属于 Session；全局 Skill 注册仍属于 Runtime，显式 `@skill` 仍只属于当前
+Prompt。
+
+## Runtime 与端口映射
+
+| Application 组件                                   | 组合来源                        | 作用                       |
+| -------------------------------------------------- | ------------------------------- | -------------------------- |
+| `sessionService`、`codingLoop`                     | Core + Store + Model/Host       | Session 生命周期和运行     |
+| `permissionBroker`、`questionPort`                 | Core + Interaction/Policy Store | 待处理交互和回复           |
+| `skillRegistry`、`skillInvocation`、`toolRegistry` | Core + Skill/Host               | Skill/工具发现、权限和执行 |
+| `sessionSkillRuntime`                          | Core binding Port + Skill Registry + Permission | Session Skill 选择、digest reconcile 和自动注入 |
+| `eventHub`、`messageStore`                         | Persistence                     | 事件投递和历史消息         |
+| `modelConfig`、`rolePrompt`、`modelProbe`          | Persistence + Integrations      | 模型配置、角色提示和探测   |
+| `memory`、`host`、`mcp`                            | Persistence/Integrations        | 上下文记忆、目录和外部能力 |
+
+Server 使用 Application 提供的 Runtime，再将其映射为 [`@nexum/protocol`](../zh-CN/modules/nexum-protocol.md)；UI 不应直接依赖 Application 的内部组合对象。
+
+### 面向用户的 Subagent 委派
+
+用户可以直接对主 Agent 发送自然语言请求，例如“请启动一个前端子代理，负责
+实现登录页面并补充测试”。当 Subagent Runtime 已配置时，模型会通过 Tool
+Calling 选择 `subagent` 或 `subagent_fork`：前者创建独立 child Session，后者
+复制当前 Session 的历史后创建 child。Application 只负责暴露工具并校验参数，
+Core 负责父子关系、并发、取消和恢复；这里没有固定关键词匹配，也不需要
+`@subagent` 语法。未配置 Runtime 时，工具不会暴露，自然语言本身不能创建子代理。
+
+## 依赖边界
+
+Application 依赖 Core、Persistence、Integrations，不能被 Client 或 UI 反向依赖。它是运行时组装层，不拥有 HTTP 路由；完整边界见 [`docs/architecture/module-boundaries.md`](../zh-CN/architecture/module-boundaries.md)。
+
+## 修改同步清单
+
+- 修改 Runtime 组合或默认 Store：同步 [`@nexum/persistence`](../zh-CN/modules/nexum-persistence.md)、[`@nexum/integrations`](../zh-CN/modules/nexum-integrations.md) 和 Test POC。
+- 修改应用能力构造器：同步 Server 模块文档、能力文档和对应 Application 测试。
+- 修改依赖方向或端口注入：同步 [`docs/architecture/module-boundaries.md`](../zh-CN/architecture/module-boundaries.md)。
