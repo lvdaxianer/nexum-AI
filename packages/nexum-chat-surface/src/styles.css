@@ -1491,10 +1491,56 @@
 }
 
 .nexum-chat-user-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
   padding-right: 4px;
   color: var(--nexum-chat-muted);
   font-size: 11px;
   opacity: 0.8;
+}
+
+/* 消息复制按钮：默认隐藏，悬停消息时浮现。 */
+.nexum-chat-copy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.nexum-chat-item:hover .nexum-chat-copy-button,
+.nexum-chat-copy-button:focus-visible {
+  opacity: 1;
+}
+
+.nexum-chat-copy-button:hover {
+  background: var(--nexum-chat-accent-soft);
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-copy-button small {
+  font-size: 10px;
+}
+
+/* Assistant 条目内的复制按钮定位在右上角。 */
+article.nexum-chat-item {
+  position: relative;
+}
+
+article.nexum-chat-item > .nexum-chat-copy-button {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 2;
 }
 
 /* Agent Markdown 排版 */

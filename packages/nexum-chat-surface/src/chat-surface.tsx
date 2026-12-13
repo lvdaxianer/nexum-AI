@@ -489,6 +489,44 @@ function resizeComposerToContent(element: HTMLTextAreaElement) {
   element.style.height = `${element.scrollHeight}px`
 }
 
+/** 消息复制按钮：点击写入剪贴板，短暂显示「已复制」反馈。 */
+function MessageCopyButton(props: { readonly text: string; readonly locale?: string }) {
+  const [copied, setCopied] = createSignal(false)
+  let resetTimer: ReturnType<typeof setTimeout> | undefined
+  const label = () => chatSurfaceText(props.locale, copied() ? "copyMessageDone" : "copyMessage")
+  async function copyText() {
+    try {
+      await navigator.clipboard.writeText(props.text)
+    } catch {
+      const helper = document.createElement("textarea")
+      helper.value = props.text
+      helper.style.position = "fixed"
+      helper.style.opacity = "0"
+      document.body.appendChild(helper)
+      helper.select()
+      document.execCommand("copy")
+      helper.remove()
+    }
+    setCopied(true)
+    if (resetTimer) clearTimeout(resetTimer)
+    resetTimer = setTimeout(() => setCopied(false), 1500)
+  }
+  onCleanup(() => { if (resetTimer) clearTimeout(resetTimer) })
+  return (
+    <button
+      type="button"
+      class="nexum-chat-copy-button"
+      title={label()}
+      aria-label={label()}
+      aria-live="polite"
+      onClick={() => void copyText()}
+    >
+      <span aria-hidden="true">{copied() ? "✓" : "⧉"}</span>
+      <Show when={copied()}><small>{label()}</small></Show>
+    </button>
+  )
+}
+
 function MarkdownView(props: { readonly content: string; readonly class?: string }) {
   return <div class={props.class} innerHTML={DOMPurify.sanitize(markdown.parse(props.content, { async: false }))} />
 }
@@ -2458,7 +2496,10 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
           </Show>
           <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
         </div>
-        <div class="nexum-chat-user-meta">{props.item.localTime}</div>
+        <div class="nexum-chat-user-meta">
+          <span>{props.item.localTime}</span>
+          <MessageCopyButton text={props.item.content ?? ""} locale={props.locale} />
+        </div>
       </article>
     </Match>
     <Match when={AGENT_TURN_KINDS.has(props.item.kind)}>
@@ -2467,6 +2508,9 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
         classList={{ "is-new": props.isNew, "is-turn-start": props.turnStart !== false }}
         style={props.item.kind === "subagent" && (props.item.subagentDepth ?? 1) > 1 ? { "margin-left": `${((props.item.subagentDepth ?? 1) - 1) * 18}px` } : undefined}
       >
+        <Show when={props.item.kind === "assistant" && (props.item.content ?? "").trim().length > 0}>
+          <MessageCopyButton text={props.item.content ?? ""} locale={props.locale} />
+        </Show>
         <Show when={props.turnStart !== false && !props.transcript && (props.turnStats?.tools ?? 0) > 0}>
           <div class="nexum-chat-turn-head">
             <span class="nexum-chat-turn-rule" aria-hidden="true" />
