@@ -31,6 +31,33 @@ test("creates an idle session for a valid working directory", async () => {
   expect(await service.get(session.sessionID)).toEqual(session)
 })
 
+test("copies model snapshot modality arrays at the Session boundary", async () => {
+  const directory = await makeDirectory()
+  const service = createNexumSessionService()
+  const inputModalities: Array<"text" | "image" | "audio"> = ["text", "image"]
+  const outputModalities: Array<"text"> = ["text"]
+
+  const session = await service.create({
+    directory,
+    modelSnapshot: {
+      modelID: "model",
+      adapterID: "adapter",
+      presetID: "preset",
+      protocol: "chat-completions",
+      kind: "multimodal",
+      modelType: "multimodal-generation",
+      inputModalities,
+      outputModalities,
+      capabilities: ["text", "vision"],
+      configDigest: "sha256:test",
+    },
+  })
+
+  inputModalities.push("audio")
+  expect(session.modelSnapshot?.inputModalities).toEqual(["text", "image"])
+  expect(session.modelSnapshot?.outputModalities).toEqual(["text"])
+})
+
 test("persists goal mode per Session and keeps it disabled by default", async () => {
   const directory = await makeDirectory()
   const service = createNexumSessionService()

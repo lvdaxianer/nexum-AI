@@ -1,6 +1,13 @@
 /** Nexum Core 的模型配置端口。 */
 
-import type { NexumModelCapability } from "./model.js"
+import type {
+  NexumModelAdapterID,
+  NexumModelCapability,
+  NexumModelInputModality,
+  NexumModelOutputModality,
+  NexumModelPresetID,
+  NexumModelType,
+} from "./model.js"
 import type { NexumModelProtocolID } from "./model-protocol.js"
 
 export type { NexumModelCapability } from "./model.js"
@@ -10,11 +17,18 @@ export type NexumModelKind = "llm" | "multimodal"
 
 /** 默认兼容旧配置的模型标识。 */
 export const NEXUM_DEFAULT_MODEL_ID = "default"
+export const NEXUM_DEFAULT_MODEL_ADAPTER_ID: NexumModelAdapterID = "default"
+export const NEXUM_DEFAULT_MODEL_PRESET_ID: NexumModelPresetID = "default"
 
 /** 模型配置输入，凭据可以直接传值或引用环境变量名。 */
 export interface NexumModelConfigInput {
   readonly id?: string
+  readonly adapterID?: NexumModelAdapterID
+  readonly presetID?: NexumModelPresetID
   readonly kind?: NexumModelKind
+  readonly modelType?: NexumModelType
+  readonly inputModalities?: readonly NexumModelInputModality[]
+  readonly outputModalities?: readonly NexumModelOutputModality[]
   readonly capabilities?: readonly NexumModelCapability[]
   readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
@@ -25,7 +39,13 @@ export interface NexumModelConfigInput {
 
 /** 对外安全返回的模型配置。 */
 export interface NexumModelConfig {
+  readonly adapterID: NexumModelAdapterID
+  readonly presetID: NexumModelPresetID
   readonly protocol: NexumModelProtocolID
+  readonly modelType: NexumModelType
+  readonly inputModalities: readonly NexumModelInputModality[]
+  readonly outputModalities: readonly NexumModelOutputModality[]
+  readonly capabilities: readonly NexumModelCapability[]
   readonly baseUrl: string
   readonly model: string
   readonly credentialConfigured: boolean
@@ -35,7 +55,12 @@ export interface NexumModelConfig {
 /** 多模型注册表中的模型定义输入。 */
 export interface NexumModelDefinitionInput {
   readonly id: string
+  readonly adapterID?: NexumModelAdapterID
+  readonly presetID?: NexumModelPresetID
   readonly kind: NexumModelKind
+  readonly modelType?: NexumModelType
+  readonly inputModalities?: readonly NexumModelInputModality[]
+  readonly outputModalities?: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
@@ -47,7 +72,12 @@ export interface NexumModelDefinitionInput {
 /** 多模型注册表中的安全模型定义。 */
 export interface NexumModelDefinition {
   readonly id: string
+  readonly adapterID: NexumModelAdapterID
+  readonly presetID: NexumModelPresetID
   readonly kind: NexumModelKind
+  readonly modelType: NexumModelType
+  readonly inputModalities: readonly NexumModelInputModality[]
+  readonly outputModalities: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
@@ -72,6 +102,8 @@ export interface NexumModelConfigStore {
 export type NexumModelConfigErrorCode =
   | "invalid_id"
   | "invalid_kind"
+  | "invalid_model_type"
+  | "invalid_modalities"
   | "invalid_capabilities"
   | "invalid_protocol"
   | "invalid_url"

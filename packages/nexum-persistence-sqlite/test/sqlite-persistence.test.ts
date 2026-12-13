@@ -83,11 +83,27 @@ test("persists runtime records across database reopen", async () => {
   })
   const settled = await second.executionStore.settle("exec_sqlite", "completed")
   expect(await second.executionStore.settle("exec_sqlite", "failed", "timeout")).toEqual(settled)
-  expect(await second.modelConfig.get()).toEqual({ protocol: "chat-completions", baseUrl: "https://model.example.test/v1", model: "demo", credentialConfigured: true })
+  expect(await second.modelConfig.get()).toEqual({
+    adapterID: "default",
+    presetID: "default",
+    protocol: "chat-completions",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming", "tool_calling"],
+    baseUrl: "https://model.example.test/v1",
+    model: "demo",
+    credentialConfigured: true,
+  })
   expect(await second.modelConfig.resolveCredential()).toBe("secret")
   expect(await second.modelConfig.list()).toEqual([{
     id: "default",
     kind: "llm",
+    adapterID: "default",
+    presetID: "default",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
     capabilities: ["text", "streaming", "tool_calling"],
     protocol: "chat-completions",
     baseUrl: "https://model.example.test/v1",
@@ -226,7 +242,13 @@ test("reads the legacy SQLite active record before writing v2", async () => {
 
   const persistence = await createSqlitePersistence({ databasePath })
   expect(await persistence.modelConfig.get()).toEqual({
+    adapterID: "default",
+    presetID: "default",
     protocol: "chat-completions",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://legacy.example.test/v1",
     model: "legacy-model",
     credentialConfigured: true,
@@ -248,6 +270,41 @@ test("keeps credential reads separate from safe model configuration", async () =
   await persistence.mcpCredentialStore.save({ serverID: "server", accessToken: "secret-token" })
   expect(await persistence.mcpCredentialStore.get("server")).toEqual({ serverID: "server", accessToken: "secret-token" })
   expect(await persistence.modelConfig.get()).toBeUndefined()
+  persistence.close()
+})
+
+test("round trips SQLite adapter metadata and keeps preset overrides stable", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-sqlite-model-metadata-"))
+  directories.push(directory)
+  const persistence = await createSqlitePersistence({ databasePath: join(directory, "runtime.db") })
+
+  await persistence.modelConfig.update({
+    adapterID: "custom-adapter",
+    presetID: "builtin-preset",
+    kind: "multimodal",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    capabilities: ["text", "vision"],
+    baseUrl: "https://custom.example.test/v1",
+    model: "custom-model",
+    credential: "sqlite-secret",
+  })
+
+  expect(await persistence.modelConfig.get()).toEqual({
+    adapterID: "custom-adapter",
+    presetID: "builtin-preset",
+    protocol: "chat-completions",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    capabilities: ["text", "vision"],
+    baseUrl: "https://custom.example.test/v1",
+    model: "custom-model",
+    credentialConfigured: true,
+  })
+  expect(JSON.stringify(await persistence.modelConfig.get())).not.toContain("sqlite-secret")
+  expect(await persistence.modelConfig.resolveCredential()).toBe("sqlite-secret")
   persistence.close()
 })
 

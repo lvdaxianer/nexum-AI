@@ -56,7 +56,7 @@ import {
   createEmptyState,
   readNexumModelConfigState,
   resolveNexumModelCredential,
-  serializeNexumModelConfigState,
+  serializeNexumStoredModelConfigState,
   setNexumModelConfigDefault,
   toLegacyConfig,
   toSafeDefinition,
@@ -338,7 +338,7 @@ function readSqliteModelConfigState(database: Database): NexumModelConfigState {
 }
 
 function writeSqliteModelConfigState(database: Database, state: NexumModelConfigState): void {
-  writeRecord(database, "model-config", "active", serializeNexumModelConfigState(state))
+  writeRecord(database, "model-config", "active", serializeNexumStoredModelConfigState(state))
 }
 
 export function createSqliteRolePromptStore(database: Database): NexumRolePromptStore {

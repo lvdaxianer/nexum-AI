@@ -37,7 +37,7 @@ import {
   createEmptyState,
   readNexumModelConfigState,
   resolveNexumModelCredential,
-  serializeNexumModelConfigState,
+  serializeNexumStoredModelConfigState,
   setNexumModelConfigDefault,
   toLegacyConfig,
   toSafeDefinition,
@@ -55,7 +55,7 @@ export function createPostgresModelConfigStore(database: PostgresDatabase): Nexu
     const row = await readRecord(database, "model-config", "state")
     return row ? readNexumModelConfigState(row) : createEmptyState()
   }
-  const save = (state: NexumModelConfigState) => writeRecord(database, "model-config", "state", serializeNexumModelConfigState(state))
+  const save = (state: NexumModelConfigState) => writeRecord(database, "model-config", "state", serializeNexumStoredModelConfigState(state))
   return {
     async get() { const state = await load(); const model = state.defaultModelID === undefined ? state.models[0] : state.models.find((item) => item.id === state.defaultModelID); return model ? toLegacyConfig(model) : undefined },
     async getDefaultDefinition() { const state = await load(); const model = state.defaultModelID === undefined ? state.models[0] : state.models.find((item) => item.id === state.defaultModelID); return model ? toSafeDefinition(model) : undefined },

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
@@ -7,6 +8,7 @@ import {
   createLocalRuntime,
   createSqliteRuntime,
   createNexumToolRegistry,
+  createNexumModelSnapshotPort,
 } from "../src/index.ts"
 import {
   createFileMemory,
@@ -452,6 +454,65 @@ test("composes a provider catalog without changing the coding loop", async () =>
   expect((await runtime.providerCatalog.list()).providers[0]?.models[0]?.modelID).toBe("coding-model")
   expect(JSON.stringify(await runtime.providerCatalog.list())).not.toContain("super-secret-value")
   await runtime.close()
+})
+
+test("captures model identity metadata and invalidates a snapshot after digest changes", async () => {
+  const modelConfig = createNexumModelConfigStore()
+  await modelConfig.update({
+    adapterID: "custom-adapter",
+    presetID: "builtin-preset",
+    kind: "multimodal",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    capabilities: ["text", "vision"],
+    baseUrl: "https://model.example.com/v1",
+    model: "coding-model",
+    credential: "snapshot-secret",
+  })
+  const snapshots = createNexumModelSnapshotPort(modelConfig)
+  const snapshot = await snapshots.capture()
+
+  expect(snapshot).toEqual({
+    modelID: "default",
+    adapterID: "custom-adapter",
+    presetID: "builtin-preset",
+    protocol: "chat-completions",
+    kind: "multimodal",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    capabilities: ["text", "vision"],
+    configDigest: expect.stringMatching(/^sha256:/),
+  })
+  expect(JSON.stringify(snapshot)).not.toContain("snapshot-secret")
+  const legacySnapshot = {
+    ...snapshot,
+    configDigest: `sha256:${createHash("sha256").update(JSON.stringify({
+      id: "default",
+      protocol: "chat-completions",
+      kind: "multimodal",
+      capabilities: ["text", "vision"],
+      baseUrl: "https://model.example.com/v1",
+      model: "coding-model",
+    })).digest("hex")}`,
+  }
+  await expect(snapshots.resolve(legacySnapshot)).resolves.toEqual({ available: true })
+
+  await modelConfig.update({
+    adapterID: "custom-adapter",
+    presetID: "replacement-preset",
+    kind: "multimodal",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    capabilities: ["text", "vision"],
+    baseUrl: "https://model.example.com/v1",
+    model: "coding-model",
+    credential: "snapshot-secret",
+  })
+
+  await expect(snapshots.resolve(snapshot!)).resolves.toEqual({ available: false })
 })
 
 test("routes the configured coding loop through its registered protocol", async () => {
