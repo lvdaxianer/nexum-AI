@@ -160,8 +160,12 @@ export function createLocalSkillSource(options: LocalSkillSourceOptions = {}): N
     await assertManagedRoot()
     const rootMetadata = await lstat(root).catch(() => undefined)
     if (!rootMetadata?.isDirectory() || rootMetadata.isSymbolicLink()) throw new Error("Skill 受控 Global 目录必须是实际目录")
-    const metadata = await lstat(normalizedAddress).catch(() => undefined)
-    if (!metadata?.isDirectory() || metadata.isSymbolicLink()) throw new Error("Skill 源目录必须是实际目录")
+    const metadata = await lstat(normalizedAddress).catch((error) => {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined
+      throw error
+    })
+    if (!metadata) return
+    if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw new Error("Skill 源目录必须是实际目录")
     await rm(normalizedAddress, { recursive: true, force: false })
   }
 

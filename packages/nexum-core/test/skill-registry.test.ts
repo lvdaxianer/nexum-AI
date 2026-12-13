@@ -239,6 +239,22 @@ test("deletes a built-in Skill source only through its configured root", async (
   await expect(registry.list()).resolves.toEqual([])
 })
 
+test("cleans up a built-in registration when its controlled source is already missing", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-missing-source-"))
+  const source = await makeSkill(sourceRoot, "missing-source-skill")
+  const root = await mkdtemp(join(tmpdir(), "nexum-skill-missing-managed-"))
+  const registry = createNexumSkillRegistry({
+    builtins: [{ name: "missing-source-skill", path: source }],
+    skillRoot: root,
+  })
+
+  await registry.refresh()
+  await rm(join(root, ".nexum", "skills", "missing-source-skill"), { recursive: true })
+
+  await expect(registry.remove("missing-source-skill")).resolves.toBeUndefined()
+  await expect(registry.list()).resolves.toEqual([])
+})
+
 test("deletes a registered Global copy without deleting the original source", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-external-delete-"))
   const skillRoot = await makeSkill(sourceRoot, "protected-skill")
@@ -273,13 +289,20 @@ test("keeps a built-in registration when source deletion fails", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "nexum-skill-delete-failure-source-"))
   const source = await makeSkill(sourceRoot, "failed-delete-skill")
   const root = await mkdtemp(join(tmpdir(), "nexum-skill-delete-failure-managed-"))
+  const localSource = createLocalSkillSource({ skillRoot: root })
+  const failingSource = {
+    ...localSource,
+    remove: async () => {
+      throw new Error("delete failed")
+    },
+  }
   const registry = createNexumSkillRegistry({
     builtins: [{ name: "failed-delete-skill", path: source }],
     skillRoot: root,
+    source: failingSource,
   })
 
   await registry.refresh()
-  await rm(join(root, ".nexum", "skills", "failed-delete-skill"), { recursive: true })
 
   await expect(registry.remove("failed-delete-skill")).rejects.toMatchObject({ code: "source_remove_failed" })
   await expect(registry.list()).resolves.toMatchObject([{ id: "failed-delete-skill", sourceKind: "builtin" }])
