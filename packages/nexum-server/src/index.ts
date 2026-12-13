@@ -2259,8 +2259,13 @@ function toPublicSession(session: SessionRecord) {
     ...(session.modelSnapshot ? {
       modelSnapshot: {
         modelID: session.modelSnapshot.modelID,
+        ...(session.modelSnapshot.adapterID !== undefined ? { adapterID: session.modelSnapshot.adapterID } : {}),
+        ...(session.modelSnapshot.presetID !== undefined ? { presetID: session.modelSnapshot.presetID } : {}),
         protocol: session.modelSnapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
         kind: session.modelSnapshot.kind,
+        ...(session.modelSnapshot.modelType !== undefined ? { modelType: session.modelSnapshot.modelType } : {}),
+        ...(session.modelSnapshot.inputModalities !== undefined ? { inputModalities: [...session.modelSnapshot.inputModalities] } : {}),
+        ...(session.modelSnapshot.outputModalities !== undefined ? { outputModalities: [...session.modelSnapshot.outputModalities] } : {}),
         capabilities: [...session.modelSnapshot.capabilities],
         configDigest: session.modelSnapshot.configDigest,
       },
