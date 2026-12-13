@@ -1820,6 +1820,15 @@ test("composes the default coding loop when no runtime is injected", async () =>
     body: JSON.stringify({ directory }),
   })
   const sessionBody = (await sessionResponse.json()) as { data: { id: string } }
+  expect(sessionBody.data).toMatchObject({
+    modelSnapshot: {
+      adapterID: "default",
+      presetID: "default",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+    },
+  })
   const eventsResponse = await fetch(
     new URL(`/api/nexum/session/${sessionBody.data.id}/events`, server.url),
   )
