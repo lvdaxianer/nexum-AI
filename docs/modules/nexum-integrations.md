@@ -19,6 +19,9 @@ Integrations connect external systems to Core ports. Import them from
 
 ## Model adapter subpaths
 
+For the complete provider matrix and configuration guide, see
+[Model adapters](../capabilities/model-adapters.md).
+
 Model integration is protocol-oriented. The stable Core contract describes a
 model port, adapter, preset, capabilities, and modalities; the concrete
 transport remains replaceable. The built-in implementations are available from
