@@ -18,7 +18,12 @@ import type {
   NexumModelSnapshot,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
-import { NEXUM_DEFAULT_MODEL_PROTOCOL, NexumModelError } from "@nexum/core"
+import {
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
+  NexumModelError,
+} from "@nexum/core"
 import { isRecord } from "./messages-helpers.ts"
 import { readMessagesResult } from "./messages-response.ts"
 import { readStreamedMessagesResult } from "./messages-stream.ts"
@@ -124,7 +129,12 @@ export function createDeepSeekMessagesProtocol(options: { readonly reasoningEffo
 
 interface MessagesConfig {
   readonly id?: string
+  readonly adapterID?: string
+  readonly presetID?: string
   readonly kind?: string
+  readonly modelType?: string
+  readonly inputModalities?: readonly string[]
+  readonly outputModalities?: readonly string[]
   readonly capabilities?: readonly string[]
   readonly protocol?: string
   readonly baseUrl: string
@@ -229,14 +239,44 @@ function signatureField(replayState: ModelReplayState | undefined): Record<strin
 function matchesModelSnapshot(config: MessagesConfig, snapshot: NexumModelSnapshot): boolean {
   if (config.id !== snapshot.modelID || config.kind !== snapshot.kind) return false
   if ((snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL) !== (config.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL)) return false
-  if (`sha256:${configDigest(config, config.protocol)}` === snapshot.configDigest) return true
-  return snapshot.protocol === undefined && `sha256:${configDigest(config, undefined)}` === snapshot.configDigest
+  if (snapshot.adapterID !== undefined && snapshot.adapterID !== (config.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID)) return false
+  if (snapshot.presetID !== undefined && snapshot.presetID !== (config.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID)) return false
+  if (snapshot.modelType !== undefined && snapshot.modelType !== (config.modelType ?? (config.kind === "multimodal" ? "multimodal-generation" : "text-generation"))) return false
+  if (`sha256:${currentConfigDigest(config)}` === snapshot.configDigest) return true
+  if (`sha256:${previousConfigDigest(config)}` === snapshot.configDigest) return true
+  return snapshot.protocol === undefined && `sha256:${legacyConfigDigest(config)}` === snapshot.configDigest
 }
 
-function configDigest(config: MessagesConfig, protocol: string | undefined): string {
+function currentConfigDigest(config: MessagesConfig): string {
   return createHash("sha256").update(JSON.stringify({
     id: config.id,
-    protocol,
+    adapterID: config.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+    presetID: config.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID,
+    protocol: config.protocol,
+    kind: config.kind,
+    modelType: config.modelType ?? (config.kind === "multimodal" ? "multimodal-generation" : "text-generation"),
+    inputModalities: [...(config.inputModalities ?? (config.kind === "multimodal" ? ["text", "image"] : ["text"]))].sort(),
+    outputModalities: [...(config.outputModalities ?? ["text"])].sort(),
+    capabilities: [...(config.capabilities ?? [])].sort(),
+    baseUrl: config.baseUrl,
+    model: config.model,
+  })).digest("hex")
+}
+
+function previousConfigDigest(config: MessagesConfig): string {
+  return createHash("sha256").update(JSON.stringify({
+    id: config.id,
+    protocol: config.protocol,
+    kind: config.kind,
+    capabilities: [...(config.capabilities ?? [])].sort(),
+    baseUrl: config.baseUrl,
+    model: config.model,
+  })).digest("hex")
+}
+
+function legacyConfigDigest(config: MessagesConfig): string {
+  return createHash("sha256").update(JSON.stringify({
+    id: config.id,
     kind: config.kind,
     capabilities: [...(config.capabilities ?? [])].sort(),
     baseUrl: config.baseUrl,
