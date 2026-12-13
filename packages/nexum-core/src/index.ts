@@ -162,7 +162,14 @@ export interface ModelToolCall {
   readonly input: Record<string, unknown>
 }
 
-/** OpenAI-compatible Chat Completions 消息的内部表示。 */
+/**
+ * 协议实现用于恢复后续请求的安全、不透明元数据。
+ */
+export type ModelReplayState = Readonly<Record<string, unknown>>
+
+/**
+ * 协议中立的模型消息内部表示。
+ */
 export type ModelMessage =
   | { readonly role: "system"; readonly content: string; readonly sourceID?: string }
   | {
@@ -183,6 +190,7 @@ export type ModelMessage =
       readonly content?: string
       readonly reasoningContent?: string
       readonly toolCalls?: readonly ModelToolCall[]
+      readonly replayState?: ModelReplayState
     }
   | { readonly role: "tool"; readonly toolCallID: string; readonly content: string }
 
@@ -213,6 +221,7 @@ export interface ModelChunk {
   readonly questions?: readonly NexumQuestionItem[]
   readonly finishReason?: string
   readonly usage?: NexumModelUsage
+  readonly replayState?: ModelReplayState
 }
 
 /** 模型端口负责产生 Agent 下一步所需的增量结果。 */

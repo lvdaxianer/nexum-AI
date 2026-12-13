@@ -13,7 +13,7 @@
 
 ## 3. Messages 协议与 DeepSeek 配置剖面
 
-- [ ] 3.1 实现协议中立的 Messages 内容块转换、thinking、tool_use/tool_result、签名回放和流式解析，不在 Core 引入 DeepSeek 专属类型
+- [x] 3.1 实现协议中立的 Messages 内容块转换、thinking、tool_use/tool_result、签名回放和流式解析，不在 Core 引入 DeepSeek 专属类型
 - [ ] 3.2 增加 DeepSeek Messages 的 endpoint、鉴权、reasoning effort、动态模型目录配置剖面，并验证协议实现可被多个 Provider 配置复用
 - [ ] 3.3 覆盖 Messages 的文本/推理/工具/用量/完成、原始参数、回放元数据、取消、unsupported option 和错误分类场景，并通过 Integration 测试与类型检查
 

@@ -15,6 +15,16 @@ export { createOpenAICompatibleModelPort } from "./openai-model.ts"
 export type { NexumFetch, OpenAICompatibleModelPortOptions } from "./openai-model.ts"
 export { createChatCompletionsModelPort, createChatCompletionsProtocol } from "./chat-completions.ts"
 export type { ChatCompletionsModelPortOptions } from "./chat-completions.ts"
+export {
+  createDeepSeekMessagesProfile,
+  createDeepSeekMessagesProtocol,
+  createMessagesModelPort,
+  createMessagesProtocol,
+  NEXUM_DEEPSEEK_MESSAGES_BASE_URL,
+  NEXUM_DEFAULT_MESSAGES_MAX_TOKENS,
+  NEXUM_MESSAGES_PROTOCOL,
+} from "./messages.ts"
+export type { DeepSeekMessagesReasoningEffort, MessagesModelPortOptions, MessagesProtocolProfile } from "./messages.ts"
 export { createOpenAICompatibleProviderCatalog } from "./provider-catalog.ts"
 export type { OpenAICompatibleProviderCatalogOptions } from "./provider-catalog.ts"
 export { createNexumProjectContextPort } from "./project-context.ts"
