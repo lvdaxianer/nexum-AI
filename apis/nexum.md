@@ -478,6 +478,9 @@ are not returned.
 
 `Content-Type: application/json` is required. `text` is a non-empty string.
 `skills` is optional; when present it must be an array of structured references.
+Each reference may include `namespace`, whose value is `global` or `session`.
+When provided, the Runtime resolves the Skill only from that namespace; omitting
+it preserves the legacy current-Session-first resolution for older clients.
 `attachments` is optional and accepts up to 4 image objects. Each object requires
 `name`, one of `image/png`, `image/jpeg`, `image/gif`, or `image/webp`, and
 canonical Base64 in `base64`. The total decoded image size is limited to 20 MiB;
@@ -498,6 +501,7 @@ Content-Type: application/json
   "skills": [{
     "id": "dix-coding-workflow",
     "name": "DIX Coding Workflow",
+    "namespace": "global",
     "mention": { "start": 4, "end": 24, "text": "@dix-coding-workflow" }
   }],
   "attachments": [{

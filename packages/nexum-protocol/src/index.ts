@@ -689,6 +689,7 @@ export type NexumSkillMention = {
 export type NexumSkillReference = {
   readonly id: string
   readonly name: string
+  readonly namespace?: "global" | "session"
   readonly mention: NexumSkillMention
 }
 

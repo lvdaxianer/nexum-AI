@@ -1087,7 +1087,7 @@ test("forwards only text-consistent structured Skill references", async () => {
   })
   servers.push(server)
 
-  const reference = { id: "known-skill", name: "Known Skill", mention: { start: 3, end: 15, text: "@known-skill" } }
+  const reference = { id: "known-skill", name: "Known Skill", namespace: "global" as const, mention: { start: 3, end: 15, text: "@known-skill" } }
   const accepted = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1098,9 +1098,15 @@ test("forwards only text-consistent structured Skill references", async () => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text: "说明 @known-skill", skills: [{ ...reference, mention: { ...reference.mention, start: 2 } }] }),
   })
+  const invalidNamespace = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "说明 @known-skill", skills: [{ ...reference, namespace: "workspace" }] }),
+  })
 
   expect(accepted.status).toBe(200)
   expect(rejected.status).toBe(400)
+  expect(invalidNamespace.status).toBe(400)
   expect(prompts[0]).toMatchObject({ sessionID: session.sessionID, text: "说明 @known-skill", skills: [reference] })
   expect(prompts[0]?.requestId).toEqual(expect.any(String))
   expect(prompts[0]?.traceId).toEqual(expect.any(String))

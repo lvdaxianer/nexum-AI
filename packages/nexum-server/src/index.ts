@@ -3129,11 +3129,13 @@ function isValidWorkflowToolDefinition(value: unknown): value is NexumWorkflowTo
  */
 function parseSkillReference(text: string, value: unknown): NexumSkillReference | undefined {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string" || !isRecord(value.mention)) return undefined
+  const namespace = value.namespace
+  if (namespace !== undefined && namespace !== "global" && namespace !== "session") return undefined
   const mention = value.mention
   if (typeof mention.start !== "number" || !Number.isInteger(mention.start) || mention.start < 0) return undefined
   if (typeof mention.end !== "number" || !Number.isInteger(mention.end) || mention.end < mention.start) return undefined
   if (typeof mention.text !== "string" || mention.text !== `@${value.id}` || text.slice(mention.start, mention.end) !== mention.text) return undefined
-  return { id: value.id, name: value.name, mention: { start: mention.start, end: mention.end, text: mention.text } }
+  return { id: value.id, name: value.name, ...(namespace ? { namespace } : {}), mention: { start: mention.start, end: mention.end, text: mention.text } }
 }
 
 /**

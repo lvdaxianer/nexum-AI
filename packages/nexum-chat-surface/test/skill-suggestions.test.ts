@@ -33,9 +33,9 @@ test("includes Session-only Skills in @ suggestions", () => {
   expect(mergeSkillSuggestions([global], [binding(session)])).toEqual([global, session])
 })
 
-test("Session Skill takes precedence over a same-name Global Skill", () => {
+test("keeps same-name Global and Session Skills selectable", () => {
   const global = skill("review")
   const session = skill("review", "session")
 
-  expect(mergeSkillSuggestions([global], [binding(session)])).toEqual([session])
+  expect(mergeSkillSuggestions([global], [binding(session)])).toEqual([global, session])
 })
