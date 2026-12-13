@@ -16,14 +16,12 @@ import type {
   NexumSession,
   NexumLocale,
   NexumSkill,
-  NexumSessionSkill,
 } from "@nexum/client"
 import { localeDisplayName, sessionLocale } from "./locale-state"
 
 type SessionSummary = NexumSession
 type ModelProbeResult = NexumModelProbe
 type SkillSummary = NexumSkill
-type SessionSkillBinding = NexumSessionSkill
 type ModelField =
   | "baseUrl"
   | "model"
@@ -88,16 +86,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const [rolePromptDrawerOpen, setRolePromptDrawerOpen] = createSignal(false)
   const [sessionEditName, setSessionEditName] = createSignal("")
   const [skillsDrawerOpen, setSkillsDrawerOpen] = createSignal(false)
-  const [sessionSkillsDrawerOpen, setSessionSkillsDrawerOpen] = createSignal(false)
-  const [sessionSkills, setSessionSkills] = createSignal<readonly SessionSkillBinding[]>([])
-  const [sessionSkillsLoading, setSessionSkillsLoading] = createSignal(false)
-  const [sessionSkillsError, setSessionSkillsError] = createSignal("")
-  const [sessionSkillActionID, setSessionSkillActionID] = createSignal("")
   const [skills, setSkills] = createSignal<SkillSummary[]>([])
-  const sessionSkillSummary = createMemo(() => {
-    const bindings = sessionSkills()
-    return { total: skills().length, enabled: bindings.filter((binding) => binding.status === "enabled").length }
-  })
   const [skillLoading, setSkillLoading] = createSignal(false)
   const [skillError, setSkillError] = createSignal("")
   const [skillBusy, setSkillBusy] = createSignal(false)
@@ -574,39 +563,6 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       skillReloadQueued = false
       void loadSkills()
     })
-  }
-
-  /** 读取当前 Session 的 Skill 绑定（启用/禁用状态）。 */
-  async function loadSessionSkills() {
-    const id = sessionID()
-    if (!id || sessionSkillsLoading()) return
-    setSessionSkillsLoading(true)
-    try {
-      const result = await client.experimental.nexum.session.skills.list({ sessionID: id })
-      setSessionSkills(result.data)
-      setSessionSkillsError("")
-    } catch (error) {
-      setSessionSkillsError(messageFrom(error, "Session Skill 状态暂时不可用"))
-    } finally {
-      setSessionSkillsLoading(false)
-    }
-  }
-
-  /** 启用/禁用某个 Skill 对当前 Session 的绑定；禁用不影响全局注册表。 */
-  async function toggleSessionSkillBinding(skillID: string, enabled: boolean) {
-    const id = sessionID()
-    if (!id || sessionSkillActionID()) return
-    setSessionSkillActionID(skillID)
-    try {
-      if (enabled) await client.experimental.nexum.session.skills.disable({ sessionID: id, name: skillID })
-      else await client.experimental.nexum.session.skills.enable({ sessionID: id, name: skillID })
-      setNotice(`Skill @${skillID} 已${enabled ? "对本 Session 禁用" : "启用"}`)
-      await loadSessionSkills()
-    } catch (error) {
-      setNotice(messageFrom(error, "Skill 状态更新失败，请稍后再试"))
-    } finally {
-      setSessionSkillActionID("")
-    }
   }
 
   async function loadMcpServers() {
@@ -2146,7 +2102,6 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
             onSessionNameChange={(id, name, updatedAt) => setSessions((current) => current.map((session) => session.id === id ? { ...session, name, updatedAt } : session))}
             onSkillUpdated={scheduleSkillReload}
             footerExtras={
-              <>
               <Drawer
                 title="MCP Servers"
                 description="Runtime 统一管理当前可用的 MCP 连接；禁用 Global MCP 会影响全部 Session。"
@@ -2232,90 +2187,6 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                   </div>
                 </Show>
               </Drawer>
-              <Drawer
-                title="Session Skills"
-                description="管理当前 Session 启用的 Skill；禁用只影响本会话，不影响全局注册表。"
-                open={sessionSkillsDrawerOpen()}
-                onOpenChange={(open) => {
-                  setSessionSkillsDrawerOpen(open)
-                  if (open) {
-                    void loadSessionSkills()
-                    if (skills().length === 0) void loadSkills()
-                  }
-                }}
-                triggerClass="mcp-footer-trigger is-skills"
-                triggerTitle={`${sessionSkillSummary().enabled} 启用 / 共 ${sessionSkillSummary().total} 个注册 Skill（仅统计当前 Session）`}
-                trigger={<><span class="mcp-footer-dot" aria-hidden="true" />Skills {sessionSkillSummary().enabled}/{sessionSkillSummary().total}</>}
-              >
-                <div class="drawer-toolbar">
-                  <span class="helper-text">{sessionSkillSummary().enabled} 启用 / 共 {sessionSkillSummary().total} 个注册 Skill</span>
-                  <button class="button button-secondary" type="button" disabled={sessionSkillsLoading()} onClick={() => void loadSessionSkills()}>
-                    {sessionSkillsLoading() ? "刷新中…" : "刷新"}
-                  </button>
-                </div>
-                <div class="drawer-note" role="note">
-                  <strong>为什么按会话启用</strong>
-                  <p class="note-warning">每「启用」一个 Skill，它的完整 SKILL.md 都会在<strong>每一轮</strong>进入模型上下文；启用得越多，描述堆得越长，模型注意力越分散，越容易忽略真正相关的指令。</p>
-                  <p>全局注册本身不自动占上下文：模型需要时可调用 <code>skill_registry</code> 工具按需查看列表，<code>@</code> 引用也只让该 Skill 在<strong>当条消息</strong>生效。建议只启用<strong>当前会话真正需要</strong>的 Skill（启用时完成一次授权、不再重复弹审批）。</p>
-                </div>
-                <Show when={sessionSkillsError()}>
-                  <div class="mcp-error-banner" role="alert">
-                    <span>{sessionSkillsError()}</span>
-                    <button class="mcp-action-button" type="button" disabled={sessionSkillsLoading()} onClick={() => void loadSessionSkills()}>
-                      {sessionSkillsLoading() ? "重试中…" : "重试"}
-                    </button>
-                  </div>
-                </Show>
-                <Show
-                  when={skills().length > 0}
-                  fallback={sessionSkillsError() ? undefined : (
-                    <div class="mcp-empty-state">
-                      <span class="mcp-empty-icon" aria-hidden="true">🧩</span>
-                      <p class="empty-copy">{skillLoading() ? "正在读取 Skill 目录…" : "全局尚未注册 Skill"}</p>
-                      <small class="helper-text">请先在左侧「Skills」注册 Skill，再回这里为当前 Session 启用</small>
-                    </div>
-                  )}
-                >
-                  <div class="mcp-list" aria-live="polite" aria-label="Session Skill 状态">
-                    <For each={skills()}>
-                      {(skill) => {
-                        const binding = () => sessionSkills().find((item) => item.skillID === skill.id)
-                        const enabled = () => binding()?.status === "enabled"
-                        const ready = () => skill.status === "ready"
-                        return (
-                          <article class={`mcp-row session-skill-row${enabled() ? " mcp-row-connected" : ""}`}>
-                            <div class="mcp-row-main">
-                              <div class="mcp-row-head">
-                                <strong title={skill.name ?? skill.id}>@{skill.id}</strong>
-                                <span class="mcp-row-meta">
-                                  <Show when={skill.name && skill.name !== skill.id}>
-                                    <span>{skill.name}</span>
-                                  </Show>
-                                </span>
-                              </div>
-                              <div class="mcp-row-side">
-                                <span class="mcp-status">{enabled() ? "已启用" : binding() ? "不可用" : ready() ? "未启用" : "未就绪"}</span>
-                                <button
-                                  class="mcp-action-button"
-                                  type="button"
-                                  disabled={Boolean(sessionSkillActionID()) || (!enabled() && !ready())}
-                                  onClick={() => void toggleSessionSkillBinding(skill.id, enabled())}
-                                >
-                                  {sessionSkillActionID() === skill.id ? "处理中…" : enabled() ? "禁用" : "启用"}
-                                </button>
-                              </div>
-                            </div>
-                            <Show when={!ready()}>
-                              <small class="mcp-row-detail">Skill 当前状态为 {skill.status}，暂不可启用</small>
-                            </Show>
-                          </article>
-                        )
-                      }}
-                    </For>
-                  </div>
-                </Show>
-              </Drawer>
-              </>
             }
           />
         </section>

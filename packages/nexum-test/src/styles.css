@@ -1210,43 +1210,6 @@ input[aria-invalid="true"]:focus {
   margin: 0;
 }
 
-/* 抽屉顶部的说明卡片：解释全局 Skill 与会话启用的区别。 */
-.drawer-note {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid #e3e9f0;
-  border-radius: 10px;
-  background: #f7fafc;
-  color: #55677c;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.drawer-note strong {
-  display: block;
-  margin-bottom: 4px;
-  color: #30465d;
-  font-size: 12px;
-}
-
-.drawer-note p {
-  margin: 4px 0 0;
-}
-
-/* 核心价值警示：加粗红色，提醒 Skill 过多会稀释模型注意力。 */
-.drawer-note .note-warning {
-  color: #b34e47;
-  font-weight: 600;
-}
-
-.drawer-note code {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #eaf0f5;
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 11px;
-}
-
 .mcp-footer-trigger {
   display: inline-flex;
   align-items: center;
@@ -1320,23 +1283,6 @@ input[aria-invalid="true"]:focus {
 
 .mcp-footer-trigger.is-attention .mcp-footer-dot {
   background: #d99a2b;
-}
-
-/* Session Skills 抽屉触发 chips：紫色系，与 MCP 的绿色系区分。 */
-.mcp-footer-trigger.is-skills {
-  border-color: #ddd3f3;
-  background: #f7f4fd;
-  color: #6a54b8;
-}
-
-.mcp-footer-trigger.is-skills:hover,
-.mcp-footer-trigger.is-skills[aria-expanded="true"] {
-  border-color: #b3a1e6;
-  background: #efe9fb;
-}
-
-.mcp-footer-trigger.is-skills .mcp-footer-dot {
-  background: #7b63cc;
 }
 
 .mcp-footer-trigger.is-failed .mcp-footer-dot,
@@ -3107,22 +3053,6 @@ footer {
   background: var(--d-warning);
 }
 
-:root[data-theme="dark"] .mcp-footer-trigger.is-skills {
-  border-color: color-mix(in srgb, #7b63cc 45%, transparent);
-  background: color-mix(in srgb, #7b63cc 12%, transparent);
-  color: #a893ec;
-}
-
-:root[data-theme="dark"] .mcp-footer-trigger.is-skills:hover,
-:root[data-theme="dark"] .mcp-footer-trigger.is-skills[aria-expanded="true"] {
-  border-color: color-mix(in srgb, #7b63cc 65%, transparent);
-  background: color-mix(in srgb, #7b63cc 20%, transparent);
-}
-
-:root[data-theme="dark"] .mcp-footer-trigger.is-skills .mcp-footer-dot {
-  background: #a893ec;
-}
-
 /* ChatSurface footer 里并排放多个抽屉触发 chips 时的间距。 */
 .nexum-chat-footer-extras {
   gap: 8px;
@@ -3137,24 +3067,6 @@ footer {
   border-color: color-mix(in srgb, var(--d-danger) 45%, transparent);
   background: color-mix(in srgb, var(--d-danger) 10%, transparent);
   color: var(--d-danger);
-}
-
-:root[data-theme="dark"] .drawer-note {
-  border-color: var(--d-border);
-  background: var(--d-panel);
-  color: var(--d-muted);
-}
-
-:root[data-theme="dark"] .drawer-note strong {
-  color: var(--d-text);
-}
-
-:root[data-theme="dark"] .drawer-note .note-warning {
-  color: var(--d-danger);
-}
-
-:root[data-theme="dark"] .drawer-note code {
-  background: var(--d-panel-2);
 }
 
 :root[data-theme="dark"] .mcp-empty-state {

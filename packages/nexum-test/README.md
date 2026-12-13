@@ -61,4 +61,4 @@ WorkBench 内有两套滚动条定制，覆盖范围不同，新增滚动容器�
 
 ## 页脚状态抽屉
 
-ChatSurface 页脚的 `MCP N/M` 与 `Skills N/M` 触发芯片由本 Workbench 通过 `footerExtras` 注入（MCP 连接管理、Session Skill 启用/禁用），交互为右侧抽屉，样式复用 `.mcp-*` 与 `.drawer-*` 类。`Session Skills` 抽屉列出全局注册表 Skill 并显示其**当前 Session** 的绑定状态；`@` 引用发送后 ChatSurface 会自动启用为会话绑定（见 ChatSurface `sendPrompt`）。按会话启用的核心价值是上下文策展：全局注册不自动占上下文（模型经 `skill_registry` 工具按需查看列表，`@` 只影响当条消息），但每启用一个 Skill，其完整 SKILL.md 就会**每一轮**注入——启用越多、注意力越稀释，建议只启用本会话真正需要的。
+ChatSurface 页脚的 `MCP N/M` 触发芯片由本 Workbench 通过 `footerExtras` 注入（MCP 连接管理），交互为右侧抽屉，样式复用 `.mcp-*` 与 `.drawer-*` 类。Session Skill 不设独立入口：`@` 引用发送后 ChatSurface 会自动启用为当前会话绑定（见 ChatSurface `sendPrompt`），核心价值是上下文策展——每启用一个 Skill，其完整 SKILL.md 每轮注入，启用越多注意力越稀释；全局注册不自动占上下文，模型经 `skill_registry` 工具按需查看。
