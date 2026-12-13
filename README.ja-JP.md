@@ -89,7 +89,7 @@ Pi、OpenCode、Claude Code はすぐに使える terminal-first の coding Agen
 | --- | --- | --- | --- | --- |
 | 主な目的 | UI 非依存の Agent Runtime + 埋め込み UI | 最小で自己拡張可能な Agent Harness | 機能豊富な OSS coding Agent | 洗練された商用 coding Agent |
 | ライセンスと費用 | MIT。モデルキーは持ち込み | MIT。モデルキーは持ち込み | MIT。BYOK、ローカルモデル、または Zen/Go | プロプライエタリ。Claude サブスクまたは API 従量課金 |
-| モデル対応 | OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot の公式アダプターとプリセット、Provider Catalog を内蔵。カスタム互換エンドポイントと HTTP ホット更新に対応 | 15+ プロバイダー。セッション中の切り替えに対応 | Models.dev 経由で 75+ プロバイダーとローカルモデル | Anthropic Claude（API、Bedrock、Vertex） |
+| モデル対応 | OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、Mistral、Gemini の 9 公式アダプターと 50 モデルプリセットを内蔵。Provider Catalog、カスタム互換エンドポイント、HTTP ホット更新に対応 | 15+ プロバイダー。セッション中の切り替えに対応 | Models.dev 経由で 75+ プロバイダーとローカルモデル | Anthropic Claude（API、Bedrock、Vertex） |
 | 埋め込みと Surface | HTTP/SSE プロトコル、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node プロセス内 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 拡張、headless `-p`、Claude Agent SDK（TS/Python） |
 | Tools・MCP・Skills | Session 単位の遅延ツールカタログ。MCP + OAuth。Skills。オプションの Web 検索/取得。Plugin Hook | 4 つの標準ツール（`read`/`write`/`edit`/`bash`）。TS 拡張 + Skills。組み込み/拡張 MCP | 完全なツールセット、MCP、Skills、プラグイン | 完全なツールセット、MCP、Skills、Hooks、プラグイン |
 | サブエージェント | `subagent`、`subagent_fork`、`subagent_collect` とライブ UI を内蔵 | 標準未搭載。拡張/パッケージで追加 | 組み込みメイン Agent + バックグラウンドサブエージェント | 組み込みサブエージェント、fork サブエージェント、Agent Teams |
@@ -97,7 +97,7 @@ Pi、OpenCode、Claude Code はすぐに使える terminal-first の coding Agen
 | ランタイムと保存 | Bun `>=1.4.4`。Memory、File、SQLite、PostgreSQL のポート | Node.js。ローカル JSONL セッションツリー | クライアント/サーバー（Bun）+ ローカル永続化 | Node.js。ローカル + クラウドセッション |
 | マルチモーダル | アダプターによるネイティブ Vision 入力 + オプションの 2 段階 Vision 解析。DOCX、PDF、CSV、XLSX をローカル解析 | 選択モデル経由の画像入力 | 選択モデル経由の画像/PDF 入力 | Claude 向けに最適化された画像/PDF 入力 |
 | **長所** | 明快な 5 層ポート構成。任意の UI/言語から駆動できるバージョン付きプロトコル。`ChatSurface` をそのまま埋め込み可能。公式モデルアダプター + Provider Catalog。クラッシュ復旧付き差し替え可能な DB 永続化。Core 強制の権限 | 4 ツールと極小プロンプトによる極限のミニマリズムでトークン消費を抑制。TS 拡張でその場で自己改造し npm/git パッケージで共有可能。ツリー型セッション分岐。柔軟な TUI/RPC/SDK | 同カテゴリ最大の OSS エコシステム。75+ プロバイダーとローカルモデル。成熟した TUI、Web、Desktop、IDE/ACP。クライアント/サーバー構成。Agent、サブエージェント、MCP、Skills 内蔵 | Claude モデルとの緊密な共同最適化。Hooks、Skills、Worktree、rewind、Agent Teams が洗練。公式 TS/Python Agent SDK。強力な IDE/CI 連携 |
-| **短所** | Beta 初期（`0.4.0-beta.x`）でエコシステムが小さい。Runtime/Server/CLI は Bun 必須（Node.js サーバー未対応）。Provider カタログは OpenCode より小規模（公式 4 社 vs 75+）。ターミナル UI は実用重視 | サブエージェントと Plan モードは標準未搭載。権限ゲートやサンドボックスは標準なし（拡張が必要）。複数クライアント向けバックエンドではなくローカル JSONL 保存。埋め込み Web チャット UI なし | 軽量な埋め込みチャットライブラリではなくフル製品の Monorepo。2.0 のような大型更新でサーバー API の互換性が壊れる場合あり。モジュール/保存先の差し替えは Nexum のポート設計ほど柔軟ではない | クローズドソースで Anthropic モデルに依存。任意の OpenAI 互換やローカルモデルは不可。有料プランまたは API 予算が必要。Runtime はオープンで中立なプロトコルではない |
+| **短所** | Beta 初期（`0.4.0-beta.x`）でエコシステムが小さい。Runtime/Server/CLI は Bun 必須（Node.js サーバー未対応）。Provider カタログは OpenCode より小規模（公式 9 社、50 モデル vs 75+）。ターミナル UI は実用重視 | サブエージェントと Plan モードは標準未搭載。権限ゲートやサンドボックスは標準なし（拡張が必要）。複数クライアント向けバックエンドではなくローカル JSONL 保存。埋め込み Web チャット UI なし | 軽量な埋め込みチャットライブラリではなくフル製品の Monorepo。2.0 のような大型更新でサーバー API の互換性が壊れる場合あり。モジュール/保存先の差し替えは Nexum のポート設計ほど柔軟ではない | クローズドソースで Anthropic モデルに依存。任意の OpenAI 互換やローカルモデルは不可。有料プランまたは API 予算が必要。Runtime はオープンで中立なプロトコルではない |
 | **最適な用途** | 埋め込みチャット UI、バージョン付きプロトコル、差し替え可能な DB、耐久性のある復旧を備えた自社 Web/Desktop/社内 Agent 製品の構築 | 最小限のプロンプトオーバーヘッドで TypeScript から自由に改造できるターミナルハーネスを求める開発者 | 日常のターミナル、IDE、Desktop 開発で使う成熟したモデル非依存の OSS coding Agent | Anthropic Claude を全面的に採用し、最も洗練されたエンタープライズ向け Agent を即日使いたいチーム |
 
 ## なぜ Nexum という名前なのか

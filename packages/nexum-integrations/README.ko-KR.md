@@ -1,6 +1,11 @@
 # Nexum integrations — 환경 능력 어댑터
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · 한국어 · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
 이 README는 Nexum의 환경 능력 어댑터을 설명합니다. 명확한 공개 경계를 유지하며 다른 Nexum Runtime 계층과 조합할 수 있습니다.
+
+내장 모델 카탈로그에는 OpenAI, Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM,
+MiniMax, Mistral, Gemini를 위한 공식 어댑터 9개와 프리셋 50개가 포함됩니다.
+모든 프리셋은 Core의 프로토콜 중립 계약을 재사용하며 인증 정보는 사용자가 제공합니다.
+커스텀 어댑터도 동일한 subpath를 통해 등록할 수 있습니다.
 ## 설치
 
 ```bash

@@ -1,6 +1,11 @@
 # Nexum integrations — 環境能力アダプター
 [English](README.md) · [简体中文](README.zh-CN.md) · 日本語 · [한국어](README.ko-KR.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [繁體中文](README.zh-TW.md)
 この README では Nexum の 環境能力アダプター を説明します。公開境界を明確に保ち、Nexum の他の Runtime 層と組み合わせて利用できます。
+
+組み込みモデルカタログには、OpenAI、Anthropic、DeepSeek、Moonshot/Kimi、Qwen、
+GLM、MiniMax、Mistral、Gemini の 9 公式アダプターと 50 個のプリセットが含まれます。
+すべて Core のプロトコル中立な契約を再利用し、認証情報は利用者が提供します。
+カスタムアダプターも同じ subpath から登録できます。
 ## インストール
 
 ```bash
