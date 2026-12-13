@@ -24,6 +24,7 @@ import {
   type NexumInteractionStore,
   type NexumExecutionStore,
   type NexumModelConfigStore,
+  type NexumModelAdapterRegistry,
   type NexumModelProtocolRegistry,
   type NexumSessionService,
   type NexumSkillInvocationPort,
@@ -123,6 +124,7 @@ import {
   createMcpOAuthProvider,
   createMcpSdkConnector,
   createNexumConfiguredModelPort,
+  createNexumIntegrationAdapterRegistry,
   createNexumIntegrationProtocolRegistry,
   createNexumProtocolProviderCatalog,
 } from "@nexum/integrations"
@@ -202,6 +204,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly compactionKeepRecent?: number
   readonly modelConfig?: NexumModelConfigStore
   readonly modelProtocolRegistry?: NexumModelProtocolRegistry
+  readonly modelAdapterRegistry?: NexumModelAdapterRegistry
   readonly modelSnapshotPort?: NexumModelSnapshotPort
   readonly rolePrompt?: NexumRolePromptStore
   readonly sessions?: NexumSessionService
@@ -292,6 +295,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly mcpRuntime?: NexumMcpRuntime
   readonly persistence: NexumPersistence
   readonly modelSnapshotPort: NexumModelSnapshotPort
+  readonly modelAdapterRegistry: NexumModelAdapterRegistry
   readonly subagentCoordinator: NexumSubagentCoordinator
   readonly subagentRecovery: Promise<readonly NexumSubagentEntry[]>
   readonly web?: NexumWebBindingRegistry
@@ -339,6 +343,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     : rawSessions
   const modelConfig = options.modelConfig ?? persistence.modelConfig
   const modelProtocolRegistry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
+  const modelAdapterRegistry = options.modelAdapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: modelProtocolRegistry })
   const modelSnapshotPort = options.modelSnapshotPort ?? createNexumModelSnapshotPort(modelConfig)
   const rolePrompt = options.rolePrompt ?? (options.rolePromptFile
     ? createFileRolePromptStore({ filePath: options.rolePromptFile })
@@ -535,15 +540,15 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.compactionKeepRecent !== undefined ? { compactionKeepRecent: options.compactionKeepRecent } : {}),
   }
-  const model = options.model ?? createNexumConfiguredModelPort({ config: modelConfig, registry: modelProtocolRegistry })
+  const model = options.model ?? createNexumConfiguredModelPort({ config: modelConfig, registry: modelProtocolRegistry, adapterRegistry: modelAdapterRegistry })
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
-  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry)
+  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry)
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })
   const providerCatalog = options.providerCatalog ?? createNexumProtocolProviderCatalog({ config: modelConfig })
   const loop = options.codingLoop ??
     (options.model
       ? createNexumCodingLoop({ ...loopOptions, model: options.model, attachmentInterpreter })
-      : createNexumConfiguredCodingLoop({ ...loopOptions, modelConfig, modelProtocolRegistry }))
+      : createNexumConfiguredCodingLoop({ ...loopOptions, modelConfig, modelProtocolRegistry, modelAdapterRegistry }))
   const mcpReady = options.mcp
     ? options.mcpReady
       ? options.mcpReady.then(() => tools.refresh())
@@ -627,6 +632,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     sessionSkillRuntime,
     persistence,
     modelSnapshotPort,
+    modelAdapterRegistry,
     ...(mcpReady ? { mcpReady } : {}),
     ...(options.mcpConfigStore ? { mcpConfigStore: options.mcpConfigStore } : {}),
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
