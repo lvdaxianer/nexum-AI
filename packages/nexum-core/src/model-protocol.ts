@@ -24,7 +24,6 @@ export interface NexumModelProtocolOptions {
   readonly modelID?: string
   readonly fetch?: NexumFetch
 }
-
 /**
  * 可复用的模型线协议实现；不包含任何 Provider 专属类型。
  */

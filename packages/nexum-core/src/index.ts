@@ -2576,16 +2576,35 @@ export type {
   NexumModelProtocolOptions,
   NexumModelProtocolRegistry,
 } from "./model-protocol.js"
+export {
+  createNexumModelAdapterRegistry,
+  NexumModelAdapterError,
+} from "./model-adapter.js"
+export type {
+  NexumModelAdapter,
+  NexumModelAdapterErrorCode,
+  NexumModelAdapterOptions,
+  NexumModelAdapterRegistry,
+  NexumModelAdapterRegistryOptions,
+  NexumModelAdapterResolution,
+} from "./model-adapter.js"
 export { NexumModelError } from "./model.js"
 export type {
   NexumAttachmentSummary,
   NexumFetch,
+  NexumModelAdapterID,
   NexumModelCapability,
   NexumModelDescriptor,
   NexumModelErrorCode,
   NexumModelErrorDetails,
+  NexumModelInputModality,
   NexumModelKind,
+  NexumModelModality,
+  NexumModelOutputModality,
+  NexumModelPreset,
+  NexumModelPresetID,
   NexumModelPricing,
+  NexumModelType,
   NexumModelUsage,
   NexumProviderCatalog,
   NexumProviderCatalogPort,
