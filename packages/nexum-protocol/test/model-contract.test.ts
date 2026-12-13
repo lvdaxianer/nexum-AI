@@ -18,16 +18,26 @@ import type {
 test("publishes compatible model kinds and preserves existing capabilities", () => {
   const llmModel = {
     providerID: "provider-a",
+    adapterID: "default",
+    presetID: "default",
     protocol: "chat-completions",
     modelID: "text-model",
     kind: "llm",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
     capabilities: ["text", "streaming"],
   } satisfies NexumProviderModel
   const multimodalModel = {
     providerID: "provider-a",
+    adapterID: "default",
+    presetID: "default",
     protocol: "chat-completions",
     modelID: "vision-model",
     kind: "multimodal",
+    modelType: "multimodal-generation",
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
     capabilities: ["text", "vision"],
   } satisfies NexumProviderModel
 

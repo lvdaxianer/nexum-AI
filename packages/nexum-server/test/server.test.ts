@@ -2420,21 +2420,34 @@ test("stores model configuration without returning its credential", async () => 
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
+      adapterID: "openai-compatible",
+      presetID: "default",
       protocol: "chat-completions",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
       baseUrl: "https://model.example.com/v1",
       model: "coding-model",
       credential: "super-secret-value",
+      adapterConfig: { authorization: "Bearer raw-secret" },
     }),
   })
   const updateBody = (await updateResponse.json()) as { data: Record<string, unknown> }
   expect(updateResponse.status).toBe(200)
   expect(updateBody.data).toEqual({
+    adapterID: "openai-compatible",
+    presetID: "default",
     protocol: "chat-completions",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
     credentialConfigured: true,
   })
   expect(JSON.stringify(updateBody)).not.toContain("super-secret-value")
+  expect(JSON.stringify(updateBody)).not.toContain("raw-secret")
 
   const invalidResponse = await fetch(new URL("/api/nexum/model", server.url), {
     method: "PUT",
@@ -2498,7 +2511,12 @@ test("configures and selects a multimodal model through the experimental registr
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       id: "vision-parser",
+      adapterID: "deepseek",
+      presetID: "vision-parser",
       kind: "multimodal",
+      modelType: "multimodal-generation",
+      inputModalities: ["text", "image"],
+      outputModalities: ["text"],
       protocol: "messages",
       capabilities: ["text", "vision", "streaming"],
       baseUrl: "https://vision.example.com/v1",
@@ -2510,7 +2528,7 @@ test("configures and selects a multimodal model through the experimental registr
   const selected = await fetch(new URL("/api/experimental/nexum/models/vision-parser/default", server.url), { method: "PUT" })
 
   expect(upsert.status).toBe(200)
-  expect(await upsert.json()).toMatchObject({ data: { id: "vision-parser", kind: "multimodal", protocol: "messages", credentialConfigured: true } })
+  expect(await upsert.json()).toMatchObject({ data: { id: "vision-parser", adapterID: "deepseek", presetID: "vision-parser", kind: "multimodal", modelType: "multimodal-generation", inputModalities: ["text", "image"], outputModalities: ["text"], protocol: "messages", credentialConfigured: true } })
   expect(listed.status).toBe(200)
   expect(await listed.json()).toMatchObject({ data: { models: [{ id: "vision-parser", kind: "multimodal" }] } })
   expect(selected.status).toBe(200)

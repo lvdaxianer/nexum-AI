@@ -86,10 +86,15 @@ export interface NexumModelUsage {
 /** Provider 目录中的安全模型描述。 */
 export interface NexumModelDescriptor {
   readonly providerID: string
+  readonly adapterID?: NexumModelAdapterID
+  readonly presetID?: NexumModelPresetID
   readonly protocol: NexumModelProtocolID
   readonly modelID: string
   readonly displayName?: string
   readonly kind?: NexumModelKind
+  readonly modelType?: NexumModelType
+  readonly inputModalities?: readonly NexumModelInputModality[]
+  readonly outputModalities?: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly contextWindow?: number
   readonly maxOutputTokens?: number

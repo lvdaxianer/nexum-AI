@@ -24,8 +24,13 @@ test("serves a safe provider catalog without credentials or raw upstream configu
   expect(response.status).toBe(200)
   expect(body.data.providers[0]?.models[0]).toMatchObject({
     providerID: "openai-compatible",
+    adapterID: "default",
+    presetID: "default",
     protocol: "chat-completions",
     modelID: "coding-model",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
     capabilities: ["text", "streaming", "tool_calling"],
   })
   expect(JSON.stringify(body)).not.toContain("super-secret-value")

@@ -53,10 +53,15 @@ export function createOpenAICompatibleProviderCatalog(
               status: "available",
               models: models.map((model) => ({
                 providerID: options.providerID ?? "openai-compatible",
+                adapterID: model.adapterID,
+                presetID: model.presetID,
                 protocol: model.protocol,
                 modelID: model.id === "default" ? model.model : model.id,
                 displayName: model.model,
                 kind: model.kind,
+                modelType: model.modelType,
+                inputModalities: model.inputModalities,
+                outputModalities: model.outputModalities,
                 capabilities: model.capabilities,
               })),
             },
@@ -114,10 +119,15 @@ function addProtocolModel(
 function toProtocolModel(providerID: string, model: ConfiguredModel) {
   return {
     providerID,
+    adapterID: model.adapterID,
+    presetID: model.presetID,
     protocol: model.protocol,
     modelID: model.id === "default" ? model.model : model.id,
     displayName: model.model,
     kind: model.kind,
+    modelType: model.modelType,
+    inputModalities: model.inputModalities,
+    outputModalities: model.outputModalities,
     capabilities: model.capabilities,
   }
 }

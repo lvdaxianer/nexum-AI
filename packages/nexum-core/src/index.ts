@@ -2581,6 +2581,8 @@ export type {
   NexumModelConfig,
   NexumModelConfigErrorCode,
   NexumModelConfigInput,
+  NexumModelDefinition,
+  NexumModelDefinitionInput,
   NexumModelConfigStore,
 } from "./model-config.js"
 export {

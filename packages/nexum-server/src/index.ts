@@ -44,9 +44,14 @@ import {
   type NexumCodingLoop,
   type NexumExecutionStore,
   type NexumModelConfigStore,
+  type NexumModelConfig,
+  type NexumModelDefinition,
+  type NexumModelInputModality,
+  type NexumModelOutputModality,
   type NexumModelProtocolRegistry,
   type NexumModelSnapshotPort,
   type NexumModelCapability,
+  type NexumModelType,
   type NexumPermissionBroker,
   type NexumPermissionPolicyStore,
   type NexumQuestionPort,
@@ -4644,11 +4649,47 @@ function deleteSessionError(error: unknown, traceId: string): Response {
 }
 
 /** 返回当前模型配置的安全视图。 */
+function publicModelConfig(config: NexumModelConfig | undefined) {
+  if (!config) return null
+  return {
+    adapterID: safeCatalogText(config.adapterID, "default"),
+    presetID: safeCatalogText(config.presetID, "default"),
+    protocol: safeCatalogText(config.protocol, "unknown-protocol"),
+    modelType: isModelType(config.modelType) ? config.modelType : "text-generation" as const,
+    inputModalities: config.inputModalities.filter(isModelInputModality),
+    outputModalities: config.outputModalities.filter(isModelOutputModality),
+    capabilities: config.capabilities.filter(isModelCapability),
+    baseUrl: safeCatalogText(config.baseUrl, ""),
+    model: safeCatalogText(config.model, "unknown-model"),
+    credentialConfigured: config.credentialConfigured === true,
+    ...(typeof config.credentialRef === "string" ? { credentialRef: safeCatalogText(config.credentialRef, "") } : {}),
+  }
+}
+
+/** 返回注册表模型的安全视图；未知字段和凭据值永远不会进入 HTTP 响应。 */
+function publicModelDefinition(definition: NexumModelDefinition) {
+  return {
+    id: safeCatalogText(definition.id, "unknown-model"),
+    adapterID: safeCatalogText(definition.adapterID, "default"),
+    presetID: safeCatalogText(definition.presetID, "default"),
+    kind: definition.kind === "multimodal" ? "multimodal" as const : "llm" as const,
+    modelType: isModelType(definition.modelType) ? definition.modelType : "text-generation" as const,
+    inputModalities: definition.inputModalities.filter(isModelInputModality),
+    outputModalities: definition.outputModalities.filter(isModelOutputModality),
+    capabilities: definition.capabilities.filter(isModelCapability),
+    protocol: safeCatalogText(definition.protocol, "unknown-protocol"),
+    baseUrl: safeCatalogText(definition.baseUrl, ""),
+    model: safeCatalogText(definition.model, "unknown-model"),
+    credentialConfigured: definition.credentialConfigured === true,
+    ...(typeof definition.credentialRef === "string" ? { credentialRef: safeCatalogText(definition.credentialRef, "") } : {}),
+  }
+}
+
 async function getModelConfig(modelConfigStore: NexumModelConfigStore | undefined, traceId: string): Promise<Response> {
   if (!modelConfigStore) {
     return errorResponse(503, "NEXUM_MODEL_CONFIG_NOT_CONFIGURED", "Nexum Model Config 尚未配置", traceId)
   }
-  return jsonResponse({ data: (await modelConfigStore.get()) ?? null }, traceId)
+  return jsonResponse({ data: publicModelConfig(await modelConfigStore.get()) }, traceId)
 }
 
 /** 返回注册表中的多模型安全配置。 */
@@ -4656,7 +4697,7 @@ async function listModelDefinitions(modelConfigStore: NexumModelConfigStore | un
   if (!modelConfigStore) {
     return errorResponse(503, "NEXUM_MODEL_CONFIG_NOT_CONFIGURED", "Nexum Model Config 尚未配置", traceId)
   }
-  return jsonResponse({ data: { models: await modelConfigStore.list() } }, traceId)
+  return jsonResponse({ data: { models: (await modelConfigStore.list()).map(publicModelDefinition) } }, traceId)
 }
 
 /** 新增或更新一个模型注册表条目。 */
@@ -4681,6 +4722,11 @@ async function upsertModelDefinition(
   if (
     typeof payload.baseUrl !== "string" ||
     typeof payload.model !== "string" ||
+    (payload.adapterID !== undefined && typeof payload.adapterID !== "string") ||
+    (payload.presetID !== undefined && typeof payload.presetID !== "string") ||
+    (payload.modelType !== undefined && !isModelType(payload.modelType)) ||
+    (payload.inputModalities !== undefined && !isModelModalities(payload.inputModalities)) ||
+    (payload.outputModalities !== undefined && !isModelModalities(payload.outputModalities)) ||
     (payload.protocol !== undefined && typeof payload.protocol !== "string") ||
     (payload.credential !== undefined && typeof payload.credential !== "string") ||
     (payload.credentialRef !== undefined && typeof payload.credentialRef !== "string")
@@ -4689,16 +4735,21 @@ async function upsertModelDefinition(
   }
   try {
     return jsonResponse({
-      data: await modelConfigStore.upsert({
+      data: publicModelDefinition(await modelConfigStore.upsert({
         id: payload.id,
+        ...(payload.adapterID !== undefined ? { adapterID: payload.adapterID } : {}),
+        ...(payload.presetID !== undefined ? { presetID: payload.presetID } : {}),
         kind: payload.kind,
+        ...(payload.modelType !== undefined ? { modelType: payload.modelType } : {}),
+        ...(payload.inputModalities !== undefined ? { inputModalities: payload.inputModalities } : {}),
+        ...(payload.outputModalities !== undefined ? { outputModalities: payload.outputModalities } : {}),
         capabilities: payload.capabilities,
         ...(payload.protocol !== undefined ? { protocol: payload.protocol } : {}),
         baseUrl: payload.baseUrl,
         model: payload.model,
         ...(payload.credential !== undefined ? { credential: payload.credential } : {}),
         ...(payload.credentialRef !== undefined ? { credentialRef: payload.credentialRef } : {}),
-      }),
+      })),
     }, traceId)
   } catch (error) {
     return modelConfigErrorResponse(error, traceId)
@@ -4715,7 +4766,7 @@ async function setDefaultModel(
     return errorResponse(503, "NEXUM_MODEL_CONFIG_NOT_CONFIGURED", "Nexum Model Config 尚未配置", traceId)
   }
   try {
-    return jsonResponse({ data: await modelConfigStore.setDefault(modelID) }, traceId)
+    return jsonResponse({ data: publicModelDefinition(await modelConfigStore.setDefault(modelID)) }, traceId)
   } catch (error) {
     return modelConfigErrorResponse(error, traceId)
   }
@@ -4726,6 +4777,8 @@ function modelConfigErrorResponse(error: unknown, traceId: string): Response {
     const messages: Record<string, string> = {
       invalid_id: "模型 ID 无效",
       invalid_kind: "模型类型无效",
+      invalid_model_type: "模型生成类型无效",
+      invalid_modalities: "模型输入输出模态无效",
       invalid_capabilities: "模型能力无效",
       invalid_url: "模型 Base URL 无效",
       invalid_model: "模型名称无效",
@@ -4744,6 +4797,22 @@ function modelConfigErrorResponse(error: unknown, traceId: string): Response {
 
 function isModelCapability(value: unknown): value is NexumModelCapability {
   return value === "text" || value === "reasoning" || value === "tool_calling" || value === "vision" || value === "streaming"
+}
+
+function isModelType(value: unknown): value is NexumModelType {
+  return value === "text-generation" || value === "multimodal-generation"
+}
+
+function isModelInputModality(value: unknown): value is NexumModelInputModality {
+  return value === "text" || value === "image" || value === "audio" || value === "file"
+}
+
+function isModelOutputModality(value: unknown): value is NexumModelOutputModality {
+  return isModelInputModality(value)
+}
+
+function isModelModalities(value: unknown): value is readonly NexumModelInputModality[] {
+  return Array.isArray(value) && value.every(isModelInputModality)
 }
 
 /** 返回只含白名单字段的 Provider/model 目录；适配器失败不影响模型 Prompt。 */
@@ -4768,10 +4837,15 @@ function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogP
       status: provider.status === "unavailable" ? "unavailable" as const : "available" as const,
       models: provider.models.map((model) => ({
         providerID: safeCatalogText(model.providerID, "unknown-provider"),
+        adapterID: safeCatalogText(model.adapterID, "default"),
+        presetID: safeCatalogText(model.presetID, "default"),
         protocol: safeCatalogText(model.protocol, "unknown-protocol"),
         modelID: safeCatalogText(model.modelID, "unknown-model"),
         ...(model.displayName ? { displayName: safeCatalogText(model.displayName, "Unknown model") } : {}),
         ...(model.kind === "llm" || model.kind === "multimodal" ? { kind: model.kind } : {}),
+        modelType: isModelType(model.modelType) ? model.modelType : model.kind === "multimodal" ? "multimodal-generation" as const : "text-generation" as const,
+        inputModalities: (model.inputModalities ?? (model.kind === "multimodal" ? ["text", "image"] : ["text"])).filter(isModelInputModality),
+        outputModalities: (model.outputModalities ?? ["text"]).filter(isModelOutputModality),
         capabilities: model.capabilities.filter((capability) => capabilities.has(capability)),
         ...(boundedCatalogNumber(model.contextWindow) !== undefined
           ? { contextWindow: boundedCatalogNumber(model.contextWindow) }
@@ -4840,7 +4914,13 @@ async function updateModelConfig(
   const payload = await readJsonRequest(request)
   if (
     !isRecord(payload) ||
+    (payload.adapterID !== undefined && typeof payload.adapterID !== "string") ||
+    (payload.presetID !== undefined && typeof payload.presetID !== "string") ||
     (payload.protocol !== undefined && typeof payload.protocol !== "string") ||
+    (payload.modelType !== undefined && !isModelType(payload.modelType)) ||
+    (payload.inputModalities !== undefined && !isModelModalities(payload.inputModalities)) ||
+    (payload.outputModalities !== undefined && !isModelModalities(payload.outputModalities)) ||
+    (payload.capabilities !== undefined && (!Array.isArray(payload.capabilities) || !payload.capabilities.every(isModelCapability))) ||
     typeof payload.baseUrl !== "string" ||
     typeof payload.model !== "string" ||
     (payload.credential !== undefined && typeof payload.credential !== "string") ||
@@ -4853,11 +4933,17 @@ async function updateModelConfig(
     const config = await modelConfigStore.update({
       baseUrl: payload.baseUrl,
       model: payload.model,
+      ...(payload.adapterID !== undefined ? { adapterID: payload.adapterID } : {}),
+      ...(payload.presetID !== undefined ? { presetID: payload.presetID } : {}),
       ...(payload.protocol !== undefined ? { protocol: payload.protocol } : {}),
+      ...(payload.modelType !== undefined ? { modelType: payload.modelType } : {}),
+      ...(payload.inputModalities !== undefined ? { inputModalities: payload.inputModalities } : {}),
+      ...(payload.outputModalities !== undefined ? { outputModalities: payload.outputModalities } : {}),
+      ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
       ...(payload.credential !== undefined ? { credential: payload.credential } : {}),
       ...(payload.credentialRef !== undefined ? { credentialRef: payload.credentialRef } : {}),
     })
-    return jsonResponse({ data: config }, traceId)
+    return jsonResponse({ data: publicModelConfig(config) }, traceId)
   } catch (error) {
     return modelConfigErrorResponse(error, traceId)
   }
