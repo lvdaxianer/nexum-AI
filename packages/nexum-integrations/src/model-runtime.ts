@@ -84,7 +84,6 @@ export function createNexumIntegrationProtocolRegistry(
  * @date 2026-12-13
  */
 export function createNexumConfiguredModelPort(options: NexumConfiguredModelPortOptions): ModelPort {
-  const adapterRegistry = options.adapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: options.registry })
   return {
     async *prompt(input) {
       const modelID = options.modelID ?? input.modelSnapshot?.modelID
@@ -92,6 +91,8 @@ export function createNexumConfiguredModelPort(options: NexumConfiguredModelPort
       const config = definition ?? await options.config.get()
       if (!config) throw new NexumModelError("not_configured", "模型尚未配置")
       const preset = createConfiguredPreset(definition, config)
+      options.registry.resolve(preset.protocol)
+      const adapterRegistry = options.adapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: options.registry })
       const resolution = adapterRegistry.resolveFor(preset)
       const model = resolution.adapter.createModelPort({
         config: options.config,
