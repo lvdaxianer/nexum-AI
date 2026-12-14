@@ -7,7 +7,7 @@
 
 ### Requirement: Runtime lifecycle SHALL distinguish recoverable and terminal states
 
-Core SHALL 产生模型 Attempt、重试、取消、超时、断开、完成和失败的运行事实；Protocol SHALL 保持这些事实的身份、顺序和安全数据；Application SHALL 只把最终 terminal settled 作为一次运行的终结信号。一次运行的 canonical 事件顺序 SHALL 为 `session.started`、`run.started`、工具生命周期事件、`run.completed`/`run.failed`/`run.cancelled`/`run.timeout` 和 `session.completed`。
+Core SHALL 产生模型 Attempt、重试、取消、超时、断开、完成和失败的运行事实；Protocol SHALL 保持这些事实的身份、顺序和安全数据；Application SHALL 只把最终 terminal settled 作为一次运行的终结信号。一次运行的 canonical 事件顺序 SHALL 为 `session.started`、`run.started`、工具生命周期事件、`run.completed`/`run.failed`/`run.cancelled`/`run.timeout` 和 `session.completed`。模型流 EOF、超时和取消 SHALL 触发对应终态，并释放活动执行记录。
 
 #### Scenario: Retry remains active
 
@@ -28,6 +28,11 @@ Core SHALL 产生模型 Attempt、重试、取消、超时、断开、完成和�
 
 - **WHEN** run 超过整体截止时间
 - **THEN** Protocol SHALL 发布 `run.timeout`，公共错误码为 `NEXUM_RUN_TIMEOUT`，不得仅发布普通 `run.failed`
+
+#### Scenario: Cancelled stream settles the execution
+
+- **WHEN** 用户取消仍在等待模型流的 Session
+- **THEN** Runtime SHALL 结束上游请求、发布 `run.cancelled` 和 `run.settled`，并将执行记录标记为 cancelled
 
 ### Requirement: Continue SHALL reuse the existing conversation context
 
