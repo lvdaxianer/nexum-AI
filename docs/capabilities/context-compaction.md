@@ -12,15 +12,15 @@ For a model with a verified context window:
 outputReserve = maxOutputTokens when valid and smaller than contextWindow
                 otherwise floor(contextWindow × 20%)
 effectiveContext = contextWindow - outputReserve
-threshold = min(effectiveContext, max(3000, floor(effectiveContext × 60%)))
+threshold = min(effectiveContext, max(8000, floor(effectiveContext × 80%)))
 ```
 
 Examples:
 
-- `contextWindow = 16,000` → threshold `7,680`
-- `contextWindow = 32,000`, `maxOutputTokens = 4,000` → threshold `16,800`
+- `contextWindow = 16,000` → threshold `10,240`
+- `contextWindow = 32,000`, `maxOutputTokens = 4,000` → threshold `22,400`
 
-If the adapter does not provide a valid context window, Nexum uses the safe fallback threshold of `3,000` tokens. This fallback is a policy value, not a claim about the provider's real tokenizer or context limit.
+If the adapter does not provide a valid context window, Nexum uses the safe fallback threshold of `8,000` tokens. This fallback is a policy value, not a claim about the provider's real tokenizer or context limit.
 
 ## What is counted
 
@@ -52,4 +52,4 @@ Surfaces should reuse their existing thinking/progress indicator while compactio
 
 ## Compatibility
 
-Older Session snapshots may not contain capacity metadata. They continue to work with the `3,000`-token fallback and the same local estimator. Adding a tokenizer package or provider API is not required to adopt this policy.
+Older Session snapshots may not contain capacity metadata. They continue to work with the `8,000`-token fallback and the same local estimator. Adding a tokenizer package or provider API is not required to adopt this policy.

@@ -10,12 +10,15 @@ import {
 } from "../src/model-config.ts"
 import { NexumModelConfigError } from "@nexum/core"
 
+const CUSTOM_MODEL_CAPACITY = { contextWindow: 128_000, maxOutputTokens: 32_000 }
+
 test("stores one safe OpenAI-compatible model configuration", async () => {
   const store = createNexumModelConfigStore()
 
   const saved = await store.update({
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credential: "super-secret-value",
   })
 
@@ -29,6 +32,7 @@ test("stores one safe OpenAI-compatible model configuration", async () => {
     capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credentialConfigured: true,
   })
   expect(JSON.stringify(saved)).not.toContain("super-secret-value")
@@ -53,13 +57,14 @@ test("rejects invalid updates and preserves the last valid configuration", async
   const valid = await store.update({
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credentialRef: "MODEL_API_KEY",
   })
 
-  await expect(store.update({ baseUrl: "not-a-url", model: "next-model" })).rejects.toBeInstanceOf(
+  await expect(store.update({ baseUrl: "not-a-url", model: "next-model", ...CUSTOM_MODEL_CAPACITY })).rejects.toBeInstanceOf(
     NexumModelConfigError,
   )
-  await expect(store.update({ baseUrl: "https://model.example.com/v1", model: "   " })).rejects.toMatchObject({
+  await expect(store.update({ baseUrl: "https://model.example.com/v1", model: "   ", ...CUSTOM_MODEL_CAPACITY })).rejects.toMatchObject({
     code: "invalid_model",
   })
   expect(await store.get()).toEqual(valid)
@@ -71,6 +76,7 @@ test("allows an anonymous model endpoint", async () => {
   await expect(store.update({
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
+    ...CUSTOM_MODEL_CAPACITY,
   })).resolves.toEqual({
     adapterID: "default",
     presetID: "default",
@@ -81,6 +87,7 @@ test("allows an anonymous model endpoint", async () => {
     capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credentialConfigured: false,
   })
 })
@@ -93,6 +100,7 @@ test("restores a file-backed model configuration after the store is recreated", 
     const saved = await firstStore.update({
       baseUrl: "https://model.example.com/v1",
       model: "coding-model",
+      ...CUSTOM_MODEL_CAPACITY,
       credential: "super-secret-value",
     })
 
@@ -112,6 +120,7 @@ test("registers multiple model kinds without exposing credentials", async () => 
     capabilities: ["text", "vision"],
     baseUrl: "https://vision.example.com/v1",
     model: "vision-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credential: "vision-secret",
   })
   await store.upsert({
@@ -120,6 +129,7 @@ test("registers multiple model kinds without exposing credentials", async () => 
     capabilities: ["text", "tool_calling"],
     baseUrl: "https://coding.example.com/v1",
     model: "coding-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credentialRef: "CODING_API_KEY",
   })
 
@@ -136,6 +146,7 @@ test("registers multiple model kinds without exposing credentials", async () => 
       protocol: "chat-completions",
       baseUrl: "https://vision.example.com/v1",
       model: "vision-model",
+      ...CUSTOM_MODEL_CAPACITY,
       credentialConfigured: true,
     },
     {
@@ -150,6 +161,7 @@ test("registers multiple model kinds without exposing credentials", async () => 
       protocol: "chat-completions",
       baseUrl: "https://coding.example.com/v1",
       model: "coding-model",
+      ...CUSTOM_MODEL_CAPACITY,
       credentialConfigured: true,
       credentialRef: "CODING_API_KEY",
     },
@@ -189,6 +201,7 @@ test("reads v1 file configuration and writes the v2 registry envelope", async ()
     await store.update({
       baseUrl: "https://next.example.com/v1",
       model: "next-model",
+      ...CUSTOM_MODEL_CAPACITY,
       credential: "next-secret",
     })
 
@@ -220,6 +233,7 @@ test("serializes concurrent file registry writes without losing models", async (
       capabilities: ["text"],
       baseUrl: "https://model.example.com/v1",
       model: `${id}-model`,
+      ...CUSTOM_MODEL_CAPACITY,
       credential: `${id}-secret`,
     })))
     expect((await store.list()).map((model) => model.id)).toEqual(["one", "two", "three"])
@@ -233,6 +247,7 @@ test("persists an explicit model protocol and defaults legacy input to Chat Comp
   await store.update({
     baseUrl: "https://messages.example.com",
     model: "reasoning-model",
+    ...CUSTOM_MODEL_CAPACITY,
     protocol: "messages",
   })
 
@@ -240,7 +255,7 @@ test("persists an explicit model protocol and defaults legacy input to Chat Comp
   expect(await store.list()).toMatchObject([{ protocol: "messages" }])
 
   const legacy = createNexumModelConfigStore()
-  await legacy.update({ baseUrl: "https://legacy.example.com", model: "legacy-model" })
+  await legacy.update({ baseUrl: "https://legacy.example.com", model: "legacy-model", ...CUSTOM_MODEL_CAPACITY })
   expect(await legacy.get()).toMatchObject({ protocol: "chat-completions" })
 })
 
@@ -259,6 +274,7 @@ test("persists adapter preset and typed modality metadata without credentials", 
     protocol: "chat-completions",
     baseUrl: "https://api.deepseek.example/v1",
     model: "deepseek-chat",
+    ...CUSTOM_MODEL_CAPACITY,
     credential: "deepseek-secret",
   })
 
@@ -286,6 +302,7 @@ test("round trips explicit adapter metadata without replacing a preset override"
     capabilities: ["text", "vision"] as const,
     baseUrl: "https://custom.example.com/v1",
     model: "custom-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credential: "custom-secret",
   }
 
@@ -301,6 +318,7 @@ test("round trips explicit adapter metadata without replacing a preset override"
     capabilities: ["text", "vision"],
     baseUrl: "https://custom.example.com/v1",
     model: "custom-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credentialConfigured: true,
   })
   expect(JSON.stringify(await store.get())).not.toContain("custom-secret")
@@ -313,10 +331,38 @@ test("safe model config serialization excludes credential values", () => {
     capabilities: ["text"],
     baseUrl: "https://safe.example.com/v1",
     model: "safe-model",
+    ...CUSTOM_MODEL_CAPACITY,
     credential: "serialization-secret",
   })
 
   const serialized = serializeNexumModelConfigState({ defaultModelID: model.id, models: [model] })
   expect(JSON.stringify(serialized)).not.toContain("serialization-secret")
   expect(serialized.models[0]).not.toHaveProperty("credential")
+})
+
+test("round trips model capacity metadata and rejects invalid supplied capacity", async () => {
+  const store = createNexumModelConfigStore()
+
+  await expect(store.upsert({
+    id: "invalid-capacity",
+    kind: "llm",
+    capabilities: ["text"],
+    baseUrl: "https://model.example.com/v1",
+    model: "coding-model",
+    contextWindow: 16_000,
+    maxOutputTokens: 16_001,
+  })).rejects.toMatchObject({ code: "invalid_capacity" })
+
+  const saved = await store.upsert({
+    id: "capacity-model",
+    kind: "llm",
+    capabilities: ["text"],
+    baseUrl: "https://model.example.com/v1",
+    model: "coding-model",
+    contextWindow: 128_000,
+    maxOutputTokens: 32_000,
+  })
+
+  expect(saved).toMatchObject({ contextWindow: 128_000, maxOutputTokens: 32_000 })
+  expect(await store.getById("capacity-model")).toMatchObject({ contextWindow: 128_000, maxOutputTokens: 32_000 })
 })

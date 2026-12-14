@@ -152,6 +152,8 @@ interface MessagesConfig {
   readonly protocol?: string
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
 }
 
 async function resolveMessagesConfig(options: MessagesModelPortOptions, input: ModelPrompt): Promise<MessagesConfig> {
@@ -273,6 +275,8 @@ function currentConfigDigest(config: MessagesConfig): string {
     capabilities: [...(config.capabilities ?? [])].sort(),
     baseUrl: config.baseUrl,
     model: config.model,
+    contextWindow: config.contextWindow,
+    maxOutputTokens: config.maxOutputTokens,
   })).digest("hex")
 }
 

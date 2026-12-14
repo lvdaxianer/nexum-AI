@@ -29,10 +29,14 @@ type SkillSummary = NexumSkill
 type ModelField =
   | "baseUrl"
   | "model"
+  | "contextWindow"
+  | "maxOutputTokens"
   | "credential"
   | "multimodalID"
   | "multimodalBaseUrl"
   | "multimodalModel"
+  | "multimodalContextWindow"
+  | "multimodalMaxOutputTokens"
   | "multimodalCredential"
 type ModelFieldErrors = Partial<Record<ModelField, string>>
 type ActionState = "idle" | "pending" | "success" | "error"
@@ -70,6 +74,13 @@ function modelMetadata(modelType: "text-generation" | "multimodal-generation", p
   }
 }
 
+/**
+ * 判断表单文本是否为 JavaScript 安全范围内的正整数。
+ */
+function isPositiveIntegerText(value: string): boolean {
+  return /^\d+$/.test(value.trim()) && Number(value) > 0 && Number.isSafeInteger(Number(value))
+}
+
 export type NexumSurfacesProps = {
   /** 宿主注入的 Nexum Server API 基地址；未提供时使用构建配置或当前页面默认地址。 */
   readonly apiBaseUrl?: string
@@ -80,6 +91,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const client = Nexum.make({ baseUrl: apiBaseUrl })
   const [baseUrl, setBaseUrl] = createSignal("")
   const [model, setModel] = createSignal("")
+  const [contextWindow, setContextWindow] = createSignal("")
+  const [maxOutputTokens, setMaxOutputTokens] = createSignal("")
   const [modelSource, setModelSource] = createSignal<"preset" | "custom">("custom")
   const [adapterID, setAdapterID] = createSignal("default")
   const [presetID, setPresetID] = createSignal("default")
@@ -91,6 +104,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const [multimodalID, setMultimodalID] = createSignal("vision-parser")
   const [multimodalBaseUrl, setMultimodalBaseUrl] = createSignal("")
   const [multimodalModel, setMultimodalModel] = createSignal("")
+  const [multimodalContextWindow, setMultimodalContextWindow] = createSignal("")
+  const [multimodalMaxOutputTokens, setMultimodalMaxOutputTokens] = createSignal("")
   const [multimodalSource, setMultimodalSource] = createSignal<"preset" | "custom">("custom")
   const [multimodalAdapterID, setMultimodalAdapterID] = createSignal("default")
   const [multimodalPresetID, setMultimodalPresetID] = createSignal("default")
@@ -219,6 +234,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     if (active?.data) {
       setBaseUrl(active.data.baseUrl)
       setModel(active.data.model)
+      setContextWindow(active.data.contextWindow?.toString() ?? "")
+      setMaxOutputTokens(active.data.maxOutputTokens?.toString() ?? "")
       const activePreset = findOfficialPreset(active.data.adapterID, active.data.presetID)
       setModelSource(activePreset ? "preset" : "custom")
       setAdapterID(active.data.adapterID)
@@ -298,6 +315,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       setMultimodalID(vision.id)
       setMultimodalBaseUrl(vision.baseUrl)
       setMultimodalModel(vision.model)
+      setMultimodalContextWindow(vision.contextWindow?.toString() ?? "")
+      setMultimodalMaxOutputTokens(vision.maxOutputTokens?.toString() ?? "")
       const visionPreset = findOfficialPreset(vision.adapterID, vision.presetID)
       setMultimodalSource(visionPreset ? "preset" : "custom")
       setMultimodalAdapterID(vision.adapterID)
@@ -324,6 +343,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     setModelType(selected.preset.modelType)
     setBaseUrl(selected.preset.baseUrl)
     setModel(selected.preset.model)
+    setContextWindow(selected.preset.contextWindow?.toString() ?? "")
+    setMaxOutputTokens(selected.preset.maxOutputTokens?.toString() ?? "")
     markModelEdited("model")
   }
 
@@ -334,6 +355,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       setPresetID("default")
       setProtocol("chat-completions")
       setModelType("text-generation")
+      setContextWindow("")
+      setMaxOutputTokens("")
       markModelEdited("model")
       return
     }
@@ -354,6 +377,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     setMultimodalID(selected.preset.id)
     setMultimodalBaseUrl(selected.preset.baseUrl)
     setMultimodalModel(selected.preset.model)
+    setMultimodalContextWindow(selected.preset.contextWindow?.toString() ?? "")
+    setMultimodalMaxOutputTokens(selected.preset.maxOutputTokens?.toString() ?? "")
     markModelEdited("multimodalModel")
   }
 
@@ -364,6 +389,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       setMultimodalPresetID("default")
       setMultimodalProtocol("chat-completions")
       setMultimodalModelType("multimodal-generation")
+      setMultimodalContextWindow("")
+      setMultimodalMaxOutputTokens("")
       markModelEdited("multimodalModel")
       return
     }
@@ -388,6 +415,15 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       errors.baseUrl = candidate ? "请输入有效的 HTTP 或 HTTPS 服务地址" : "请输入模型服务地址"
     }
     if (!model().trim()) errors.model = "请输入模型名称"
+    if (modelSource() === "custom") {
+      const context = Number(contextWindow().trim())
+      const output = Number(maxOutputTokens().trim())
+      if (!isPositiveIntegerText(contextWindow())) errors.contextWindow = "请输入正整数的总上下文 token 数"
+      if (!isPositiveIntegerText(maxOutputTokens())) errors.maxOutputTokens = "请输入正整数的最大输出 token 数"
+      if (isPositiveIntegerText(contextWindow()) && isPositiveIntegerText(maxOutputTokens()) && output > context) {
+        errors.maxOutputTokens = "最大输出 token 数不得超过总上下文 token 数"
+      }
+    }
     if (credential().trim() && credentialRef().trim()) errors.credential = "凭据引用和凭据值只能填写一个"
     return errors
   }
@@ -404,6 +440,15 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       errors.multimodalBaseUrl = candidate ? "请输入有效的 HTTP 或 HTTPS 图片解析服务地址" : "请输入图片解析服务地址"
     }
     if (!multimodalModel().trim()) errors.multimodalModel = "请输入图片解析模型名称"
+    if (multimodalSource() === "custom") {
+      const context = Number(multimodalContextWindow().trim())
+      const output = Number(multimodalMaxOutputTokens().trim())
+      if (!isPositiveIntegerText(multimodalContextWindow())) errors.multimodalContextWindow = "请输入正整数的总上下文 token 数"
+      if (!isPositiveIntegerText(multimodalMaxOutputTokens())) errors.multimodalMaxOutputTokens = "请输入正整数的最大输出 token 数"
+      if (isPositiveIntegerText(multimodalContextWindow()) && isPositiveIntegerText(multimodalMaxOutputTokens()) && output > context) {
+        errors.multimodalMaxOutputTokens = "最大输出 token 数不得超过总上下文 token 数"
+      }
+    }
     if (multimodalCredential().trim() && multimodalCredentialRef().trim()) {
       errors.multimodalCredential = "凭据引用和凭据值只能填写一个"
     }
@@ -466,6 +511,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     const next: ModelFieldErrors = {}
     if (message.includes("Base URL") || message.includes("服务地址")) next.baseUrl = message
     else if (message.includes("模型名称")) next.model = message
+    else if (message.includes("上下文")) next.contextWindow = message
+    else if (message.includes("最大输出")) next.maxOutputTokens = message
     else if (message.includes("credential") || message.includes("凭据")) next.credential = message
     setModelErrors(next)
   }
@@ -482,7 +529,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       setModelSaveState("error")
       setModelSaveMessage("请先修正标记的配置项")
       setNotice("模型配置未提交，请先修正输入")
-      focusField(errors.baseUrl ? "model-base-url" : errors.model ? "model-name" : "model-credential")
+      focusField(errors.baseUrl ? "model-base-url" : errors.model ? "model-name" : errors.contextWindow ? "model-context-window" : errors.maxOutputTokens ? "model-max-output-tokens" : "model-credential")
       return false
     }
     return true
@@ -523,6 +570,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       ...metadata,
       baseUrl: baseUrl().trim(),
       model: model().trim(),
+      ...(contextWindow().trim() ? { contextWindow: Number(contextWindow()) } : {}),
+      ...(maxOutputTokens().trim() ? { maxOutputTokens: Number(maxOutputTokens()) } : {}),
       credential: credential().trim() || undefined,
       credentialRef: credentialRef().trim() || undefined,
     })
@@ -550,7 +599,11 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
             ? "multimodal-base-url"
             : errors.multimodalModel
               ? "multimodal-model-name"
-              : "multimodal-credential",
+              : errors.multimodalContextWindow
+                ? "multimodal-context-window"
+                : errors.multimodalMaxOutputTokens
+                  ? "multimodal-max-output-tokens"
+                  : "multimodal-credential",
       )
       return
     }
@@ -572,6 +625,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
         ...metadata,
         baseUrl: multimodalBaseUrl().trim(),
         model: multimodalModel().trim(),
+        ...(multimodalContextWindow().trim() ? { contextWindow: Number(multimodalContextWindow()) } : {}),
+        ...(multimodalMaxOutputTokens().trim() ? { maxOutputTokens: Number(multimodalMaxOutputTokens()) } : {}),
         ...(multimodalCredential().trim() ? { credential: multimodalCredential().trim() } : {}),
         ...(multimodalCredentialRef().trim() ? { credentialRef: multimodalCredentialRef().trim() } : {}),
       })
@@ -1851,6 +1906,40 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 placeholder="coding-model"
               />
             </div>
+            <div class={`form-field ${modelErrors().contextWindow ? "field-invalid" : ""}`}>
+              <span>总上下文长度 <span class="required-mark">{modelSource() === "custom" ? "必填" : "官方"}</span></span>
+              <ModelTextField
+                id="model-context-window"
+                ariaLabel="总上下文长度"
+                type="number"
+                value={contextWindow()}
+                readOnly={modelSource() === "preset"}
+                invalid={Boolean(modelErrors().contextWindow)}
+                error={modelErrors().contextWindow}
+                onChange={(value) => {
+                  setContextWindow(value)
+                  markModelEdited("contextWindow")
+                }}
+                placeholder="例如 128000"
+              />
+            </div>
+            <div class={`form-field ${modelErrors().maxOutputTokens ? "field-invalid" : ""}`}>
+              <span>最大输出 token <span class="required-mark">{modelSource() === "custom" ? "必填" : "官方可选"}</span></span>
+              <ModelTextField
+                id="model-max-output-tokens"
+                ariaLabel="最大输出 token 数"
+                type="number"
+                value={maxOutputTokens()}
+                readOnly={modelSource() === "preset"}
+                invalid={Boolean(modelErrors().maxOutputTokens)}
+                error={modelErrors().maxOutputTokens}
+                onChange={(value) => {
+                  setMaxOutputTokens(value)
+                  markModelEdited("maxOutputTokens")
+                }}
+                placeholder="例如 32768"
+              />
+            </div>
             <div class={`form-field ${modelErrors().credential ? "field-invalid" : ""}`}>
               <span>凭据引用 <span class="label-note">可选</span></span>
               <ModelTextField
@@ -2037,6 +2126,40 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                     markModelEdited("multimodalModel")
                   }}
                   placeholder="vision-model"
+                />
+              </div>
+              <div class={`form-field ${modelErrors().multimodalContextWindow ? "field-invalid" : ""}`}>
+                <span>图片模型总上下文长度 <span class="required-mark">{multimodalSource() === "custom" ? "必填" : "官方"}</span></span>
+                <ModelTextField
+                  id="multimodal-context-window"
+                  ariaLabel="图片模型总上下文长度"
+                  type="number"
+                  value={multimodalContextWindow()}
+                  readOnly={multimodalSource() === "preset"}
+                  invalid={Boolean(modelErrors().multimodalContextWindow)}
+                  error={modelErrors().multimodalContextWindow}
+                  onChange={(value) => {
+                    setMultimodalContextWindow(value)
+                    markModelEdited("multimodalContextWindow")
+                  }}
+                  placeholder="例如 128000"
+                />
+              </div>
+              <div class={`form-field ${modelErrors().multimodalMaxOutputTokens ? "field-invalid" : ""}`}>
+                <span>图片模型最大输出 token <span class="required-mark">{multimodalSource() === "custom" ? "必填" : "官方可选"}</span></span>
+                <ModelTextField
+                  id="multimodal-max-output-tokens"
+                  ariaLabel="图片模型最大输出 token 数"
+                  type="number"
+                  value={multimodalMaxOutputTokens()}
+                  readOnly={multimodalSource() === "preset"}
+                  invalid={Boolean(modelErrors().multimodalMaxOutputTokens)}
+                  error={modelErrors().multimodalMaxOutputTokens}
+                  onChange={(value) => {
+                    setMultimodalMaxOutputTokens(value)
+                    markModelEdited("multimodalMaxOutputTokens")
+                  }}
+                  placeholder="例如 32768"
                 />
               </div>
               <div class={`form-field ${modelErrors().multimodalCredential ? "field-invalid" : ""}`}>

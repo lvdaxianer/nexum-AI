@@ -17,6 +17,7 @@ import {
   NEXUM_MODEL_MODALITIES,
   NEXUM_MODEL_TYPES,
   NexumModelConfigError,
+  validateNexumModelCapacity,
 } from "@nexum/core"
 import type {
   NexumModelAdapterID,
@@ -49,6 +50,8 @@ export interface NexumStoredModelDefinition {
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
 }
@@ -65,6 +68,8 @@ export interface NexumModelDefinitionInput {
   readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
 }
@@ -81,6 +86,8 @@ export interface NexumModelDefinition {
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credentialConfigured: boolean
   readonly credentialRef?: string
 }
@@ -172,6 +179,8 @@ export function createNexumModelDefinition(input: NexumModelDefinitionInput): Ne
  */
 function normalizeModelDefinition(input: NexumModelDefinitionInput): Omit<NexumStoredModelDefinition, "credential" | "credentialRef"> {
   const kind = validateModelKind(input.kind)
+  const capacityIssue = validateNexumModelCapacity(input)
+  if (capacityIssue) throw new NexumModelConfigError("invalid_capacity", capacityMessage(capacityIssue))
   return {
     id: validateModelID(input.id),
     adapterID: validateModelIdentity(input.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID, "adapterID"),
@@ -184,6 +193,8 @@ function normalizeModelDefinition(input: NexumModelDefinitionInput): Omit<NexumS
     protocol: validateModelProtocol(input.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL),
     baseUrl: validateBaseUrl(input.baseUrl),
     model: validateModelName(input.model),
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
+    ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
   }
 }
 
@@ -239,6 +250,8 @@ export function toSafeDefinition(model: NexumStoredModelDefinition): NexumModelD
     protocol: model.protocol,
     baseUrl: model.baseUrl,
     model: model.model,
+    ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+    ...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
     credentialConfigured: model.credential !== undefined || model.credentialRef !== undefined,
     ...(model.credentialRef !== undefined ? { credentialRef: model.credentialRef } : {}),
   }
@@ -255,6 +268,8 @@ export function toLegacyConfig(model: NexumStoredModelDefinition): NexumModelCon
     capabilities: [...model.capabilities],
     baseUrl: model.baseUrl,
     model: model.model,
+    ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+    ...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
     credentialConfigured: model.credential !== undefined || model.credentialRef !== undefined,
     ...(model.credentialRef !== undefined ? { credentialRef: model.credentialRef } : {}),
   }
@@ -290,6 +305,8 @@ export function serializeNexumModelConfigState(state: NexumModelConfigState): Sa
       protocol: model.protocol,
       baseUrl: model.baseUrl,
       model: model.model,
+      ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+      ...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
       ...(model.credentialRef !== undefined ? { credentialRef: model.credentialRef } : {}),
     })),
   }
@@ -311,6 +328,8 @@ export function serializeNexumStoredModelConfigState(state: NexumModelConfigStat
       protocol: model.protocol,
       baseUrl: model.baseUrl,
       model: model.model,
+      ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+      ...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
       ...(model.credential !== undefined ? { credential: model.credential } : {}),
       ...(model.credentialRef !== undefined ? { credentialRef: model.credentialRef } : {}),
     })),
@@ -574,7 +593,23 @@ function isStoredModelDefinition(value: unknown): value is NexumModelDefinitionI
     && (value.protocol === undefined || typeof value.protocol === "string")
     && typeof value.baseUrl === "string"
     && typeof value.model === "string"
+    && (value.contextWindow === undefined || typeof value.contextWindow === "number")
+    && (value.maxOutputTokens === undefined || typeof value.maxOutputTokens === "number")
     && isCredentialFields(value)
+}
+
+/**
+ * 将容量校验问题转换为持久化层错误消息。
+ *
+ * @param issue - 容量校验问题
+ * @returns 不包含凭据的错误消息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function capacityMessage(issue: NonNullable<ReturnType<typeof validateNexumModelCapacity>>): string {
+  if (issue === "invalid_context_window") return "模型上下文窗口必须是正整数"
+  if (issue === "invalid_max_output_tokens") return "模型最大输出 token 数必须是正整数"
+  return "模型最大输出 token 数不得超过上下文窗口"
 }
 
 function isModelCapability(value: unknown): value is NexumModelCapability {
@@ -615,6 +650,8 @@ interface SafeModelDefinition {
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credentialRef?: string
 }
 

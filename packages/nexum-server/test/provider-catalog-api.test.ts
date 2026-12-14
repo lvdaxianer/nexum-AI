@@ -45,7 +45,7 @@ test("publishes built-in model presets before a user configures a credential", a
   const body = (await response.json()) as { data: { providers: Array<{ providerID: string; models: Array<Record<string, unknown>> }> } }
 
   expect(response.status).toBe(200)
-  expect(body.data.providers.map((provider) => provider.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot"])
+  expect(body.data.providers.map((provider) => provider.providerID)).toEqual(["openai", "anthropic", "deepseek", "moonshot", "qwen", "glm", "minimax", "mistral", "gemini"])
   expect(body.data.providers[0]?.models[0]).toMatchObject({
     adapterID: "openai",
     presetID: "openai-gpt-6.3-astra",

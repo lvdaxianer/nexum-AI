@@ -204,6 +204,20 @@ test("rejects invalid context capacity metadata", () => {
   })).toThrow(expect.objectContaining({ code: "invalid_preset" }))
 })
 
+test("rejects non-integer and over-window capacity metadata", () => {
+  const chat = protocol("chat-completions")
+  const protocolRegistry = createNexumModelProtocolRegistry({ protocols: [chat] })
+
+  expect(() => createNexumModelAdapterRegistry({
+    protocolRegistry,
+    adapters: [adapter("official", [chat.id], [{ ...preset("official"), contextWindow: 16_000.5 }])],
+  })).toThrow(expect.objectContaining({ code: "invalid_preset" }))
+  expect(() => createNexumModelAdapterRegistry({
+    protocolRegistry,
+    adapters: [adapter("official", [chat.id], [{ ...preset("official"), contextWindow: 16_000, maxOutputTokens: 16_001 }])],
+  })).toThrow(expect.objectContaining({ code: "invalid_preset" }))
+})
+
 test("rejects sensitive field suffixes", () => {
   const chat = protocol("chat-completions")
   const protocolRegistry = createNexumModelProtocolRegistry({ protocols: [chat] })

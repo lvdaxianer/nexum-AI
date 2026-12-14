@@ -525,6 +525,8 @@ export type NexumModelConfig = {
   readonly capabilities: readonly NexumModelCapability[]
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credentialConfigured: boolean
   readonly credentialRef?: string
 }
@@ -545,6 +547,8 @@ export type NexumModelConfigInput = {
   readonly capabilities?: readonly NexumModelCapability[]
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
 }
@@ -561,6 +565,8 @@ export type NexumModelDefinition = {
   readonly protocol: string
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credentialConfigured: boolean
   readonly credentialRef?: string
 }
@@ -575,6 +581,8 @@ export type NexumModelSnapshot = {
   readonly inputModalities?: readonly NexumModelInputModality[]
   readonly outputModalities?: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly configDigest: string
 }
 
@@ -615,6 +623,8 @@ export type NexumModelDefinitionInput = {
   readonly protocol?: string
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
 }

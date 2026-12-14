@@ -9,6 +9,7 @@ import type {
   ModelToolDefinition,
   ToolResult,
 } from "./index.js"
+import { NEXUM_GLOBAL_MAX_OUTPUT_TOKENS } from "./model-capacity.js"
 
 const TOKENS_PER_TEXT_UNIT = 4
 const MESSAGE_PROTOCOL_OVERHEAD = 3
@@ -17,8 +18,8 @@ const IMAGE_ATTACHMENT_TOKENS = 85
 const AUDIO_ATTACHMENT_TOKENS = 256
 const FILE_ATTACHMENT_TOKENS = 128
 const COMPACTION_OUTPUT_RESERVE_RATIO = 0.2
-const COMPACTION_INPUT_RATIO = 0.6
-const DEFAULT_COMPACTION_THRESHOLD = 3_000
+const COMPACTION_INPUT_RATIO = 0.8
+const DEFAULT_COMPACTION_THRESHOLD = 8_000
 
 /** 本地上下文 token 估算来源。 */
 export type NexumContextTokenSource = "provider" | "protocol" | "heuristic"
@@ -57,6 +58,17 @@ export interface NexumCompactionThresholdOptions {
 }
 
 /**
+ * 本地输出预算计算的模型容量与输入估算。
+ */
+export interface NexumOutputTokenBudgetOptions {
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
+  readonly inputTokens: number
+  readonly safetyReserve?: number
+  readonly globalMaxOutputTokens?: number
+}
+
+/**
  * 根据模型容量和输出预留计算上下文压缩阈值。
  *
  * @param input - 模型容量、输出上限和可选显式阈值
@@ -71,6 +83,24 @@ export function resolveNexumCompactionThreshold(input: NexumCompactionThresholdO
   const outputReserve = resolveOutputReserve(contextWindow, input.maxOutputTokens)
   const effectiveContext = contextWindow - outputReserve
   return Math.min(effectiveContext, Math.max(DEFAULT_COMPACTION_THRESHOLD, Math.floor(effectiveContext * COMPACTION_INPUT_RATIO)))
+}
+
+/**
+ * 在发送前根据本地容量元数据计算安全的最大输出预算。
+ */
+export function resolveNexumOutputTokenBudget(input: NexumOutputTokenBudgetOptions): number | undefined {
+  const contextWindow = normalizePositiveInteger(input.contextWindow)
+  const globalLimit = normalizePositiveInteger(input.globalMaxOutputTokens) ?? NEXUM_GLOBAL_MAX_OUTPUT_TOKENS
+  if (contextWindow === undefined) {
+    const providerLimit = normalizePositiveInteger(input.maxOutputTokens)
+    return providerLimit === undefined ? globalLimit : Math.min(providerLimit, globalLimit)
+  }
+  const inputTokens = normalizeNonNegativeInteger(input.inputTokens) ?? 0
+  const safetyReserve = normalizeNonNegativeInteger(input.safetyReserve) ?? 0
+  const remainingContext = contextWindow - inputTokens - safetyReserve
+  if (remainingContext < 1) return undefined
+  const providerLimit = normalizePositiveInteger(input.maxOutputTokens) ?? remainingContext
+  return Math.min(providerLimit, remainingContext, globalLimit)
 }
 
 /**
@@ -95,8 +125,16 @@ function normalizeThreshold(value: number): number | undefined {
  * @date 2026-12-14
  */
 function normalizePositiveInteger(value: number | undefined): number | undefined {
-  if (value === undefined || !Number.isFinite(value) || value <= 0) return undefined
-  return Math.max(1, Math.floor(value))
+  if (value === undefined || !Number.isInteger(value) || !Number.isFinite(value) || value <= 0) return undefined
+  return value
+}
+
+/**
+ * 将可选安全余量规范化为非负整数。
+ */
+function normalizeNonNegativeInteger(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isInteger(value) || !Number.isFinite(value) || value < 0) return undefined
+  return value
 }
 
 /**

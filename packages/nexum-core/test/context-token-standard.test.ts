@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   estimateNexumContextTokens,
+  resolveNexumOutputTokenBudget,
   resolveNexumCompactionThreshold,
   resolveNexumContextTokenEstimator,
   type ModelPrompt,
@@ -133,13 +134,20 @@ test("uses the protocol default tool choice and falls back after estimator failu
 })
 
 test("derives the compaction threshold from context capacity and output reserve", () => {
-  expect(resolveNexumCompactionThreshold({ contextWindow: 16_000 })).toBe(7_680)
-  expect(resolveNexumCompactionThreshold({ contextWindow: 32_000, maxOutputTokens: 4_000 })).toBe(16_800)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 16_000 })).toBe(10_240)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 32_000, maxOutputTokens: 4_000 })).toBe(22_400)
 })
 
 test("uses the safe fallback for unknown capacity and preserves explicit overrides", () => {
-  expect(resolveNexumCompactionThreshold({})).toBe(3_000)
-  expect(resolveNexumCompactionThreshold({ contextWindow: 0 })).toBe(3_000)
+  expect(resolveNexumCompactionThreshold({})).toBe(8_000)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 0 })).toBe(8_000)
   expect(resolveNexumCompactionThreshold({ contextWindow: 16_000, explicitThreshold: 4_096 })).toBe(4_096)
   expect(resolveNexumCompactionThreshold({ explicitThreshold: 0 })).toBeUndefined()
+})
+
+test("bounds output locally when only the context window is known", () => {
+  expect(resolveNexumOutputTokenBudget({ contextWindow: 128_000, inputTokens: 20_000, safetyReserve: 2_000 })).toBe(106_000)
+  expect(resolveNexumOutputTokenBudget({ contextWindow: 1_000_000, maxOutputTokens: 384_000, inputTokens: 100_000 })).toBe(128_000)
+  expect(resolveNexumOutputTokenBudget({ contextWindow: 1_000_000, inputTokens: 100_000, globalMaxOutputTokens: 128_000 })).toBe(128_000)
+  expect(resolveNexumOutputTokenBudget({ contextWindow: 10, inputTokens: 10 })).toBeUndefined()
 })

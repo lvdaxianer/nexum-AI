@@ -304,6 +304,8 @@ function matchesModelSnapshot(config: {
   readonly capabilities?: readonly string[]
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
 }, snapshot: NexumModelSnapshot): boolean {
   if (config.id !== snapshot.modelID || config.kind !== snapshot.kind) return false
   if (snapshot.protocol !== undefined && snapshot.protocol !== (config.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL)) return false
@@ -313,7 +315,7 @@ function matchesModelSnapshot(config: {
 }
 
 function currentDigest(config: Parameters<typeof matchesModelSnapshot>[0]): string {
-  return createHash("sha256").update(JSON.stringify({ id: config.id, adapterID: config.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID, presetID: config.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID, protocol: config.protocol, kind: config.kind, modelType: config.modelType ?? "text-generation", inputModalities: [...(config.inputModalities ?? ["text"])].sort(), outputModalities: [...(config.outputModalities ?? ["text"])].sort(), capabilities: [...(config.capabilities ?? [])].sort(), baseUrl: config.baseUrl, model: config.model })).digest("hex")
+  return createHash("sha256").update(JSON.stringify({ id: config.id, adapterID: config.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID, presetID: config.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID, protocol: config.protocol, kind: config.kind, modelType: config.modelType ?? "text-generation", inputModalities: [...(config.inputModalities ?? ["text"])].sort(), outputModalities: [...(config.outputModalities ?? ["text"])].sort(), capabilities: [...(config.capabilities ?? [])].sort(), baseUrl: config.baseUrl, model: config.model, contextWindow: config.contextWindow, maxOutputTokens: config.maxOutputTokens })).digest("hex")
 }
 
 function previousDigest(config: Parameters<typeof matchesModelSnapshot>[0]): string {

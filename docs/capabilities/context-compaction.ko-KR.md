@@ -10,10 +10,10 @@ Nexum은 모델 요청 전에 모델이 실제로 보게 될 입력을 로컬에
 outputReserve = 유효하고 contextWindow보다 작은 maxOutputTokens
                 그렇지 않으면 floor(contextWindow × 20%)
 effectiveContext = contextWindow - outputReserve
-threshold = min(effectiveContext, max(3000, floor(effectiveContext × 60%)))
+threshold = min(effectiveContext, max(8000, floor(effectiveContext × 80%)))
 ```
 
-예를 들어 `16,000` 창은 `7,680`, `32,000` 창에서 최대 출력이 `4,000`이면 `16,800`입니다. 유효한 창을 알 수 없으면 안전한 기본값 `3,000 token`을 사용합니다. 이 값은 공급자의 실제 tokenizer나 한도를 의미하지 않습니다.
+예를 들어 `16,000` 창은 `10,240`, `32,000` 창에서 최대 출력이 `4,000`이면 `22,400`입니다. 유효한 창을 알 수 없으면 안전한 기본값 `8,000 token`을 사용합니다. 이 값은 공급자의 실제 tokenizer나 한도를 의미하지 않습니다.
 
 ## 계산 범위
 
@@ -25,4 +25,4 @@ threshold = min(effectiveContext, max(3000, floor(effectiveContext × 60%)))
 
 어댑터는 검증된 `contextWindow`와 `maxOutputTokens`를 preset에 제공할 수 있습니다. 애플리케이션은 이를 Session 모델 스냅샷에 저장하고 Core가 이후 단계마다 사용합니다. 알 수 없거나 잘못된 값은 안전하게 기본값으로 돌아갑니다. 양의 `compactionThreshold`는 자동 계산값을 덮어쓰며, `0`·음수·비유한 값은 자동 압축을 끕니다. 컨텍스트 초과 복구에서는 강제 압축을 수행할 수 있습니다.
 
-압축 중에는 기존의 사고/진행 애니메이션을 재사용해야 하며 빈 화면만 보여서는 안 됩니다. 용량 정보가 없는 이전 스냅샷은 `3,000 token` 기본값으로 계속 동작합니다.
+압축 중에는 기존의 사고/진행 애니메이션을 재사용해야 하며 빈 화면만 보여서는 안 됩니다. 용량 정보가 없는 이전 스냅샷은 `8,000 token` 기본값으로 계속 동작합니다.

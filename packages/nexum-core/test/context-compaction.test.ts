@@ -106,6 +106,20 @@ test("compacts accumulated tool history before the next model step", async () =>
     "run.usage",
     "run.settled",
   ])
+
+  await createNexumCodingLoop({
+    model,
+    tool,
+    permission,
+    sessions,
+    events: eventSink,
+    contextCompaction: compaction,
+    compactionThreshold: 10,
+    compactionKeepRecent: 1,
+  }).run({ sessionID: session.sessionID, text: "继续处理" })
+
+  expect(compactCalls).toBe(1)
+  expect(events.filter((event) => event.type === "context.compaction.started")).toHaveLength(1)
 })
 
 test("fails safely when context compaction cannot produce a summary", async () => {
@@ -183,7 +197,7 @@ test("uses the complete local prompt estimate at the default threshold", async (
   const model: ModelPort = {
     estimateContextTokens(input) {
       estimateInputs.push(input)
-      const inputTokens = input.text === "below" ? 2_999 : input.text === "disabled" ? 4_000 : 3_000
+      const inputTokens = input.text === "below" ? 7_999 : input.text === "disabled" ? 9_000 : 8_000
       return {
         inputTokens,
         source: "heuristic",
@@ -233,7 +247,7 @@ test("uses the complete local prompt estimate at the default threshold", async (
   expect(compactCalls).toBe(1)
   expect(started).toHaveLength(1)
   expect(started[0]?.data).toMatchObject({
-    estimatedTokens: 3_000,
+    estimatedTokens: 8_000,
     source: "heuristic",
     confidence: "conservative",
   })

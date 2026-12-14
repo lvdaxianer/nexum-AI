@@ -166,6 +166,8 @@ function matchesModelSnapshot(
     readonly protocol?: string
     readonly baseUrl: string
     readonly model: string
+    readonly contextWindow?: number
+    readonly maxOutputTokens?: number
   },
   snapshot: NexumModelSnapshot,
 ): boolean {
@@ -194,6 +196,8 @@ function currentModelConfigDigest(
     readonly protocol?: string
     readonly baseUrl: string
     readonly model: string
+    readonly contextWindow?: number
+    readonly maxOutputTokens?: number
   },
 ): string {
   return createHash("sha256").update(JSON.stringify({
@@ -208,6 +212,8 @@ function currentModelConfigDigest(
     capabilities: [...(config.capabilities ?? [])].sort(),
     baseUrl: config.baseUrl,
     model: config.model,
+    contextWindow: config.contextWindow,
+    maxOutputTokens: config.maxOutputTokens,
   })).digest("hex")
 }
 

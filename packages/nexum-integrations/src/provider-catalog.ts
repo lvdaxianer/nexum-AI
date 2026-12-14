@@ -70,6 +70,8 @@ export function createOpenAICompatibleProviderCatalog(
                 inputModalities: model.inputModalities,
                 outputModalities: model.outputModalities,
                 capabilities: model.capabilities,
+                ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+                ...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
               })),
             },
           ]
@@ -154,6 +156,8 @@ function toProtocolModel(providerID: string, model: ConfiguredModel) {
     inputModalities: model.inputModalities,
     outputModalities: model.outputModalities,
     capabilities: model.capabilities,
+    ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+    ...(model.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
   }
 }
 

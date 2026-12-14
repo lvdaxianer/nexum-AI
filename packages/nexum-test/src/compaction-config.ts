@@ -1,7 +1,7 @@
 /**
  * 内部演示 Runtime 默认主动压缩阈值。
  */
-export const DEFAULT_COMPACTION_THRESHOLD = 3000
+export const DEFAULT_COMPACTION_THRESHOLD = 8_000
 
 /**
  * 解析内部演示 Runtime 的上下文压缩阈值。

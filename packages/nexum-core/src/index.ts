@@ -2328,6 +2328,9 @@ async function compactMessagesIfNeeded(
   if (!force && threshold !== undefined && estimate.inputTokens < threshold) {
     return { messages: [...messages], compacted: false }
   }
+  if (!force && threshold !== undefined && hasFreshCompactionSummary(compactableMessages, prompt, threshold, options.model.estimateContextTokens)) {
+    return { messages: [...messages], compacted: false }
+  }
   await publish("context.compaction.started", {
     estimatedTokens: estimate.inputTokens,
     source: estimate.source,
@@ -2337,6 +2340,23 @@ async function compactMessagesIfNeeded(
   })
   const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
   return { messages: compacted, compacted: true }
+}
+
+/**
+ * 摘要后的少量新增内容不应立即再次触发压缩。
+ */
+function hasFreshCompactionSummary(
+  messages: readonly ModelMessage[],
+  prompt: ModelPrompt,
+  threshold: number,
+  estimator?: NexumContextTokenEstimator,
+): boolean {
+  const summaryIndex = messages.findLastIndex((message) => message.role === "system" && message.sourceID === "context:summary")
+  if (summaryIndex < 0) return false
+  const watermark = Math.max(1_024, Math.floor(threshold * 0.2))
+  const appendedMessages = messages.slice(summaryIndex + 1)
+  const appendedEstimate = resolveNexumContextTokenEstimator(estimator)({ ...prompt, messages: appendedMessages })
+  return appendedEstimate.inputTokens < watermark
 }
 
 /**
@@ -2730,9 +2750,11 @@ export type {
 } from "./context.js"
 export {
   estimateNexumContextTokens,
+  resolveNexumOutputTokenBudget,
   resolveNexumCompactionThreshold,
   resolveNexumContextTokenEstimator,
   type NexumCompactionThresholdOptions,
+  type NexumOutputTokenBudgetOptions,
   type NexumContextTokenBreakdown,
   type NexumContextTokenConfidence,
   type NexumContextTokenEstimate,
@@ -2740,6 +2762,13 @@ export {
   type NexumContextTokenSource,
 } from "./context-tokens.js"
 export { NexumQuestionError } from "./context.js"
+export {
+  NEXUM_GLOBAL_MAX_OUTPUT_TOKENS,
+  isPositiveInteger,
+  validateNexumModelCapacity,
+  type NexumModelCapacityInput,
+  type NexumModelCapacityIssue,
+} from "./model-capacity.js"
 export { createNexumSkillInvocationPort, NexumSkillInvocationError } from "./skill-invocation.js"
 export type {
   NexumSkillAttachment,

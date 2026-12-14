@@ -16,6 +16,7 @@ import type {
   NexumModelProtocolOptions,
   NexumModelProtocolRegistry,
 } from "./model-protocol.js"
+import { validateNexumModelCapacity } from "./model-capacity.js"
 
 /**
  * 模型适配器创建模型端口时可读取的协议中立依赖。
@@ -228,12 +229,8 @@ function validatePresetShape(preset: NexumModelPreset): void {
   ) {
     throw invalidPreset("模型预设必须包含有效模型类型、模态、能力和凭证要求")
   }
-  if (preset.contextWindow !== undefined && !isPositiveFiniteNumber(preset.contextWindow)) {
-    throw invalidPreset("模型预设上下文窗口必须是正数")
-  }
-  if (preset.maxOutputTokens !== undefined && !isPositiveFiniteNumber(preset.maxOutputTokens)) {
-    throw invalidPreset("模型预设最大输出 token 数必须是正数")
-  }
+  const capacityIssue = validateNexumModelCapacity(preset)
+  if (capacityIssue) throw invalidPreset(capacityMessage(capacityIssue))
   const secretField = Object.keys(preset).find((field) => isSensitiveField(field))
   if (secretField) throw invalidPreset(`模型预设不得包含敏感字段：${secretField}`)
 }
@@ -246,8 +243,10 @@ function validatePresetShape(preset: NexumModelPreset): void {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-14
  */
-function isPositiveFiniteNumber(value: number): boolean {
-  return Number.isFinite(value) && value > 0
+function capacityMessage(issue: NonNullable<ReturnType<typeof validateNexumModelCapacity>>): string {
+  if (issue === "invalid_context_window") return "模型预设上下文窗口必须是正整数"
+  if (issue === "invalid_max_output_tokens") return "模型预设最大输出 token 数必须是正整数"
+  return "模型预设最大输出 token 数不得超过上下文窗口"
 }
 
 /**

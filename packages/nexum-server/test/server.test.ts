@@ -1807,6 +1807,8 @@ test("composes the default coding loop when no runtime is injected", async () =>
     body: JSON.stringify({
       baseUrl: upstream.url.toString().replace(/\/$/, ""),
       model: "poc-model",
+      contextWindow: 128_000,
+      maxOutputTokens: 32_000,
       credential: "test-credential",
     }),
   })
@@ -1919,6 +1921,8 @@ test("completes a function-calling task after an allow-once permission reply", a
     body: JSON.stringify({
       baseUrl: upstream.url.toString().replace(/\/$/, ""),
       model: "fixture-model",
+      contextWindow: 128_000,
+      maxOutputTokens: 32_000,
       credential: "test-credential",
     }),
   })
@@ -2432,6 +2436,14 @@ test("stores model configuration without returning its credential", async () => 
   const server = await startNexumServer({ port: 0, modelConfigStore })
   servers.push(server)
 
+  const missingCapacityResponse = await fetch(new URL("/api/nexum/model", server.url), {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ baseUrl: "https://model.example.com/v1", model: "coding-model" }),
+  })
+  expect(missingCapacityResponse.status).toBe(400)
+  expect(await missingCapacityResponse.json()).toMatchObject({ errorCode: "NEXUM_INVALID_MODEL_CAPACITY" })
+
   const updateResponse = await fetch(new URL("/api/nexum/model", server.url), {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -2444,6 +2456,8 @@ test("stores model configuration without returning its credential", async () => 
       outputModalities: ["text"],
       baseUrl: "https://model.example.com/v1",
       model: "coding-model",
+      contextWindow: 128_000,
+      maxOutputTokens: 32_000,
       credential: "super-secret-value",
       adapterConfig: { authorization: "Bearer raw-secret" },
     }),
@@ -2460,6 +2474,8 @@ test("stores model configuration without returning its credential", async () => 
     capabilities: ["text", "streaming", "tool_calling"],
     baseUrl: "https://model.example.com/v1",
     model: "coding-model",
+    contextWindow: 128_000,
+    maxOutputTokens: 32_000,
     credentialConfigured: true,
   })
   expect(JSON.stringify(updateBody)).not.toContain("super-secret-value")
@@ -2537,6 +2553,8 @@ test("configures and selects a multimodal model through the experimental registr
       capabilities: ["text", "vision", "streaming"],
       baseUrl: "https://vision.example.com/v1",
       model: "vision-model",
+      contextWindow: 128_000,
+      maxOutputTokens: 32_000,
       credential: "vision-secret",
     }),
   })
@@ -2544,7 +2562,7 @@ test("configures and selects a multimodal model through the experimental registr
   const selected = await fetch(new URL("/api/experimental/nexum/models/vision-parser/default", server.url), { method: "PUT" })
 
   expect(upsert.status).toBe(200)
-  expect(await upsert.json()).toMatchObject({ data: { id: "vision-parser", adapterID: "deepseek", presetID: "vision-parser", kind: "multimodal", modelType: "multimodal-generation", inputModalities: ["text", "image"], outputModalities: ["text"], protocol: "messages", credentialConfigured: true } })
+  expect(await upsert.json()).toMatchObject({ data: { id: "vision-parser", adapterID: "deepseek", presetID: "vision-parser", kind: "multimodal", modelType: "multimodal-generation", inputModalities: ["text", "image"], outputModalities: ["text"], protocol: "messages", contextWindow: 128_000, maxOutputTokens: 32_000, credentialConfigured: true } })
   expect(listed.status).toBe(200)
   expect(await listed.json()).toMatchObject({ data: { models: [{ id: "vision-parser", kind: "multimodal" }] } })
   expect(selected.status).toBe(200)

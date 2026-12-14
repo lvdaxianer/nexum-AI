@@ -3,7 +3,7 @@ import { resolveCompactionThreshold } from "../src/compaction-config.ts"
 
 describe("compaction configuration", () => {
   test("uses the proactive default when no threshold is configured", () => {
-    expect(resolveCompactionThreshold(undefined)).toBe(3000)
+    expect(resolveCompactionThreshold(undefined)).toBe(8_000)
   })
 
   test("preserves an explicit positive threshold", () => {

@@ -35,7 +35,7 @@ test("publishes the first-party provider profiles and safe presets", () => {
       expect(preset.outputModalities.length).toBeGreaterThan(0)
       expect(preset.capabilities.length).toBeGreaterThan(0)
       expect(preset.credentialRequired).toBe(true)
-      expect(Object.keys(preset).some((key) => key !== "credentialRequired" && /credential|secret|token|authorization|header|password|key/i.test(key))).toBe(false)
+      expect(Object.keys(preset).some((key) => key !== "credentialRequired" && key !== "maxOutputTokens" && /credential|secret|token|authorization|header|password|key/i.test(key))).toBe(false)
     }
   }
 })

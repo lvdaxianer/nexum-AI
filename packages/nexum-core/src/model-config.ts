@@ -33,6 +33,8 @@ export interface NexumModelConfigInput {
   readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
 }
@@ -48,6 +50,8 @@ export interface NexumModelConfig {
   readonly capabilities: readonly NexumModelCapability[]
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credentialConfigured: boolean
   readonly credentialRef?: string
 }
@@ -65,6 +69,8 @@ export interface NexumModelDefinitionInput {
   readonly protocol?: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
 }
@@ -82,6 +88,8 @@ export interface NexumModelDefinition {
   readonly protocol: NexumModelProtocolID
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly credentialConfigured: boolean
   readonly credentialRef?: string
 }
@@ -108,6 +116,7 @@ export type NexumModelConfigErrorCode =
   | "invalid_protocol"
   | "invalid_url"
   | "invalid_model"
+  | "invalid_capacity"
   | "invalid_credential"
   | "model_not_found"
 

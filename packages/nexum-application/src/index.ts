@@ -815,8 +815,8 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore, adap
         inputModalities: [...inputModalities],
         outputModalities: [...outputModalities],
         capabilities: [...definition.capabilities],
-        ...(preset?.contextWindow !== undefined ? { contextWindow: preset.contextWindow } : {}),
-        ...(preset?.maxOutputTokens !== undefined ? { maxOutputTokens: preset.maxOutputTokens } : {}),
+        ...((definition.contextWindow ?? preset?.contextWindow) !== undefined ? { contextWindow: definition.contextWindow ?? preset?.contextWindow } : {}),
+        ...((definition.maxOutputTokens ?? preset?.maxOutputTokens) !== undefined ? { maxOutputTokens: definition.maxOutputTokens ?? preset?.maxOutputTokens } : {}),
         configDigest: modelConfigDigest(definition),
       }
     },
@@ -868,6 +868,8 @@ function modelConfigDigest(definition: {
   readonly protocol: string
   readonly baseUrl: string
   readonly model: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
 }): string {
   const inputModalities = definition.inputModalities ?? (definition.kind === "multimodal" ? ["text", "image"] : ["text"])
   const outputModalities = definition.outputModalities ?? ["text"]
@@ -883,6 +885,8 @@ function modelConfigDigest(definition: {
     capabilities: [...definition.capabilities].sort(),
     baseUrl: definition.baseUrl,
     model: definition.model,
+    contextWindow: definition.contextWindow,
+    maxOutputTokens: definition.maxOutputTokens,
   })).digest("hex")}`
 }
 

@@ -186,6 +186,8 @@ function createConfiguredPreset(
     outputModalities: definition?.outputModalities ?? config?.outputModalities ?? ["text"],
     capabilities: definition?.capabilities ?? config?.capabilities ?? [],
     credentialRequired: definition?.credentialConfigured ?? config?.credentialConfigured ?? false,
+    ...((definition?.contextWindow ?? config?.contextWindow) !== undefined ? { contextWindow: definition?.contextWindow ?? config?.contextWindow } : {}),
+    ...((definition?.maxOutputTokens ?? config?.maxOutputTokens) !== undefined ? { maxOutputTokens: definition?.maxOutputTokens ?? config?.maxOutputTokens } : {}),
   }
 }
 

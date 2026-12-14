@@ -19,6 +19,8 @@ import {
 } from "@nexum/application"
 import {
   NexumModelConfigError,
+  NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+  NEXUM_DEFAULT_MODEL_PRESET_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumPermissionError,
   NexumPermissionPolicyError,
@@ -41,6 +43,7 @@ import {
   canCancelSessionStatus,
   nexumAnyToolAction,
   redactNexumSensitiveValue,
+  validateNexumModelCapacity,
   type NexumCodingLoop,
   type NexumExecutionStore,
   type NexumModelConfigStore,
@@ -4670,6 +4673,8 @@ function publicModelConfig(config: NexumModelConfig | undefined) {
     capabilities: config.capabilities.filter(isModelCapability),
     baseUrl: safeCatalogText(config.baseUrl, ""),
     model: safeCatalogText(config.model, "unknown-model"),
+    ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
+    ...(config.maxOutputTokens !== undefined ? { maxOutputTokens: config.maxOutputTokens } : {}),
     credentialConfigured: config.credentialConfigured === true,
     ...(typeof config.credentialRef === "string" ? { credentialRef: safeCatalogText(config.credentialRef, "") } : {}),
   }
@@ -4689,6 +4694,8 @@ function publicModelDefinition(definition: NexumModelDefinition) {
     protocol: safeCatalogText(definition.protocol, "unknown-protocol"),
     baseUrl: safeCatalogText(definition.baseUrl, ""),
     model: safeCatalogText(definition.model, "unknown-model"),
+    ...(definition.contextWindow !== undefined ? { contextWindow: definition.contextWindow } : {}),
+    ...(definition.maxOutputTokens !== undefined ? { maxOutputTokens: definition.maxOutputTokens } : {}),
     credentialConfigured: definition.credentialConfigured === true,
     ...(typeof definition.credentialRef === "string" ? { credentialRef: safeCatalogText(definition.credentialRef, "") } : {}),
   }
@@ -4737,11 +4744,18 @@ async function upsertModelDefinition(
     (payload.inputModalities !== undefined && !isModelModalities(payload.inputModalities)) ||
     (payload.outputModalities !== undefined && !isModelModalities(payload.outputModalities)) ||
     (payload.protocol !== undefined && typeof payload.protocol !== "string") ||
+    (payload.contextWindow !== undefined && typeof payload.contextWindow !== "number") ||
+    (payload.maxOutputTokens !== undefined && typeof payload.maxOutputTokens !== "number") ||
     (payload.credential !== undefined && typeof payload.credential !== "string") ||
     (payload.credentialRef !== undefined && typeof payload.credentialRef !== "string")
   ) {
     return errorResponse(400, "NEXUM_INVALID_MODEL_CONFIG", "模型注册表字段无效", traceId)
   }
+  const capacityIssue = validateNexumModelCapacity({
+    contextWindow: payload.contextWindow as number | undefined,
+    maxOutputTokens: payload.maxOutputTokens as number | undefined,
+  }, (payload.adapterID === undefined && payload.presetID === undefined) || (payload.adapterID === NEXUM_DEFAULT_MODEL_ADAPTER_ID && payload.presetID === NEXUM_DEFAULT_MODEL_PRESET_ID))
+  if (capacityIssue) return errorResponse(400, "NEXUM_INVALID_MODEL_CAPACITY", modelCapacityErrorMessage(capacityIssue), traceId)
   try {
     return jsonResponse({
       data: publicModelDefinition(await modelConfigStore.upsert({
@@ -4756,6 +4770,8 @@ async function upsertModelDefinition(
         ...(payload.protocol !== undefined ? { protocol: payload.protocol } : {}),
         baseUrl: payload.baseUrl,
         model: payload.model,
+        ...(payload.contextWindow !== undefined ? { contextWindow: payload.contextWindow as number } : {}),
+        ...(payload.maxOutputTokens !== undefined ? { maxOutputTokens: payload.maxOutputTokens as number } : {}),
         ...(payload.credential !== undefined ? { credential: payload.credential } : {}),
         ...(payload.credentialRef !== undefined ? { credentialRef: payload.credentialRef } : {}),
       })),
@@ -4914,6 +4930,17 @@ function boundedCatalogNumber(value: number | undefined): number | undefined {
   return value
 }
 
+/**
+ * 将容量校验问题转换为不包含凭据的用户可读错误。
+ */
+function modelCapacityErrorMessage(issue: NonNullable<ReturnType<typeof validateNexumModelCapacity>>): string {
+  if (issue === "missing_context_window") return "自定义模型必须填写总上下文长度"
+  if (issue === "missing_max_output_tokens") return "自定义模型必须填写最大输出 token 数"
+  if (issue === "invalid_context_window") return "总上下文长度必须是正整数"
+  if (issue === "invalid_max_output_tokens") return "最大输出 token 数必须是正整数"
+  return "最大输出 token 数不得超过总上下文长度"
+}
+
 /** 更新并校验当前模型配置，错误时保留旧配置。 */
 async function updateModelConfig(
   request: Request,
@@ -4935,16 +4962,25 @@ async function updateModelConfig(
     (payload.capabilities !== undefined && (!Array.isArray(payload.capabilities) || !payload.capabilities.every(isModelCapability))) ||
     typeof payload.baseUrl !== "string" ||
     typeof payload.model !== "string" ||
+    (payload.contextWindow !== undefined && typeof payload.contextWindow !== "number") ||
+    (payload.maxOutputTokens !== undefined && typeof payload.maxOutputTokens !== "number") ||
     (payload.credential !== undefined && typeof payload.credential !== "string") ||
     (payload.credentialRef !== undefined && typeof payload.credentialRef !== "string")
   ) {
     return errorResponse(400, "NEXUM_INVALID_MODEL_CONFIG", "模型配置字段无效", traceId)
   }
+  const capacityIssue = validateNexumModelCapacity({
+    contextWindow: payload.contextWindow as number | undefined,
+    maxOutputTokens: payload.maxOutputTokens as number | undefined,
+  }, (payload.adapterID === undefined && payload.presetID === undefined) || (payload.adapterID === NEXUM_DEFAULT_MODEL_ADAPTER_ID && payload.presetID === NEXUM_DEFAULT_MODEL_PRESET_ID))
+  if (capacityIssue) return errorResponse(400, "NEXUM_INVALID_MODEL_CAPACITY", modelCapacityErrorMessage(capacityIssue), traceId)
 
   try {
     const config = await modelConfigStore.update({
       baseUrl: payload.baseUrl,
       model: payload.model,
+      ...(payload.contextWindow !== undefined ? { contextWindow: payload.contextWindow as number } : {}),
+      ...(payload.maxOutputTokens !== undefined ? { maxOutputTokens: payload.maxOutputTokens as number } : {}),
       ...(payload.adapterID !== undefined ? { adapterID: payload.adapterID } : {}),
       ...(payload.presetID !== undefined ? { presetID: payload.presetID } : {}),
       ...(payload.protocol !== undefined ? { protocol: payload.protocol } : {}),
