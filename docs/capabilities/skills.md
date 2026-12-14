@@ -118,11 +118,18 @@ write private metadata and run
 `DELETE` removes its binding, private source, and metadata together. `PUT` remains the compatibility
 operation for enabling a Global Skill without creating a private copy.
 
-An enabled binding is restored for subsequent model requests. A missing,
-invalid, or conflicting source is reported as `unavailable` and is skipped
-safely. Explicit `@skill` references remain prompt-scoped and keep their
-mention metadata; when both sources name the same Skill, the private Session
-Skill wins without duplicating the activation.
+An enabled binding is restored for subsequent model requests as part of the
+current Session's Skill description catalog. The catalog contains safe
+metadata only: all ready Global Skills and the current Session's enabled ready
+Session Skills. It excludes other Sessions' Skills and does not read
+`SKILL.md`, references, or scripts for unselected Skills. When IDs collide, the
+Session Skill wins and its scope remains visible. A missing, invalid, or
+conflicting source is reported as `unavailable` and is skipped safely. An
+enabled binding does not automatically inject full Skill instructions; the
+model can decide among the descriptions, while explicit `@skill` references
+remain prompt-scoped and load full `SKILL.md` only after activation. When both
+sources name the same Skill, the private Session Skill wins without duplicating
+the activation.
 
 ## Explicit activation
 
@@ -136,6 +143,10 @@ temporary system message for the current model run and the Runtime emits
 Skill source text is not copied into ordinary canonical history. Shell, file,
 and external calls made by a Skill still use the normal Tool and Permission
 boundaries; a Skill cannot bypass the host sandbox.
+
+The Skill description catalog is only a model-visible candidate list. It does
+not emit `skill.activated`, request `skill.use`, or load a Provider; only an
+explicit structured Skill reference enters the full activation flow.
 
 ## Session Tool declarations and Providers
 

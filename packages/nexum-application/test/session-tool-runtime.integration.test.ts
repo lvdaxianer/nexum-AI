@@ -73,7 +73,7 @@ test("embedded Runtime applies changed Skill Tools on the next model request", a
   await runtime.close()
 })
 
-test("embedded Runtime restores Session Skills into temporary context and Tool catalog", async () => {
+test("embedded Runtime exposes Session Skill descriptions without auto-injecting instructions", async () => {
   const persistence = createMemoryPersistence()
   const registry: NexumSkillRegistry = {
     async list() {
@@ -140,9 +140,12 @@ test("embedded Runtime restores Session Skills into temporary context and Tool c
   await runtime.codingLoop.run({ sessionID: session.sessionID, text: "继续审查" })
 
   expect(prompts[0]?.messages).toEqual(expect.arrayContaining([
-    expect.objectContaining({ role: "system", sourceID: "skill:review", content: expect.stringContaining("Review instructions") }),
+    expect.objectContaining({ role: "system", sourceID: "skill:catalog", content: expect.stringContaining("review") }),
   ]))
-  expect(prompts[0]?.tools).toContain("review_tool")
+  expect(prompts[0]?.messages).not.toEqual(expect.arrayContaining([
+    expect.objectContaining({ role: "system", sourceID: "skill:review" }),
+  ]))
+  expect(prompts[0]?.tools).not.toContain("review_tool")
   const history = await runtime.messageStore.load(session.sessionID)
   expect(history[0]).toMatchObject({ role: "user", content: "继续审查" })
   expect(history[0]).not.toHaveProperty("skills")

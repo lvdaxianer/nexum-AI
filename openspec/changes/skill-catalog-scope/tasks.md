@@ -6,7 +6,7 @@
 
 ## 2. 文档与回归验证
 
-- [ ] 2.1 更新 `docs/capabilities/skills.zh-CN.md` 与对应英文能力文档，说明 Session Skill 只缩小描述候选范围、完整 `SKILL.md` 需要显式选择；同步检查现有 Session Skill 测试名称和断言不再表达自动完整注入。验证：文档中的行为与 OpenSpec delta 一致，并运行受影响 Core/Application 测试。
+- [x] 2.1 更新 `docs/capabilities/skills.zh-CN.md` 与对应英文能力文档，说明 Session Skill 只缩小描述候选范围、完整 `SKILL.md` 需要显式选择；同步检查现有 Session Skill 测试名称和断言不再表达自动完整注入。验证：文档中的行为与 OpenSpec delta 一致，并运行受影响 Core/Application 测试。
 - [ ] 2.2 运行 `openspec validate skill-catalog-scope --strict`、受影响包测试和仓库根目录 `bun run check`；完成 plan-implementation consistency、code-review-spec、per-task audit 后记录证据。
 
 ## Workflow follow-up

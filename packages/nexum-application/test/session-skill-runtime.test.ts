@@ -126,7 +126,7 @@ test("adds a private Skill source and binds it with Session ownership", async ()
   expect(await runtime.list("session-a")).toMatchObject([{ skillID: "review", status: "enabled" }])
 })
 
-test("injects enabled Session Skills into every invocation", async () => {
+test("passes enabled Session Skill bindings to every invocation", async () => {
   let received: readonly string[] | undefined
   const runtime = createNexumSessionSkillRuntime({
     registry: registryFor(),
