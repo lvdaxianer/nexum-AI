@@ -19,6 +19,7 @@ import type {
 } from "./context.js"
 import { redactNexumSensitiveValue } from "./permission.js"
 import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
+import type { NexumContextTokenEstimator } from "./context-tokens.js"
 export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
@@ -227,6 +228,7 @@ export interface ModelChunk {
 /** 模型端口负责产生 Agent 下一步所需的增量结果。 */
 export interface ModelPort {
   readonly prompt: (input: ModelPrompt) => AsyncIterable<ModelChunk>
+  readonly estimateContextTokens?: NexumContextTokenEstimator
 }
 
 /**
@@ -2303,7 +2305,7 @@ async function compactMessagesIfNeeded(
   const compactableMessages = messages.filter(
     (message) => message.role !== "system" || message.sourceID !== NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
   )
-  const estimatedTokens = compaction.estimate(compactableMessages)
+  const estimatedTokens = compaction.estimate?.(compactableMessages) ?? 0
   if (!force && threshold !== undefined && estimatedTokens < threshold) {
     return { messages: [...messages], compacted: false }
   }
@@ -2685,6 +2687,15 @@ export type {
   ProjectContextPort,
   ProjectContextSource,
 } from "./context.js"
+export {
+  estimateNexumContextTokens,
+  resolveNexumContextTokenEstimator,
+  type NexumContextTokenBreakdown,
+  type NexumContextTokenConfidence,
+  type NexumContextTokenEstimate,
+  type NexumContextTokenEstimator,
+  type NexumContextTokenSource,
+} from "./context-tokens.js"
 export { NexumQuestionError } from "./context.js"
 export { createNexumSkillInvocationPort, NexumSkillInvocationError } from "./skill-invocation.js"
 export type {
