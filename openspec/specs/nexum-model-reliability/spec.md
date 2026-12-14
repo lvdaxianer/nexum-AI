@@ -59,7 +59,7 @@ Application 提供的模型请求、流读取和工具执行 SHALL 接受取消�
 #### Scenario: Model stream becomes idle
 
 - **WHEN** 模型流在配置的空闲时限内没有继续产生数据
-- **THEN** 运行时 SHALL 取消该调用并按超时策略处理，而不是无限等待
+- **THEN** 运行时 SHALL 取消该调用、关闭底层流资源并按超时策略处理，而不是无限等待
 
 #### Scenario: Model stream closes after visible output
 

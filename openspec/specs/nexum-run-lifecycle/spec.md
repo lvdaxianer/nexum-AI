@@ -18,6 +18,7 @@ Core SHALL 产生模型 Attempt、重试、取消、超时、断开、完成和�
 
 - **WHEN** 当前运行不再有重试、压缩、工具或后续模型工作
 - **THEN** Protocol SHALL 发布一次对应终态事件和一次 `run.settled` 兼容事件，并携带 completed、failed、cancelled 或 timeout 结果
+- **AND** 任务计时与执行记录 SHALL 进入对应终态，不得继续显示 running
 
 #### Scenario: Event replay preserves lifecycle order
 
