@@ -357,19 +357,21 @@ test("runs model text, tool request, tool result, continuation, and completion i
   expect(completed.status).toBe("completed")
   expect(prompts).toEqual(["请读取 README.md", "continuation"])
   expect(events.map((event) => event.type)).toEqual([
+    "assistant.thinking",
     "model.attempt",
     "assistant.text",
     "tool.request",
     "tool.result",
+    "assistant.thinking",
     "model.attempt",
     "assistant.text",
     "session.completed",
     "run.usage",
     "run.settled",
   ])
-  expect(events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-  expect(events[2]?.data).toMatchObject({ toolName: "read", input: { path: "README.md" } })
-  expect(events[3]?.data).toMatchObject({ ok: true, output: "README 内容" })
+  expect(events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+  expect(events[3]?.data).toMatchObject({ toolName: "read", input: { path: "README.md" } })
+  expect(events[4]?.data).toMatchObject({ ok: true, output: "README 内容" })
   expect(permissionRequests[0]).toMatchObject({ action: "read", resource: "README.md" })
 })
 
@@ -553,6 +555,7 @@ test("publishes streamed reasoning without persisting it as visible assistant te
   await loop.run({ sessionID: session.sessionID, text: "部署项目" })
 
   expect(events.map((event) => event.type)).toEqual([
+    "assistant.thinking",
     "model.attempt",
     "assistant.reasoning",
     "assistant.reasoning",
@@ -561,7 +564,7 @@ test("publishes streamed reasoning without persisting it as visible assistant te
     "run.usage",
     "run.settled",
   ])
-  expect(events[1]?.data).toEqual({ content: "先检查部署环境。" })
+  expect(events[2]?.data).toEqual({ content: "先检查部署环境。" })
   expect(await messageStore.load(session.sessionID)).toEqual([
     { role: "user", content: "部署项目" },
     { role: "assistant", content: "我会先检查环境。", reasoningContent: "先检查部署环境。再执行构建。" },
@@ -743,7 +746,10 @@ test("publishes a thinking heartbeat while the model is silent", async () => {
     thinkingHeartbeatMs: 5,
   }).run({ sessionID: session.sessionID, text: "等待模型" })
 
-  expect(events.some((event) => event.type === "assistant.thinking")).toBe(true)
+  const firstThinking = events.findIndex((event) => event.type === "assistant.thinking")
+  const firstAttempt = events.findIndex((event) => event.type === "model.attempt")
+  expect(firstThinking).toBeGreaterThanOrEqual(0)
+  expect(firstThinking).toBeLessThan(firstAttempt)
   expect(events.at(-1)?.type).toBe("run.settled")
 })
 
@@ -791,10 +797,12 @@ test("keeps reasoning ordered across a tool boundary without mixing it into text
     { role: "tool", toolCallID: "call_reasoning_order", content: "README 内容" },
   ])
   expect(events.map((event) => event.type)).toEqual([
+    "assistant.thinking",
     "model.attempt",
     "assistant.reasoning",
     "tool.request",
     "tool.result",
+    "assistant.thinking",
     "model.attempt",
     "assistant.reasoning",
     "assistant.text",
@@ -802,15 +810,15 @@ test("keeps reasoning ordered across a tool boundary without mixing it into text
     "run.usage",
     "run.settled",
   ])
-  expect(events[1]?.data).toEqual({ content: "先读取 README。" })
-  expect(events[2]?.data).toMatchObject({
+  expect(events[2]?.data).toEqual({ content: "先读取 README。" })
+  expect(events[3]?.data).toMatchObject({
     toolCallID: "call_reasoning_order",
     toolName: "read",
     input: { path: "README.md" },
   })
-  expect(events[3]?.data).toMatchObject({ toolCallID: "call_reasoning_order", ok: true, output: "README 内容" })
-  expect(events[5]?.data).toEqual({ content: "根据读取结果继续判断。" })
-  expect(events[6]?.data).toEqual({ content: "检查完成。" })
+  expect(events[4]?.data).toMatchObject({ toolCallID: "call_reasoning_order", ok: true, output: "README 内容" })
+  expect(events[7]?.data).toEqual({ content: "根据读取结果继续判断。" })
+  expect(events[8]?.data).toEqual({ content: "检查完成。" })
   expect(await messageStore.load(session.sessionID)).toEqual([
     { role: "user", content: "检查 README" },
     {
@@ -1486,9 +1494,11 @@ test("compacts and resumes when the model reports context overflow", async () =>
     { role: "system", content: "压缩期间保持不变的会话提示词", sourceID: "session:prompt" },
   ])
   expect(eventTypes).toEqual([
+    "assistant.thinking",
     "model.attempt",
     "context.compaction.started",
     "context.compaction.completed",
+    "assistant.thinking",
     "model.attempt",
     "assistant.text",
     "session.completed",

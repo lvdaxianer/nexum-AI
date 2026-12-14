@@ -66,7 +66,7 @@ test("cancels a waiting run before its next tool executes", async () => {
   expect(completed.status).toBe("cancelled")
   expect(finalSession?.status).toBe("cancelled")
   expect(executedTools).toBe(0)
-  expect(events).toEqual(["model.attempt", "assistant.text", "session.cancelled", "run.usage", "run.settled"])
+  expect(events).toEqual(["assistant.thinking", "model.attempt", "assistant.text", "session.cancelled", "run.usage", "run.settled"])
 
   await rm(directory, { recursive: true, force: true })
 })
@@ -154,6 +154,7 @@ test("marks model failures as terminal failed sessions", async () => {
 
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   expect(events).toEqual([
+    { type: "assistant.thinking", data: { message: "模型正在思考", elapsedMs: 0 } },
     { type: "model.attempt", data: { attempt: 1, maxRetries: 2 } },
     { type: "session.failed", data: { message: "Coding Loop 执行失败" } },
     { type: "run.usage", data: { modelCalls: 0 } },
@@ -192,6 +193,6 @@ test("marks tool failures as terminal failed sessions", async () => {
   await expect(loop.run({ sessionID: session.sessionID, text: "执行命令" })).rejects.toThrow("工具执行失败")
 
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
-  expect(events).toEqual(["model.attempt", "tool.request", "tool.result", "session.failed", "run.usage", "run.settled"])
+  expect(events).toEqual(["assistant.thinking", "model.attempt", "tool.request", "tool.result", "session.failed", "run.usage", "run.settled"])
   await rm(directory, { recursive: true, force: true })
 })
