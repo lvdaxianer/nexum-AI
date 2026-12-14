@@ -1602,6 +1602,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setStatus("running")
       setCanCancel(true)
     }
+    if (event.type === "run.started" || event.type === "context.compaction.started") {
+      setStatus("running")
+      setCanCancel(true)
+    }
     if (event.type === "model.retry") {
       setStatus("retrying")
       setCanCancel(true)

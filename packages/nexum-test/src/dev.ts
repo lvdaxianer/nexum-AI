@@ -4,6 +4,7 @@ import { startNexumServer } from "@nexum/server"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { superviseWorkbench } from "./dev-workbench"
+import { resolveCompactionThreshold } from "./compaction-config"
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
 import { createNexumTestWebOptions } from "./web-config"
 
@@ -14,7 +15,7 @@ const UI_PORT = 11111
 const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`]
 const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO)
 const testMcpServers = [createTestMcpStdioConfig({ cwd: workbenchDirectory, scenario: testMcpScenario })]
-const compactionThreshold = Number(process.env.NEXUM_TEST_COMPACTION_THRESHOLD ?? 0) || undefined
+const compactionThreshold = resolveCompactionThreshold(process.env.NEXUM_TEST_COMPACTION_THRESHOLD)
 const web = createNexumTestWebOptions(process.env.NEXUM_AI_USE)
 const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS ?? 120_000)
 const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000

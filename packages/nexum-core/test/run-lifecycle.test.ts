@@ -140,7 +140,7 @@ test("publishes terminal events before allowing session deletion", async () => {
 
   releaseTerminal()
   await expect(run).resolves.toMatchObject({ status: "completed" })
-  expect(events).toEqual(["model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
+  expect(events).toEqual(["assistant.thinking", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
   await sessions.delete(session.sessionID)
   expect(await sessions.get(session.sessionID)).toBeUndefined()
   await rm(directory, { recursive: true, force: true })
@@ -223,7 +223,7 @@ test("publishes one settled event after a model timeout", async () => {
   )
 
   await expect(loop.run({ sessionID: session.sessionID, text: "超时任务" })).rejects.toMatchObject({ code: "timeout" })
-  expect(events.map((event) => event.type)).toEqual(["model.attempt", "session.failed", "run.usage", "run.settled"])
+  expect(events.map((event) => event.type)).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
   expect(events.at(-1)?.data).toEqual({ result: "failed" })
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   await rm(directory, { recursive: true, force: true })
@@ -355,7 +355,7 @@ test("treats the run deadline as a failed timeout instead of cancellation", asyn
   const result = await loop.run({ sessionID: session.sessionID, text: "运行截止" }).catch((error) => error)
 
   expect(result).toMatchObject({ code: "timeout" })
-  expect(events).toEqual(["model.attempt", "session.failed", "run.usage", "run.settled"])
+  expect(events).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   await rm(directory, { recursive: true, force: true })
 })
@@ -395,7 +395,7 @@ test("recovers from a hanging tool timeout without accepting its late result", a
 
   await expect(loop.run({ sessionID: session.sessionID, text: "工具超时" })).resolves.toMatchObject({ status: "completed" })
   expect(executed).toBe(1)
-  expect(events).toEqual(["model.attempt", "tool.request", "tool.result", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
+  expect(events).toEqual(["assistant.thinking", "model.attempt", "tool.request", "tool.result", "assistant.thinking", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
   expect((await sessions.get(session.sessionID))?.status).toBe("completed")
   await rm(directory, { recursive: true, force: true })
 })

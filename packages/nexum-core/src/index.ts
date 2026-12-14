@@ -1311,7 +1311,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         let overflowCompacted = false
         let modelFinished = false
         while (!modelFinished) {
-          const stopThinkingHeartbeat = startThinkingHeartbeat(publish, options.thinkingHeartbeatMs)
+          const stopThinkingHeartbeat = await startThinkingHeartbeat(publish, options.thinkingHeartbeatMs)
           try {
             for await (const chunk of promptWithRetry(options.model, prompt, runState, options, publish)) {
               throwIfCancelled(runState)
@@ -2042,13 +2042,17 @@ const RETRYABLE_MODEL_ERROR_CODES = new Set([
   "unavailable",
 ])
 
-function startThinkingHeartbeat(
+async function startThinkingHeartbeat(
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
   intervalMs = 5000,
-): () => void {
+): Promise<() => void> {
   const normalizedInterval = Math.max(0, intervalMs)
   if (normalizedInterval === 0) return () => {}
   const startedAt = Date.now()
+  await publish("assistant.thinking", {
+    message: "模型正在思考",
+    elapsedMs: 0,
+  })
   let publishing = false
   const timer = setInterval(() => {
     if (publishing) return

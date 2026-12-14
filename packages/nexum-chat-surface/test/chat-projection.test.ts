@@ -304,6 +304,18 @@ test("ChatSurface keeps the thinking status until reasoning content arrives", ()
   expect(emptyReasoning.find((item) => item.thinking)?.thinkingStatus).toContain("若模型提供思考内容")
 })
 
+test("ChatSurface shows context compaction before the model attempt", () => {
+  const started = projectChatEvent([], event("context.compaction.started", { estimatedTokens: 3738 }, 1))
+  const attempted = projectChatEvent(started, event("model.attempt", { attempt: 1, maxRetries: 2 }, 2))
+
+  expect(started.find((item) => item.eventType === "context.compaction.started")).toMatchObject({
+    kind: "execution",
+    status: "running",
+    content: "进行中",
+  })
+  expect(attempted.find((item) => item.eventType === "context.compaction.started")?.status).toBe("running")
+})
+
 test("ChatSurface projects a tool timeout with a recovery-oriented message", () => {
   const tool = projectChatEvent([], event("tool.request", { toolCallID: "tool_002", toolName: "shell" }, 1))
   const timedOut = projectChatEvent(tool, event("tool.result", {
