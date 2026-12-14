@@ -341,7 +341,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const modelConfig = options.modelConfig ?? persistence.modelConfig
   const modelProtocolRegistry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
   const modelAdapterRegistry = options.modelAdapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: modelProtocolRegistry })
-  const modelSnapshotPort = options.modelSnapshotPort ?? createNexumModelSnapshotPort(modelConfig)
+  const modelSnapshotPort = options.modelSnapshotPort ?? createNexumModelSnapshotPort(modelConfig, modelAdapterRegistry)
   const rolePrompt = options.rolePrompt ?? (options.rolePromptFile
     ? createFileRolePromptStore({ filePath: options.rolePromptFile })
     : persistence.rolePrompt)
@@ -794,7 +794,7 @@ function withLocalMcpRuntime(options: NexumRuntimeOptions, persistence: NexumPer
 }
 
 /** 为 Session 捕获不含凭据的模型配置身份，并在执行前验证其仍然可用。 */
-export function createNexumModelSnapshotPort(config: NexumModelConfigStore): NexumModelSnapshotPort {
+export function createNexumModelSnapshotPort(config: NexumModelConfigStore, adapterRegistry?: NexumModelAdapterRegistry): NexumModelSnapshotPort {
   return {
     async capture(modelID) {
       const definition = modelID
@@ -804,6 +804,7 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
       const modelType = definition.modelType ?? (definition.kind === "multimodal" ? "multimodal-generation" : "text-generation")
       const inputModalities = definition.inputModalities ?? (definition.kind === "multimodal" ? ["text", "image"] : ["text"])
       const outputModalities = definition.outputModalities ?? ["text"]
+      const preset = findConfiguredPreset(definition, adapterRegistry)
       return {
         modelID: definition.id,
         adapterID: definition.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
@@ -814,6 +815,8 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
         inputModalities: [...inputModalities],
         outputModalities: [...outputModalities],
         capabilities: [...definition.capabilities],
+        ...(preset?.contextWindow !== undefined ? { contextWindow: preset.contextWindow } : {}),
+        ...(preset?.maxOutputTokens !== undefined ? { maxOutputTokens: preset.maxOutputTokens } : {}),
         configDigest: modelConfigDigest(definition),
       }
     },
@@ -832,6 +835,25 @@ export function createNexumModelSnapshotPort(config: NexumModelConfigStore): Nex
       }
     },
   }
+}
+
+/**
+ * 从 Adapter Registry 读取当前配置对应的安全 Preset。
+ *
+ * @param definition - 当前模型配置
+ * @param adapterRegistry - 可选 Adapter Registry
+ * @returns 匹配的 Preset 或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function findConfiguredPreset(
+  definition: Awaited<ReturnType<NexumModelConfigStore["getById"]>>,
+  adapterRegistry: NexumModelAdapterRegistry | undefined,
+) {
+  const adapterID = definition?.adapterID
+  const presetID = definition?.presetID
+  if (!adapterRegistry || !adapterID || !presetID || !adapterRegistry.list().includes(adapterID)) return undefined
+  return adapterRegistry.resolve(adapterID).presets.find((preset) => preset.id === presetID)
 }
 
 function modelConfigDigest(definition: {

@@ -228,8 +228,26 @@ function validatePresetShape(preset: NexumModelPreset): void {
   ) {
     throw invalidPreset("模型预设必须包含有效模型类型、模态、能力和凭证要求")
   }
+  if (preset.contextWindow !== undefined && !isPositiveFiniteNumber(preset.contextWindow)) {
+    throw invalidPreset("模型预设上下文窗口必须是正数")
+  }
+  if (preset.maxOutputTokens !== undefined && !isPositiveFiniteNumber(preset.maxOutputTokens)) {
+    throw invalidPreset("模型预设最大输出 token 数必须是正数")
+  }
   const secretField = Object.keys(preset).find((field) => isSensitiveField(field))
   if (secretField) throw invalidPreset(`模型预设不得包含敏感字段：${secretField}`)
+}
+
+/**
+ * 判断容量元数据是否为可安全参与策略计算的有限正数。
+ *
+ * @param value - 待校验容量
+ * @returns 是否为有限正数
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function isPositiveFiniteNumber(value: number): boolean {
+  return Number.isFinite(value) && value > 0
 }
 
 /**

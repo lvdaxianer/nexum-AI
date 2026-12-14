@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   estimateNexumContextTokens,
+  resolveNexumCompactionThreshold,
   resolveNexumContextTokenEstimator,
   type ModelPrompt,
   type NexumContextTokenEstimate,
@@ -129,4 +130,16 @@ test("uses the protocol default tool choice and falls back after estimator failu
   expect(estimate.breakdown.toolChoice).toBeGreaterThan(0)
   expect(fallback.source).toBe("heuristic")
   expect(fallback.inputTokens).toBeGreaterThan(0)
+})
+
+test("derives the compaction threshold from context capacity and output reserve", () => {
+  expect(resolveNexumCompactionThreshold({ contextWindow: 16_000 })).toBe(7_680)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 32_000, maxOutputTokens: 4_000 })).toBe(16_800)
+})
+
+test("uses the safe fallback for unknown capacity and preserves explicit overrides", () => {
+  expect(resolveNexumCompactionThreshold({})).toBe(3_000)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 0 })).toBe(3_000)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 16_000, explicitThreshold: 4_096 })).toBe(4_096)
+  expect(resolveNexumCompactionThreshold({ explicitThreshold: 0 })).toBeUndefined()
 })

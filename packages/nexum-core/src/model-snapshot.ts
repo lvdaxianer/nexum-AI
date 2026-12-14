@@ -24,6 +24,8 @@ export interface NexumModelSnapshot {
   readonly inputModalities?: readonly NexumModelInputModality[]
   readonly outputModalities?: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly configDigest: string
 }
 

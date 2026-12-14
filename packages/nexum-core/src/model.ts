@@ -128,6 +128,8 @@ export interface NexumModelPreset {
   readonly outputModalities: readonly NexumModelOutputModality[]
   readonly capabilities: readonly NexumModelCapability[]
   readonly credentialRequired: boolean
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
   readonly displayName?: string
 }
 

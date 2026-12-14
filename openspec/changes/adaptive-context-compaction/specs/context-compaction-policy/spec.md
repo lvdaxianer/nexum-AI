@@ -1,0 +1,71 @@
+# Spec Delta
+
+## Purpose
+
+为不同上下文窗口和不同模型适配器提供统一、可解释且完全本地执行的上下文压缩准入策略，避免固定阈值造成过早压缩或请求溢出。
+
+## ADDED Requirements
+
+### Requirement: Compression threshold SHALL follow effective model capacity
+
+Core SHALL calculate the default compression threshold from the model context window and a reserved output budget. When `contextWindow` is valid, the effective capacity SHALL subtract the configured `maxOutputTokens`, or 20% of the context window when no valid output limit is available; the default threshold SHALL be 60% of that effective capacity, rounded down and bounded to at least 3000 tokens without exceeding the effective capacity.
+
+#### Scenario: Calculate a threshold for a known window
+
+- **WHEN** a model exposes a valid 16,000-token context window and no output limit
+- **THEN** the strategy reserves 20% for output
+- **AND** the default compression threshold is 7,680 tokens
+
+#### Scenario: Respect a model-specific output limit
+
+- **WHEN** a model exposes a valid 32,000-token context window and a valid 4,000-token maximum output
+- **THEN** the strategy calculates the threshold from 28,000 effective input tokens
+- **AND** the default compression threshold is 16,800 tokens
+
+### Requirement: Unknown model capacity SHALL use a safe local fallback
+
+When the adapter or model does not expose a valid context window, Core SHALL use a 3,000-token default threshold. Threshold calculation SHALL be synchronous and local, and SHALL NOT call a Provider token-counting endpoint or any other remote service.
+
+#### Scenario: Use the fallback for an old adapter
+
+- **WHEN** a legacy adapter exposes an estimator but no context window
+- **THEN** Core uses 3,000 tokens as the default compression threshold
+- **AND** the model request proceeds without a metadata or token-counting network call
+
+#### Scenario: Ignore an invalid window
+
+- **WHEN** an adapter reports a zero, negative, non-finite, or otherwise invalid context window
+- **THEN** Core ignores that value
+- **AND** Core uses the 3,000-token fallback
+
+### Requirement: Explicit threshold configuration SHALL override automatic calculation
+
+When `compactionThreshold` is a positive finite number, Core SHALL normalize it to an integer and use it instead of the model-derived or fallback threshold. When it is zero, negative, non-finite, or otherwise disabled by the existing configuration contract, automatic compression SHALL remain disabled.
+
+#### Scenario: Override a known model window
+
+- **WHEN** a model-derived threshold is 7,680 and the caller configures `compactionThreshold` as 4,096
+- **THEN** Core uses 4,096 as the compression threshold
+- **AND** the model window does not replace the explicit value
+
+#### Scenario: Disable automatic compression
+
+- **WHEN** the caller configures `compactionThreshold` as zero
+- **THEN** Core does not start automatic compression based on estimated tokens
+- **AND** forced context-overflow recovery remains available
+
+### Requirement: Compression SHALL precede the next model attempt
+
+When the local estimate reaches the selected threshold before a model step, Core SHALL publish the compression-start event, complete or fail compression, and only then attempt the next model request. A failed compression SHALL remain observable and SHALL NOT be converted into a successful model response.
+
+#### Scenario: Compress before continuing the loop
+
+- **WHEN** the estimated prompt reaches the selected threshold before a model step
+- **THEN** the event order contains `context.compaction.started` before the next `model.attempt`
+- **AND** a successful compression is followed by the model request using the compacted history
+
+#### Scenario: Preserve a compression failure
+
+- **WHEN** the compaction port fails before the next model attempt
+- **THEN** Core publishes `context.compaction.failed`
+- **AND** Core does not issue that next model attempt

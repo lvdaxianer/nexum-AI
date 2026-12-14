@@ -166,6 +166,8 @@ function createSnapshotPreset(snapshot: NexumModelSnapshot): NexumModelPreset {
     outputModalities: snapshot.outputModalities ?? ["text"],
     capabilities: snapshot.capabilities,
     credentialRequired: false,
+    ...(snapshot.contextWindow !== undefined ? { contextWindow: snapshot.contextWindow } : {}),
+    ...(snapshot.maxOutputTokens !== undefined ? { maxOutputTokens: snapshot.maxOutputTokens } : {}),
   }
 }
 
@@ -202,6 +204,12 @@ function createOfficialAdapter(
         : input.protocol.createModelPort({ ...input, fetch: input.fetch ?? fetcher })
       const protocolEstimator = port.estimateContextTokens ?? input.protocol.estimateContextTokens
       return {
+        ...(port.contextWindow !== undefined || input.preset.contextWindow !== undefined
+          ? { contextWindow: port.contextWindow ?? input.preset.contextWindow }
+          : {}),
+        ...(port.maxOutputTokens !== undefined || input.preset.maxOutputTokens !== undefined
+          ? { maxOutputTokens: port.maxOutputTokens ?? input.preset.maxOutputTokens }
+          : {}),
         ...(protocolEstimator
           ? {
               estimateContextTokens: contextTokenCounters
