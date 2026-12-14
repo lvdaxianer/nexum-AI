@@ -52,7 +52,7 @@ function registryFor(
   }
 }
 
-function scopedRegistryFor(): NexumSkillRegistry {
+function scopedRegistryFor(onRead: () => void = () => {}): NexumSkillRegistry {
   const global = {
     id: "review",
     name: "Global Review",
@@ -65,6 +65,7 @@ function scopedRegistryFor(): NexumSkillRegistry {
     diagnostics: [],
     namespace: "global" as const,
     read: async (relativePath: string) => {
+      onRead()
       expect(relativePath).toBe("SKILL.md")
       return "# Global Review"
     },
@@ -76,6 +77,7 @@ function scopedRegistryFor(): NexumSkillRegistry {
     namespace: "session" as const,
     sessionID: "session-1",
     read: async (relativePath: string) => {
+      onRead()
       expect(relativePath).toBe("SKILL.md")
       return "# Session Review"
     },
@@ -131,11 +133,11 @@ test("activates selected Skills, preserves mention range, injects SKILL.md, and 
     name: "Example Skill",
     mention: { start: 4, end: 18, text: "@example-skill" },
   })
-  expect(prompt.systemMessages[0]).toMatchObject({
+  expect(prompt.systemMessages.find((message) => message.sourceID === "skill:example-skill")).toMatchObject({
     role: "system",
     sourceID: "skill:example-skill",
   })
-  expect(prompt.systemMessages[0]?.content).toContain("Skill instructions for example-skill")
+  expect(prompt.systemMessages.find((message) => message.sourceID === "skill:example-skill")?.content).toContain("Skill instructions for example-skill")
   expect(requests).toEqual([{ action: "skill.use", resource: "example-skill" }])
 })
 
@@ -169,10 +171,13 @@ test("does not activate a Skill when the text only explains the literal @skill",
   })
 
   expect(prompt.skills).toEqual([])
-  expect(prompt.systemMessages).toEqual([])
+  expect(prompt.systemMessages).toHaveLength(1)
+  expect(prompt.systemMessages[0]).toMatchObject({ role: "system", sourceID: "skill:catalog" })
+  expect(prompt.systemMessages[0]?.content).toContain("known-skill")
 })
 
-test("automatically restores enabled Session Skills without asking permission again", async () => {
+test("exposes enabled Session Skill descriptions without activating instructions", async () => {
+  let reads = 0
   const requests: string[] = []
   const permission: PermissionPort = {
     async evaluate(request) {
@@ -180,17 +185,74 @@ test("automatically restores enabled Session Skills without asking permission ag
       return "allow"
     },
   }
-  const invocation = createNexumSkillInvocationPort({ registry: registryFor(["session-skill"]), permission })
+  const invocation = createNexumSkillInvocationPort({ registry: scopedRegistryFor(() => { reads += 1 }), permission })
 
   const prompt = await invocation.resolve({
     sessionID: "session-1",
     text: "继续上次工作",
-    sessionSkills: [{ sessionID: "session-1", skillID: "session-skill", skillDigest: "digest-session-skill", status: "enabled", updatedAt: "2026-12-05T00:00:00.000Z" }],
+    sessionSkills: [{ sessionID: "session-1", skillID: "review", skillDigest: "digest-session-review", status: "enabled", updatedAt: "2026-12-05T00:00:00.000Z" }],
   })
 
-  expect(prompt.skills).toMatchObject([{ id: "session-skill", source: "session", mention: undefined }])
-  expect(prompt.systemMessages[0]?.content).toContain("Skill instructions for session-skill")
+  expect(prompt.skills).toEqual([])
+  expect(prompt.systemMessages).toHaveLength(1)
+  expect(prompt.systemMessages[0]).toMatchObject({ role: "system", sourceID: "skill:catalog" })
+  expect(prompt.systemMessages[0]?.content).toContain("Session Review")
+  expect(reads).toBe(0)
   expect(requests).toEqual([])
+})
+
+test("builds a scoped catalog with Global entries and Session precedence", async () => {
+  const global = {
+    id: "commit",
+    name: "Commit",
+    description: "commit changes",
+    digest: "digest-commit",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready" as const,
+    diagnostics: [],
+    namespace: "global" as const,
+  }
+  const globalReview = { ...global, id: "review", name: "Global Review", description: "review changes globally", digest: "digest-global-review" }
+  const session = {
+    id: "review",
+    name: "Session Review",
+    description: "review changes in this session",
+    digest: "digest-session-review",
+    fileCount: 1,
+    files: ["SKILL.md"],
+    status: "ready" as const,
+    diagnostics: [],
+    namespace: "session" as const,
+    sessionID: "session-1",
+  }
+  const otherSession = { ...session, name: "Other Review", sessionID: "session-2" }
+  const permission: PermissionPort = { async evaluate() { return "allow" } }
+  const invocation = createNexumSkillInvocationPort({
+    registry: {
+      async register() { return global },
+      async refresh() {},
+      async list() { return [global, globalReview] },
+      async get() { return undefined },
+      async listFor(owner) { return owner.namespace === "session" && owner.sessionID === "session-1" ? [session] : [otherSession] },
+      async unregister() {},
+      async remove() {},
+    },
+    permission,
+  })
+
+  const prompt = await invocation.resolve({
+    sessionID: "session-1",
+    text: "继续工作",
+    sessionSkills: [{ sessionID: "session-1", skillID: "review", skillDigest: session.digest, status: "enabled", updatedAt: "2026-12-05T00:00:00.000Z" }],
+  })
+
+  expect(prompt.systemMessages[0]?.content).toBe(`<skill_catalog>\n${JSON.stringify([
+    { id: "commit", name: "Commit", description: "commit changes", namespace: "global" },
+    { id: "review", name: "Session Review", description: "review changes in this session", namespace: "session" },
+  ])}\n</skill_catalog>`)
+  expect(prompt.systemMessages[0]?.content).not.toContain("Other Review")
+  expect(prompt.skills).toEqual([])
 })
 
 test("explicit Skill metadata wins when an enabled Session Skill repeats it", async () => {
@@ -207,15 +269,15 @@ test("explicit Skill metadata wins when an enabled Session Skill repeats it", as
     ],
   })
 
-  expect(prompt.skills).toHaveLength(2)
+  expect(prompt.skills).toHaveLength(1)
   expect(prompt.skills[0]).toMatchObject({ id: "known-skill", source: "explicit", mention: { start: 3, end: 14, text: "@known-skill" } })
-  expect(prompt.skills[1]).toMatchObject({ id: "session-skill", source: "session", mention: undefined })
+  expect(prompt.systemMessages.some((message) => message.sourceID === "skill:catalog")).toBe(true)
 })
 
 test("skips missing and unavailable Session Skills without failing the prompt", async () => {
   const permission: PermissionPort = { async evaluate() { return "allow" } }
   const invocation = createNexumSkillInvocationPort({
-    registry: registryFor(["unavailable-skill", "invalid-enabled"], [], new Map([["invalid-enabled", "invalid"]])),
+    registry: registryFor(["unavailable-skill", "invalid-enabled"], [], new Map([["unavailable-skill", "invalid"], ["invalid-enabled", "invalid"]])),
     permission,
   })
 
@@ -322,14 +384,16 @@ test("attaches Skill system message before the user message and publishes activa
     skills: [{ id: "known-skill", name: "known-skill", mention: { start: 3, end: 14, text: "@known-skill" } }],
   })
 
-  expect(withoutLanguageProfile(prompts[0]?.messages ?? []).slice(0, 2)).toEqual([
+  expect(withoutLanguageProfile(prompts[0]?.messages ?? []).filter((message) => message.role === "system")).toEqual([
+    expect.objectContaining({ role: "system", sourceID: "skill:catalog" }),
     expect.objectContaining({ role: "system", sourceID: "skill:known-skill" }),
+  ])
+  expect(withoutLanguageProfile(prompts[0]?.messages ?? []).at(-1)).toEqual(
     {
       role: "user",
       content: "执行 @known-skill",
       skills: [{ id: "known-skill", name: "known-skill", mention: { start: 3, end: 14, text: "@known-skill" } }],
-    },
-  ])
+    })
   expect(events).toEqual(["skill.activated", "assistant.thinking", "model.attempt", "session.completed", "run.usage", "run.settled"])
 })
 

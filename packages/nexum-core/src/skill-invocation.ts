@@ -34,9 +34,9 @@ export interface NexumSkillAttachment {
   readonly digest: string
   /** Skill frontmatter 中声明的 Session Tool。 */
   readonly toolDeclarations: readonly NexumSkillToolDeclaration[]
-  /** 附件来源；显式引用和 Session 自动恢复使用不同语义。 */
+  /** 附件来源；保留 Session 来源类型以兼容既有调用方。 */
   readonly source: NexumSkillActivationSource
-  /** 显式引用的首次 mention；Session 自动恢复没有用户输入范围。 */
+  /** 显式引用的首次 mention。 */
   readonly mention?: NexumSkillMention
 }
 
@@ -111,7 +111,6 @@ interface SkillActivationInput {
   readonly namespace?: NexumSkillNamespace
   readonly mention?: NexumSkillMention
   readonly source: NexumSkillActivationSource
-  readonly ignoreUnavailable: boolean
   readonly summaries: readonly NexumSkillSummary[]
   readonly options: NexumSkillInvocationOptions
 }
@@ -125,7 +124,7 @@ const SKILL_PERMISSION_ACTION = "skill.use"
 /**
  * 创建独立的 Skill 激活端口。
  *
- * 该端口解析显式 @skill 和已启用的 Session Skill，并通过 skill.use 权限请求显式 Skill。
+ * 该端口解析显式 @skill，并构建当前 Session 可见的 Skill 描述目录。
  * @param options - Registry 与权限端口
  * @returns 可被 Coding Loop 复用的 Skill Prompt 解析器
  * @author lvdaxianer@yeah.net
@@ -138,7 +137,7 @@ export function createNexumSkillInvocationPort(options: NexumSkillInvocationOpti
 }
 
 /**
- * 解析一条用户输入并加载显式 Skill 与已启用的 Session Skill。
+ * 解析一条用户输入并构建 Skill 描述目录，按需加载显式 Skill。
  *
  * 同一个 Skill 的重复 mention 只激活一次，并保留首次出现的位置。
  * @param input - Session 与用户原始输入
@@ -155,7 +154,6 @@ async function resolveSkillPrompt(
   const explicit = deduplicateReferences(input.skills ?? [])
   const summaries = await visibleSkillSummaries(options.registry, input.sessionID)
   const attachments: NexumSkillAttachment[] = []
-  const explicitIDs = new Set(explicit.map((reference) => reference.id))
   // 显式引用优先，保证用户本轮提供的 mention 元数据不会被 Session binding 覆盖。
   for (const reference of explicit) {
     const attachment = await activateSkill({
@@ -164,30 +162,18 @@ async function resolveSkillPrompt(
       namespace: reference.namespace,
       mention: reference.mention,
       source: "explicit",
-      ignoreUnavailable: false,
       summaries,
       options,
     })
-    if (attachment) attachments.push(attachment)
+    attachments.push(attachment)
   }
-  // Session Skill 已在启用时完成授权；恢复时不重复弹出 skill.use 权限。
-  for (const binding of deduplicateSessionBindings(input.sessionSkills ?? [])) {
-    if (binding.status !== "enabled" || explicitIDs.has(binding.skillID)) continue
-    const attachment = await activateSkill({
-      sessionID: input.sessionID,
-      skillID: binding.skillID,
-      namespace: "session",
-      source: "session",
-      ignoreUnavailable: true,
-      summaries,
-      options,
-    })
-    if (attachment) attachments.push(attachment)
-  }
-  // 系统消息按激活顺序生成，后续由 Coding Loop 放在用户消息之前。
+  const catalogMessage = toSkillCatalogMessage(visibleSkillCatalog(summaries, input.sessionID, input.sessionSkills ?? []))
+  const systemMessages = catalogMessage
+    ? [catalogMessage, ...attachments.map(toSystemMessage)]
+    : attachments.map(toSystemMessage)
   return {
     skills: attachments,
-    systemMessages: attachments.map(toSystemMessage),
+    systemMessages,
     toolDeclarations: attachments.map((attachment) => ({
       skillID: attachment.id,
       skillDigest: attachment.digest,
@@ -214,16 +200,6 @@ function deduplicateReferences(references: readonly NexumSkillReference[]): Nexu
   })
 }
 
-/** 按 Skill ID 去重 Session binding，不改变持久化端口返回的首次顺序。 */
-function deduplicateSessionBindings(bindings: readonly NexumSessionSkillBinding[]): NexumSessionSkillBinding[] {
-  const seen = new Set<string>()
-  return bindings.filter((binding) => {
-    if (seen.has(binding.skillID)) return false
-    seen.add(binding.skillID)
-    return true
-  })
-}
-
 /**
  * 对单个 mention 执行 Registry 查询、权限审批和内容读取。
  * @param input - 单个 Skill 激活的上下文参数
@@ -231,15 +207,12 @@ function deduplicateSessionBindings(bindings: readonly NexumSessionSkillBinding[
  * @author lvdaxianer@yeah.net
  * @date 2026-11-20
  */
-async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAttachment | undefined> {
+async function activateSkill(input: SkillActivationInput): Promise<NexumSkillAttachment> {
   const id = input.skillID
   const summary = findSkillSummary(input.summaries, id, input.namespace)
-  if (!summary && input.ignoreUnavailable) return undefined
-  if (summary && summary.status !== "ready" && input.ignoreUnavailable) return undefined
   assertSkillReady(summary, id)
-  if (input.source === "explicit") await requestSkillPermission(input.options.permission, input.sessionID, id)
-  const skill = await getVisibleSkill(input.options.registry, input.sessionID, summary!)
-  if (!skill && input.ignoreUnavailable) return undefined
+  await requestSkillPermission(input.options.permission, input.sessionID, id)
+  const skill = await getVisibleSkill(input.options.registry, input.sessionID, summary)
   assertSkillReadable(skill, id)
   // 只读取主说明文件，附加 references/scripts 仍由 Skill 自己声明和引导。
   return {
@@ -276,6 +249,57 @@ async function visibleSkillSummaries(registry: NexumSkillRegistry, sessionID: st
   return [...global, ...session]
 }
 
+/**
+ * 按当前 Session 的可见性和启用状态组装 Skill 描述目录。
+ *
+ * @param summaries - Global 与当前 Session 的 Registry 摘要
+ * @param sessionID - 当前 Session 标识
+ * @param bindings - 当前调用方恢复的 Session Skill binding
+ * @returns 去重后的可见 Skill 摘要，Session Skill 覆盖同 ID 的 Global Skill
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function visibleSkillCatalog(
+  summaries: readonly NexumSkillSummary[],
+  sessionID: string,
+  bindings: readonly NexumSessionSkillBinding[],
+): readonly NexumSkillSummary[] {
+  const enabledSessionSkillIDs = new Set(bindings
+    .filter((binding) => binding.sessionID === sessionID && binding.status === "enabled")
+    .map((binding) => binding.skillID))
+  const catalog = new Map<string, NexumSkillSummary>()
+  summaries
+    .filter((summary) => summary.status === "ready" && (summary.namespace ?? "global") === "global")
+    .forEach((summary) => catalog.set(summary.id, summary))
+  summaries
+    .filter((summary) => summary.status === "ready" && summary.namespace === "session" && summary.sessionID === sessionID && enabledSessionSkillIDs.has(summary.id))
+    .forEach((summary) => catalog.set(summary.id, summary))
+  return [...catalog.values()]
+}
+
+/**
+ * 将 Skill 描述目录编码为一次请求内的临时系统消息。
+ *
+ * @param summaries - 已按作用域和状态筛选的 Skill 摘要
+ * @returns 非空目录对应的系统消息；目录为空时不创建消息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function toSkillCatalogMessage(summaries: readonly NexumSkillSummary[]): NexumSkillSystemMessage | undefined {
+  if (summaries.length === 0) return undefined
+  const entries = summaries.map((summary) => ({
+    id: summary.id,
+    name: summary.name,
+    description: summary.description,
+    namespace: summary.namespace ?? "global",
+  }))
+  return {
+    role: "system",
+    content: `<skill_catalog>\n${JSON.stringify(entries)}\n</skill_catalog>`,
+    sourceID: "skill:catalog",
+  }
+}
+
 async function getVisibleSkill(registry: NexumSkillRegistry, sessionID: string, summary: NexumSkillSummary): Promise<Awaited<ReturnType<NexumSkillRegistry["get"]>>> {
   const owner: NexumSkillOwner = summary.namespace === "session" ? { namespace: "session", sessionID } : { namespace: "global" }
   return owner.namespace === "session" && registry.getFor ? registry.getFor(owner, summary.id) : registry.get(summary.id)
@@ -303,7 +327,7 @@ function findSkillSummary(summaries: readonly NexumSkillSummary[], skillID: stri
  * @author lvdaxianer@yeah.net
  * @date 2026-11-20
  */
-function assertSkillReady(summary: NexumSkillSummary | undefined, skillID: string): void {
+function assertSkillReady(summary: NexumSkillSummary | undefined, skillID: string): asserts summary is NexumSkillSummary {
   // 未注册的 ID 直接返回稳定错误，不触发任何工具或权限动作。
   if (!summary) throw new NexumSkillInvocationError("skill_not_found", `Skill 不存在: ${skillID}`, skillID)
   // invalid/conflict Skill 不允许绕过 Registry 状态直接读取。

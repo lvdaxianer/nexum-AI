@@ -1,13 +1,13 @@
 # headless-skill-invocation Specification
 
 ## Purpose
-TBD - created by archiving change headless-skill-registry. Update Purpose after archive.
+为无 UI 依赖的 Session Prompt 提供 Skill 的显式激活、权限控制、生命周期事件和模型可见描述目录。
 
 ## Requirements
 
 ### Requirement: Resolve explicit skill mentions
 
-The Session prompt pipeline SHALL resolve ready Skills explicitly supplied by the caller together with ready Skills enabled for the owning Session, preserve explicit mention ranges, and attach selected Skill metadata to the owning user message. Plain `@<skill-id>` text without an explicit Skill record SHALL remain ordinary user content.
+The Session prompt pipeline SHALL resolve ready Skills explicitly supplied by the caller, preserve explicit mention ranges, and attach selected Skill metadata to the owning user message. Session Skill bindings SHALL limit the descriptions visible to the owning Session but SHALL NOT automatically activate every enabled Skill. Plain `@<skill-id>` text without an explicit Skill record SHALL remain ordinary user content.
 
 #### Scenario: Selected skill is attached
 
@@ -27,21 +27,22 @@ The Session prompt pipeline SHALL resolve ready Skills explicitly supplied by th
 
 - **GIVEN** `review` is enabled for Session A and the prompt contains no explicit Skill record
 - **WHEN** the prompt is admitted to Session A
-- **THEN** the model context contains the current `review` instructions
+- **THEN** the model context contains the current `review` description in the Session-visible catalog
+- **AND** the model context does not contain `review` instructions solely because the binding is enabled
 - **AND** Session B does not receive `review` from Session A's binding
 
 #### Scenario: Explicit and enabled duplicates are coalesced
 
-- **GIVEN** `review` is enabled for Session A and the prompt also contains a structured `@review` record
+- **GIVEN** `review` is visible in the Session catalog and the prompt also contains a structured `@review` record
 - **WHEN** the prompt is admitted to Session A
 - **THEN** the Skill instructions are injected once
 - **AND** the explicit mention metadata remains attached to the user message
 
 #### Scenario: Plain text does not activate a skill
 
-- **GIVEN** the prompt text contains `@metric-view-lifecycle` but the Skill is neither explicitly selected nor enabled for the Session
+- **GIVEN** the prompt text contains `@metric-view-lifecycle` but the caller supplies no structured Skill record
 - **WHEN** the prompt is admitted to a Session
-- **THEN** no Skill attachment or Skill activation event is produced
+- **THEN** no full Skill attachment or Skill activation event is produced
 - **AND** the model receives the text as ordinary user content
 
 #### Scenario: Unknown mention is safe
@@ -62,7 +63,7 @@ The Session prompt pipeline SHALL resolve ready Skills explicitly supplied by th
 
 - **GIVEN** Session A has a persisted binding for `missing-skill`
 - **WHEN** the prompt is admitted to Session A
-- **THEN** the request does not inject Skill instructions
+- **THEN** the request does not inject Skill instructions or a missing catalog entry
 - **AND** the binding is exposed as unavailable with a safe diagnostic
 
 ### Requirement: Apply skill permission and lifecycle controls
@@ -109,7 +110,7 @@ Skill instructions and Skill-declared Session Tools SHALL not create a bypass ar
 
 ### Requirement: Skill activation SHALL reconcile declared Session Tools
 
-When a Skill is explicitly activated or resolved from the owning Session's enabled bindings, the invocation pipeline SHALL resolve its declared Tool Providers and Tool names into Session-scoped binding metadata. Provider implementations SHALL remain lazy, and a Provider failure SHALL not make unrelated Skill instructions unavailable.
+When a Skill is explicitly activated, the invocation pipeline SHALL resolve its declared Tool Providers and Tool names into Session-scoped binding metadata. Provider implementations SHALL remain lazy, and a Provider failure SHALL not make unrelated Skill descriptions or instructions unavailable.
 
 #### Scenario: Activation records declared tools
 
@@ -121,8 +122,9 @@ When a Skill is explicitly activated or resolved from the owning Session's enabl
 #### Scenario: Enabled Skill restores declared tools
 
 - **GIVEN** Session A has a persisted enabled binding for a Skill declaring `dx_create_dip`
-- **WHEN** Session A starts its next model request
-- **THEN** the Session Tool catalog can resolve `dx_create_dip` without requiring a new explicit mention
+- **WHEN** Session A starts a model request without selecting that Skill
+- **THEN** the Skill description is available in the Skill catalog
+- **AND** the Skill's declared Tool Provider is not activated solely by the binding
 
 #### Scenario: Activation does not eagerly load an unused provider
 
@@ -164,3 +166,26 @@ Skill activation SHALL convert a missing or unreadable `SKILL.md` discovered aft
 - **WHEN** 读取主说明文件时发现 `SKILL.md` 已不存在
 - **THEN** Prompt 以 `skill_not_ready` 诊断结束
 - **AND** Coding Loop 不执行模型或 Skill 工具
+
+### Requirement: Invocation SHALL expose a Session-visible Skill catalog
+
+Before model execution, the prompt pipeline SHALL expose safe descriptions for every ready Global Skill and every ready Session Skill enabled for the owning Session. The catalog SHALL exclude other Sessions' Skills and SHALL NOT include full Skill source text.
+
+#### Scenario: Merge Global and Session descriptions
+- **WHEN** Session A submits a model request with Global Skill `commit` and enabled Session Skill `system-design`
+- **THEN** the model context contains both Skill descriptions
+- **AND** the context does not contain either Skill's full `SKILL.md` solely because the descriptions were exposed
+
+#### Scenario: Exclude another Session's Skill
+- **WHEN** Session B owns a ready Session Skill that is not enabled for Session A
+- **THEN** Session A's catalog does not contain Session B's Skill description
+
+#### Scenario: Resolve a same-ID collision
+- **WHEN** Global and Session A both expose a ready Skill with the same ID
+- **THEN** Session A's catalog contains the Session Skill version once
+- **AND** the catalog entry identifies the Session scope
+
+#### Scenario: Build a catalog without reading unselected sources
+- **WHEN** a model request builds its Skill catalog without an explicit Skill reference
+- **THEN** the Registry metadata is sufficient to build the catalog
+- **AND** the runtime does not read `SKILL.md`, references, or scripts for an unselected Skill

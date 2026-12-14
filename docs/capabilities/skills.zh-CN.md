@@ -92,10 +92,14 @@ Tool 的 `path` 必须是 Server 可访问的本地 Skill 源目录绝对路径�
 不会自动按当前 Session 工作目录解析相对路径。所有写操作都必须显式传入
 `scope=global` 或 `scope=session`；省略 scope 会被拒绝，不会默认写入 Global。
 
-启用后的 binding 会在后续模型请求中恢复；Skill 缺失、失效或冲突时状态
-显示为 `unavailable`，并安全跳过。显式 `@skill` 仍然只作用于当前 Prompt，
-保留 mention 元数据；两种来源命中同一个 Skill 时，会话私有 Skill 优先，
-不能重复激活。
+启用后的 binding 会在后续模型请求中恢复为当前 Session 的 Skill 描述目录；目录只包含
+安全 metadata，不读取未选择 Skill 的 `SKILL.md`、references 或 scripts。目录包含所有
+ready Global Skill 和当前 Session 已启用的 ready Session Skill，不包含其他 Session 的
+Skill；同名时 Session Skill 覆盖 Global Skill，并保留作用域信息。Skill 缺失、失效或
+冲突时状态显示为 `unavailable`，并安全跳过。binding 不会自动注入完整 Skill 指令；
+模型可根据描述自行判断候选，显式 `@skill` 仍然只作用于当前 Prompt，保留 mention
+元数据并在激活后加载完整 `SKILL.md`。两种来源命中同一个 Skill 时，会话私有 Skill
+优先，不能重复激活。
 
 ## 4. 显式激活
 
@@ -109,6 +113,9 @@ Tool 的 `path` 必须是 Server 可访问的本地 Skill 源目录绝对路径�
 6. Coding Loop 发布 `skill.activated`；激活失败发布 `skill.failed`，并按 Session 失败/取消语义收敛。
 
 Skill 原文进入本轮模型上下文，不进入普通 canonical history。Skill 触发的 shell、读写和外部调用仍必须经过正常 Tool/Permission 边界，Skill 不能绕过沙箱或权限。
+
+Skill 描述目录本身只用于模型判断候选，不产生 `skill.activated` 事件，也不会触发
+`skill.use` 或 Provider 加载；只有显式结构化 Skill 引用才会进入完整激活流程。
 
 ## 5. Session Tool 声明与 Provider
 
