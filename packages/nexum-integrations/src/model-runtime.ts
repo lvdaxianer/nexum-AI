@@ -19,7 +19,9 @@ import {
   createNexumModelProtocolRegistry,
   NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PRESET_ID,
+  NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
+  resolveNexumContextTokenEstimator,
 } from "@nexum/core"
 import type { NexumModelPreset } from "@nexum/core"
 import { createChatCompletionsProtocol } from "./chat-completions.ts"
@@ -108,6 +110,14 @@ export function createNexumIntegrationProtocolRegistry(
  */
 export function createNexumConfiguredModelPort(options: NexumConfiguredModelPortOptions): ModelPort {
   return {
+    estimateContextTokens(input) {
+      const protocolID = input.modelSnapshot?.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL
+      try {
+        return resolveNexumContextTokenEstimator(options.registry.resolve(protocolID).estimateContextTokens)(input)
+      } catch {
+        return resolveNexumContextTokenEstimator()(input)
+      }
+    },
     async *prompt(input) {
       const modelID = options.modelID ?? input.modelSnapshot?.modelID
       const definition = modelID ? await options.config.getById(modelID) : await options.config.getDefaultDefinition?.()
@@ -152,13 +162,14 @@ function createOfficialAdapter(profile: NexumModelProviderProfile, fetcher: Nexu
     protocols: [profile.protocol],
     presets: profile.presets,
     createModelPort(input) {
+      const port = profile.messagesProfile
+        ? createMessagesModelPort({ ...input, fetch: input.fetch ?? fetcher, profile: profile.messagesProfile })
+        : input.protocol.createModelPort({ ...input, fetch: input.fetch ?? fetcher })
       return {
+        estimateContextTokens: port.estimateContextTokens ?? input.protocol.estimateContextTokens,
         async *prompt(prompt) {
           const credential = await input.config.resolveCredential(input.modelID ?? prompt.modelSnapshot?.modelID)
           if (!credential) throw new NexumModelError("not_configured", `${profile.displayName} 模型需要 API Key`)
-          const port = profile.messagesProfile
-            ? createMessagesModelPort({ ...input, fetch: input.fetch ?? fetcher, profile: profile.messagesProfile })
-            : input.protocol.createModelPort({ ...input, fetch: input.fetch ?? fetcher })
           yield* port.prompt(prompt)
         },
       }
