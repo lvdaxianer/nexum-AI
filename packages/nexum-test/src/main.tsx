@@ -1456,174 +1456,36 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   return (
       <main class="app-shell" style={{ "--chat-col": chatCol() || "1fr" }}>
       <aside class="app-sidebar">
-        <div class="sidebar-brand">
-          <span class="brand-mark">H</span>
-          <div>
-            <p class="eyebrow">NEXUM / RUNTIME</p>
-            <strong>内部演示工作台</strong>
-          </div>
-        </div>
-
-        <div class="sidebar-meta">
-          <span class="model-chip">{model() ? `任务模型 · ${model()}` : "未配置任务模型"}</span>
-          <Show when={visionModelDefinition()}>
-            {(definition) => <span class="model-chip model-chip-vision">图片解析 · {definition().model}</span>}
-          </Show>
-          <label class="model-chip locale-chip">
-            <span>{chatSurfaceText(locale(), "language")}</span>
-            <select
-              aria-label={chatSurfaceText(locale(), "language")}
-              value={locale()}
-              disabled={localeBusy()}
-              onChange={(event) => {
-                const next = event.currentTarget.value
-                if (next === "zh-CN" || next === "en-US" || next === "ja-JP") void updateLocale(next)
+        <div class="nav-rail">
+          <span class="brand-mark" title="Nexum 内部演示工作台">H</span>
+          <nav class="side-nav" aria-label="主导航">
+            <a class="nav-item rail-item is-active" href="#workspace" aria-label="工作台" title="工作台">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z" />
+              </svg>
+              <span class="rail-label">工作台</span>
+            </a>
+            <Drawer
+              title="Skills"
+              description="Skill 先注册、校验，再进入模型上下文。"
+              open={skillsDrawerOpen()}
+              onOpenChange={(open) => {
+                setSkillsDrawerOpen(open)
+                if (open) void loadSkills()
               }}
-            >
-              <option value="zh-CN">{localeDisplayName("zh-CN", locale())}</option>
-              <option value="en-US">{localeDisplayName("en-US", locale())}</option>
-              <option value="ja-JP">{localeDisplayName("ja-JP", locale())}</option>
-            </select>
-          </label>
-          <Show when={localeBusy()}>
-            <span class="sr-only" role="status" aria-live="polite">{chatSurfaceText(locale(), "languageUpdating")}</span>
-          </Show>
-          <Show when={localeError()}>
-            <span class="field-error locale-error" role="status" aria-live="polite">
-              {localeError()}
-              <button class="text-button" type="button" disabled={localeBusy()} onClick={() => void loadLocale()}>{chatSurfaceText(locale(), "retry")}</button>
-            </span>
-          </Show>
-        </div>
-
-        <nav class="side-nav" aria-label="主导航">
-          <a class="nav-item is-active" href="#workspace">
-            <span>⌂</span>工作台
-          </a>
-          <a class="nav-item" href="#session">
-            <span>◌</span>Session
-          </a>
-          <Drawer
-            title="新建 Session"
-            description="为一个独立的工作目录创建可恢复的 Session。模型配置是全局的，不需要在这里重复填写。"
-            open={sessionDrawerOpen()}
-            onOpenChange={(open) => (open ? openCreateSession() : setSessionDrawerOpen(false))}
-            triggerClass="nav-item"
-            trigger={
-              <>
-                <span>＋</span>新建 Session
-              </>
-            }
-          >
-            <label class={`form-field ${sessionNameError() ? "field-invalid" : ""}`}>
-              <span>
-                Session 名称 <span class="label-note">可选</span>
-              </span>
-              <input
-                id="session-create-name"
-                aria-label="Session 名称"
-                aria-invalid={Boolean(sessionNameError())}
-                value={sessionCreateName()}
-                onInput={(event) => {
-                  setSessionCreateName(event.currentTarget.value)
-                  setSessionNameError("")
-                }}
-                placeholder="默认使用目录名称"
-              />
-              <span class="field-help">名称只用于识别 Session，不会改变工作目录。</span>
-              <Show when={sessionNameError()}>
-                <span class="field-error" role="alert">
-                  {sessionNameError()}
-                </span>
-              </Show>
-            </label>
-            <fieldset class="form-field session-mode-field">
-              <legend>Agent 模式</legend>
-              <div class="session-mode-options" role="radiogroup" aria-label="新建 Session 的 Agent 模式">
-                <label class="session-mode-option" classList={{ "is-selected": sessionCreateMode() === "plan" }}>
-                  <input
-                    type="radio"
-                    name="session-create-mode"
-                    value="plan"
-                    aria-label="Plan 模式"
-                    checked={sessionCreateMode() === "plan"}
-                    onChange={() => setSessionCreateMode("plan")}
-                  />
-                  <span>
-                    <strong>Plan</strong>
-                    <small>分析、读取并维护计划文件</small>
-                  </span>
-                </label>
-                <label class="session-mode-option" classList={{ "is-selected": sessionCreateMode() === "build" }}>
-                  <input
-                    type="radio"
-                    name="session-create-mode"
-                    value="build"
-                    aria-label="Build 模式"
-                    checked={sessionCreateMode() === "build"}
-                    onChange={() => setSessionCreateMode("build")}
-                  />
-                  <span>
-                    <strong>Build</strong>
-                    <small>按权限策略执行完整任务</small>
-                  </span>
-                </label>
-              </div>
-              <span class="field-help">模式会在创建时写入 Session；运行中不能切换。</span>
-            </fieldset>
-            <label class={`form-field ${directoryError() ? "field-invalid" : ""}`}>
-              <span>
-                工作目录 <span class="required-mark">必填</span>
-              </span>
-              <input
-                id="session-directory"
-                aria-label="工作目录"
-                aria-invalid={Boolean(directoryError())}
-                aria-describedby={directoryError() ? "session-directory-error" : "session-directory-help"}
-                value={directory()}
-                onInput={(event) => {
-                  setDirectory(event.currentTarget.value)
-                  setDirectoryError("")
-                  setSessionCreateState("idle")
-                  setSessionCreateMessage("")
-                }}
-                placeholder="/workspace/project"
-              />
-              <span id="session-directory-help" class="field-help">
-                填写运行服务器上的绝对路径，目录必须已存在且可读写。
-              </span>
-              <Show when={directoryError()}>
-                <span id="session-directory-error" class="field-error" role="alert">
-                  {directoryError()}
-                </span>
-              </Show>
-            </label>
-            <button class="button button-primary" disabled={sessionBusy()} onClick={createSession}>
-              {sessionBusy() ? "创建中…" : "保存并创建 Session"} <span>→</span>
-            </button>
-            <Show when={sessionCreateMessage()}>
-              <p class={`form-feedback form-feedback-${sessionCreateState()}`} role="status" aria-live="polite">
-                {sessionCreateMessage()}
-              </p>
-            </Show>
-          </Drawer>
-          <Drawer
-            title="Skills"
-            description="Skill 先注册、校验，再进入模型上下文。"
-            open={skillsDrawerOpen()}
-            onOpenChange={(open) => {
-              setSkillsDrawerOpen(open)
-              if (open) void loadSkills()
-            }}
-            triggerClass="nav-item"
-            trigger={
-              <>
-                <span>✦</span>Skills
-                <Show when={skills().length > 0}>
-                  <span class="nav-badge">{skills().length}</span>
-                </Show>
-              </>
-            }
+              triggerClass="nav-item rail-item"
+              triggerTitle="Skills"
+              trigger={
+                <>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
+                  </svg>
+                  <span class="rail-label">Skills</span>
+                  <Show when={skills().length > 0}>
+                    <span class="rail-dot" aria-hidden="true" />
+                  </Show>
+                </>
+              }
           >
             <div class="drawer-toolbar">
               <p class="helper-text">在 Prompt 中输入 @ 可以引用 ready 状态的 Skill。</p>
@@ -1767,13 +1629,18 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               setRolePromptDrawerOpen(open)
               if (open) void loadRolePrompt()
             }}
-            triggerClass="nav-item"
+            triggerClass="nav-item rail-item"
+            triggerTitle={rolePrompt()?.source === "custom" ? "角色提示词 · 已配置" : "角色提示词 · 内置默认"}
             trigger={
               <>
-                <span>✧</span>角色提示词
-                <span class={`nav-badge ${rolePrompt()?.source === "custom" ? "is-ready" : ""}`}>
-                  {rolePrompt()?.source === "custom" ? "已配置" : "内置默认"}
-                </span>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 3h9l4 4v14H6V3Z" />
+                  <path d="M9 12h7M9 16h5" stroke-linecap="round" />
+                </svg>
+                <span class="rail-label">角色提示词{rolePrompt()?.source === "custom" ? "（已配置）" : ""}</span>
+                <Show when={rolePrompt()?.source === "custom"}>
+                  <span class="rail-dot" aria-hidden="true" />
+                </Show>
               </>
             }
           >
@@ -1806,23 +1673,32 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               </p>
             </Show>
           </Drawer>
-            <button type="button" class="nav-item" aria-label="权限策略" onClick={() => document.querySelector<HTMLButtonElement>(".nexum-chat-perm-chip")?.click()}>
-              <span>⚙</span>权限策略
+            <button type="button" class="nav-item rail-item" aria-label="权限策略" title="权限策略" onClick={() => document.querySelector<HTMLButtonElement>(".nexum-chat-perm-chip")?.click()}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3 5 6v5c0 4.6 3 8.4 7 10 4-1.6 7-5.4 7-10V6l-7-3Z" />
+                <path d="m9 12 2 2 4-4" stroke-linecap="round" />
+              </svg>
+              <span class="rail-label">权限策略</span>
             </button>
-          <Drawer
-            title="模型服务"
-            description="按模型适配器和 preset 配置默认任务模型与图片解析模型；自定义适配器仍可填写兼容端点。"
-            open={modelDrawerOpen()}
-            onOpenChange={setModelDrawerOpen}
-            triggerClass="nav-item"
-            trigger={
-              <>
-                <span>◈</span>模型配置
-                <span class={`nav-badge ${modelConfigured() ? "is-ready" : ""}`}>
-                  {modelConfigured() ? "已配置" : "待配置"}
-                </span>
-              </>
-            }
+            <Drawer
+              title="模型服务"
+              description="按模型适配器和 preset 配置默认任务模型与图片解析模型；自定义适配器仍可填写兼容端点。"
+              open={modelDrawerOpen()}
+              onOpenChange={setModelDrawerOpen}
+              triggerClass="nav-item rail-item"
+              triggerTitle={modelConfigured() ? "模型配置 · 已配置" : "模型配置 · 待配置"}
+              trigger={
+                <>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+                    <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" />
+                  </svg>
+                  <span class="rail-label">模型配置{modelConfigured() ? "（已配置）" : "（待配置）"}</span>
+                  <Show when={!modelConfigured()}>
+                    <span class="rail-dot is-warning" aria-hidden="true" />
+                  </Show>
+                </>
+              }
           >
             <section class="model-adapter-selector" aria-labelledby="task-model-adapter-title">
               <div class="model-section-heading">
@@ -2160,15 +2036,158 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 </For>
               </div>
             </Show>
-          </Drawer>
-        </nav>
+            </Drawer>
+          </nav>
+          <div class="nav-rail-bottom">
+            <label class="rail-locale" title={chatSurfaceText(locale(), "language")}>
+              <span class="rail-locale-current" aria-hidden="true">
+                {locale() === "zh-CN" ? "中" : locale() === "ja-JP" ? "日" : "EN"}
+              </span>
+              <select
+                aria-label={chatSurfaceText(locale(), "language")}
+                value={locale()}
+                disabled={localeBusy()}
+                onChange={(event) => {
+                  const next = event.currentTarget.value
+                  if (next === "zh-CN" || next === "en-US" || next === "ja-JP") void updateLocale(next)
+                }}
+              >
+                <option value="zh-CN">{localeDisplayName("zh-CN", locale())}</option>
+                <option value="en-US">{localeDisplayName("en-US", locale())}</option>
+                <option value="ja-JP">{localeDisplayName("ja-JP", locale())}</option>
+              </select>
+            </label>
+            <Show when={localeBusy()}>
+              <span class="sr-only" role="status" aria-live="polite">{chatSurfaceText(locale(), "languageUpdating")}</span>
+            </Show>
+            <Show when={localeError()}>
+              <span class="sr-only field-error" role="status" aria-live="polite">
+                {localeError()}
+                <button class="text-button" type="button" disabled={localeBusy()} onClick={() => void loadLocale()}>{chatSurfaceText(locale(), "retry")}</button>
+              </span>
+            </Show>
+          </div>
+        </div>
 
-        <section class="sidebar-card" id="session">
-          <div class="card-heading">
-            <div>
-              <span class="section-kicker">可恢复工作区</span>
-              <h2>Session</h2>
-            </div>
+        <div class="session-panel">
+          <header class="session-panel-header">
+            <p class="eyebrow">NEXUM / RUNTIME</p>
+            <h2>内部演示工作台</h2>
+            <Drawer
+              title="新建 Session"
+              description="为一个独立的工作目录创建可恢复的 Session。模型配置是全局的，不需要在这里重复填写。"
+              open={sessionDrawerOpen()}
+              onOpenChange={(open) => (open ? openCreateSession() : setSessionDrawerOpen(false))}
+              triggerClass="nav-item session-create-button"
+              trigger={
+                <>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  新建 Session
+                </>
+              }
+            >
+              <label class={`form-field ${sessionNameError() ? "field-invalid" : ""}`}>
+                <span>
+                  Session 名称 <span class="label-note">可选</span>
+                </span>
+                <input
+                  id="session-create-name"
+                  aria-label="Session 名称"
+                  aria-invalid={Boolean(sessionNameError())}
+                  value={sessionCreateName()}
+                  onInput={(event) => {
+                    setSessionCreateName(event.currentTarget.value)
+                    setSessionNameError("")
+                  }}
+                  placeholder="默认使用目录名称"
+                />
+                <span class="field-help">名称只用于识别 Session，不会改变工作目录。</span>
+                <Show when={sessionNameError()}>
+                  <span class="field-error" role="alert">
+                    {sessionNameError()}
+                  </span>
+                </Show>
+              </label>
+              <fieldset class="form-field session-mode-field">
+                <legend>Agent 模式</legend>
+                <div class="session-mode-options" role="radiogroup" aria-label="新建 Session 的 Agent 模式">
+                  <label class="session-mode-option" classList={{ "is-selected": sessionCreateMode() === "plan" }}>
+                    <input
+                      type="radio"
+                      name="session-create-mode"
+                      value="plan"
+                      aria-label="Plan 模式"
+                      checked={sessionCreateMode() === "plan"}
+                      onChange={() => setSessionCreateMode("plan")}
+                    />
+                    <span>
+                      <strong>Plan</strong>
+                      <small>分析、读取并维护计划文件</small>
+                    </span>
+                  </label>
+                  <label class="session-mode-option" classList={{ "is-selected": sessionCreateMode() === "build" }}>
+                    <input
+                      type="radio"
+                      name="session-create-mode"
+                      value="build"
+                      aria-label="Build 模式"
+                      checked={sessionCreateMode() === "build"}
+                      onChange={() => setSessionCreateMode("build")}
+                    />
+                    <span>
+                      <strong>Build</strong>
+                      <small>按权限策略执行完整任务</small>
+                    </span>
+                  </label>
+                </div>
+                <span class="field-help">模式会在创建时写入 Session；运行中不能切换。</span>
+              </fieldset>
+              <label class={`form-field ${directoryError() ? "field-invalid" : ""}`}>
+                <span>
+                  工作目录 <span class="required-mark">必填</span>
+                </span>
+                <input
+                  id="session-directory"
+                  aria-label="工作目录"
+                  aria-invalid={Boolean(directoryError())}
+                  aria-describedby={directoryError() ? "session-directory-error" : "session-directory-help"}
+                  value={directory()}
+                  onInput={(event) => {
+                    setDirectory(event.currentTarget.value)
+                    setDirectoryError("")
+                    setSessionCreateState("idle")
+                    setSessionCreateMessage("")
+                  }}
+                  placeholder="/workspace/project"
+                />
+                <span id="session-directory-help" class="field-help">
+                  填写运行服务器上的绝对路径，目录必须已存在且可读写。
+                </span>
+                <Show when={directoryError()}>
+                  <span id="session-directory-error" class="field-error" role="alert">
+                    {directoryError()}
+                  </span>
+                </Show>
+              </label>
+              <button class="button button-primary" disabled={sessionBusy()} onClick={createSession}>
+                {sessionBusy() ? "创建中…" : "保存并创建 Session"} <span>→</span>
+              </button>
+              <Show when={sessionCreateMessage()}>
+                <p class={`form-feedback form-feedback-${sessionCreateState()}`} role="status" aria-live="polite">
+                  {sessionCreateMessage()}
+                </p>
+              </Show>
+            </Drawer>
+          </header>
+
+          <section class="sidebar-card" id="session">
+            <div class="card-heading">
+              <div class="session-heading-copy">
+                <span class="section-kicker">可恢复工作区</span>
+                <h2>Session</h2>
+              </div>
             <div class="card-heading-actions">
               <span class="status-badge">{sessions().length} 个</span>
               <Drawer
@@ -2261,13 +2280,13 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                   >
                     <span class="session-item-top">
                       <strong class="session-item-name">{session.name}</strong>
-                      <span class="session-item-pills">
-                        <span class={`session-mode-pill session-mode-${session.mode}`}>{agentModeLabel(session.mode)}</span>
-                        <span class={`session-status-pill session-status-${session.status}`}>{session.status}</span>
-                        <span class="session-status-pill">{localeDisplayName(sessionLocale(session), locale())}</span>
-                      </span>
+                      <span class={`session-mode-pill session-mode-${session.mode}`}>{agentModeLabel(session.mode)}</span>
                     </span>
                     <small class="session-item-directory">{session.directory}</small>
+                    <span class="session-item-meta">
+                      <span class={`session-status-pill session-status-${session.status}`}>{session.status}</span>
+                      <span class="session-locale-label">{localeDisplayName(sessionLocale(session), locale())}</span>
+                    </span>
                     <span class="session-item-actions" onClick={(event) => event.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenu.Trigger
@@ -2294,12 +2313,29 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 )}
               </For>
             </div>
-          </Show>
-        </section>
+            </Show>
+          </section>
 
-        <div class="notice" aria-live="polite">
-          <span class="notice-light" />
-          {notice()}
+          <footer class="session-panel-footer">
+            <div class="notice" aria-live="polite">
+              <span class="notice-light" />
+              <span class="notice-copy">{notice()}</span>
+            </div>
+            <div class="rail-model-summary">
+              <div class="rail-model-row">
+                <span>任务模型</span>
+                <strong>{model() || "未配置"}</strong>
+              </div>
+              <Show when={visionModelDefinition()}>
+                {(definition) => (
+                  <div class="rail-model-row">
+                    <span>图片解析</span>
+                    <strong>{definition().model}</strong>
+                  </div>
+                )}
+              </Show>
+            </div>
+          </footer>
         </div>
       </aside>
 
