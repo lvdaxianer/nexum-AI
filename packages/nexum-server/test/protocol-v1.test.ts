@@ -180,6 +180,35 @@ test("maps persisted task timing into Session state and recovery without changin
   await runtime.close()
 })
 
+test("projects a terminal Session task as final when an old recovery record is waiting", async () => {
+  const persistence = createMemoryPersistence()
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-terminal-task-state-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({ persistence })
+  const session = await runtime.sessionService.create({ directory })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+  await persistence.executionStore.claim({
+    executionID: "exec_terminal_waiting",
+    sessionID: session.sessionID,
+    mode: "prompt",
+    maxAttempts: 3,
+    taskStartedAt: "2026-12-10T00:00:00.000Z",
+  })
+  await persistence.executionStore.settle("exec_terminal_waiting", "recovery_waiting", "not_continuable")
+  await runtime.sessionService.setStatus(session.sessionID, "cancelled")
+
+  const state = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const stateBody = (await state.json()) as { data: { task?: Record<string, unknown> } }
+  expect(stateBody.data.task).toMatchObject({ executionID: "exec_terminal_waiting", status: "final", taskElapsedMs: expect.any(Number) })
+
+  const recovery = await fetch(new URL(`/api/nexum/session/${session.sessionID}/recovery`, server.url))
+  const recoveryBody = (await recovery.json()) as { data: readonly [{ task?: Record<string, unknown>; status: string }] }
+  expect(recoveryBody.data[0]).toMatchObject({ status: "recovery_waiting", task: { status: "waiting" } })
+
+  await runtime.close()
+})
+
 test("creates a Session with the requested Agent mode through Protocol", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-create-mode-"))
   directories.push(directory)

@@ -3610,8 +3610,8 @@ const taskFinalExecutionStatuses = new Set(["completed", "failed", "cancelled", 
 /** 将内部执行记录投影为不包含 Prompt、工具输入或错误详情的公开摘要。 */
 function taskTimingFromExecution(record: NexumExecutionRecord | undefined, terminalAt?: string): NexumTaskTimingSummary | undefined {
   if (!record?.taskStartedAt) return undefined
-  const waiting = record.status === "recovery_waiting"
-  const final = !waiting && (taskFinalExecutionStatuses.has(record.status) || terminalAt !== undefined)
+  const waiting = terminalAt === undefined && record.status === "recovery_waiting"
+  const final = terminalAt !== undefined || (!waiting && taskFinalExecutionStatuses.has(record.status))
   const taskCompletedAt = record.taskCompletedAt ?? (final ? terminalAt : undefined)
   const taskElapsedMs = record.taskElapsedMs ?? elapsedBetween(record.taskStartedAt, taskCompletedAt)
   return {
@@ -3631,13 +3631,13 @@ function elapsedBetween(startedAt: string, completedAt: string | undefined): num
 }
 
 /** 读取指定 Session 最近更新的任务摘要，供刷新和 Prompt 响应恢复使用。 */
-async function latestTaskTiming(sessionID: string, executionStore: NexumExecutionStore | undefined): Promise<NexumTaskTimingSummary | undefined> {
+async function latestTaskTiming(sessionID: string, executionStore: NexumExecutionStore | undefined, terminalAt?: string): Promise<NexumTaskTimingSummary | undefined> {
   if (!executionStore) return undefined
   const records = await executionStore.list()
   const latest = records
     .filter((record) => record.sessionID === sessionID)
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.executionID.localeCompare(left.executionID))[0]
-  return taskTimingFromExecution(latest)
+  return taskTimingFromExecution(latest, terminalAt)
 }
 
 /** 在既有 lifecycle SSE 事件上附加任务摘要，不改变事件类型或旧 elapsedMs。 */
@@ -3721,7 +3721,8 @@ async function getSessionState(
       status: record.status,
       updatedAt: record.updatedAt,
     }))
-  const task = await latestTaskTiming(sessionID, executionStore)
+  const terminalAt = session.status === "completed" || session.status === "failed" || session.status === "cancelled" ? session.updatedAt : undefined
+  const task = await latestTaskTiming(sessionID, executionStore, terminalAt)
   return jsonResponse(
     {
       data: {

@@ -451,6 +451,20 @@ function taskTimingAsFinal(current: ChatTaskTiming, occurredAt?: string): ChatTa
   return { ...current, status: "final", displayStatus: "final", taskCompletedAt, ...(taskElapsedMs !== undefined ? { taskElapsedMs } : {}) }
 }
 
+/**
+ * 在取消请求成功但终态事件尚未到达时冻结任务计时。
+ *
+ * @param current - 当前任务计时摘要
+ * @param occurredAt - 取消确认时间
+ * @returns 冻结后的任务摘要或空值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+export function taskTimingAfterCancel(current: ChatTaskTiming | undefined, occurredAt?: string): ChatTaskTiming | undefined {
+  if (!current || current.displayStatus === "final") return current
+  return taskTimingAsFinal(current, occurredAt)
+}
+
 function isTaskTerminalEvent(type: string): boolean {
   return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "run.settled" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
 }
@@ -1845,11 +1859,13 @@ export function ChatSurface(props: ChatSurfaceProps) {
       await adapter.cancelRun(id)
       setStatus("cancelled")
       setCanCancel(false)
+      setTaskTiming((current) => taskTimingAfterCancel(current))
+      setTaskClock(Date.now())
       setNotice(copy("cancelRun"))
     } catch (error) {
-      setCancelBusy(false)
       setNotice(messageFrom(error, copy("cancelFailed")))
     } finally {
+      setCancelBusy(false)
       setCancelConfirmOpen(false)
     }
   }

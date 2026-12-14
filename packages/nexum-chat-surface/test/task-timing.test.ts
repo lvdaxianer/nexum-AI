@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createTaskTimerController, formatTaskElapsed, mergeChatTaskTiming, taskTimingFromSummary } from "../src/chat-surface.tsx"
+import { createTaskTimerController, formatTaskElapsed, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingFromSummary } from "../src/chat-surface.tsx"
 
 const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
 const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
@@ -39,6 +39,14 @@ test("ChatSurface freezes the first terminal task result and ignores stale updat
   expect(frozen).toMatchObject({ displayStatus: "final", taskElapsedMs: 12_345 })
   expect(mergeChatTaskTiming(frozen, stale, 11, 12)).toBe(frozen)
   expect(mergeChatTaskTiming(frozen, taskTimingFromSummary({ executionID: "execution_000", status: "final", taskStartedAt: startedAt, taskElapsedMs: 1 }), 11, 9)).toBe(frozen)
+})
+
+test("ChatSurface freezes a task immediately after cancellation and ignores a late waiting update", () => {
+  const running = taskTimingFromSummary({ executionID: "execution_001", status: "running", taskStartedAt: startedAt })
+  const cancelled = taskTimingAfterCancel(running, "2026-12-10T00:00:05.000Z")
+
+  expect(cancelled).toMatchObject({ displayStatus: "final", taskCompletedAt: "2026-12-10T00:00:05.000Z", taskElapsedMs: 5_000 })
+  expect(mergeChatTaskTiming(cancelled, taskTimingFromSummary({ executionID: "execution_001", status: "waiting", taskStartedAt: startedAt }), 11, 12)).toBe(cancelled)
 })
 
 test("ChatSurface resets task timing for a newer execution ID", () => {
