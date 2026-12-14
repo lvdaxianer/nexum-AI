@@ -2457,7 +2457,7 @@ function ThinkingStatusView(props: { readonly item: ChatItem; readonly locale?: 
   return <div class="thinking-card">
     <div class="nexum-chat-status-item thinking-status">
       <span class="thinking-stars" aria-hidden="true">✻</span>
-      <span>{running() ? "Thinking" : (props.item.content || props.item.title)}</span>
+      <span>{props.item.content || (running() ? "Thinking" : props.item.title)}</span>
       <Show when={running()}>
         <span class="thinking-elapsed">{elapsed().toFixed(1)}s</span>
         <span class="thinking-dots" aria-hidden="true"><i>·</i><i>·</i><i>·</i></span>
@@ -2494,7 +2494,7 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
         </Match>
         <Match when={true}>
           <span class="tail-stars" aria-hidden="true">✻</span>
-          <span>Thinking</span>
+          <span>{item().content || "Thinking"}</span>
           <span class="thinking-elapsed">{elapsed().toFixed(1)}s</span>
           <span class="thinking-dots" aria-hidden="true"><i>·</i><i>·</i><i>·</i></span>
         </Match>
@@ -3492,7 +3492,33 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
       eventType: event.type,
     })
   }
-  if (["context.compaction.started", "context.compaction.completed", "context.compaction.failed"].includes(event.type)) return upsertChatItem(items, { id: `context:${event.runID}`, kind: "execution", title: chatSurfaceText(locale, "contextCompaction"), content: value("message") || (event.type.endsWith("started") ? chatSurfaceText(locale, "contextCompactionRunning") : event.type.endsWith("failed") ? chatSurfaceText(locale, "contextCompactionFailed") : chatSurfaceText(locale, "contextCompactionCompleted")), detail, status: event.type.endsWith("started") ? "running" : event.type.endsWith("failed") ? "failed" : "completed", localTime: timestamp, eventType: event.type })
+  if (event.type === "context.compaction.started") {
+    return upsertChatItem(items.filter((item) => !item.thinking), {
+      id: `context:${event.runID}`,
+      kind: "status",
+      title: chatSurfaceText(locale, "contextCompaction"),
+      content: chatSurfaceText(locale, "contextCompactionThinking"),
+      thinkingStatus: chatSurfaceText(locale, "contextCompaction"),
+      thinking: true,
+      status: "running",
+      localTime: timestamp,
+      eventType: event.type,
+      detail,
+    })
+  }
+  if (event.type === "context.compaction.completed" || event.type === "context.compaction.failed") {
+    const status = event.type === "context.compaction.failed" ? "failed" : "completed"
+    return upsertChatItem(items.filter((item) => !item.thinking), {
+      id: `context:${event.runID}`,
+      kind: "execution",
+      title: chatSurfaceText(locale, "contextCompaction"),
+      content: value("message") || (status === "failed" ? chatSurfaceText(locale, "contextCompactionFailed") : chatSurfaceText(locale, "contextCompactionCompleted")),
+      detail,
+      status,
+      localTime: timestamp,
+      eventType: event.type,
+    })
+  }
   if (event.type === "context.project.loaded") return [...items, { id: `context-source:${event.sequence}`, kind: "execution", title: chatSurfaceText(locale, "projectContextLoaded"), content: chatSurfaceText(locale, "projectContextDescription"), detail, status: "completed", localTime: timestamp, eventType: event.type }]
   if (event.type === "skill.activated" || event.type === "skill.failed") return upsertChatItem(items, { id: `skill:${value("skillID")}`, kind: "execution", title: `${chatSurfaceText(locale, "skillLabel")} · ${value("name") || value("skillID") || chatSurfaceText(locale, "skillLabel")}`, content: event.type === "skill.activated" ? chatSurfaceText(locale, "skillAttached") : value("code") || chatSurfaceText(locale, "skillFailed"), detail, status: event.type === "skill.activated" ? "completed" : "failed", localTime: timestamp, eventType: event.type })
   if (event.type === "model.attempt" || event.type === "model.retry") return upsertChatItem(items, { id: `${event.type}:${event.runID}`, kind: "execution", title: event.type === "model.attempt" ? chatSurfaceText(locale, "modelAttempt") : chatSurfaceText(locale, "modelRetry"), content: event.type === "model.attempt" ? chatSurfaceText(locale, "modelCall", { value: String(data.attempt ?? "") }) : chatSurfaceText(locale, "retryAfter", { value: String(data.delayMs ?? 0) }), detail, status: "running", localTime: timestamp, eventType: event.type })

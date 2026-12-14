@@ -27,7 +27,7 @@
 
 ## 6. ChatSurface 状态反馈
 
-- [ ] 6.1 在现有 thinking/activity 映射中复用动画展示 `压缩中`，处理 started/completed/failed 状态且不新增动画组件、不出现空白；运行现有 ChatSurface 组件测试或 `packages/nexum-test` live UI 验证。
+- [x] 6.1 在现有 thinking/activity 映射中复用动画展示 `压缩中`，处理 started/completed/failed 状态且不新增动画组件、不出现空白；运行现有 ChatSurface 组件测试或 `packages/nexum-test` live UI 验证。
 - [ ] 6.2 运行 `bun run dev:live`，在旧 Session 和新 Session 分别验证输入立即出现思考状态、达到 3000 前后显示压缩状态、压缩完成后继续回复、失败后可重试且无重复提交。
 
 ## 7. 集成验证与交付
