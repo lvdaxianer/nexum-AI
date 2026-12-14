@@ -7,35 +7,35 @@
 
 ### Requirement: Compression threshold SHALL follow effective model capacity
 
-Core SHALL calculate the default compression threshold from the model context window and a reserved output budget. When `contextWindow` is valid, the effective capacity SHALL subtract the configured `maxOutputTokens`, or 20% of the context window when no valid output limit is available; the default threshold SHALL be 60% of that effective capacity, rounded down and bounded to at least 3000 tokens without exceeding the effective capacity.
+Core SHALL calculate the default compression threshold from the model context window and a reserved output budget. When `contextWindow` is valid, the effective capacity SHALL subtract the configured `maxOutputTokens`, or 20% of the context window when no valid output limit is available; the default threshold SHALL be 80% of that effective capacity, rounded down and bounded to at least 8,000 tokens without exceeding the effective capacity.
 
 #### Scenario: Calculate a threshold for a known window
 
 - **WHEN** a model exposes a valid 16,000-token context window and no output limit
 - **THEN** the strategy reserves 20% for output
-- **AND** the default compression threshold is 7,680 tokens
+- **AND** the default compression threshold is 10,240 tokens
 
 #### Scenario: Respect a model-specific output limit
 
 - **WHEN** a model exposes a valid 32,000-token context window and a valid 4,000-token maximum output
 - **THEN** the strategy calculates the threshold from 28,000 effective input tokens
-- **AND** the default compression threshold is 16,800 tokens
+- **AND** the default compression threshold is 22,400 tokens
 
 ### Requirement: Unknown model capacity SHALL use a safe local fallback
 
-When the adapter or model does not expose a valid context window, Core SHALL use a 3,000-token default threshold. Threshold calculation SHALL be synchronous and local, and SHALL NOT call a Provider token-counting endpoint or any other remote service.
+When the adapter or model does not expose a valid context window, Core SHALL use an 8,000-token default threshold. Threshold calculation SHALL be synchronous and local, and SHALL NOT call a Provider token-counting endpoint or any other remote service.
 
 #### Scenario: Use the fallback for an old adapter
 
 - **WHEN** a legacy adapter exposes an estimator but no context window
-- **THEN** Core uses 3,000 tokens as the default compression threshold
+- **THEN** Core uses 8,000 tokens as the default compression threshold
 - **AND** the model request proceeds without a metadata or token-counting network call
 
 #### Scenario: Ignore an invalid window
 
 - **WHEN** an adapter reports a zero, negative, non-finite, or otherwise invalid context window
 - **THEN** Core ignores that value
-- **AND** Core uses the 3,000-token fallback
+- **AND** Core uses the 8,000-token fallback
 
 ### Requirement: Explicit threshold configuration SHALL override automatic calculation
 
@@ -43,7 +43,7 @@ When `compactionThreshold` is a positive finite number, Core SHALL normalize it 
 
 #### Scenario: Override a known model window
 
-- **WHEN** a model-derived threshold is 7,680 and the caller configures `compactionThreshold` as 4,096
+- **WHEN** a model-derived threshold is 10,240 and the caller configures `compactionThreshold` as 4,096
 - **THEN** Core uses 4,096 as the compression threshold
 - **AND** the model window does not replace the explicit value
 
@@ -68,3 +68,13 @@ When the local estimate reaches the selected threshold before a model step, Core
 - **WHEN** the compaction port fails before the next model attempt
 - **THEN** Core publishes `context.compaction.failed`
 - **AND** Core does not issue that next model attempt
+
+### Requirement: Compression SHALL avoid immediate repeated admission
+
+After a successful compaction, Core SHALL apply a local watermark so a compacted prompt that is still near the threshold does not cause an identical compaction on the next request. Forced context-overflow recovery SHALL remain available.
+
+#### Scenario: Do not compact the same summary repeatedly
+
+- **WHEN** a successful compaction produces a prompt above the normal threshold
+- **THEN** the next admission uses a lower watermark or records the recent compaction state
+- **AND** Core does not invoke the compaction port again solely because the summary remains above the normal threshold

@@ -23,7 +23,7 @@
 
 ### Requirement: Adapter modules SHALL publish safe model presets
 
-Adapter modules SHALL provide discoverable Preset metadata containing at least stable identity, Protocol, address, model name, model type, input/output modalities, capabilities, credential requirement, and optional context window and maximum output token limits; Presets SHALL NOT contain credential values. Official Adapters SHALL contain OpenAI, Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral, and Gemini profiles, with the official catalog fixed at 50 built-in presets.
+Adapter modules SHALL provide discoverable Preset metadata containing at least stable identity, Protocol, address, model name, model type, input/output modalities, capabilities, credential requirement, and optional context window and maximum output token limits; Presets SHALL NOT contain credential values. Official Adapters SHALL contain OpenAI, Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral, and Gemini profiles, with the official catalog fixed at 50 built-in presets. When both capacity values are present, they SHALL be positive integers and the maximum output SHALL NOT exceed the context window; official values SHALL be locally verified and SHALL NOT require a remote token-counting call.
 
 #### Scenario: List the complete official model catalog
 
@@ -50,6 +50,18 @@ Adapter modules SHALL provide discoverable Preset metadata containing at least s
 - **WHEN** a user overrides a Preset's model name or address
 - **THEN** only that user configuration changes
 - **AND** the original Preset, its context metadata, and other user configurations remain unchanged
+
+#### Scenario: Reject an invalid preset capacity
+
+- **WHEN** an adapter registers a preset with a non-positive, non-integer, non-finite, or over-window capacity value
+- **THEN** the adapter registry rejects the preset with `invalid_preset`
+- **AND** the preset is not discoverable or executable
+
+#### Scenario: Keep an undocumented output limit absent
+
+- **WHEN** official documentation exposes a context window but no maximum output
+- **THEN** the preset keeps `maxOutputTokens` absent
+- **AND** runtime output budgeting uses the local remaining-context rule
 
 ### Requirement: Runtime SHALL accept user-defined adapters
 

@@ -7,7 +7,7 @@
 
 ### Requirement: Provider catalog exposes safe model capabilities
 
-Nexum SHALL expose a provider catalog containing stable provider, adapter, preset, model, and protocol identifiers, model type, input/output modalities, supported capabilities, verified context limits, and optional pricing estimates without credentials. The protocol identifier SHALL describe the wire contract and SHALL NOT require callers to know a Provider-specific SDK. The official catalog SHALL contain 9 providers and exactly 50 built-in model entries, including Qwen, GLM, MiniMax, Mistral, and Gemini alongside the existing official providers.
+Nexum SHALL expose a provider catalog containing stable provider, adapter, preset, model, and protocol identifiers, model type, input/output modalities, supported capabilities, verified context limits, and optional pricing estimates without credentials. The protocol identifier SHALL describe the wire contract and SHALL NOT require callers to know a Provider-specific SDK. The official catalog SHALL contain 9 providers and exactly 50 built-in model entries, including Qwen, GLM, MiniMax, Mistral, and Gemini alongside the existing official providers. Catalog entries SHALL preserve verified `contextWindow` and optional verified `maxOutputTokens`; missing official values SHALL remain absent and SHALL NOT be inferred from a remote counting endpoint.
 
 #### Scenario: List the complete provider catalog
 
@@ -40,6 +40,12 @@ Nexum SHALL expose a provider catalog containing stable provider, adapter, prese
 - **WHEN** an adapter cannot load its catalog
 - **THEN** the caller receives a stable unavailable result or an empty list
 - **AND** existing model Prompt requests remain unaffected
+
+#### Scenario: Catalog preserves custom capacity
+
+- **WHEN** a custom model is registered with complete capacity metadata
+- **THEN** the provider catalog returns the same `contextWindow` and `maxOutputTokens`
+- **AND** credential values and authorization headers remain excluded
 
 ### Requirement: Model responses expose bounded usage
 
