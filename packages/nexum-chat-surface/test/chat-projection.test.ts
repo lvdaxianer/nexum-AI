@@ -317,6 +317,33 @@ test("ChatSurface shows context compaction before the model attempt", () => {
   expect(attempted.find((item) => item.eventType === "context.compaction.started")?.status).toBe("running")
 })
 
+test("ChatSurface replaces optimistic thinking with the compaction status and ignores replay", () => {
+  const optimistic = [{
+    id: "thinking:session_001:optimistic",
+    kind: "status",
+    title: "Agent 思考",
+    content: "模型正在处理",
+    thinking: true,
+    status: "running",
+    localTime: "当前",
+  }] satisfies ChatItem[]
+  const started = projectChatEvent(optimistic, event("context.compaction.started", {}, 1))
+  const replayed = projectChatEvent(started, event("context.compaction.started", {}, 1))
+
+  expect(started.filter((item) => item.thinking)).toHaveLength(1)
+  expect(started.find((item) => item.eventType === "context.compaction.started")).toMatchObject({
+    id: "context:run_001",
+    content: "压缩中",
+    status: "running",
+  })
+  expect(replayed.filter((item) => item.eventType === "context.compaction.started")).toHaveLength(1)
+  expect(replayed.find((item) => item.eventType === "context.compaction.started")).toMatchObject({
+    id: "context:run_001",
+    content: "压缩中",
+    status: "running",
+  })
+})
+
 test.each([
   ["context.compaction.completed", "completed", "完成"],
   ["context.compaction.failed", "failed", "失败"],
