@@ -3433,7 +3433,8 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
     const hasActiveReasoning = items.some((item) => item.kind === "reasoning" && item.id.startsWith(`reasoning:${event.runID}:`) && (item.status === "running" || item.status === "streaming"))
     if (hasActiveTool || hasSettledRun || hasActiveReasoning) return items
     const message = value("message") || chatSurfaceText(locale, "thinkingNow")
-    return upsertChatItem(items, { id: `thinking:${event.runID}`, kind: "status", title: chatSurfaceText(locale, "agentThinking"), content: message, thinking: true, thinkingStatus: `${message} · ${chatSurfaceText(locale, "reasoningStatus")}`, status: "streaming", localTime: timestamp, eventType: event.type })
+    const placeholder = items.find((item) => item.thinking && !item.eventType?.startsWith("context.compaction."))
+    return upsertChatItem(items, { id: placeholder?.id ?? `thinking:${event.runID}`, kind: "status", title: chatSurfaceText(locale, "agentThinking"), content: message, thinking: true, thinkingStatus: `${message} · ${chatSurfaceText(locale, "reasoningStatus")}`, status: "streaming", localTime: timestamp, eventType: event.type })
   }
   if (event.type === "assistant.reasoning") {
     const content = value("content")

@@ -304,6 +304,19 @@ test("ChatSurface keeps the thinking status until reasoning content arrives", ()
   expect(emptyReasoning.find((item) => item.thinking)?.thinkingStatus).toContain("若模型提供思考内容")
 })
 
+test("ChatSurface updates the optimistic thinking placeholder in place when the first heartbeat arrives", () => {
+  const optimistic = [{ id: "thinking:session_001:optimistic", kind: "status", title: "Agent 思考", content: "正在思考", thinking: true, status: "running", localTime: "00:09", at: 1_000 }] satisfies ChatItem[]
+  const heartbeat = projectChatEvent(optimistic, event("assistant.thinking", { message: "模型正在思考" }, 1, "2026-11-24T00:00:02.000Z"))
+
+  expect(heartbeat.filter((item) => item.thinking)).toHaveLength(1)
+  expect(heartbeat[0]).toMatchObject({
+    id: "thinking:session_001:optimistic",
+    content: "模型正在思考",
+    status: "streaming",
+    at: 1_000,
+  })
+})
+
 test("ChatSurface does not duplicate thinking when a heartbeat follows reasoning", () => {
   const thinking = projectChatEvent([], event("assistant.thinking", { message: "模型正在思考" }, 1))
   const reasoning = projectChatEvent(thinking, event("assistant.reasoning", { content: "先判断问题" }, 2))
