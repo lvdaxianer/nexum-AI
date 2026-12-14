@@ -21,7 +21,6 @@ test("exposes UI-independent context and question contracts", async () => {
     context: projectContext,
   }
   const compaction: ContextCompactionPort = {
-    estimate: () => 1,
     compact: async () => compacted,
   }
   const questions: QuestionPort = {
@@ -35,7 +34,6 @@ test("exposes UI-independent context and question contracts", async () => {
     async cancel() {},
   }
 
-  expect(compaction).toHaveProperty("estimate")
   expect(compaction).toHaveProperty("compact")
   expect(questions).toHaveProperty("list")
   expect(compacted.summary).toBe("任务摘要")

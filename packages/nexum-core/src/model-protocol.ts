@@ -3,6 +3,7 @@
  */
 
 import type { ModelPort } from "./index.js"
+import type { NexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumModelConfigStore } from "./model-config.js"
 import type { NexumFetch } from "./model.js"
 
@@ -29,6 +30,7 @@ export interface NexumModelProtocolOptions {
  */
 export interface NexumModelProtocol {
   readonly id: NexumModelProtocolID
+  readonly estimateContextTokens?: NexumContextTokenEstimator
   readonly createModelPort: (options: NexumModelProtocolOptions) => ModelPort
 }
 
