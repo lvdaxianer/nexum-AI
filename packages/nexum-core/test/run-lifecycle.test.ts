@@ -7,6 +7,7 @@ import {
   NexumRunError,
   type EventSink,
   type NexumCodingLoopTerminalReason,
+  type NexumModelSnapshot,
   type ModelMessage,
   type ModelPort,
   type PermissionPort,
@@ -225,6 +226,69 @@ test("publishes one settled event after a model timeout", async () => {
   expect(events.map((event) => event.type)).toEqual(["model.attempt", "session.failed", "run.usage", "run.settled"])
   expect(events.at(-1)?.data).toEqual({ result: "failed" })
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("settles a run when its model snapshot is unavailable before the model call", async () => {
+  const { directory, sessions } = await createSession()
+  const executionStore = createInMemoryExecutionStore()
+  const snapshot = {
+    modelID: "model",
+    adapterID: "adapter",
+    presetID: "preset",
+    protocol: "chat-completions",
+    kind: "llm",
+    modelType: "text-generation",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    capabilities: ["text", "streaming"],
+    configDigest: "sha256:stale",
+  } satisfies NexumModelSnapshot
+  const session = await sessions.create({ directory, modelSnapshot: snapshot })
+  const events: string[] = []
+  let failedData: Record<string, unknown> | undefined
+  let modelCalls = 0
+  const loop = dependencies(
+    {
+      async publish(event) {
+        events.push(event.type)
+        if (event.type === "run.failed") failedData = event.data
+      },
+    },
+    {
+      async *prompt() {
+        modelCalls += 1
+        yield { type: "completed" }
+      },
+    },
+    {
+      sessions,
+      executionStore,
+      modelSnapshotPort: {
+        async capture() { return snapshot },
+        async resolve() { return { available: false } },
+      },
+    },
+  )
+
+  const result = await loop.run({
+    sessionID: session.sessionID,
+    text: "快照失效任务",
+    executionID: "exec_model_snapshot_unavailable",
+    requestId: "request-model-snapshot",
+    traceId: "trace-model-snapshot",
+  }).catch((error) => error)
+
+  expect(result).toMatchObject({ code: "model_unavailable" })
+  expect(modelCalls).toBe(0)
+  expect(events).toEqual(["session.started", "run.started", "run.failed", "session.failed", "run.usage", "run.settled"])
+  expect(failedData).toMatchObject({
+    message: "Session 固定的模型配置当前不可用",
+    failureCode: "NEXUM_MODEL_UNAVAILABLE",
+  })
+  expect(events.filter((type) => type === "run.settled")).toHaveLength(1)
+  expect((await sessions.get(session.sessionID))?.status).toBe("failed")
+  expect(await executionStore.get("exec_model_snapshot_unavailable")).toMatchObject({ status: "failed" })
   await rm(directory, { recursive: true, force: true })
 })
 
