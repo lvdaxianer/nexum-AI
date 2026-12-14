@@ -5,6 +5,13 @@
 內建模型目錄包含 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、
 Mistral、Gemini 共 9 個官方配接器與 50 個 preset。所有 preset 都重用 Core 的協議中立
 契約，憑據由使用者提供；自訂配接器仍可透過相同 subpath 註冊。
+## 模型容量參數
+
+模型 preset 提供 `contextWindow`（總上下文容量）與可選的
+`maxOutputTokens`（已驗證的最大輸出容量）。這些是模型中繼資料，不等同於
+Messages 協定的 `maxTokens`；後者預設為 `8,192`，並序列化為上游的
+`max_tokens`。詳見[模型適配器容量參考](../../docs/capabilities/model-adapters.zh-TW.md)。
+
 ## 安裝
 
 ```bash

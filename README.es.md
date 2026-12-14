@@ -169,7 +169,7 @@ Salta directamente a la guía o referencia que necesites, o empieza por el [Cent
 | Categoría | Enlaces directos |
 | --- | --- |
 | **Primeros pasos** | [Guía de inicio rápido (EN)](QUICKSTART.md) · [Ejemplos de composición](docs/examples/README.zh-CN.md) · [Tutorial de chat full-stack](docs/examples/full-stack-chat.zh-CN.md) |
-| **Modelos y herramientas** | [Modelos y runtime](docs/capabilities/model-runtime.zh-CN.md) · [Adaptadores de modelos](docs/capabilities/model-adapters.zh-CN.md) · [Funciones JS locales](docs/capabilities/local-functions.zh-CN.md) · [Integraciones externas](docs/capabilities/integrations.zh-CN.md) |
+| **Modelos y herramientas** | [Modelos y runtime](docs/capabilities/model-runtime.es.md) · [Adaptadores y límites de tokens](docs/capabilities/model-adapters.es.md) · [Funciones JS locales](docs/capabilities/local-functions.es.md) · [Integraciones externas](docs/capabilities/integrations.es.md) |
 | **Capacidades del Agent** | [Session](docs/capabilities/session.zh-CN.md) · [Eventos y SSE](docs/capabilities/events.zh-CN.md) · [Contexto e historial](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [Ciclo de vida MCP](docs/capabilities/mcp.zh-CN.md) |
 | **Extensibilidad y Web** | [Guía de integración de Plugins](docs/capabilities/plugin-integration.zh-CN.md) · [Referencia de Plugins (EN)](docs/capabilities/plugins.md) · [Búsqueda Web opcional (EN)](QUICKSTART.md#optional-web-access) |
 | **UI e interacción** | [Protocolo de interacción UI](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [Estados y fiabilidad de UI](docs/ui/states.zh-CN.md) · [Estilos y temas](docs/ui/theming.zh-CN.md) |

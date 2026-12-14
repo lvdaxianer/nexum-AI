@@ -6,6 +6,13 @@
 GLM、MiniMax、Mistral、Gemini の 9 公式アダプターと 50 個のプリセットが含まれます。
 すべて Core のプロトコル中立な契約を再利用し、認証情報は利用者が提供します。
 カスタムアダプターも同じ subpath から登録できます。
+## モデル容量パラメータ
+
+モデル preset は `contextWindow`（総コンテキスト容量）と、任意の
+`maxOutputTokens`（検証済みの最大出力容量）を公開します。これはモデルメタデータであり、
+Messages プロトコルの `maxTokens` とは異なります。後者のデフォルトは `8,192` で、上流の
+`max_tokens` としてシリアライズされます。詳しくは[モデルアダプター容量リファレンス](../../docs/capabilities/model-adapters.ja-JP.md)を参照してください。
+
 ## インストール
 
 ```bash

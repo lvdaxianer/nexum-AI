@@ -6,6 +6,13 @@
 MiniMax, Mistral, Gemini를 위한 공식 어댑터 9개와 프리셋 50개가 포함됩니다.
 모든 프리셋은 Core의 프로토콜 중립 계약을 재사용하며 인증 정보는 사용자가 제공합니다.
 커스텀 어댑터도 동일한 subpath를 통해 등록할 수 있습니다.
+## 모델 용량 매개변수
+
+모델 preset은 `contextWindow`(전체 컨텍스트 용량)와 선택적
+`maxOutputTokens`(검증된 최대 출력 용량)를 제공합니다. 이는 모델 메타데이터이며
+Messages 프로토콜의 `maxTokens`와 다릅니다. `maxTokens`의 기본값은 `8,192`이고
+상위 요청의 `max_tokens`로 직렬화됩니다. 자세한 내용은 [모델 어댑터 용량 참고](../../docs/capabilities/model-adapters.ko-KR.md)를 확인하세요.
+
 ## 설치
 
 ```bash

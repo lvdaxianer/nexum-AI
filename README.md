@@ -240,7 +240,7 @@ Jump directly to the guide or reference you need, or start at the
 | Category | Direct links |
 | --- | --- |
 | **Getting started** | [Quick Start](QUICKSTART.md) · [Composition examples](docs/examples/README.md) · [Full-stack chat tutorial](docs/examples/full-stack-chat.md) |
-| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) |
+| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters & token limits](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) |
 | **Agent capabilities** | [Session](docs/capabilities/session.md) · [Events & SSE](docs/capabilities/events.md) · [Context & history](docs/capabilities/context-and-history.md) · [Skills](docs/capabilities/skills.md) · [MCP lifecycle](docs/capabilities/mcp.md) |
 | **Extensibility** | [Plugin integration guide](docs/capabilities/plugin-integration.md) · [Plugin capabilities](docs/capabilities/plugins.md) · [Web access](QUICKSTART.md#optional-web-access) |
 | **UI & interaction** | [Interaction protocol](docs/ui/interaction-protocol.md) · [Permission](docs/ui/permission.md) · [Question](docs/ui/question.md) · [UI states](docs/ui/states.md) · [Styling & theming](docs/ui/theming.md) |

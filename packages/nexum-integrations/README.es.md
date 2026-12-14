@@ -6,6 +6,13 @@ El catálogo de modelos integrado contiene 9 adaptadores oficiales y 50 presets 
 OpenAI, Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral y Gemini.
 Todos reutilizan los contratos neutrales de protocolo de Core y requieren que el
 usuario proporcione la credencial; los adaptadores personalizados siguen soportados.
+## Parámetros de capacidad del modelo
+
+Los presets del modelo exponen `contextWindow` (capacidad total de contexto) y
+`maxOutputTokens` opcional (salida máxima verificada). Son metadatos del modelo,
+distintos de `maxTokens` del protocolo Messages: su valor predeterminado es
+`8,192` y se serializa como `max_tokens`. Consulta la [referencia de capacidad de los adaptadores](../../docs/capabilities/model-adapters.es.md).
+
 ## Instalación
 
 ```bash

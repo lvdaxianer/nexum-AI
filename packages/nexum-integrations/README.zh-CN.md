@@ -10,6 +10,13 @@ Model Port、Adapter、Preset、能力和模态；内置 profile 提供 9 个官
 模型 preset，覆盖 OpenAI、Anthropic、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、
 Mistral、Gemini，用户配置 credential 引用即可在运行时激活。
 
+## 模型容量参数
+
+模型 preset 提供 `contextWindow`（总上下文容量）和可选的
+`maxOutputTokens`（已核实的最大输出容量）。这两个字段属于模型元数据，不等同于
+Messages 协议的 `maxTokens`；后者默认是 `8,192`，并序列化为上游的 `max_tokens`。
+详见[模型适配器容量参数参考](../../docs/capabilities/model-adapters.zh-CN.md)。
+
 ```ts
 import {
   createNexumIntegrationProtocolRegistry,
