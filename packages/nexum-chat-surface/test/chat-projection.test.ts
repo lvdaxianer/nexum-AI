@@ -355,6 +355,15 @@ test.each([
   expect(settled.some((item) => item.thinking)).toBe(false)
 })
 
+test("ChatSurface keeps delayed compaction completion before the settled run", () => {
+  const started = projectChatEvent([], event("context.compaction.started", {}, 1, "2026-11-24T00:00:01.000Z"))
+  const settled = projectChatEvent(started, event("run.settled", { result: "completed" }, 2, "2026-11-24T00:00:03.000Z"))
+  const completed = projectChatEvent(settled, event("context.compaction.completed", {}, 3, "2026-11-24T00:00:04.000Z"))
+
+  expect(orderChatItems(completed).map((item) => item.id)).toEqual(["context:run_001", "run:run_001:settled"])
+  expect(completed.find((item) => item.id === "context:run_001")).toMatchObject({ status: "completed", content: "完成" })
+})
+
 test("ChatSurface projects a tool timeout with a recovery-oriented message", () => {
   const tool = projectChatEvent([], event("tool.request", { toolCallID: "tool_002", toolName: "shell" }, 1))
   const timedOut = projectChatEvent(tool, event("tool.result", {

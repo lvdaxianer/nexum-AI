@@ -3437,13 +3437,13 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   if (event.type === "assistant.reasoning") {
     const content = value("content")
     if (!content) return items
-    const active = items.filter((item) => !item.thinking)
+    const active = removeTransientThinking(items)
     const last = active.at(-1)
     if (last?.kind === "reasoning" && last.id.startsWith(`reasoning:${event.runID}:`)) return updateChatItem(active, last.id, { content: `${last.content ?? ""}${content}`, status: "streaming", localTime: timestamp, eventType: event.type })
     return [...active, { id: `reasoning:${event.runID}:${event.sequence}`, kind: "reasoning", title: chatSurfaceText(locale, "thinking"), content, status: "streaming", startedAt: event.occurredAt, localTime: timestamp, eventType: event.type }]
   }
   if (event.type === "assistant.text") {
-    const active = closeReasoning(items.filter((item) => !item.thinking), event.runID, event.occurredAt)
+    const active = closeReasoning(removeTransientThinking(items), event.runID, event.occurredAt)
     const last = active.at(-1)
     if (last?.kind === "assistant" && last.id.startsWith(`assistant:${event.runID}:`)) return updateChatItem(active, last.id, { content: `${last.content ?? ""}${value("content")}`, status: "streaming", localTime: timestamp, eventType: event.type })
     return [...active, { id: `assistant:${event.runID}:${event.sequence}`, kind: "assistant", title: "Agent", content: value("content"), status: "streaming", localTime: timestamp, eventType: event.type }]
@@ -3459,7 +3459,7 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
           : data.ok === false
             ? chatSurfaceText(locale, "toolFailed")
             : compactSummary(value("output")) || chatSurfaceText(locale, "toolCompleted")
-    return upsertChatItem(closeReasoning(items.filter((item) => !item.thinking), event.runID, event.occurredAt), { id: `tool:${value("toolCallID")}`, kind: "execution", title: `${event.type === "tool.request" ? chatSurfaceText(locale, "toolCall") : chatSurfaceText(locale, "toolResult")} · ${value("toolName") || value("toolCallID") || chatSurfaceText(locale, "toolCall")}`, content, detail, status: event.type === "tool.request" ? "running" : data.ok === false ? "failed" : "completed", localTime: timestamp, eventType: event.type })
+    return upsertChatItem(closeReasoning(removeTransientThinking(items), event.runID, event.occurredAt), { id: `tool:${value("toolCallID")}`, kind: "execution", title: `${event.type === "tool.request" ? chatSurfaceText(locale, "toolCall") : chatSurfaceText(locale, "toolResult")} · ${value("toolName") || value("toolCallID") || chatSurfaceText(locale, "toolCall")}`, content, detail, status: event.type === "tool.request" ? "running" : data.ok === false ? "failed" : "completed", localTime: timestamp, eventType: event.type })
   }
   if (event.type === "permission.requested") return upsertChatItem(items, { id: `permission:${value("requestID")}`, kind: "execution", title: `${chatSurfaceText(locale, "permissionRequest")} · ${value("action") || chatSurfaceText(locale, "toolCall")}`, content: value("reason") || chatSurfaceText(locale, "waitingPermission"), detail, status: "waiting", localTime: timestamp, eventType: event.type })
   if (event.type === "question.request") return upsertChatItem(items, { id: `question:${value("requestID")}`, kind: "execution", title: chatSurfaceText(locale, "questionRequest"), content: chatSurfaceText(locale, "waitingQuestion"), detail, status: "waiting", localTime: timestamp, eventType: event.type })
@@ -3493,7 +3493,7 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
     })
   }
   if (event.type === "context.compaction.started") {
-    return upsertChatItem(items.filter((item) => !item.thinking), {
+    return upsertChatItem(removeTransientThinking(items), {
       id: `context:${event.runID}`,
       kind: "status",
       title: chatSurfaceText(locale, "contextCompaction"),
@@ -3508,12 +3508,13 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   }
   if (event.type === "context.compaction.completed" || event.type === "context.compaction.failed") {
     const status = event.type === "context.compaction.failed" ? "failed" : "completed"
-    return upsertChatItem(items.filter((item) => !item.thinking), {
+    return upsertChatItem(removeTransientThinking(items), {
       id: `context:${event.runID}`,
       kind: "execution",
       title: chatSurfaceText(locale, "contextCompaction"),
       content: value("message") || (status === "failed" ? chatSurfaceText(locale, "contextCompactionFailed") : chatSurfaceText(locale, "contextCompactionCompleted")),
       detail,
+      thinking: false,
       status,
       localTime: timestamp,
       eventType: event.type,
@@ -3651,6 +3652,18 @@ function closeReasoning(items: ChatItem[], runID: string, occurredAt?: string): 
 }
 
 /**
+ * 清理临时思考占位，同时保留尚未结束的上下文压缩状态。
+ *
+ * @param items 当前聊天投影项
+ * @returns 清理后的聊天投影项
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function removeTransientThinking(items: readonly ChatItem[]): ChatItem[] {
+  return items.filter((item) => !item.thinking || item.eventType?.startsWith("context.compaction."))
+}
+
+/**
  * 将同一 run 的瞬时投影项收敛到终态。
  *
  * @param items 当前聊天投影项
@@ -3662,8 +3675,8 @@ function closeReasoning(items: ChatItem[], runID: string, occurredAt?: string): 
  * @date 2026-11-24
  */
 function settleRunItems(items: ChatItem[], runID: string, result: "completed" | "failed" | "cancelled", occurredAt?: string): ChatItem[] {
-  return items
-    .filter((item) => !item.thinking && item.kind !== "subagent")
+  return removeTransientThinking(items)
+    .filter((item) => item.kind !== "subagent")
     .map((item) => {
       if (item.kind === "reasoning" && item.id.startsWith(`reasoning:${runID}:`)) {
         const elapsedMs = item.startedAt ? Math.max(0, new Date(occurredAt ?? Date.now()).getTime() - new Date(item.startedAt).getTime()) : undefined
