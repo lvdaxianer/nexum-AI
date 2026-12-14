@@ -26,7 +26,7 @@ import {
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
 } from "@nexum/core"
-import { estimateSerializedNexumPrompt } from "./model-adapters/context-token-estimator.ts"
+import { estimateSerializedNexumPrompt, prepareNexumPromptForSerialization } from "./model-adapters/context-token-estimator.ts"
 
 /**
  * Chat Completions 协议创建 ModelPort 时的运行时依赖。
@@ -149,7 +149,8 @@ export function createChatCompletionsProtocol(): NexumModelProtocol {
 
 /** 估算 Chat Completions serializer 实际发送的本地 prompt。 */
 export function estimateChatCompletionsContextTokens(input: ModelPrompt): NexumContextTokenEstimate {
-  return estimateSerializedNexumPrompt(input, createChatCompletionBody("", input))
+  const prompt = prepareNexumPromptForSerialization(input)
+  return estimateSerializedNexumPrompt(input, createChatCompletionBody("", prompt))
 }
 
 function matchesModelSnapshot(

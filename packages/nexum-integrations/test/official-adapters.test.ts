@@ -1,6 +1,13 @@
 import { afterEach, expect, test } from "bun:test"
 import { createNexumModelConfigStore } from "../../nexum-persistence/src/model-config.ts"
-import { createNexumConfiguredModelPort, createNexumIntegrationProtocolRegistry, createNexumOfficialModelAdapterRegistry } from "../src/model-adapters/index.ts"
+import { estimateNexumContextTokens, type NexumModelSnapshot } from "@nexum/core"
+import {
+  createNexumConfiguredModelPort,
+  createNexumContextTokenCounterRegistry,
+  createNexumIntegrationProtocolRegistry,
+  createNexumOfficialModelAdapterRegistry,
+  listNexumOfficialProviderProfiles,
+} from "../src/model-adapters/index.ts"
 
 afterEach(() => {
   delete process.env.NEXUM_TEST_OPENAI_KEY
@@ -58,6 +65,69 @@ test("publishes the complete 50-model official catalog", () => {
   expect(presets.map((preset) => preset.id)).toEqual(expectedPresetIDs)
   expect(new Set(presets.map((preset) => preset.id)).size).toBe(50)
   expect(presets.every((preset) => preset.credentialRequired && preset.outputModalities.includes("text"))).toBe(true)
+})
+
+test("binds all nine official adapters to a local estimator with exact counters taking priority", () => {
+  const counters = createNexumContextTokenCounterRegistry([{
+    adapterID: "openai",
+    modelID: "gpt-local",
+    estimate(input) {
+      return { ...estimateNexumContextTokens(input), source: "provider", confidence: "exact" }
+    },
+  }])
+  const protocolRegistry = createNexumIntegrationProtocolRegistry()
+  const registry = createNexumOfficialModelAdapterRegistry({ protocolRegistry, contextTokenCounters: counters })
+  const config = createNexumModelConfigStore()
+
+  for (const profile of listNexumOfficialProviderProfiles()) {
+    const preset = profile.presets[0]
+    if (!preset) throw new Error(`官方适配器缺少 preset：${profile.adapterID}`)
+    const resolution = registry.resolveFor(preset)
+    const model = resolution.adapter.createModelPort({ config, protocol: resolution.protocol, preset })
+    const snapshot: NexumModelSnapshot = {
+      modelID: preset.model,
+      adapterID: preset.adapterID,
+      presetID: preset.id,
+      protocol: preset.protocol,
+      kind: "llm",
+      modelType: preset.modelType,
+      inputModalities: preset.inputModalities,
+      outputModalities: preset.outputModalities,
+      capabilities: preset.capabilities,
+      configDigest: "sha256:test",
+    }
+    const estimate = model.estimateContextTokens?.({ sessionID: "session", text: "你好", modelSnapshot: snapshot })
+    expect(estimate?.inputTokens).toBeGreaterThan(0)
+    if (estimate?.source !== "protocol") throw new Error(`${profile.adapterID} returned ${estimate?.source}`)
+  }
+
+  const exact = counters.estimate({ adapterID: "openai", modelID: "gpt-local", prompt: { sessionID: "session", text: "你好" } })
+  expect(exact.source).toBe("provider")
+})
+
+test("falls back from a broken provider counter to protocol and then Core", () => {
+  const protocolEstimate = { inputTokens: 7, source: "protocol" as const, confidence: "conservative" as const, breakdown: {
+    messages: 0,
+    system: 0,
+    user: 0,
+    assistant: 0,
+    reasoning: 0,
+    toolCalls: 0,
+    toolResults: 0,
+    tools: 0,
+    toolChoice: 0,
+    attachments: 0,
+    protocolOverhead: 7,
+  } }
+  const registry = createNexumContextTokenCounterRegistry([
+    { adapterID: "openai", modelID: "broken", estimate() { throw new Error("broken tokenizer") } },
+    { adapterID: "openai", estimate() { throw new Error("broken provider rule") } },
+  ])
+  const prompt = { sessionID: "session", text: "你好" }
+  const protocol = registry.estimate({ adapterID: "openai", modelID: "broken", protocolEstimator: () => protocolEstimate, prompt })
+  expect(protocol).toEqual(protocolEstimate)
+  const heuristic = registry.estimate({ adapterID: "openai", modelID: "broken", prompt })
+  expect(heuristic.source).toBe("heuristic")
 })
 
 test("does not call upstream when an official preset has no credential", async () => {

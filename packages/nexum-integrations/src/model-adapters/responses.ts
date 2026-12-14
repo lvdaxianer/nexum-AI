@@ -19,7 +19,7 @@ import {
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
 } from "@nexum/core"
-import { estimateSerializedNexumPrompt } from "./context-token-estimator.ts"
+import { estimateSerializedNexumPrompt, prepareNexumPromptForSerialization } from "./context-token-estimator.ts"
 
 export const NEXUM_RESPONSES_PROTOCOL = "responses" as const
 export type ResponsesModelPortOptions = NexumModelProtocolOptions
@@ -71,7 +71,8 @@ export function createResponsesProtocol(): NexumModelProtocol {
 
 /** 估算 Responses serializer 实际发送的本地 prompt。 */
 export function estimateResponsesContextTokens(input: ModelPrompt): NexumContextTokenEstimate {
-  return estimateSerializedNexumPrompt(input, createResponsesBody("", input))
+  const prompt = prepareNexumPromptForSerialization(input)
+  return estimateSerializedNexumPrompt(input, createResponsesBody("", prompt))
 }
 
 function createResponsesBody(model: string, input: ModelPrompt): Record<string, unknown> {

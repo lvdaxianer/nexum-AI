@@ -7,6 +7,17 @@ import {
   type NexumContextTokenEstimate,
 } from "@nexum/core"
 
+/** 在调用协议 serializer 前替换附件和结构化二进制字段，避免复制完整 base64。 */
+export function prepareNexumPromptForSerialization(input: ModelPrompt): ModelPrompt {
+  return {
+    ...input,
+    ...(input.attachments ? { attachments: input.attachments.map((attachment) => ({ ...attachment, base64: "<inline-binary>" })) } : {}),
+    ...(input.messages ? { messages: input.messages.map(prepareMessage) } : {}),
+    ...(input.toolResults ? { toolResults: input.toolResults.map((result) => ({ ...result, output: replaceInlineBinary(result.output) })) } : {}),
+    ...(input.tools ? { tools: input.tools.map((tool) => ({ ...tool, parameters: redactInlineBinary(tool.parameters) as Record<string, unknown> })) } : {}),
+  }
+}
+
 /**
  * 根据协议真实序列化后的 body 估算协议 envelope，并保留 Core 的语义分项。
  *
@@ -39,6 +50,26 @@ function redactInlineBinary(value: unknown, key?: string): unknown {
   if (Array.isArray(value)) return value.map((entry) => redactInlineBinary(entry))
   if (!value || typeof value !== "object") return value
   return Object.fromEntries(Object.entries(value).map(([entryKey, entry]) => [entryKey, redactInlineBinary(entry, entryKey)]))
+}
+
+function prepareMessage(message: NonNullable<ModelPrompt["messages"]>[number]): NonNullable<ModelPrompt["messages"]>[number] {
+  if (message.role === "user") {
+    return message.attachments
+      ? { ...message, attachments: message.attachments.map((attachment) => ({ ...attachment, base64: "<inline-binary>" })) }
+      : message
+  }
+  if (message.role === "assistant") {
+    return message.toolCalls
+      ? { ...message, toolCalls: message.toolCalls.map((call) => ({ ...call, input: redactInlineBinary(call.input) as Record<string, unknown> })) }
+      : message
+  }
+  return { ...message, content: replaceInlineBinary(message.content) }
+}
+
+function replaceInlineBinary(value: string): string {
+  const marker = value.indexOf(";base64,")
+  if (value.startsWith("data:") && marker >= 0) return `${value.slice(0, marker + ";base64,".length)}<inline-binary>`
+  return value
 }
 
 function textTokens(value: string): number {

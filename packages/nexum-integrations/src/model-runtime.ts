@@ -13,6 +13,7 @@ import type {
   NexumModelDefinition,
   NexumFetch,
   NexumModelProtocolRegistry,
+  NexumModelSnapshot,
 } from "@nexum/core"
 import {
   createNexumModelAdapterRegistry,
@@ -28,6 +29,7 @@ import { createChatCompletionsProtocol } from "./chat-completions.ts"
 import { createDeepSeekMessagesProtocol, createMessagesModelPort, type DeepSeekMessagesReasoningEffort } from "./messages.ts"
 import { createResponsesProtocol } from "./model-adapters/responses.ts"
 import { listNexumOfficialProviderProfiles, type NexumModelProviderProfile } from "./model-adapters/provider-profiles.ts"
+import { createNexumOfficialContextTokenCounterRegistry, type NexumContextTokenCounterRegistry } from "./model-adapters/context-token-counter.ts"
 
 /**
  * Integration 层默认提供的协议注册选项。
@@ -50,6 +52,7 @@ export interface NexumConfiguredModelPortOptions {
 export interface NexumOfficialModelAdapterRegistryOptions {
   readonly protocolRegistry: NexumModelProtocolRegistry
   readonly fetch?: NexumFetch
+  readonly contextTokenCounters?: NexumContextTokenCounterRegistry
 }
 
 /** 创建复用现有协议实现的默认适配器注册表。 */
@@ -61,6 +64,7 @@ export function createNexumIntegrationAdapterRegistry(options: {
 
 /** 创建包含兼容默认适配器和官方 Provider 适配器的注册表。 */
 export function createNexumOfficialModelAdapterRegistry(options: NexumOfficialModelAdapterRegistryOptions): NexumModelAdapterRegistry {
+  const contextTokenCounters = options.contextTokenCounters ?? createNexumOfficialContextTokenCounterRegistry()
   const adapter: NexumModelAdapter = {
     id: NEXUM_DEFAULT_MODEL_ADAPTER_ID,
     protocols: options.protocolRegistry.list(),
@@ -75,7 +79,7 @@ export function createNexumOfficialModelAdapterRegistry(options: NexumOfficialMo
       adapter,
       ...listNexumOfficialProviderProfiles()
         .filter((profile) => options.protocolRegistry.list().includes(profile.protocol))
-        .map((profile) => createOfficialAdapter(profile, options.fetch)),
+        .map((profile) => createOfficialAdapter(profile, options.fetch, contextTokenCounters)),
     ],
   })
 }
@@ -113,7 +117,19 @@ export function createNexumConfiguredModelPort(options: NexumConfiguredModelPort
     estimateContextTokens(input) {
       const protocolID = input.modelSnapshot?.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL
       try {
-        return resolveNexumContextTokenEstimator(options.registry.resolve(protocolID).estimateContextTokens)(input)
+        const protocol = options.registry.resolve(protocolID)
+        if (input.modelSnapshot && options.adapterRegistry) {
+          const preset = createSnapshotPreset(input.modelSnapshot)
+          const resolution = options.adapterRegistry.resolveFor(preset)
+          const model = resolution.adapter.createModelPort({
+            config: options.config,
+            protocol: resolution.protocol,
+            preset,
+            ...(input.modelSnapshot.modelID ? { modelID: input.modelSnapshot.modelID } : {}),
+          })
+          return resolveNexumContextTokenEstimator(model.estimateContextTokens ?? resolution.protocol.estimateContextTokens)(input)
+        }
+        return resolveNexumContextTokenEstimator(protocol.estimateContextTokens)(input)
       } catch {
         return resolveNexumContextTokenEstimator()(input)
       }
@@ -138,6 +154,21 @@ export function createNexumConfiguredModelPort(options: NexumConfiguredModelPort
   }
 }
 
+function createSnapshotPreset(snapshot: NexumModelSnapshot): NexumModelPreset {
+  return {
+    id: snapshot.presetID ?? NEXUM_DEFAULT_MODEL_PRESET_ID,
+    adapterID: snapshot.adapterID ?? NEXUM_DEFAULT_MODEL_ADAPTER_ID,
+    protocol: snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
+    baseUrl: "",
+    model: snapshot.modelID,
+    modelType: snapshot.modelType ?? "text-generation",
+    inputModalities: snapshot.inputModalities ?? ["text"],
+    outputModalities: snapshot.outputModalities ?? ["text"],
+    capabilities: snapshot.capabilities,
+    credentialRequired: false,
+  }
+}
+
 function createConfiguredPreset(
   definition: NexumModelDefinition | undefined,
   config: Awaited<ReturnType<NexumModelConfigStore["get"]>>,
@@ -156,7 +187,11 @@ function createConfiguredPreset(
   }
 }
 
-function createOfficialAdapter(profile: NexumModelProviderProfile, fetcher: NexumFetch | undefined): NexumModelAdapter {
+function createOfficialAdapter(
+  profile: NexumModelProviderProfile,
+  fetcher: NexumFetch | undefined,
+  contextTokenCounters?: NexumContextTokenCounterRegistry,
+): NexumModelAdapter {
   return {
     id: profile.adapterID,
     protocols: [profile.protocol],
@@ -165,8 +200,20 @@ function createOfficialAdapter(profile: NexumModelProviderProfile, fetcher: Nexu
       const port = profile.messagesProfile
         ? createMessagesModelPort({ ...input, fetch: input.fetch ?? fetcher, profile: profile.messagesProfile })
         : input.protocol.createModelPort({ ...input, fetch: input.fetch ?? fetcher })
+      const protocolEstimator = port.estimateContextTokens ?? input.protocol.estimateContextTokens
       return {
-        estimateContextTokens: port.estimateContextTokens ?? input.protocol.estimateContextTokens,
+        ...(protocolEstimator
+          ? {
+              estimateContextTokens: contextTokenCounters
+                ? (prompt: Parameters<typeof protocolEstimator>[0]) => contextTokenCounters.estimate({
+                    adapterID: profile.adapterID,
+                    modelID: prompt.modelSnapshot?.modelID,
+                    protocolEstimator,
+                    prompt,
+                  })
+                : protocolEstimator,
+            }
+          : {}),
         async *prompt(prompt) {
           const credential = await input.config.resolveCredential(input.modelID ?? prompt.modelSnapshot?.modelID)
           if (!credential) throw new NexumModelError("not_configured", `${profile.displayName} 模型需要 API Key`)
