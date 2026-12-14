@@ -1006,43 +1006,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     const executionID = runState.executionID
     const startedAt = Date.now()
     let eventCount = 0
-    const session = await options.sessions.get(input.sessionID).catch((error) => {
-      if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
-      throw error
-    })
-    if (!session) {
-      if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
-      throw new NexumSessionError("session_not_found", "Session 不存在", input.sessionID)
-    }
-    if (session.modelSnapshot && options.modelSnapshotPort) {
-      const resolved = await options.modelSnapshotPort.resolve(session.modelSnapshot)
-      if (!resolved.available) {
-        throw new NexumModelResolutionError("model_unavailable", "Session 固定的模型配置当前不可用")
-      }
-    }
-    const agentMode = session.mode === "plan" ? "plan" : "build"
-    let toolDefinitions: readonly ModelToolDefinition[] | undefined
-
-    const history = (await messageStore.load(input.sessionID)).map(sanitizeCanonicalMessage)
-    const continuation = "mode" in input && (input.mode === "continue" || input.mode === "recovery")
-    const lastMessage = history.at(-1)
-    if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool"))) {
-      throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
-    }
-    const promptText = "mode" in input ? (lastMessage?.content ?? "") : input.text
-    const promptSkills = "mode" in input ? (lastMessage?.role === "user" ? lastMessage.skills ?? [] : []) : input.skills ?? []
-    const promptAttachmentSummaries =
-      "mode" in input ? (lastMessage?.role === "user" ? lastMessage.attachmentSummaries ?? [] : []) : input.attachmentSummaries ?? []
-    if (continuation && !promptText.trim()) {
-      throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
-    }
-
     const runID = executionID
     let settled = false
     /** 本轮模型用量累计：随 run.usage 在结算时上报。 */
     let runPromptTokens = 0
     let runCompletionTokens = 0
     let runModelCalls = 0
+    let modelMessages: ModelMessage[] = []
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
       ...(input.traceId ? { traceId: input.traceId } : {}),
@@ -1134,10 +1104,42 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (!sessionEvent.ok) return sessionEvent
       return settledEvent
     }
-    if (contextualLifecycle) {
-      await publish("session.started")
-      await publish("run.started")
-    }
+
+    try {
+      const session = await options.sessions.get(input.sessionID).catch((error) => {
+        if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
+        throw error
+      })
+      if (!session) {
+        if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
+        throw new NexumSessionError("session_not_found", "Session 不存在", input.sessionID)
+      }
+      if (contextualLifecycle) {
+        await publish("session.started")
+        await publish("run.started")
+      }
+      if (session.modelSnapshot && options.modelSnapshotPort) {
+        const resolved = await options.modelSnapshotPort.resolve(session.modelSnapshot)
+        if (!resolved.available) {
+          throw new NexumModelResolutionError("model_unavailable", "Session 固定的模型配置当前不可用")
+        }
+      }
+      const agentMode = session.mode === "plan" ? "plan" : "build"
+      let toolDefinitions: readonly ModelToolDefinition[] | undefined
+
+      const history = (await messageStore.load(input.sessionID)).map(sanitizeCanonicalMessage)
+      const continuation = "mode" in input && (input.mode === "continue" || input.mode === "recovery")
+      const lastMessage = history.at(-1)
+      if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool"))) {
+        throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
+      }
+      const promptText = "mode" in input ? (lastMessage?.content ?? "") : input.text
+      const promptSkills = "mode" in input ? (lastMessage?.role === "user" ? lastMessage.skills ?? [] : []) : input.skills ?? []
+      const promptAttachmentSummaries =
+        "mode" in input ? (lastMessage?.role === "user" ? lastMessage.attachmentSummaries ?? [] : []) : input.attachmentSummaries ?? []
+      if (continuation && !promptText.trim()) {
+        throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
+      }
     // canonicalHistory 只保存需要跨 Prompt 恢复的消息；modelMessages 在其基础上临时注入 skill 与项目上下文。
     let canonicalHistory: ModelMessage[] = continuation
       ? [...history]
@@ -1150,7 +1152,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             ...(promptAttachmentSummaries.length > 0 ? { attachmentSummaries: promptAttachmentSummaries } : {}),
           },
         ]
-    let modelMessages: ModelMessage[] = [...canonicalHistory]
+    modelMessages = [...canonicalHistory]
     let skillSystemMessages: readonly ModelMessage[] = []
     const temporarySourceIDs = new Set<string>()
     let prompt: ModelPrompt = {
@@ -1236,7 +1238,6 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       )
     }
 
-    try {
       // 用户输入先进入 canonical 历史并立即落盘，避免后续临时注入污染历史。
       if (!continuation) await persist()
       if (!continuation) await options.plugins?.resolve({
@@ -2413,6 +2414,7 @@ async function restoreProjectContext(
 
 /** 把未知错误转换为可安全发布到事件流的消息。 */
 function safeErrorMessage(error: unknown): string {
+  if (error instanceof NexumModelResolutionError) return "Session 固定的模型配置当前不可用"
   if (error instanceof NexumModelError) {
     return {
       not_configured: "模型尚未配置",
@@ -2445,6 +2447,7 @@ function safeErrorMessage(error: unknown): string {
 }
 
 function failureCodeFor(error: unknown): string {
+  if (error instanceof NexumModelResolutionError) return "NEXUM_MODEL_UNAVAILABLE"
   if (error instanceof NexumModelError) return `NEXUM_MODEL_${error.code.toUpperCase()}`
   if (error instanceof NexumRunError) {
     if (error.code === "session_disconnected") return "NEXUM_SESSION_DISCONNECTED"
