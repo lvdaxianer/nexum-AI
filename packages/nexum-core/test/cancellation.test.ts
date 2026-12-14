@@ -157,7 +157,26 @@ test("marks model failures as terminal failed sessions", async () => {
     { type: "assistant.thinking", data: { message: "模型正在思考", elapsedMs: 0 } },
     { type: "model.attempt", data: { attempt: 1, maxRetries: 2 } },
     { type: "session.failed", data: { message: "Coding Loop 执行失败" } },
-    { type: "run.usage", data: { modelCalls: 0 } },
+    {
+      type: "run.usage",
+      data: {
+        contextTokens: 132,
+        contextTokenSource: "heuristic",
+        contextTokenConfidence: "conservative",
+        contextTokenBreakdown: {
+          attachments: 0,
+          messages: 121,
+          protocolOverhead: 11,
+          reasoning: 0,
+          toolCalls: 0,
+          toolChoice: 0,
+          toolResults: 0,
+          tools: 0,
+        },
+        estimatedPromptTokens: 132,
+        modelCalls: 0,
+      },
+    },
     { type: "run.settled", data: { result: "failed" } },
   ])
   await rm(directory, { recursive: true, force: true })
