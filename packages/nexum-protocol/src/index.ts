@@ -374,6 +374,14 @@ export type NexumRunUsageEventData = {
   readonly modelCalls: number
   /** 结算时会话上下文（含系统注入）的估算 token 数（未配置估算器时缺省）。 */
   readonly contextTokens?: number
+  /** 结算时本地估算器的来源与置信度；不会包含 prompt 内容。 */
+  readonly contextTokenSource?: "provider" | "protocol" | "heuristic"
+  readonly contextTokenConfidence?: "exact" | "conservative"
+  readonly contextTokenBreakdown?: Readonly<Record<string, number>>
+  /** 本轮每次模型调用的本地 prompt 估算合计，用于和 Provider promptTokens 校准。 */
+  readonly estimatedPromptTokens?: number
+  /** Provider promptTokens 减去本地 estimatedPromptTokens 的安全数值差异。 */
+  readonly promptTokenDelta?: number
 }
 
 export type NexumPluginStatus = "registered" | "activating" | "active" | "failed" | "disabled"

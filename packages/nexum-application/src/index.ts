@@ -69,7 +69,6 @@ import {
   type NexumSubagentEntry,
   type NexumSubagentParentTerminalReason,
   type NexumSubagentStore,
-  type ModelMessage,
   type ContextCompactionPort,
   type SessionStore,
   type NexumSessionCreateInput,
@@ -197,8 +196,6 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly model?: ModelPort
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
-  /** 上下文 token 估算器，结算时随 run.usage 上报；缺省使用应用层的字符启发式估算。 */
-  readonly estimateContextTokens?: (messages: readonly ModelMessage[]) => number
   readonly contextCompaction?: ContextCompactionPort
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
@@ -531,7 +528,6 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     toolTimeoutMs: options.toolTimeoutMs,
     shouldDeferRunTimeout: (sessionID: string) => subagentCoordinator.isOrchestrating(sessionID),
     isLongRunningTool: (request: ToolRequest) => request.toolName === "subagent_collect",
-    estimateContextTokens: options.estimateContextTokens ?? estimateContextTokensByChars,
     beforeTerminal: async (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => {
       if (input.reason === "completed" || input.reason === "timeout") return
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
@@ -1061,27 +1057,6 @@ function comparableMcpConfig(config: McpServerConfig): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-/**
- * 默认的上下文 token 估算器：CJK 字符按 1 token、其余按 4 字符 1 token，
- * 覆盖消息正文与工具调用参数。仅用于 run.usage 遥测展示，不触发压缩。
- */
-function estimateContextTokensByChars(messages: readonly ModelMessage[]): number {
-  let units = 0
-  for (const message of messages) {
-    units += tokenUnitsOf(message.content ?? "")
-    if (message.role === "assistant" && message.toolCalls) units += tokenUnitsOf(JSON.stringify(message.toolCalls))
-  }
-  return Math.round(units)
-}
-
-function tokenUnitsOf(text: string): number {
-  let units = 0
-  for (const char of text) {
-    units += (char.codePointAt(0) ?? 0) > 0x2e7f ? 1 : 0.25
-  }
-  return units
 }
 
 export const createDefaultRuntime = createLocalRuntime

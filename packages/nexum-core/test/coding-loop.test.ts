@@ -129,6 +129,12 @@ test("publishes run.usage with accumulated tokens and context estimate before se
     },
   }
   const model: ModelPort = {
+    estimateContextTokens: (input) => ({
+      inputTokens: input.messages?.length ?? 1,
+      source: "protocol",
+      confidence: "conservative",
+      breakdown: { messages: input.messages?.length ?? 1, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+    }),
     async *prompt() {
       yield { type: "text", content: "第一步" }
       yield { type: "completed", usage: { promptTokens: 100, completionTokens: 10, totalTokens: 110 } }
@@ -140,14 +146,16 @@ test("publishes run.usage with accumulated tokens and context estimate before se
     permission: { async evaluate() { return "allow" } },
     sessions,
     events: eventSink,
-    estimateContextTokens: (messages) => messages.reduce((sum, message) => sum + (message.content ?? "").length, 0),
   })
 
   await loop.run({ sessionID: session.sessionID, text: "统计用量" })
 
   expect(usageEvents).toHaveLength(1)
   expect(usageEvents[0]).toMatchObject({ modelCalls: 1, promptTokens: 100, completionTokens: 10 })
-  expect(usageEvents[0]?.contextTokens).toBeGreaterThan(0)
+  expect(usageEvents[0]).toMatchObject({ contextTokenSource: "protocol", contextTokenConfidence: "conservative" })
+  expect(usageEvents[0]?.contextTokens).toBe(usageEvents[0]?.estimatedPromptTokens)
+  expect(usageEvents[0]?.promptTokenDelta).toBe(100 - Number(usageEvents[0]?.estimatedPromptTokens))
+  expect(usageEvents[0]?.contextTokenBreakdown).not.toHaveProperty("content")
 })
 
 test("rejects attachment interpretation during admission before status and claim", async () => {

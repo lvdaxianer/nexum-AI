@@ -20,7 +20,7 @@ import type {
 import { redactNexumSensitiveValue } from "./permission.js"
 import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 import { resolveNexumContextTokenEstimator } from "./context-tokens.js"
-import type { NexumContextTokenEstimator } from "./context-tokens.js"
+import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
@@ -895,8 +895,6 @@ export interface NexumCodingLoopOptions {
   readonly tools?: readonly ModelToolDefinition[]
   readonly toolCatalog?: NexumToolCatalogResolver
   readonly contextCompaction?: ContextCompactionPort
-  /** 仅用于遥测的上下文 token 估算器：不触发压缩，结算时随 run.usage 事件上报。 */
-  readonly estimateContextTokens?: (messages: readonly ModelMessage[]) => number
   readonly projectContext?: ProjectContextPort
   readonly question?: NexumQuestionPort
   readonly skills?: NexumSkillInvocationPort
@@ -1015,7 +1013,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let runPromptTokens = 0
     let runCompletionTokens = 0
     let runModelCalls = 0
+    let runEstimatedPromptTokens = 0
+    let latestContextEstimate: NexumContextTokenEstimate | undefined
     let modelMessages: ModelMessage[] = []
+    let prompt: ModelPrompt = { sessionID: input.sessionID, text: "", messages: [] }
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
       ...(input.traceId ? { traceId: input.traceId } : {}),
@@ -1067,12 +1068,21 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     }
     /** 结算前回报本轮模型用量与上下文估算体量；遥测失败不影响结算。 */
     const publishRunUsage = async () => {
-      const contextTokens = options.estimateContextTokens?.(modelMessages)
+      const contextEstimate = latestContextEstimate ?? resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
       await publish("run.usage", {
         modelCalls: runModelCalls,
         ...(runPromptTokens > 0 ? { promptTokens: runPromptTokens } : {}),
         ...(runCompletionTokens > 0 ? { completionTokens: runCompletionTokens } : {}),
-        ...(contextTokens !== undefined ? { contextTokens } : {}),
+        ...(contextEstimate
+          ? {
+              contextTokens: contextEstimate.inputTokens,
+              contextTokenSource: contextEstimate.source,
+              contextTokenConfidence: contextEstimate.confidence,
+              contextTokenBreakdown: contextEstimate.breakdown,
+            }
+          : {}),
+        ...(runEstimatedPromptTokens > 0 ? { estimatedPromptTokens: runEstimatedPromptTokens } : {}),
+        ...(runPromptTokens > 0 && runEstimatedPromptTokens > 0 ? { promptTokenDelta: runPromptTokens - runEstimatedPromptTokens } : {}),
       })
     }
     const publishTerminalEvents = async (
@@ -1158,7 +1168,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     modelMessages = [...canonicalHistory]
     let skillSystemMessages: readonly ModelMessage[] = []
     const temporarySourceIDs = new Set<string>()
-    let prompt: ModelPrompt = {
+    prompt = {
       sessionID: input.sessionID,
       text: promptText,
       messages: modelMessages,
@@ -1317,6 +1327,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         let overflowCompacted = false
         let modelFinished = false
         while (!modelFinished) {
+          latestContextEstimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
+          runEstimatedPromptTokens += latestContextEstimate.inputTokens
           const stopThinkingHeartbeat = await startThinkingHeartbeat(publish, options.thinkingHeartbeatMs)
           try {
             for await (const chunk of promptWithRetry(options.model, prompt, runState, options, publish)) {

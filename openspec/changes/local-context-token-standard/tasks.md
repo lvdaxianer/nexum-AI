@@ -22,8 +22,8 @@
 
 ## 5. 用量校准与应用装配
 
-- [ ] 5.1 删除 `packages/nexum-application/src/index.ts` 和 `packages/nexum-test/src/dev.ts` 的重复字符估算，保留 provider usage 作为事后校准；运行 `cd packages/nexum-application && bun test test/runtime.test.ts` 与 `cd packages/nexum-test && bun test test/compaction-config.test.ts`。
-- [ ] 5.2 为 `run.usage` 和 compaction 事件增加安全数值校准字段，验证不包含消息正文、工具参数、schema 或附件内容；运行 `cd packages/nexum-core && bun test test/run-lifecycle.test.ts test/context-compaction.test.ts`。
+- [x] 5.1 删除 `packages/nexum-application/src/index.ts` 和 `packages/nexum-test/src/dev.ts` 的重复字符估算，保留 provider usage 作为事后校准；运行 `cd packages/nexum-application && bun test test/runtime.test.ts` 与 `cd packages/nexum-test && bun test test/compaction-config.test.ts`。
+- [x] 5.2 为 `run.usage` 和 compaction 事件增加安全数值校准字段，验证不包含消息正文、工具参数、schema 或附件内容；运行 `cd packages/nexum-core && bun test test/run-lifecycle.test.ts test/context-compaction.test.ts`。
 
 ## 6. ChatSurface 状态反馈
 
