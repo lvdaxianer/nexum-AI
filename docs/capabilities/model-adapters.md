@@ -66,6 +66,39 @@ Built-in entries are marked `presetSource: "built-in"`. A local configuration
 that uses the same adapter and preset is shown separately as
 `"overridden"`; an unrelated custom configuration is `"user-defined"`.
 
+## Capacity and token parameters
+
+Adapter metadata separates model capacity from protocol request settings:
+
+| Parameter | Layer | Meaning | Default / availability |
+| --- | --- | --- | --- |
+| `contextWindow` | Model preset | Total model-visible context capacity, including input and reserved output | Optional for public presets; required for custom model configuration |
+| `maxOutputTokens` | Model preset | Verified maximum output capacity for one model request | Optional; absent when the provider value is not verified |
+| `maxTokens` | Messages protocol profile | Request output cap used by the Anthropic-style Messages serializer | `8,192` by default |
+| `max_tokens` | Upstream wire field | Messages request field populated from `maxTokens` | Only applies to the Messages protocol |
+
+`maxTokens` and `maxOutputTokens` are not interchangeable. The former is a
+protocol request setting; the latter is model metadata used with remaining
+context and Nexum's global output limit. Context compaction reserves the
+verified `maxOutputTokens`, or a safe fraction of `contextWindow` when no
+verified output limit exists. Unknown values remain absent rather than being
+guessed.
+
+The official preset capacity metadata uses `model: contextWindow /
+maxOutputTokens`; `—` means no verified maximum output is published:
+
+| Provider | Capacity metadata |
+| --- | --- |
+| OpenAI | `gpt-6.3-astra`: 1,050,000 / 128,000; `gpt-6.2-sol`: 1,050,000 / 128,000; `gpt-6.2-astra`: 1,050,000 / 128,000; `gpt-6.1-terra`: 1,050,000 / 128,000; `gpt-6.1-sol`: 1,050,000 / 128,000; `gpt-6-astra`: 1,050,000 / 128,000; `gpt-6-sol`: 1,050,000 / 128,000; `gpt-6-luna`: 1,050,000 / 128,000; `gpt-5.6-luna`: 1,050,000 / 128,000 |
+| Anthropic | `claude-opus-5-5`: 1,000,000 / 128,000; `claude-sonnet-5-5`: 1,000,000 / 128,000; `claude-fable-5`: 1,000,000 / 128,000; `claude-opus-5`: 1,000,000 / 128,000; `claude-sonnet-5`: 1,000,000 / 128,000; `claude-haiku-4-5`: 200,000 / 64,000 |
+| DeepSeek | `deepseek-flash`: 1,048,576 / 393,216; `deepseek-v4-pro`: 1,048,576 / 393,216 |
+| Moonshot / Kimi | `kimi-k2.6`: — / —; `kimi-k3`: 1,000,000 / —; `kimi-k3.1-pro`: 1,000,000 / —; `kimi-k3.1-pro-highspeed`: 1,000,000 / — |
+| Qwen / DashScope | `qwen4-max`: 1,000,000 / 262,144; `qwen3.7-plus`: 1,000,000 / 128,000; `qwen3.8-flash`: 1,000,000 / 128,000; `qwen3.8-max`: 1,000,000 / 128,000; `qwen3.7-max`: 1,000,000 / —; `qwen3.6-flash`: 1,000,000 / — |
+| Zhipu / GLM | `glm-5.4`: 1,000,000 / 128,000; `glm-5.3`: 1,000,000 / 128,000; `glm-5.3-flash`: 1,000,000 / 128,000; `glm-5.3-flashx`: 1,000,000 / 128,000; `glm-5.3-flashx-legal`: 1,000,000 / 128,000; `glm-5-turbo`: — / —; `glm-4.6`: — / — |
+| MiniMax | `MiniMax-M4`: 1,048,576 / —; `MiniMax-M3.1-Flash`: 1,000,000 / —; `MiniMax-M3`: 1,000,000 / —; `MiniMax-M2.5`: 1,000,000 / — |
+| Mistral | `mistral-large-4-0`: 1,000,000 / —; `mistral-small-2603`: 256,000 / —; `mistral-medium-3-5`: 256,000 / —; `magistral-small-latest`: 128,000 / —; `mistral-large-2512`: 256,000 / —; `devstral-2512`: 256,000 / —; `magistral-medium-2509`: 128,000 / — |
+| Google Gemini | `gemini-3.8-flash`: 1,048,576 / 65,536; `gemini-3.7-flash`: 1,048,576 / 65,536; `gemini-3.5-flash`: 1,048,576 / 65,536; `gemini-3.5-flash-lite`: 1,048,576 / 65,536; `gemini-3.1-pro-preview`: 1,048,576 / 65,536 |
+
 ## Import the adapter subpath
 
 ```ts

@@ -168,7 +168,7 @@ Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義
 | 分類 | 直達連結 |
 | --- | --- |
 | **快速入門** | [快速入門指南（英文）](QUICKSTART.md) · [組合範例目錄](docs/examples/README.zh-CN.md) · [全端聊天應用範例](docs/examples/full-stack-chat.zh-CN.md) |
-| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-CN.md) · [模型適配器](docs/capabilities/model-adapters.zh-CN.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-CN.md) · [外部整合](docs/capabilities/integrations.zh-CN.md) |
+| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-TW.md) · [模型適配器與 Token 上限](docs/capabilities/model-adapters.zh-TW.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-TW.md) · [外部整合](docs/capabilities/integrations.zh-TW.md) |
 | **Agent 核心能力** | [Session 工作階段](docs/capabilities/session.zh-CN.md) · [事件與 SSE](docs/capabilities/events.zh-CN.md) · [上下文與歷史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命週期](docs/capabilities/mcp.zh-CN.md) |
 | **擴充與聯網** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力參考（英文）](docs/capabilities/plugins.md) · [可選聯網搜尋（英文）](QUICKSTART.md#optional-web-access) |
 | **UI 與互動協議** | [UI 互動協議](docs/ui/interaction-protocol.zh-CN.md) · [Permission 協議](docs/ui/permission.zh-CN.md) · [Question 協議](docs/ui/question.zh-CN.md) · [UI 狀態與可靠性](docs/ui/states.zh-CN.md) · [樣式與主題適配](docs/ui/theming.zh-CN.md) |

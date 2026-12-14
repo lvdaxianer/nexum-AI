@@ -65,6 +65,33 @@ Built-in entries are marked `presetSource: "built-in"`. A local configuration
 that uses the same adapter and preset is shown separately as
 `"overridden"`; an unrelated custom configuration is `"user-defined"`.
 
+## 용량 및 token 매개변수
+
+어댑터 메타데이터는 모델 용량과 프로토콜 요청 설정을 분리합니다.
+
+| 매개변수 | 계층 | 의미 | 기본값/가용성 |
+| --- | --- | --- | --- |
+| `contextWindow` | 모델 preset | 입력과 예약 출력을 포함한 모델 가시 총 컨텍스트 용량 | 공개 preset에서는 선택 사항, 사용자 정의 모델에서는 필수 |
+| `maxOutputTokens` | 모델 preset | 한 번의 모델 요청에서 검증된 최대 출력 용량 | 선택 사항; Provider 값이 검증되지 않았으면 비워 둠 |
+| `maxTokens` | Messages 프로토콜 profile | Anthropic 스타일 Messages 직렬화기가 사용하는 요청 출력 한도 | 기본 `8,192` |
+| `max_tokens` | 상위 wire 필드 | `maxTokens`에서 생성되는 Messages 요청 필드 | Messages 프로토콜에만 적용 |
+
+`maxTokens`와 `maxOutputTokens`는 서로 바꿔 쓸 수 없습니다. 전자는 프로토콜 요청 설정이고 후자는 모델 메타데이터입니다. Runtime은 후자를 남은 컨텍스트와 Nexum 전역 출력 한도와 함께 계산합니다. 검증된 출력 한도가 없으면 알 수 없는 값을 추측하지 않고 비워 둡니다.
+
+공식 preset의 용량 메타데이터는 `model: contextWindow / maxOutputTokens` 형식입니다. `—`는 검증된 최대 출력값이 없음을 의미합니다.
+
+| Provider | 용량 메타데이터 |
+| --- | --- |
+| OpenAI | `gpt-6.3-astra`: 1,050,000 / 128,000; `gpt-6.2-sol`: 1,050,000 / 128,000; `gpt-6.2-astra`: 1,050,000 / 128,000; `gpt-6.1-terra`: 1,050,000 / 128,000; `gpt-6.1-sol`: 1,050,000 / 128,000; `gpt-6-astra`: 1,050,000 / 128,000; `gpt-6-sol`: 1,050,000 / 128,000; `gpt-6-luna`: 1,050,000 / 128,000; `gpt-5.6-luna`: 1,050,000 / 128,000 |
+| Anthropic | `claude-opus-5-5`: 1,000,000 / 128,000; `claude-sonnet-5-5`: 1,000,000 / 128,000; `claude-fable-5`: 1,000,000 / 128,000; `claude-opus-5`: 1,000,000 / 128,000; `claude-sonnet-5`: 1,000,000 / 128,000; `claude-haiku-4-5`: 200,000 / 64,000 |
+| DeepSeek | `deepseek-flash`: 1,048,576 / 393,216; `deepseek-v4-pro`: 1,048,576 / 393,216 |
+| Moonshot / Kimi | `kimi-k2.6`: — / —; `kimi-k3`: 1,000,000 / —; `kimi-k3.1-pro`: 1,000,000 / —; `kimi-k3.1-pro-highspeed`: 1,000,000 / — |
+| Qwen / DashScope | `qwen4-max`: 1,000,000 / 262,144; `qwen3.7-plus`: 1,000,000 / 128,000; `qwen3.8-flash`: 1,000,000 / 128,000; `qwen3.8-max`: 1,000,000 / 128,000; `qwen3.7-max`: 1,000,000 / —; `qwen3.6-flash`: 1,000,000 / — |
+| Zhipu / GLM | `glm-5.4`: 1,000,000 / 128,000; `glm-5.3`: 1,000,000 / 128,000; `glm-5.3-flash`: 1,000,000 / 128,000; `glm-5.3-flashx`: 1,000,000 / 128,000; `glm-5.3-flashx-legal`: 1,000,000 / 128,000; `glm-5-turbo`: — / —; `glm-4.6`: — / — |
+| MiniMax | `MiniMax-M4`: 1,048,576 / —; `MiniMax-M3.1-Flash`: 1,000,000 / —; `MiniMax-M3`: 1,000,000 / —; `MiniMax-M2.5`: 1,000,000 / — |
+| Mistral | `mistral-large-4-0`: 1,000,000 / —; `mistral-small-2603`: 256,000 / —; `mistral-medium-3-5`: 256,000 / —; `magistral-small-latest`: 128,000 / —; `mistral-large-2512`: 256,000 / —; `devstral-2512`: 256,000 / —; `magistral-medium-2509`: 128,000 / — |
+| Google Gemini | `gemini-3.8-flash`: 1,048,576 / 65,536; `gemini-3.7-flash`: 1,048,576 / 65,536; `gemini-3.5-flash`: 1,048,576 / 65,536; `gemini-3.5-flash-lite`: 1,048,576 / 65,536; `gemini-3.1-pro-preview`: 1,048,576 / 65,536 |
+
 ## Import the adapter subpath
 
 ```ts

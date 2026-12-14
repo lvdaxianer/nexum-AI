@@ -9,6 +9,13 @@ Anthropic, DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral, and Gemini.
 All presets reuse the protocol-neutral Core contracts and require the user to provide
 the credential; custom adapters remain supported through the same subpaths.
 
+## Capacity parameters
+
+Model presets expose `contextWindow` (total context capacity) and optional
+`maxOutputTokens` (verified maximum output). They are model metadata, not the
+same as the Messages protocol's `maxTokens`, which defaults to `8,192` and is
+serialized as upstream `max_tokens`. See the [model adapter capacity reference](../../docs/capabilities/model-adapters.md).
+
 ## Installation
 
 ```bash

@@ -169,7 +169,7 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 | カテゴリ | 直接リンク |
 | --- | --- |
 | **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/examples/README.zh-CN.md) · [フルスタックチャット例](docs/examples/full-stack-chat.zh-CN.md) |
-| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.zh-CN.md) · [モデルアダプター](docs/capabilities/model-adapters.zh-CN.md) · [ローカル JS 関数](docs/capabilities/local-functions.zh-CN.md) · [外部連携](docs/capabilities/integrations.zh-CN.md) |
+| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.ja-JP.md) · [モデルアダプターと Token 上限](docs/capabilities/model-adapters.ja-JP.md) · [ローカル JS 関数](docs/capabilities/local-functions.ja-JP.md) · [外部連携](docs/capabilities/integrations.ja-JP.md) |
 | **Agent の中核機能** | [Session](docs/capabilities/session.zh-CN.md) · [イベントと SSE](docs/capabilities/events.zh-CN.md) · [コンテキストと履歴](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP ライフサイクル](docs/capabilities/mcp.zh-CN.md) |
 | **拡張と Web アクセス** | [Plugin 統合ガイド](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
 | **UI とインタラクション** | [UI インタラクションプロトコル](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 状態と信頼性](docs/ui/states.zh-CN.md) · [スタイルとテーマ](docs/ui/theming.zh-CN.md) |
