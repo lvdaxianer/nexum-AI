@@ -10,6 +10,8 @@ type DrawerProps = {
   triggerClass?: string
   /** Trigger 按钮的 hover 提示。 */
   triggerTitle?: string
+  /** 追加到抽屉面板根节点的类名，用于需要更宽工作区的表单。 */
+  contentClass?: string
   trigger: JSXElement
   children: JSXElement
 }
@@ -33,7 +35,7 @@ export function Drawer(props: DrawerProps) {
       </Trigger>
       <Portal>
         <Overlay class="drawer-overlay" />
-        <Content class="drawer-content">
+        <Content class={`drawer-content ${props.contentClass ?? ""}`}>
           <div class="drawer-header">
             <div>
               <Title class="drawer-title">{props.title}</Title>

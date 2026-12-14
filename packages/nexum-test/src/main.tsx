@@ -1,5 +1,7 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSXElement } from "solid-js"
 import { DropdownMenu } from "@kobalte/core/dropdown-menu"
+import { Tabs } from "@kobalte/core/tabs"
+import { Tooltip } from "@kobalte/core/tooltip"
 import { Nexum, NexumClientError } from "@nexum/client"
 import { ChatSurface, chatSurfaceText } from "@nexum/chat-surface"
 import { listNexumOfficialProviderProfiles } from "@nexum/integrations/model-adapters/provider-profiles"
@@ -121,6 +123,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const [sessionCreateMessage, setSessionCreateMessage] = createSignal("")
   const [refreshBusy, setRefreshBusy] = createSignal(false)
   const [modelDrawerOpen, setModelDrawerOpen] = createSignal(false)
+  const [modelServiceTab, setModelServiceTab] = createSignal("task")
   const [sessionDrawerOpen, setSessionDrawerOpen] = createSignal(false)
   const [sessionEditDrawerOpen, setSessionEditDrawerOpen] = createSignal(false)
   const [rolePromptDrawerOpen, setRolePromptDrawerOpen] = createSignal(false)
@@ -1459,33 +1462,35 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
         <div class="nav-rail">
           <span class="brand-mark" title="Nexum 内部演示工作台">H</span>
           <nav class="side-nav" aria-label="主导航">
-            <a class="nav-item rail-item is-active" href="#workspace" aria-label="工作台" title="工作台">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z" />
-              </svg>
-              <span class="rail-label">工作台</span>
-            </a>
-            <Drawer
-              title="Skills"
-              description="Skill 先注册、校验，再进入模型上下文。"
-              open={skillsDrawerOpen()}
-              onOpenChange={(open) => {
-                setSkillsDrawerOpen(open)
-                if (open) void loadSkills()
-              }}
-              triggerClass="nav-item rail-item"
-              triggerTitle="Skills"
-              trigger={
-                <>
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
-                  </svg>
-                  <span class="rail-label">Skills</span>
-                  <Show when={skills().length > 0}>
-                    <span class="rail-dot" aria-hidden="true" />
-                  </Show>
-                </>
-              }
+            <RailTooltip label="工作台">
+              <a class="nav-item rail-item is-active" href="#workspace" aria-label="工作台">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z" />
+                </svg>
+                <span class="rail-label">工作台</span>
+              </a>
+            </RailTooltip>
+            <RailTooltip label="Skills">
+              <Drawer
+                title="Skills"
+                description="Skill 先注册、校验，再进入模型上下文。"
+                open={skillsDrawerOpen()}
+                onOpenChange={(open) => {
+                  setSkillsDrawerOpen(open)
+                  if (open) void loadSkills()
+                }}
+                triggerClass="nav-item rail-item"
+                trigger={
+                  <>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
+                    </svg>
+                    <span class="rail-label">Skills</span>
+                    <Show when={skills().length > 0}>
+                      <span class="rail-dot" aria-hidden="true" />
+                    </Show>
+                  </>
+                }
           >
             <div class="drawer-toolbar">
               <p class="helper-text">在 Prompt 中输入 @ 可以引用 ready 状态的 Skill。</p>
@@ -1620,29 +1625,30 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 </For>
               </Show>
             </div>
-          </Drawer>
-          <Drawer
-            title="默认角色提示词"
-            description="只注入模型上下文，不改写模型的思考或输出。"
-            open={rolePromptDrawerOpen()}
-            onOpenChange={(open) => {
-              setRolePromptDrawerOpen(open)
-              if (open) void loadRolePrompt()
-            }}
-            triggerClass="nav-item rail-item"
-            triggerTitle={rolePrompt()?.source === "custom" ? "角色提示词 · 已配置" : "角色提示词 · 内置默认"}
-            trigger={
-              <>
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M6 3h9l4 4v14H6V3Z" />
-                  <path d="M9 12h7M9 16h5" stroke-linecap="round" />
-                </svg>
-                <span class="rail-label">角色提示词{rolePrompt()?.source === "custom" ? "（已配置）" : ""}</span>
-                <Show when={rolePrompt()?.source === "custom"}>
-                  <span class="rail-dot" aria-hidden="true" />
-                </Show>
-              </>
-            }
+              </Drawer>
+            </RailTooltip>
+            <RailTooltip label={rolePrompt()?.source === "custom" ? "角色提示词 · 已配置" : "角色提示词 · 内置默认"}>
+              <Drawer
+                title="默认角色提示词"
+                description="只注入模型上下文，不改写模型的思考或输出。"
+                open={rolePromptDrawerOpen()}
+                onOpenChange={(open) => {
+                  setRolePromptDrawerOpen(open)
+                  if (open) void loadRolePrompt()
+                }}
+                triggerClass="nav-item rail-item"
+                trigger={
+                  <>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6 3h9l4 4v14H6V3Z" />
+                      <path d="M9 12h7M9 16h5" stroke-linecap="round" />
+                    </svg>
+                    <span class="rail-label">角色提示词{rolePrompt()?.source === "custom" ? "（已配置）" : ""}</span>
+                    <Show when={rolePrompt()?.source === "custom"}>
+                      <span class="rail-dot" aria-hidden="true" />
+                    </Show>
+                  </>
+                }
           >
             <label class="form-field">
               <span>提示词内容</span>
@@ -1667,59 +1673,95 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 {rolePromptBusy() ? "处理中…" : "恢复内置默认"}
               </button>
             </div>
-            <Show when={rolePromptMessage()}>
-              <p class={`form-feedback form-feedback-${rolePromptState()}`} role="status" aria-live="polite">
-                {rolePromptMessage()}
-              </p>
-            </Show>
-          </Drawer>
-            <button type="button" class="nav-item rail-item" aria-label="权限策略" title="权限策略" onClick={() => document.querySelector<HTMLButtonElement>(".nexum-chat-perm-chip")?.click()}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3 5 6v5c0 4.6 3 8.4 7 10 4-1.6 7-5.4 7-10V6l-7-3Z" />
-                <path d="m9 12 2 2 4-4" stroke-linecap="round" />
-              </svg>
-              <span class="rail-label">权限策略</span>
-            </button>
-            <Drawer
-              title="模型服务"
-              description="按模型适配器和 preset 配置默认任务模型与图片解析模型；自定义适配器仍可填写兼容端点。"
-              open={modelDrawerOpen()}
-              onOpenChange={setModelDrawerOpen}
-              triggerClass="nav-item rail-item"
-              triggerTitle={modelConfigured() ? "模型配置 · 已配置" : "模型配置 · 待配置"}
-              trigger={
-                <>
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
-                    <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" />
-                  </svg>
-                  <span class="rail-label">模型配置{modelConfigured() ? "（已配置）" : "（待配置）"}</span>
-                  <Show when={!modelConfigured()}>
-                    <span class="rail-dot is-warning" aria-hidden="true" />
-                  </Show>
-                </>
-              }
-          >
-            <section class="model-adapter-selector" aria-labelledby="task-model-adapter-title">
-              <div class="model-section-heading">
-                <div>
-                  <span class="section-kicker">任务模型</span>
-                  <h3 id="task-model-adapter-title">模型适配器</h3>
-                </div>
-                <span class="label-note">Provider → Adapter → Preset</span>
-              </div>
-              <label class="form-field">
-                <span>模型来源</span>
-                <ModelSelect
-                  ariaLabel="模型来源"
-                  value={modelSource()}
-                  options={[
-                    { value: "preset", label: "官方适配器 / 内置 preset" },
-                    { value: "custom", label: "自定义适配器 / 兼容端点" },
-                  ]}
-                  onChange={(value) => selectModelSource(value as "preset" | "custom")}
-                />
-              </label>
+                <Show when={rolePromptMessage()}>
+                  <p class={`form-feedback form-feedback-${rolePromptState()}`} role="status" aria-live="polite">
+                    {rolePromptMessage()}
+                  </p>
+                </Show>
+              </Drawer>
+            </RailTooltip>
+            <RailTooltip label="权限策略">
+              <button type="button" class="nav-item rail-item" aria-label="权限策略" onClick={() => document.querySelector<HTMLButtonElement>(".nexum-chat-perm-chip")?.click()}>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3 5 6v5c0 4.6 3 8.4 7 10 4-1.6 7-5.4 7-10V6l-7-3Z" />
+                  <path d="m9 12 2 2 4-4" stroke-linecap="round" />
+                </svg>
+                <span class="rail-label">权限策略</span>
+              </button>
+            </RailTooltip>
+            <RailTooltip label={modelConfigured() ? "模型配置 · 已配置" : "模型配置 · 待配置"}>
+              <Drawer
+                title="模型服务"
+                description="在左侧切换任务模型、图片解析与已注册模型；自定义适配器仍可填写兼容端点。"
+                open={modelDrawerOpen()}
+                onOpenChange={setModelDrawerOpen}
+                triggerClass="nav-item rail-item"
+                contentClass="model-service-drawer"
+                trigger={
+                  <>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+                      <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" />
+                    </svg>
+                    <span class="rail-label">模型配置{modelConfigured() ? "（已配置）" : "（待配置）"}</span>
+                    <Show when={!modelConfigured()}>
+                      <span class="rail-dot is-warning" aria-hidden="true" />
+                    </Show>
+                  </>
+                }
+            >
+              <Tabs value={modelServiceTab()} onChange={setModelServiceTab} orientation="vertical" class="model-drawer-layout">
+                <Tabs.List class="model-tab-list" aria-label="模型服务分类">
+                  <Tabs.Trigger value="task" class="model-tab-trigger">
+                    <span>任务模型</span>
+                    <span class={`tab-status-dot ${modelConfigured() ? "is-ready" : ""}`} aria-hidden="true" />
+                  </Tabs.Trigger>
+                  <Tabs.Trigger value="vision" class="model-tab-trigger">
+                    <span>图片解析</span>
+                    <span class="tab-meta-note">{visionModelDefinition() || multimodalSource() === "preset" ? "已配置" : "可选"}</span>
+                  </Tabs.Trigger>
+                  <Tabs.Trigger value="registry" class="model-tab-trigger">
+                    <span>已注册模型</span>
+                    <span class="tab-count-badge">{modelDefinitions().length}</span>
+                  </Tabs.Trigger>
+                </Tabs.List>
+
+                <Tabs.Content value="task" class="model-tab-panel">
+                  <section class="model-adapter-selector" aria-labelledby="task-model-adapter-title">
+                    <div class="model-section-heading">
+                      <div>
+                        <span class="section-kicker">任务模型</span>
+                        <h3 id="task-model-adapter-title">模型适配器</h3>
+                      </div>
+                      <span class="label-note">Provider → Adapter → Preset</span>
+                    </div>
+                    <div class="form-field">
+                      <span id="task-source-label">模型来源</span>
+                      <div class="source-segmented" role="radiogroup" aria-labelledby="task-source-label">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={modelSource() === "preset"}
+                          aria-label="官方适配器 / 内置 preset"
+                          classList={{ "is-active": modelSource() === "preset" }}
+                          onClick={() => selectModelSource("preset")}
+                        >
+                          <strong>官方适配器</strong>
+                          <small>内置 preset</small>
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={modelSource() === "custom"}
+                          aria-label="自定义适配器 / 兼容端点"
+                          classList={{ "is-active": modelSource() === "custom" }}
+                          onClick={() => selectModelSource("custom")}
+                        >
+                          <strong>自定义适配器</strong>
+                          <small>兼容端点</small>
+                        </button>
+                      </div>
+                    </div>
               <Show when={modelSource() === "preset"}>
                 <label class="form-field">
                   <span>Provider / Adapter</span>
@@ -1861,32 +1903,49 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                 {modelSaveMessage()}
               </p>
             </Show>
-            <div class="model-section-divider" />
-            <section class="model-config-section" aria-labelledby="multimodal-model-title">
-              <div class="model-section-heading">
-                <div>
-                  <span class="section-kicker">图片输入</span>
-                  <h3 id="multimodal-model-title">多模态解析模型</h3>
-                </div>
-                <span class={`status-badge ${visionModelDefinition() || multimodalSource() === "preset" ? "success" : "muted"}`}>
-                  {visionModelDefinition() || multimodalSource() === "preset" ? "已配置" : "可选"}
-                </span>
-              </div>
-              <p class="field-help">
-                需要支持视觉输入的模型。图片会先由它解析成文字，再交给上面的任务模型；普通文本不会调用它。
-              </p>
-              <label class="form-field">
-                <span>图片模型来源</span>
-                <ModelSelect
-                  ariaLabel="图片模型来源"
-                  value={multimodalSource()}
-                  options={[
-                    { value: "preset", label: "官方适配器 / 视觉 preset" },
-                    { value: "custom", label: "自定义多模态适配器" },
-                  ]}
-                  onChange={(value) => selectMultimodalSource(value as "preset" | "custom")}
-                />
-              </label>
+                </Tabs.Content>
+
+                <Tabs.Content value="vision" class="model-tab-panel">
+                  <section class="model-config-section" aria-labelledby="multimodal-model-title">
+                    <div class="model-section-heading">
+                      <div>
+                        <span class="section-kicker">图片输入</span>
+                        <h3 id="multimodal-model-title">多模态解析模型</h3>
+                      </div>
+                      <span class={`status-badge ${visionModelDefinition() || multimodalSource() === "preset" ? "success" : "muted"}`}>
+                        {visionModelDefinition() || multimodalSource() === "preset" ? "已配置" : "可选"}
+                      </span>
+                    </div>
+                    <p class="field-help">
+                      需要支持视觉输入的模型。图片会先由它解析成文字，再交给任务模型；普通文本不会调用它。
+                    </p>
+                    <div class="form-field">
+                      <span id="vision-source-label">图片模型来源</span>
+                      <div class="source-segmented" role="radiogroup" aria-labelledby="vision-source-label">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={multimodalSource() === "preset"}
+                          aria-label="官方适配器 / 视觉 preset"
+                          classList={{ "is-active": multimodalSource() === "preset" }}
+                          onClick={() => selectMultimodalSource("preset")}
+                        >
+                          <strong>官方适配器</strong>
+                          <small>视觉 preset</small>
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={multimodalSource() === "custom"}
+                          aria-label="自定义多模态适配器"
+                          classList={{ "is-active": multimodalSource() === "custom" }}
+                          onClick={() => selectMultimodalSource("custom")}
+                        >
+                          <strong>自定义适配器</strong>
+                          <small>多模态端点</small>
+                        </button>
+                      </div>
+                    </div>
               <Show when={multimodalSource() === "preset"}>
                 <label class="form-field">
                   <span>Provider / Adapter</span>
@@ -2014,49 +2073,63 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
               <button class="button button-secondary" disabled={multimodalSaveBusy()} onClick={() => void saveMultimodalModel()}>
                 {multimodalSaveBusy() ? "保存中…" : "保存图片解析模型"}
               </button>
-              <Show when={multimodalSaveMessage()}>
-                <p class={`form-feedback form-feedback-${multimodalSaveState()}`} role="status" aria-live="polite">
-                  {multimodalSaveMessage()}
-                </p>
-              </Show>
-            </section>
-            <Show when={modelDefinitions().length > 0}>
-              <div class="model-registry-list" aria-label="已注册模型">
-                <div class="model-section-heading">
-                  <span class="section-kicker">模型注册表</span>
-                  <span class="label-note">{modelDefinitions().length} 个</span>
-                </div>
-                <For each={modelDefinitions()}>
-                  {(definition) => (
-                    <div class="model-registry-item">
-                      <span>{definition.id}</span>
-                      <span class="label-note">{definition.kind === "multimodal" ? "多模态 / vision" : "普通 LLM"}</span>
+                    <Show when={multimodalSaveMessage()}>
+                      <p class={`form-feedback form-feedback-${multimodalSaveState()}`} role="status" aria-live="polite">
+                        {multimodalSaveMessage()}
+                      </p>
+                    </Show>
+                  </section>
+                </Tabs.Content>
+
+                <Tabs.Content value="registry" class="model-tab-panel">
+                  <div class="model-registry-list">
+                    <div class="model-section-heading">
+                      <div>
+                        <span class="section-kicker">模型注册表</span>
+                        <h3>已注册模型</h3>
+                      </div>
+                      <span class="label-note">{modelDefinitions().length} 个</span>
                     </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-            </Drawer>
+                    <Show
+                      when={modelDefinitions().length > 0}
+                      fallback={<p class="empty-copy">保存模型配置后，会在这里显示已注册的模型定义。</p>}
+                    >
+                      <For each={modelDefinitions()}>
+                        {(definition) => (
+                          <div class="model-registry-item">
+                            <span>{definition.id}</span>
+                            <span class="label-note">{definition.kind === "multimodal" ? "多模态 / vision" : "普通 LLM"}</span>
+                          </div>
+                        )}
+                      </For>
+                    </Show>
+                  </div>
+                </Tabs.Content>
+              </Tabs>
+              </Drawer>
+            </RailTooltip>
           </nav>
           <div class="nav-rail-bottom">
-            <label class="rail-locale" title={chatSurfaceText(locale(), "language")}>
-              <span class="rail-locale-current" aria-hidden="true">
-                {locale() === "zh-CN" ? "中" : locale() === "ja-JP" ? "日" : "EN"}
-              </span>
-              <select
-                aria-label={chatSurfaceText(locale(), "language")}
-                value={locale()}
-                disabled={localeBusy()}
-                onChange={(event) => {
-                  const next = event.currentTarget.value
-                  if (next === "zh-CN" || next === "en-US" || next === "ja-JP") void updateLocale(next)
-                }}
-              >
-                <option value="zh-CN">{localeDisplayName("zh-CN", locale())}</option>
-                <option value="en-US">{localeDisplayName("en-US", locale())}</option>
-                <option value="ja-JP">{localeDisplayName("ja-JP", locale())}</option>
-              </select>
-            </label>
+            <RailTooltip label={chatSurfaceText(locale(), "language")}>
+              <label class="rail-locale">
+                <span class="rail-locale-current" aria-hidden="true">
+                  {locale() === "zh-CN" ? "中" : locale() === "ja-JP" ? "日" : "EN"}
+                </span>
+                <select
+                  aria-label={chatSurfaceText(locale(), "language")}
+                  value={locale()}
+                  disabled={localeBusy()}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value
+                    if (next === "zh-CN" || next === "en-US" || next === "ja-JP") void updateLocale(next)
+                  }}
+                >
+                  <option value="zh-CN">{localeDisplayName("zh-CN", locale())}</option>
+                  <option value="en-US">{localeDisplayName("en-US", locale())}</option>
+                  <option value="ja-JP">{localeDisplayName("ja-JP", locale())}</option>
+                </select>
+              </label>
+            </RailTooltip>
             <Show when={localeBusy()}>
               <span class="sr-only" role="status" aria-live="polite">{chatSurfaceText(locale(), "languageUpdating")}</span>
             </Show>
@@ -2511,6 +2584,22 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
         />
       </section>
       </main>
+  )
+}
+
+function RailTooltip(props: { readonly label: string; readonly children: JSXElement }) {
+  return (
+    <Tooltip openDelay={100} closeDelay={60} skipDelayDuration={200} placement="right" gutter={10}>
+      <Tooltip.Trigger as="div" class="rail-tip-anchor">
+        {props.children}
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content class="rail-tooltip">
+          {props.label}
+          <Tooltip.Arrow class="rail-tooltip-arrow" />
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip>
   )
 }
 

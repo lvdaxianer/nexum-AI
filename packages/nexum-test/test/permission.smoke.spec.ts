@@ -769,8 +769,7 @@ describe.serial("Nexum UI smoke", () => {
 
     await page.goto(uiOrigin)
     await openDrawer(page, /模型配置/)
-    await page.locator('button[aria-label="模型来源"]').click()
-    await page.getByRole("option", { name: "官方适配器 / 内置 preset" }).click()
+    await page.getByRole("radio", { name: "官方适配器 / 内置 preset" }).click()
     await page.locator('button[aria-label="Provider 适配器"]').click()
     await page.getByRole("option", { name: /DeepSeek · deepseek/ }).click()
     await page.locator('button[aria-label="模型 Preset"]').click()
@@ -792,7 +791,7 @@ describe.serial("Nexum UI smoke", () => {
     })
   })
 
-  test.serial("opens the model source selector as an accessible listbox", { timeout: 15_000 }, async () => {
+  test.serial("switches model service tabs and opens the provider selector as an accessible listbox", { timeout: 15_000 }, async () => {
     browser = await chromium.launch({ nexum: true })
     const page = await browser.newPage()
     apiServer = await startNexumServer({ port: apiPort, corsOrigins: [uiOrigin] })
@@ -800,14 +799,21 @@ describe.serial("Nexum UI smoke", () => {
 
     await page.goto(uiOrigin)
     await openDrawer(page, /模型配置/)
-    const modelSourceTrigger = page.locator('button[aria-label="模型来源"]')
-    await modelSourceTrigger.focus()
-    await expect(modelSourceTrigger).toBeFocused()
+    await page.getByRole("tab", { name: /图片解析/ }).click()
+    await expect(page.getByRole("button", { name: "保存图片解析模型" })).toBeVisible()
+    await page.getByRole("tab", { name: /已注册模型/ }).click()
+    await expect(page.getByLabel("已注册模型")).toBeVisible()
+    await page.getByRole("tab", { name: /任务模型/ }).click()
+    await expect(page.getByRole("radio", { name: "自定义适配器 / 兼容端点" })).toBeVisible()
+
+    const providerTrigger = page.locator('button[aria-label="Provider 适配器"]')
+    await providerTrigger.focus()
+    await expect(providerTrigger).toBeFocused()
     await page.keyboard.press("Enter")
     await expect(page.getByRole("listbox")).toBeVisible()
     await page.keyboard.press("Escape")
-    await expect(modelSourceTrigger).toBeFocused()
-    await expect(modelSourceTrigger).toHaveAttribute("aria-expanded", "false")
+    await expect(providerTrigger).toBeFocused()
+    await expect(providerTrigger).toHaveAttribute("aria-expanded", "false")
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(page.locator("button.nav-item").filter({ hasText: /模型配置/ })).toBeFocused()
