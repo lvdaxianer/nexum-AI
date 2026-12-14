@@ -16,6 +16,8 @@ const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO
 const testMcpServers = [createTestMcpStdioConfig({ cwd: workbenchDirectory, scenario: testMcpScenario })]
 const compactionThreshold = Number(process.env.NEXUM_TEST_COMPACTION_THRESHOLD ?? 0) || undefined
 const web = createNexumTestWebOptions(process.env.NEXUM_AI_USE)
+const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS ?? 120_000)
+const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000
 const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
   ? {
       estimate: estimateCompactionTokens,
@@ -29,8 +31,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
 const server = await startNexumServer({
   port: 4097,
   runtime,

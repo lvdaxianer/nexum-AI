@@ -2007,6 +2007,7 @@ async function* readModelWithTimeout(
   source: AsyncIterable<ModelChunk>,
   runState: ActiveRun,
   timeoutMs: number | undefined,
+  onTimeout?: () => void,
 ): AsyncGenerator<ModelChunk, void> {
   const iterator = source[Symbol.asyncIterator]()
   try {
@@ -2016,6 +2017,7 @@ async function* readModelWithTimeout(
         runState.controller.signal,
         timeoutMs,
         new NexumModelError("timeout", "模型响应超时"),
+        onTimeout,
       )
       if (next.done) return
       yield next.value
@@ -2083,13 +2085,17 @@ async function* promptWithRetry(
   let retryCount = 0
   while (true) {
     let yielded = false
+    const modelController = new AbortController()
+    const onRunAbort = () => modelController.abort()
+    runState.controller.signal.addEventListener("abort", onRunAbort, { once: true })
     try {
       throwIfCancelled(runState)
       await publish("model.attempt", { attempt: retryCount + 1, maxRetries })
       for await (const chunk of readModelWithTimeout(
-        model.prompt({ ...prompt, signal: runState.controller.signal }),
+        model.prompt({ ...prompt, signal: modelController.signal }),
         runState,
         options.modelTimeoutMs,
+        () => modelController.abort(),
       )) {
         yielded = true
         yield chunk
@@ -2115,6 +2121,9 @@ async function* promptWithRetry(
         )
       }
       throwIfCancelled(runState)
+    } finally {
+      runState.controller.signal.removeEventListener("abort", onRunAbort)
+      modelController.abort()
     }
   }
 }

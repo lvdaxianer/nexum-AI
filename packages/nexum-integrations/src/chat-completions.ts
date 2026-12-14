@@ -87,6 +87,7 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
           signal: input.signal,
         })
       } catch {
+        if (input.signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
         throw new NexumModelError("network_error", "模型服务不可达")
       }
 
@@ -110,7 +111,7 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
       }
 
       if (isEventStream(response)) {
-        yield* readStreamedModelResult(response)
+        yield* readStreamedModelResult(response, input.signal)
         return
       }
 
@@ -410,7 +411,7 @@ function toolCallChunk(
  * @author lvdaxianer@yeah.net
  * @date 2026-11-21
  */
-async function* readStreamedModelResult(response: Response): AsyncGenerator<ModelChunk, void> {
+async function* readStreamedModelResult(response: Response, signal?: AbortSignal): AsyncGenerator<ModelChunk, void> {
   if (!response.body) throw new NexumModelError("invalid_response", "模型响应格式无效")
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -421,9 +422,23 @@ async function* readStreamedModelResult(response: Response): AsyncGenerator<Mode
   let finished = false
   let finishReason: string | undefined
   let usage: NexumModelUsage | undefined
+  let aborted = signal?.aborted ?? false
+  const onAbort = () => {
+    aborted = true
+    void reader.cancel().catch(() => {})
+  }
+  signal?.addEventListener("abort", onAbort, { once: true })
   try {
     while (!finished) {
-      const read = await reader.read()
+      if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
+      let read: Awaited<ReturnType<typeof reader.read>>
+      try {
+        read = await reader.read()
+      } catch {
+        if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
+        throw new NexumModelError("network_error", "模型流读取失败")
+      }
+      if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
       finished = read.done
       buffer += decoder
         .decode(read.value, { stream: !read.done })
@@ -459,8 +474,11 @@ async function* readStreamedModelResult(response: Response): AsyncGenerator<Mode
       }
     }
   } finally {
+    signal?.removeEventListener("abort", onAbort)
+    await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
+  if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
   const toolCalls = resolvePendingToolCalls(pending)
   if (toolCalls.length > 0) {
     yield toolCallChunk(toolCalls, reasoningContent, usage)
