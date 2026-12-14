@@ -27,6 +27,8 @@ export {
 export type { DeepSeekMessagesReasoningEffort, MessagesModelPortOptions, MessagesProtocolProfile } from "./model-adapters/messages.ts"
 export { createResponsesModelPort, createResponsesProtocol, NEXUM_RESPONSES_PROTOCOL } from "./model-adapters/responses.ts"
 export type { ResponsesModelPortOptions } from "./model-adapters/responses.ts"
+export { createNexumContextTokenCounterRegistry, createNexumOfficialContextTokenCounterRegistry } from "./model-adapters/context-token-counter.ts"
+export type { NexumContextTokenCounterRegistration, NexumContextTokenCounterRegistry } from "./model-adapters/context-token-counter.ts"
 export { createNexumConfiguredModelPort, createNexumIntegrationAdapterRegistry, createNexumIntegrationProtocolRegistry, createNexumOfficialModelAdapterRegistry } from "./model-runtime.ts"
 export type { NexumConfiguredModelPortOptions, NexumIntegrationProtocolRegistryOptions, NexumOfficialModelAdapterRegistryOptions } from "./model-runtime.ts"
 export { createOpenAICompatibleProviderCatalog } from "./model-adapters/provider-catalog.ts"

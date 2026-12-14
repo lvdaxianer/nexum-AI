@@ -25,7 +25,7 @@ import {
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
 } from "@nexum/core"
-import { estimateSerializedNexumPrompt } from "./model-adapters/context-token-estimator.ts"
+import { estimateSerializedNexumPrompt, prepareNexumPromptForSerialization } from "./model-adapters/context-token-estimator.ts"
 import { isRecord } from "./messages-helpers.ts"
 import { readMessagesResult } from "./messages-response.ts"
 import { readStreamedMessagesResult } from "./messages-stream.ts"
@@ -129,7 +129,8 @@ export function createMessagesProtocol(profile: MessagesProtocolProfile): NexumM
 
 /** 估算 Messages serializer 实际发送的本地 prompt。 */
 export function estimateMessagesContextTokens(input: ModelPrompt, profile: MessagesProtocolProfile): NexumContextTokenEstimate {
-  return estimateSerializedNexumPrompt(input, createMessagesBody("", profile, input))
+  const prompt = prepareNexumPromptForSerialization(input)
+  return estimateSerializedNexumPrompt(input, createMessagesBody("", profile, prompt))
 }
 
 /**

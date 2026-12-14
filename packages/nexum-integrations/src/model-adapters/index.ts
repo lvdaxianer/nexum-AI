@@ -5,5 +5,7 @@ export { listNexumOfficialProviderProfiles, NEXUM_OFFICIAL_PROVIDER_PROFILES } f
 export type { NexumModelProviderProfile } from "./provider-profiles.ts"
 export { createResponsesModelPort, createResponsesProtocol, NEXUM_RESPONSES_PROTOCOL } from "./responses.ts"
 export type { ResponsesModelPortOptions } from "./responses.ts"
+export { createNexumContextTokenCounterRegistry, createNexumOfficialContextTokenCounterRegistry } from "./context-token-counter.ts"
+export type { NexumContextTokenCounterRegistration, NexumContextTokenCounterRegistry } from "./context-token-counter.ts"
 export { createNexumConfiguredModelPort, createNexumIntegrationAdapterRegistry, createNexumIntegrationProtocolRegistry, createNexumOfficialModelAdapterRegistry } from "../model-runtime.ts"
 export type { NexumConfiguredModelPortOptions, NexumIntegrationProtocolRegistryOptions, NexumOfficialModelAdapterRegistryOptions } from "../model-runtime.ts"

@@ -237,7 +237,7 @@ function attachmentTokens(attachment: ModelImageAttachment): number {
  */
 function textTokens(value: string | undefined): number {
   if (!value) return 0
-  return Math.max(1, Math.ceil(Array.from(value).length / TOKENS_PER_TEXT_UNIT))
+  return Math.max(1, Math.ceil(Array.from(replaceInlineBinary(value)).length / TOKENS_PER_TEXT_UNIT))
 }
 
 /**
@@ -249,7 +249,23 @@ function textTokens(value: string | undefined): number {
  * @date 2026-12-14
  */
 function jsonTokens(value: unknown): number {
-  return textTokens(JSON.stringify(value))
+  return textTokens(JSON.stringify(redactInlineBinary(value)))
+}
+
+function replaceInlineBinary(value: string): string {
+  const marker = value.indexOf(";base64,")
+  if (value.startsWith("data:") && marker >= 0) return `${value.slice(0, marker + ";base64,".length)}<inline-binary>`
+  return value
+}
+
+function redactInlineBinary(value: unknown, key?: string): unknown {
+  if (typeof value === "string") {
+    if (key === "base64" || key === "data") return "<inline-binary>"
+    return replaceInlineBinary(value)
+  }
+  if (Array.isArray(value)) return value.map((entry) => redactInlineBinary(entry))
+  if (!value || typeof value !== "object") return value
+  return Object.fromEntries(Object.entries(value).map(([entryKey, entry]) => [entryKey, redactInlineBinary(entry, entryKey)]))
 }
 
 /**

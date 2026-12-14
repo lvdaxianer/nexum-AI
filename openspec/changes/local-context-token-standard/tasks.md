@@ -17,8 +17,8 @@
 
 ## 4. 官方 Provider 的本地能力绑定
 
-- [ ] 4.1 增加本地 `NexumContextTokenCounter` registry，支持 Provider/model 精确本地 tokenizer、协议估算和 Core fallback 的固定优先级；运行 `cd packages/nexum-integrations && bun test test/context-token-estimator.test.ts` 验证 exact/protocol/heuristic 三条路径和 fallback。
-- [ ] 4.2 为 OpenAI、Anthropic、DeepSeek、Moonshot、Qwen、GLM、MiniMax、Mistral、Gemini 9 个官方 adapter 绑定本地 tokenizer/规则或协议 fallback，更新安全 catalog 能力字段；运行 provider catalog 和 model runtime 测试，确认 9 个 adapter 均可本地估算且无任何 HTTP count 请求。
+- [x] 4.1 增加本地 `NexumContextTokenCounter` registry，支持 Provider/model 精确本地 tokenizer、协议估算和 Core fallback 的固定优先级；运行 `cd packages/nexum-integrations && bun test test/context-token-estimator.test.ts` 验证 exact/protocol/heuristic 三条路径和 fallback。
+- [x] 4.2 为 OpenAI、Anthropic、DeepSeek、Moonshot、Qwen、GLM、MiniMax、Mistral、Gemini 9 个官方 adapter 绑定本地 tokenizer/规则或协议 fallback，更新安全 catalog 能力字段；运行 provider catalog 和 model runtime 测试，确认 9 个 adapter 均可本地估算且无任何 HTTP count 请求。
 
 ## 5. 用量校准与应用装配
 
