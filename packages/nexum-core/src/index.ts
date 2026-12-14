@@ -19,6 +19,7 @@ import type {
 } from "./context.js"
 import { redactNexumSensitiveValue } from "./permission.js"
 import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
+import { resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimator } from "./context-tokens.js"
 export {
   type NexumSkillPackage,
@@ -1289,23 +1290,26 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         throwIfCancelled(runState)
         const finalizing = maxSteps !== undefined && step >= maxSteps
         if (finalizing) await publish("coding-loop.limit.reached", { maxSteps })
-        const compaction = await compactMessagesIfNeeded(modelMessages, options, publish)
-        if (compaction.compacted) {
-          // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
-          canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
-          await persist()
-          modelMessages = await injectTemporaryContext(canonicalHistory)
-        }
         await resolveToolDefinitions()
-        prompt = {
+        const createStepPrompt = () => ({
           ...prompt,
           text: finalizing ? MAX_STEPS_PROMPT : promptText,
-          messages: finalizing ? [...modelMessages, { role: "user", content: MAX_STEPS_PROMPT }] : modelMessages,
+          messages: finalizing ? [...modelMessages, { role: "user" as const, content: MAX_STEPS_PROMPT }] : modelMessages,
           ...(finalizing
             ? { tools: [], toolChoice: "none" as const }
             : toolDefinitions
               ? { tools: toolDefinitions, toolChoice: "auto" as const }
               : {}),
+        })
+        prompt = createStepPrompt()
+        const compaction = await compactMessagesIfNeeded(prompt, options, publish)
+        if (compaction.compacted) {
+          // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
+          canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
+          await persist()
+          modelMessages = await injectTemporaryContext(canonicalHistory)
+          await resolveToolDefinitions()
+          prompt = createStepPrompt()
         }
         let continued = false
         let assistantText = ""
@@ -1557,7 +1561,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           } catch (error) {
             if (!isContextOverflowError(error) || overflowCompacted || !options.contextCompaction) throw error
             overflowCompacted = true
-            const recovered = await compactMessagesIfNeeded(modelMessages, options, publish, true)
+            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true)
             if (!recovered.compacted) throw error
             canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
             await persist()
@@ -2293,25 +2297,38 @@ function appendAssistantMessage(
 
 /** 在模型步骤前按策略压缩消息，并把压缩结果转换为统一消息历史。 */
 async function compactMessagesIfNeeded(
-  messages: readonly ModelMessage[],
+  prompt: ModelPrompt,
   options: NexumCodingLoopOptions,
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
   force = false,
 ): Promise<{ messages: ModelMessage[]; compacted: boolean }> {
   const compaction = options.contextCompaction
-  const threshold = options.compactionThreshold
-  if (!compaction || (!force && threshold === undefined)) return { messages: [...messages], compacted: false }
+  const threshold = normalizeCompactionThreshold(options.compactionThreshold)
+  if (!compaction || (!force && threshold === undefined)) return { messages: [...(prompt.messages ?? [])], compacted: false }
   // 产品上下文是每次模型调用临时注入的公共上下文，不应改变压缩阈值或被摘要持久化。
+  const messages = prompt.messages ?? []
   const compactableMessages = messages.filter(
     (message) => message.role !== "system" || message.sourceID !== NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
   )
-  const estimatedTokens = compaction.estimate?.(compactableMessages) ?? 0
-  if (!force && threshold !== undefined && estimatedTokens < threshold) {
+  const estimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
+  if (!force && threshold !== undefined && estimate.inputTokens < threshold) {
     return { messages: [...messages], compacted: false }
   }
-  await publish("context.compaction.started", { estimatedTokens, ...(force ? { reason: "context_overflow" } : {}) })
+  await publish("context.compaction.started", {
+    estimatedTokens: estimate.inputTokens,
+    source: estimate.source,
+    confidence: estimate.confidence,
+    breakdown: estimate.breakdown,
+    ...(force ? { reason: "context_overflow" } : {}),
+  })
   const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
   return { messages: compacted, compacted: true }
+}
+
+function normalizeCompactionThreshold(value: number | undefined): number | undefined {
+  if (value === undefined) return 3_000
+  if (!Number.isFinite(value) || value <= 0) return undefined
+  return Math.max(1, Math.floor(value))
 }
 
 /** 执行摘要并把失败转换为可观察的压缩失败事件。 */

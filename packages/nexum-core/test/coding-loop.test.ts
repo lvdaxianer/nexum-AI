@@ -1467,7 +1467,6 @@ test("compacts and resumes when the model reports context overflow", async () =>
     },
   }
   const compaction: ContextCompactionPort = {
-    estimate: () => 1,
     async compact(input) {
       compactCalls += 1
       return { summary: "历史摘要", recentMessages: input.messages.slice(-1), context: [] }

@@ -2240,6 +2240,15 @@ test("serves Question replies and streams tool plus context compaction completio
   const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
   let step = 0
   const model: ModelPort = {
+    estimateContextTokens(input) {
+      const inputTokens = input.messages?.some((message) => message.role === "tool" && message.toolCallID === "call_read_chain_001") ? 100 : 1
+      return {
+        inputTokens,
+        source: "heuristic",
+        confidence: "conservative",
+        breakdown: { messages: inputTokens, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+      }
+    },
     async *prompt(input) {
       prompts.push(input)
       step += 1
@@ -2281,8 +2290,6 @@ test("serves Question replies and streams tool plus context compaction completio
     },
   }
   const compaction: ContextCompactionPort = {
-    estimate: (messages) =>
-      messages.some((message) => message.role === "tool" && message.toolCallID === "call_read_chain_001") ? 100 : 1,
     async compact() {
       return { summary: "Question 与工具链已完成", recentMessages: [], context: [] }
     },

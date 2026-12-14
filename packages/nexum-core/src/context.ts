@@ -33,8 +33,6 @@ export interface ContextCompactionResult {
 
 /** 上下文压缩端口。 */
 export interface ContextCompactionPort {
-  /** 兼容旧压缩调用方；后续压缩准入使用 ModelPort 的完整 Prompt estimator。 */
-  readonly estimate?: (messages: readonly ModelMessage[]) => number
   readonly compact: (input: {
     readonly messages: readonly ModelMessage[]
     readonly keepRecent: number

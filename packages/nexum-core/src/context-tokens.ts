@@ -82,7 +82,14 @@ export function estimateNexumContextTokens(input: ModelPrompt): NexumContextToke
  * @date 2026-12-14
  */
 export function resolveNexumContextTokenEstimator(estimator?: NexumContextTokenEstimator): NexumContextTokenEstimator {
-  return estimator ?? estimateNexumContextTokens
+  if (!estimator) return estimateNexumContextTokens
+  return (input) => {
+    try {
+      return estimator(input)
+    } catch {
+      return estimateNexumContextTokens(input)
+    }
+  }
 }
 
 /**
@@ -189,7 +196,7 @@ function estimateTools(tools: readonly ModelToolDefinition[] | undefined): numbe
  * @date 2026-12-14
  */
 function estimateToolChoice(tools: ModelPrompt["tools"], choice: ModelPrompt["toolChoice"]): number {
-  return tools && tools.length > 0 && choice ? textTokens(choice) : 0
+  return tools && tools.length > 0 ? textTokens(choice ?? "auto") : 0
 }
 
 /**

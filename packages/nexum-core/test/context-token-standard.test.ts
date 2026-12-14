@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   estimateNexumContextTokens,
+  resolveNexumContextTokenEstimator,
   type ModelPrompt,
   type NexumContextTokenEstimate,
 } from "../src/index.ts"
@@ -113,4 +114,19 @@ test("returns a stable result for the same prompt", () => {
   const second = estimateNexumContextTokens(basePrompt)
 
   expect(second).toEqual(first)
+})
+
+test("uses the protocol default tool choice and falls back after estimator failure", () => {
+  const estimate = estimateNexumContextTokens({
+    sessionID: "session-1",
+    text: "使用工具",
+    tools: [{ name: "read", description: "读取文件", parameters: { type: "object" } }],
+  })
+  const fallback = resolveNexumContextTokenEstimator(() => {
+    throw new Error("本地 estimator 暂时不可用")
+  })({ sessionID: "session-1", text: "fallback" })
+
+  expect(estimate.breakdown.toolChoice).toBeGreaterThan(0)
+  expect(fallback.source).toBe("heuristic")
+  expect(fallback.inputTokens).toBeGreaterThan(0)
 })
