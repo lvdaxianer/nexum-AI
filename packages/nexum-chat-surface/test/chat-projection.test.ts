@@ -309,11 +309,23 @@ test("ChatSurface shows context compaction before the model attempt", () => {
   const attempted = projectChatEvent(started, event("model.attempt", { attempt: 1, maxRetries: 2 }, 2))
 
   expect(started.find((item) => item.eventType === "context.compaction.started")).toMatchObject({
-    kind: "execution",
+    kind: "status",
+    thinking: true,
     status: "running",
-    content: "进行中",
+    content: "压缩中",
   })
   expect(attempted.find((item) => item.eventType === "context.compaction.started")?.status).toBe("running")
+})
+
+test.each([
+  ["context.compaction.completed", "completed", "完成"],
+  ["context.compaction.failed", "failed", "失败"],
+] as const)("ChatSurface settles context compaction as a visible %s row", (eventType, status, content) => {
+  const started = projectChatEvent([], event("context.compaction.started", {}, 1))
+  const settled = projectChatEvent(started, event(eventType, {}, 2))
+
+  expect(settled.find((item) => item.eventType === eventType)).toMatchObject({ kind: "execution", status, content })
+  expect(settled.some((item) => item.thinking)).toBe(false)
 })
 
 test("ChatSurface projects a tool timeout with a recovery-oriented message", () => {
