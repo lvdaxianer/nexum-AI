@@ -3,12 +3,12 @@
 ## 1. Core token 标准与本地 fallback
 
 - [x] 1.1 在 `packages/nexum-core/src/context-tokens.ts` 定义 `NexumContextTokenEstimate`、`NexumContextTokenEstimator`、source/confidence/breakdown 类型，实现同步且零网络的完整 Prompt heuristic；用 `packages/nexum-core/test/context-token-standard.test.ts` 覆盖消息、reasoning、tool call、tool result、tool schema、附件和 base64 不线性计数，并运行 `cd packages/nexum-core && bun test test/context-token-standard.test.ts`。
-- [ ] 1.2 从 `ContextCompactionPort` 删除 token estimate 职责，为 `ModelPort` 和 `NexumModelProtocol` 增加本地 estimator capability，并运行 `cd packages/nexum-core && bun test test/capability-contract.test.ts test/model-protocol.test.ts` 验证自定义协议仍可注册且缺失 estimator 可回退。
+- [x] 1.2 从 `ContextCompactionPort` 删除 token estimate 职责，为 `ModelPort` 和 `NexumModelProtocol` 增加本地 estimator capability，并运行 `cd packages/nexum-core && bun test test/capability-contract.test.ts test/model-protocol.test.ts` 验证自定义协议仍可注册且缺失 estimator 可回退。
 
 ## 2. Core 压缩准入
 
-- [ ] 2.1 改造 `compactMessagesIfNeeded`，在解析临时 context 和工具定义后按完整 `ModelPrompt` 估算，3000/2999/显式关闭边界分别发布或不发布压缩事件；运行 `cd packages/nexum-core && bun test test/context-compaction.test.ts test/coding-loop.test.ts`。
-- [ ] 2.2 让压缩开始事件携带安全的 estimatedTokens、source、confidence 和 breakdown，并确保产品 context 不进入摘要但进入预算；用 Core 事件断言验证不泄露正文、工具参数和 base64，运行同一组 Core 测试。
+- [x] 2.1 改造 `compactMessagesIfNeeded`，在解析临时 context 和工具定义后按完整 `ModelPrompt` 估算，3000/2999/显式关闭边界分别发布或不发布压缩事件；运行 `cd packages/nexum-core && bun test test/context-compaction.test.ts test/coding-loop.test.ts`。
+- [x] 2.2 让压缩开始事件携带安全的 estimatedTokens、source、confidence 和 breakdown，并确保产品 context 不进入摘要但进入预算；用 Core 事件断言验证不泄露正文、工具参数和 base64，运行同一组 Core 测试。
 
 ## 3. 三种协议的本地计数
 

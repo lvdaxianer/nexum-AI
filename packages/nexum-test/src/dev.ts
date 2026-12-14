@@ -1,5 +1,5 @@
 import { createPostgresRuntime, createSqliteRuntime } from "@nexum/application"
-import type { ContextCompactionPort, ModelMessage } from "@nexum/core"
+import type { ContextCompactionPort } from "@nexum/core"
 import { startNexumServer } from "@nexum/server"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
@@ -21,7 +21,6 @@ const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS 
 const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000
 const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
   ? {
-      estimate: estimateCompactionTokens,
       async compact(input) {
         return {
           summary: `Load-test context compacted ${input.messages.length} messages.`,
@@ -68,7 +67,3 @@ await superviseWorkbench({
   shouldStop: () => stopping,
 })
 await stop()
-
-function estimateCompactionTokens(messages: readonly ModelMessage[]): number {
-  return messages.reduce((total, message) => total + Math.ceil(String(message.content ?? "").length / 4), 0)
-}

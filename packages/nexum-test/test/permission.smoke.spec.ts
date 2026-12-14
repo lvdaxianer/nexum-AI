@@ -1322,6 +1322,15 @@ describe.serial("Nexum UI smoke", () => {
     })
     let step = 0
     const model: ModelPort = {
+      estimateContextTokens(input) {
+        const inputTokens = input.messages?.some((message) => message.role === "tool") ? 100 : 1
+        return {
+          inputTokens,
+          source: "heuristic",
+          confidence: "conservative",
+          breakdown: { messages: inputTokens, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+        }
+      },
       async *prompt() {
         step += 1
         if (step === 1) {
@@ -1356,7 +1365,6 @@ describe.serial("Nexum UI smoke", () => {
       },
     }
     const compaction: ContextCompactionPort = {
-      estimate: (messages) => (messages.some((message) => message.role === "tool") ? 100 : 1),
       async compact() {
         return { summary: "UI smoke summary", recentMessages: [], context: [] }
       },

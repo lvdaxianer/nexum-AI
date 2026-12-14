@@ -56,12 +56,20 @@ test("restores project context after compaction before the next model step", asy
     readFile: async () => "必须先读取项目规范",
   })
   const compaction: ContextCompactionPort = {
-    estimate: (messages) => (messages.length >= 4 ? 100 : 1),
     async compact() {
       return { summary: "任务摘要", recentMessages: [], context: [] }
     },
   }
   const model: ModelPort = {
+    estimateContextTokens(input) {
+      const inputTokens = input.messages?.some((message) => message.role === "tool") ? 100 : 1
+      return {
+        inputTokens,
+        source: "heuristic",
+        confidence: "conservative",
+        breakdown: { messages: inputTokens, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+      }
+    },
     async *prompt(input) {
       prompts.push(input)
       step += 1

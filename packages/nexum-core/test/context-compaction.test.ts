@@ -27,6 +27,15 @@ test("compacts accumulated tool history before the next model step", async () =>
   let compactCalls = 0
 
   const model: ModelPort = {
+    estimateContextTokens(input) {
+      const inputTokens = input.messages?.some((message) => message.role === "tool") ? 100 : 1
+      return {
+        inputTokens,
+        source: "heuristic",
+        confidence: "conservative",
+        breakdown: { messages: inputTokens, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+      }
+    },
     async *prompt(input) {
       prompts.push(input)
       if (prompts.length === 1) {
@@ -37,9 +46,6 @@ test("compacts accumulated tool history before the next model step", async () =>
     },
   }
   const compaction: ContextCompactionPort = {
-    estimate(messages) {
-      return messages.length >= 3 ? 100 : 1
-    },
     async compact(input) {
       compactCalls += 1
       expect(input.messages).toHaveLength(4)
@@ -112,13 +118,20 @@ test("fails safely when context compaction cannot produce a summary", async () =
   const events: string[] = []
 
   const model: ModelPort = {
+    estimateContextTokens() {
+      return {
+        inputTokens: 100,
+        source: "heuristic",
+        confidence: "conservative",
+        breakdown: { messages: 100, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+      }
+    },
     async *prompt() {
       modelCalls += 1
       yield { type: "completed" }
     },
   }
   const compaction: ContextCompactionPort = {
-    estimate: () => 100,
     async compact() {
       throw new Error("摘要服务不可用")
     },
@@ -155,4 +168,75 @@ test("fails safely when context compaction cannot produce a summary", async () =
   expect(modelCalls).toBe(0)
   expect(toolCalls).toBe(0)
   expect(events).toEqual(["context.compaction.started", "context.compaction.failed", "session.failed", "run.usage", "run.settled"])
+})
+
+test("uses the complete local prompt estimate at the default threshold", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-compaction-threshold-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const trigger = await sessions.create({ directory })
+  const below = await sessions.create({ directory })
+  const disabled = await sessions.create({ directory })
+  const estimateInputs: Array<Parameters<NonNullable<ModelPort["estimateContextTokens"]>>[0]> = []
+  const events: Array<{ type: string; data?: Record<string, unknown> }> = []
+  let compactCalls = 0
+  const model: ModelPort = {
+    estimateContextTokens(input) {
+      estimateInputs.push(input)
+      const inputTokens = input.text === "below" ? 2_999 : input.text === "disabled" ? 4_000 : 3_000
+      return {
+        inputTokens,
+        source: "heuristic",
+        confidence: "conservative",
+        breakdown: {
+          messages: inputTokens,
+          reasoning: 0,
+          toolCalls: 0,
+          toolResults: 0,
+          tools: 0,
+          attachments: 0,
+          toolChoice: 0,
+          protocolOverhead: 0,
+        },
+      }
+    },
+    async *prompt() {
+      yield { type: "completed" }
+    },
+  }
+  const compaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      expect(input.messages.some((message) => message.role === "system" && message.sourceID === "runtime:product-context")).toBe(false)
+      return { summary: "摘要", recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const createLoop = (threshold?: number) => createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: {
+      async publish(event) {
+        events.push(event)
+      },
+    },
+    contextCompaction: compaction,
+    ...(threshold !== undefined ? { compactionThreshold: threshold } : {}),
+  })
+
+  await createLoop().run({ sessionID: trigger.sessionID, text: "trigger" })
+  await createLoop().run({ sessionID: below.sessionID, text: "below" })
+  await createLoop(0).run({ sessionID: disabled.sessionID, text: "disabled" })
+
+  const started = events.filter((event) => event.type === "context.compaction.started")
+  expect(compactCalls).toBe(1)
+  expect(started).toHaveLength(1)
+  expect(started[0]?.data).toMatchObject({
+    estimatedTokens: 3_000,
+    source: "heuristic",
+    confidence: "conservative",
+  })
+  expect(JSON.stringify(started[0]?.data)).not.toContain("trigger")
+  expect(estimateInputs[0]?.messages?.some((message) => message.role === "system" && message.sourceID === "runtime:product-context")).toBe(true)
 })
