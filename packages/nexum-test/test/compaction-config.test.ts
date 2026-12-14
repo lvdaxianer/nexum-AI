@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { resolveCompactionThreshold } from "../src/compaction-config.ts"
 
 describe("compaction configuration", () => {
-  test("uses the proactive default when no threshold is configured", () => {
-    expect(resolveCompactionThreshold(undefined)).toBe(8_000)
+  test("leaves the threshold unset so Core can derive it from model capacity", () => {
+    expect(resolveCompactionThreshold(undefined)).toBeUndefined()
   })
 
   test("preserves an explicit positive threshold", () => {

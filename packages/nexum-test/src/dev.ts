@@ -15,11 +15,12 @@ const UI_PORT = 11111
 const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`]
 const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO)
 const testMcpServers = [createTestMcpStdioConfig({ cwd: workbenchDirectory, scenario: testMcpScenario })]
-const compactionThreshold = resolveCompactionThreshold(process.env.NEXUM_TEST_COMPACTION_THRESHOLD)
+const compactionThresholdOverride = process.env.NEXUM_TEST_COMPACTION_THRESHOLD
+const compactionThreshold = resolveCompactionThreshold(compactionThresholdOverride)
 const web = createNexumTestWebOptions(process.env.NEXUM_AI_USE)
 const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS ?? 120_000)
 const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000
-const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
+const contextCompaction: ContextCompactionPort | undefined = compactionThresholdOverride === undefined || compactionThreshold !== undefined
   ? {
       async compact(input) {
         return {
