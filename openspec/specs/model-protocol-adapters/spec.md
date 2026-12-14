@@ -67,16 +67,22 @@
 
 ### Requirement: Public model metadata SHALL be safe and protocol-neutral
 
-模型快照、Catalog 和错误结果 SHALL 只暴露稳定的模型、协议、能力、用量和受界限的诊断字段；不得暴露凭证、授权头或原始响应正文。
+Model snapshots, Catalogs, and error results SHALL expose only stable model, protocol, capability, usage, and bounded context-limit metadata; they SHALL NOT expose credentials, authorization headers, or raw response bodies. Context limits SHALL be optional so legacy adapters remain compatible, and the metadata SHALL be sufficient for Core to select a local compaction threshold without a Provider SDK or remote token-counting request.
 
 #### Scenario: Publish a configured model
 
-- **WHEN** 调用方读取模型快照或 Provider catalog
-- **THEN** 结果包含模型和协议标识及能力信息
-- **AND** 结果不包含 credential、授权头或未过滤的 Provider 配置
+- **WHEN** a caller reads a model snapshot or Provider catalog
+- **THEN** the result contains model and protocol identifiers, capability information, and any verified context window or maximum output limit
+- **AND** the result does not contain credential, authorization header, or unfiltered Provider configuration
+
+#### Scenario: Preserve a legacy model snapshot
+
+- **WHEN** a Session uses a snapshot created before context limits were supported
+- **THEN** the snapshot remains valid with absent context-limit fields
+- **AND** Core uses its local 3,000-token fallback policy
 
 #### Scenario: Sanitize an upstream failure
 
-- **WHEN** 上游错误正文包含凭证形状文本或过大的诊断内容
-- **THEN** 公共错误只保留稳定类别和受界限的安全信息
-- **AND** 原始正文不得进入持久化事件或 API 响应
+- **WHEN** an upstream error body contains credential-shaped text or over-sized diagnostic content
+- **THEN** the public error keeps only a stable category and bounded safe information
+- **AND** raw response content and token-counting endpoint details do not enter persisted events or API responses
