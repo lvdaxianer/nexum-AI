@@ -129,64 +129,89 @@ async function* readResponsesStream(response: Response, credential: string | und
   let eventName: string | undefined
   const toolCalls = new Map<string, { callID: string; name: string; arguments: string }>()
   let terminated = false
-  while (!terminated) {
-    let next: Awaited<ReturnType<typeof reader.read>>
-    try {
-      next = await reader.read()
-    } catch {
-      if (signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
-      throw new NexumModelError("network_error", "模型流读取失败")
-    }
-    buffer += decoder.decode(next.value ?? new Uint8Array(), { stream: !next.done })
-    const lines = buffer.split("\n")
-    buffer = lines.pop() ?? ""
-    for (const line of lines) {
-      if (line.startsWith("event:")) {
-        eventName = line.slice(6).trim()
-        continue
+  let sawPayload = false
+  let aborted = signal?.aborted ?? false
+  const onAbort = () => {
+    aborted = true
+    void reader.cancel().catch(() => {})
+  }
+  signal?.addEventListener("abort", onAbort, { once: true })
+  try {
+    while (!terminated) {
+      if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
+      let next: Awaited<ReturnType<typeof reader.read>>
+      try {
+        next = await reader.read()
+      } catch {
+        if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
+        throw new NexumModelError("network_error", "模型流读取失败")
       }
-      if (!line.startsWith("data:")) continue
-      const payload = parseJson(line.slice(5).trim())
-      if (!payload) continue
-      const event = eventName ?? (typeof payload.type === "string" ? payload.type : "")
-      eventName = undefined
-      if (event === "response.output_text.delta") {
-        if (typeof payload.delta === "string") yield { type: "text", content: payload.delta }
-        continue
+      if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
+      buffer += decoder.decode(next.value ?? new Uint8Array(), { stream: !next.done })
+      if (next.done) buffer += "\n"
+      const lines = buffer.split("\n")
+      buffer = lines.pop() ?? ""
+      for (const line of lines) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim()
+          continue
+        }
+        if (!line.startsWith("data:")) continue
+        const payload = parseJson(line.slice(5).trim())
+        if (!payload) continue
+        sawPayload = true
+        const event = eventName ?? (typeof payload.type === "string" ? payload.type : "")
+        eventName = undefined
+        if (event === "response.output_text.delta") {
+          if (typeof payload.delta === "string") yield { type: "text", content: payload.delta }
+          continue
+        }
+        if (event === "response.reasoning_summary_text.delta" || event === "response.reasoning_text.delta") {
+          if (typeof payload.delta === "string") yield { type: "reasoning", reasoningContent: payload.delta }
+          continue
+        }
+        if ((event === "response.output_item.added" || event === "response.output_item.done") && isRecord(payload.item) && payload.item.type === "function_call") {
+          const itemID = typeof payload.item.id === "string" ? payload.item.id : undefined
+          const callID = typeof payload.item.call_id === "string" ? payload.item.call_id : itemID
+          if (!callID) continue
+          toolCalls.set(itemID ?? callID, { callID, name: typeof payload.item.name === "string" ? payload.item.name : "", arguments: typeof payload.item.arguments === "string" ? payload.item.arguments : "" })
+          continue
+        }
+        if (event === "response.function_call_arguments.delta") {
+          const current = toolCalls.get(typeof payload.item_id === "string" ? payload.item_id : typeof payload.call_id === "string" ? payload.call_id : "")
+          if (current && typeof payload.delta === "string") current.arguments += payload.delta
+          continue
+        }
+        if (event === "response.function_call_arguments.done") {
+          const current = toolCalls.get(typeof payload.item_id === "string" ? payload.item_id : typeof payload.call_id === "string" ? payload.call_id : "")
+          if (current && typeof payload.arguments === "string") current.arguments = payload.arguments
+          continue
+        }
+        if (event === "response.completed" || event === "response.incomplete") {
+          for (const call of toolCalls.values()) yield { type: "tool-call", toolCallID: call.callID, toolName: call.name, toolInput: parseToolArguments(call.arguments) }
+          const responseValue = isRecord(payload.response) ? payload.response : payload
+          const usage = readUsage(responseValue.usage)
+          const replayState = readReplayState(responseValue.id)
+          yield { type: "completed", finishReason: event === "response.incomplete" ? "incomplete" : "completed", ...(usage ? { usage } : {}), ...(replayState ? { replayState } : {}) }
+          terminated = true
+          break
+        }
+        if (event === "response.failed" || event === "error") throw new NexumModelError("upstream_error", sanitizeDetail(isRecord(payload.error) ? payload.error.message : payload.message, credential))
       }
-      if (event === "response.reasoning_summary_text.delta" || event === "response.reasoning_text.delta") {
-        if (typeof payload.delta === "string") yield { type: "reasoning", reasoningContent: payload.delta }
-        continue
-      }
-      if ((event === "response.output_item.added" || event === "response.output_item.done") && isRecord(payload.item) && payload.item.type === "function_call") {
-        const itemID = typeof payload.item.id === "string" ? payload.item.id : undefined
-        const callID = typeof payload.item.call_id === "string" ? payload.item.call_id : itemID
-        if (!callID) continue
-        toolCalls.set(itemID ?? callID, { callID, name: typeof payload.item.name === "string" ? payload.item.name : "", arguments: typeof payload.item.arguments === "string" ? payload.item.arguments : "" })
-        continue
-      }
-      if (event === "response.function_call_arguments.delta") {
-        const current = toolCalls.get(typeof payload.item_id === "string" ? payload.item_id : typeof payload.call_id === "string" ? payload.call_id : "")
-        if (current && typeof payload.delta === "string") current.arguments += payload.delta
-        continue
-      }
-      if (event === "response.function_call_arguments.done") {
-        const current = toolCalls.get(typeof payload.item_id === "string" ? payload.item_id : typeof payload.call_id === "string" ? payload.call_id : "")
-        if (current && typeof payload.arguments === "string") current.arguments = payload.arguments
-        continue
-      }
-      if (event === "response.completed" || event === "response.incomplete") {
-        for (const call of toolCalls.values()) yield { type: "tool-call", toolCallID: call.callID, toolName: call.name, toolInput: parseToolArguments(call.arguments) }
-        const responseValue = isRecord(payload.response) ? payload.response : payload
-        const usage = readUsage(responseValue.usage)
-        const replayState = readReplayState(responseValue.id)
-        yield { type: "completed", finishReason: event === "response.incomplete" ? "incomplete" : "completed", ...(usage ? { usage } : {}), ...(replayState ? { replayState } : {}) }
-        terminated = true
+      if (next.done) {
+        if (!terminated) {
+          if (!sawPayload) throw new NexumModelError("invalid_response", "Responses 流响应格式无效")
+          for (const call of toolCalls.values()) yield { type: "tool-call", toolCallID: call.callID, toolName: call.name, toolInput: parseToolArguments(call.arguments) }
+          yield { type: "completed", finishReason: "completed" }
+          terminated = true
+        }
         break
       }
-      if (event === "response.failed" || event === "error") throw new NexumModelError("upstream_error", sanitizeDetail(isRecord(payload.error) ? payload.error.message : payload.message, credential))
     }
-    if (next.done) break
+  } finally {
+    signal?.removeEventListener("abort", onAbort)
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 }
 

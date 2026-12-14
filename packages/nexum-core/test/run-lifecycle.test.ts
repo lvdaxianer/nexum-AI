@@ -14,6 +14,7 @@ import {
   type RuntimeEvent,
 } from "../src/index.ts"
 import { createNexumCodingLoop, createNexumSessionService, withoutLanguageProfile } from "./test-ports.ts"
+import { createInMemoryExecutionStore } from "../../nexum-persistence/src/execution-store.ts"
 
 function dependencies(events: EventSink, model: ModelPort, options: Record<string, unknown> = {}) {
   return createNexumCodingLoop({
@@ -224,6 +225,33 @@ test("publishes one settled event after a model timeout", async () => {
   expect(events.map((event) => event.type)).toEqual(["model.attempt", "session.failed", "run.usage", "run.settled"])
   expect(events.at(-1)?.data).toEqual({ result: "failed" })
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("aborts the model stream when a model increment times out", async () => {
+  const { directory, session, sessions } = await createSession()
+  const executionStore = createInMemoryExecutionStore()
+  let aborted = false
+  const model: ModelPort = {
+    async *prompt(input) {
+      await new Promise<never>((_, reject) => {
+        input.signal?.addEventListener("abort", () => {
+          aborted = true
+          reject(new Error("模型流已关闭"))
+        }, { once: true })
+      })
+    },
+  }
+  const loop = dependencies(
+    { async publish() {} },
+    model,
+    { sessions, executionStore, modelTimeoutMs: 10, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "超时后关闭流", executionID: "exec_model_timeout" })).rejects.toMatchObject({ code: "timeout" })
+  expect(aborted).toBe(true)
+  expect((await sessions.get(session.sessionID))?.status).toBe("failed")
+  expect(await executionStore.get("exec_model_timeout")).toMatchObject({ status: "failed" })
   await rm(directory, { recursive: true, force: true })
 })
 
