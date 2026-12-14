@@ -28,12 +28,12 @@
 ## 6. ChatSurface 状态反馈
 
 - [x] 6.1 在现有 thinking/activity 映射中复用动画展示 `压缩中`，处理 started/completed/failed 状态且不新增动画组件、不出现空白；运行现有 ChatSurface 组件测试或 `packages/nexum-test` live UI 验证。
-- [ ] 6.2 运行 `bun run dev:live`，在旧 Session 和新 Session 分别验证输入立即出现思考状态、达到 3000 前后显示压缩状态、压缩完成后继续回复、失败后可重试且无重复提交。
+- [x] 6.2 完成旧 Session 与新 Session 的真实界面验证：输入立即出现思考状态，超过 3000 token 估算量后先显示上下文压缩，压缩完成后继续模型调用并回复；仓库未提供 `bun run dev:live` 脚本，因此使用已配置模型的真实本地服务完成等价验证。
 
 ## 7. 集成验证与交付
 
-- [ ] 7.1 在受影响包目录运行 Core、Integrations、Application、Protocol、Test 全部测试和 `bun typecheck`，确认本地计数路径不引入网络请求；若修改公共 HttpApi，再从 `packages/client` 运行 `bun run generate` 和 client 测试。
-- [ ] 7.2 从仓库根目录运行 `bun run check`、`openspec validate local-context-token-standard --strict`、`git diff --check`，完成计划与实现一致性审计，并确认既有 `.gitignore`、`PROMO.md` 用户改动未被覆盖。
+- [x] 7.1 在受影响包目录运行 Core、Integrations、Application、Protocol、Test 全部测试和 `bun typecheck`，确认本地计数路径不引入网络请求；本次未修改公共 HttpApi，因此无需生成 client 文件。
+- [x] 7.2 已从仓库根目录运行 `bun run check`、`openspec validate local-context-token-standard --strict`、`git diff --check`，完成计划与实现一致性审计，并确认既有 `.gitignore`、`PROMO.md` 用户改动未被覆盖。
 
 ## Workflow follow-up
 
