@@ -304,6 +304,15 @@ test("ChatSurface keeps the thinking status until reasoning content arrives", ()
   expect(emptyReasoning.find((item) => item.thinking)?.thinkingStatus).toContain("若模型提供思考内容")
 })
 
+test("ChatSurface does not duplicate thinking when a heartbeat follows reasoning", () => {
+  const thinking = projectChatEvent([], event("assistant.thinking", { message: "模型正在思考" }, 1))
+  const reasoning = projectChatEvent(thinking, event("assistant.reasoning", { content: "先判断问题" }, 2))
+  const heartbeat = projectChatEvent(reasoning, event("assistant.thinking", { message: "模型正在思考" }, 3))
+
+  expect(heartbeat.filter((item) => item.kind === "reasoning" || item.thinking)).toHaveLength(1)
+  expect(heartbeat.find((item) => item.kind === "reasoning")).toMatchObject({ content: "先判断问题" })
+})
+
 test("ChatSurface shows context compaction before the model attempt", () => {
   const started = projectChatEvent([], event("context.compaction.started", { estimatedTokens: 3738 }, 1))
   const attempted = projectChatEvent(started, event("model.attempt", { attempt: 1, maxRetries: 2 }, 2))

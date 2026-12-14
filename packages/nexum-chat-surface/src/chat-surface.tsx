@@ -3430,7 +3430,8 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   if (event.type === "assistant.thinking") {
     const hasActiveTool = items.some((item) => item.eventType === "tool.request" && (item.status === "running" || item.status === "waiting"))
     const hasSettledRun = items.some((item) => item.id === `run:${event.runID}:settled` || item.id.startsWith(`session:${event.runID}:`))
-    if (hasActiveTool || hasSettledRun) return items
+    const hasActiveReasoning = items.some((item) => item.kind === "reasoning" && item.id.startsWith(`reasoning:${event.runID}:`) && (item.status === "running" || item.status === "streaming"))
+    if (hasActiveTool || hasSettledRun || hasActiveReasoning) return items
     const message = value("message") || chatSurfaceText(locale, "thinkingNow")
     return upsertChatItem(items, { id: `thinking:${event.runID}`, kind: "status", title: chatSurfaceText(locale, "agentThinking"), content: message, thinking: true, thinkingStatus: `${message} · ${chatSurfaceText(locale, "reasoningStatus")}`, status: "streaming", localTime: timestamp, eventType: event.type })
   }
