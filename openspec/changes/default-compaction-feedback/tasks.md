@@ -12,7 +12,7 @@
 
 ## 3. 集成验证
 
-- [ ] 3.1 运行受影响包测试、类型检查和 OpenSpec 校验，并用 live UI 发送旧 Session 验证默认压缩节点、思考动画和终态显示
+- [x] 3.1 运行受影响包测试、类型检查和 OpenSpec 校验，并用 live UI 发送旧 Session 验证默认压缩节点、思考动画和终态显示
 
 ## Workflow follow-up
 
