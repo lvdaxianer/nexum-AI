@@ -16,6 +16,7 @@ import type {
   NexumModelProtocol,
   NexumModelProtocolOptions,
   NexumModelSnapshot,
+  NexumContextTokenEstimate,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
 import {
@@ -24,6 +25,7 @@ import {
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
 } from "@nexum/core"
+import { estimateSerializedNexumPrompt } from "./model-adapters/context-token-estimator.ts"
 import { isRecord } from "./messages-helpers.ts"
 import { readMessagesResult } from "./messages-response.ts"
 import { readStreamedMessagesResult } from "./messages-stream.ts"
@@ -98,6 +100,7 @@ export function createDeepSeekMessagesProfile(options: { readonly reasoningEffor
 export function createMessagesModelPort(options: MessagesModelPortOptions): ModelPort {
   const fetcher = options.fetch ?? fetch
   return {
+    estimateContextTokens: (input) => estimateMessagesContextTokens(input, options.profile),
     async *prompt(input) {
       const config = await resolveMessagesConfig(options, input)
       const credential = await options.config.resolveCredential(config.id)
@@ -117,7 +120,16 @@ export function createMessagesModelPort(options: MessagesModelPortOptions): Mode
  * 创建绑定指定剖面的 Messages 协议实现。
  */
 export function createMessagesProtocol(profile: MessagesProtocolProfile): NexumModelProtocol {
-  return { id: NEXUM_MESSAGES_PROTOCOL, createModelPort: (options) => createMessagesModelPort({ ...options, profile }) }
+  return {
+    id: NEXUM_MESSAGES_PROTOCOL,
+    estimateContextTokens: (input) => estimateMessagesContextTokens(input, profile),
+    createModelPort: (options) => createMessagesModelPort({ ...options, profile }),
+  }
+}
+
+/** 估算 Messages serializer 实际发送的本地 prompt。 */
+export function estimateMessagesContextTokens(input: ModelPrompt, profile: MessagesProtocolProfile): NexumContextTokenEstimate {
+  return estimateSerializedNexumPrompt(input, createMessagesBody("", profile, input))
 }
 
 /**

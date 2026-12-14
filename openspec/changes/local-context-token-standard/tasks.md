@@ -12,8 +12,8 @@
 
 ## 3. 三种协议的本地计数
 
-- [ ] 3.1 新增协议无关的本地计数 primitive，复用 Chat Completions、Responses、Messages 的真实 serializer，并为每个协议接入 estimator；运行 `cd packages/nexum-integrations && bun test test/context-token-estimator.test.ts test/chat-completions.test.ts test/responses.test.ts test/messages.test.ts` 验证 reasoning、tool call/result、tool schema、附件和协议开销。
-- [ ] 3.2 让 configured ModelPort 透传 estimator，且 estimator 使用 Session model snapshot、不调用网络、不切换协议；运行 `cd packages/nexum-integrations && bun test test/model-runtime.test.ts` 并用网络调用计数断言零远程计数请求。
+- [x] 3.1 新增协议无关的本地计数 primitive，复用 Chat Completions、Responses、Messages 的真实 serializer，并为每个协议接入 estimator；运行 `cd packages/nexum-integrations && bun test test/context-token-estimator.test.ts test/chat-completions.test.ts test/responses.test.ts test/messages.test.ts` 验证 reasoning、tool call/result、tool schema、附件和协议开销。
+- [x] 3.2 让 configured ModelPort 透传 estimator，且 estimator 使用 Session model snapshot、不调用网络、不切换协议；运行 `cd packages/nexum-integrations && bun test test/model-runtime.test.ts` 并用网络调用计数断言零远程计数请求。
 
 ## 4. 官方 Provider 的本地能力绑定
 

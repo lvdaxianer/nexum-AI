@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { createNexumModelConfigStore } from "../../nexum-persistence/src/model-config.ts"
-import { createNexumModelProtocolRegistry } from "@nexum/core"
+import { createNexumModelProtocolRegistry, estimateNexumContextTokens } from "@nexum/core"
+import type { NexumModelConfigStore } from "@nexum/core"
 import { createNexumConfiguredModelPort } from "../src/model-runtime.ts"
 
 test("selects the configured protocol without fallback", async () => {
@@ -37,4 +38,33 @@ test("rejects an unknown configured protocol", async () => {
       void _chunk
     }
   })()).rejects.toMatchObject({ code: "unknown_protocol" })
+})
+
+test("uses the Session model snapshot protocol for local estimation without loading config", () => {
+  let seenProtocol = ""
+  const registry = createNexumModelProtocolRegistry({
+    protocols: [{
+      id: "test-protocol",
+      estimateContextTokens(input) {
+        seenProtocol = input.modelSnapshot?.protocol ?? "missing"
+        return estimateNexumContextTokens(input)
+      },
+      createModelPort: () => ({ async *prompt() { yield { type: "completed" } } }),
+    }],
+  })
+  const port = createNexumConfiguredModelPort({ config: {} as NexumModelConfigStore, registry })
+  const estimate = port.estimateContextTokens?.({
+    sessionID: "session",
+    text: "本地计算",
+    modelSnapshot: {
+      modelID: "model",
+      protocol: "test-protocol",
+      kind: "llm",
+      capabilities: [],
+      configDigest: "sha256:test",
+    },
+  })
+
+  expect(seenProtocol).toBe("test-protocol")
+  expect(estimate?.source).toBe("heuristic")
 })
