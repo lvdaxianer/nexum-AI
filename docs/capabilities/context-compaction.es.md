@@ -13,7 +13,7 @@ effectiveContext = contextWindow - outputReserve
 threshold = min(effectiveContext, max(8000, floor(effectiveContext × 80%)))
 ```
 
-Una ventana de `16.000` produce `10.240`; una ventana de `32.000` con `4.000` tokens de salida produce `22.400`. Si la ventana es desconocida o inválida, se usa el fallback seguro de `8.000 tokens`. Este valor es una política, no una afirmación sobre el tokenizer o el límite real del proveedor.
+Una ventana de `16.000` produce `10.240`; una ventana de `32.000` con `4.000` tokens de salida produce `22.400`. Si la ventana es desconocida o inválida, se asume una ventana de respaldo de `256.000 tokens`, se reservan `76.800 tokens` (30%) para la salida y el umbral resultante es `143.360 tokens`. Son valores de política, no afirmaciones sobre el tokenizer o el límite real del proveedor.
 
 ## Qué se cuenta
 
@@ -25,4 +25,4 @@ La estimación sirve para decidir la compactación, no para facturación, y pued
 
 Un adaptador puede publicar `contextWindow` y `maxOutputTokens` verificados en su preset. La aplicación los copia al snapshot inmutable del modelo de la Session y Core los usa en cada paso. Los valores desconocidos o inválidos vuelven al fallback sin riesgo. Un `compactionThreshold` positivo explícito sobrescribe el cálculo; `0`, un valor negativo o no finito desactiva la compactación automática. La recuperación por desbordamiento aún puede forzarla.
 
-Durante la compactación, la interfaz debe reutilizar la animación existente de pensamiento/progreso y no dejar una pantalla vacía. Los snapshots antiguos sin capacidad siguen funcionando con el fallback de `8.000 tokens`.
+Durante la compactación, la interfaz debe reutilizar la animación existente de pensamiento/progreso y no dejar una pantalla vacía. Los snapshots antiguos sin capacidad siguen funcionando con la ventana de respaldo de `256.000 tokens` y la reserva de salida de `76.800 tokens`.

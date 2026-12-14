@@ -138,14 +138,16 @@ test("derives the compaction threshold from context capacity and output reserve"
   expect(resolveNexumCompactionThreshold({ contextWindow: 32_000, maxOutputTokens: 4_000 })).toBe(22_400)
 })
 
-test("uses the safe fallback for unknown capacity and preserves explicit overrides", () => {
-  expect(resolveNexumCompactionThreshold({})).toBe(8_000)
-  expect(resolveNexumCompactionThreshold({ contextWindow: 0 })).toBe(8_000)
+test("uses the 256K fallback capacity and preserves explicit overrides", () => {
+  expect(resolveNexumCompactionThreshold({})).toBe(143_360)
+  expect(resolveNexumCompactionThreshold({ contextWindow: 0 })).toBe(143_360)
   expect(resolveNexumCompactionThreshold({ contextWindow: 16_000, explicitThreshold: 4_096 })).toBe(4_096)
   expect(resolveNexumCompactionThreshold({ explicitThreshold: 0 })).toBeUndefined()
 })
 
-test("bounds output locally when only the context window is known", () => {
+test("bounds output locally when capacity metadata is incomplete", () => {
+  expect(resolveNexumOutputTokenBudget({ inputTokens: 20_000 })).toBe(76_800)
+  expect(resolveNexumOutputTokenBudget({ inputTokens: 230_000 })).toBe(26_000)
   expect(resolveNexumOutputTokenBudget({ contextWindow: 128_000, inputTokens: 20_000, safetyReserve: 2_000 })).toBe(106_000)
   expect(resolveNexumOutputTokenBudget({ contextWindow: 1_000_000, maxOutputTokens: 384_000, inputTokens: 100_000 })).toBe(128_000)
   expect(resolveNexumOutputTokenBudget({ contextWindow: 1_000_000, inputTokens: 100_000, globalMaxOutputTokens: 128_000 })).toBe(128_000)

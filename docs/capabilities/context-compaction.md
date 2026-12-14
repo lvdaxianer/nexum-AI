@@ -20,7 +20,7 @@ Examples:
 - `contextWindow = 16,000` → threshold `10,240`
 - `contextWindow = 32,000`, `maxOutputTokens = 4,000` → threshold `22,400`
 
-If the adapter does not provide a valid context window, Nexum uses the safe fallback threshold of `8,000` tokens. This fallback is a policy value, not a claim about the provider's real tokenizer or context limit.
+If the adapter does not provide a valid context window, Nexum assumes a fallback context window of `256,000` tokens and reserves `76,800` tokens (30%) for output. The resulting fallback compression threshold is `143,360` tokens. These are policy values, not claims about the provider's real tokenizer or context limit.
 
 ## What is counted
 
@@ -52,4 +52,4 @@ Surfaces should reuse their existing thinking/progress indicator while compactio
 
 ## Compatibility
 
-Older Session snapshots may not contain capacity metadata. They continue to work with the `8,000`-token fallback and the same local estimator. Adding a tokenizer package or provider API is not required to adopt this policy.
+Older Session snapshots may not contain capacity metadata. They continue to work with the `256,000`-token fallback context, `76,800`-token output reserve, and the same local estimator. Adding a tokenizer package or provider API is not required to adopt this policy.

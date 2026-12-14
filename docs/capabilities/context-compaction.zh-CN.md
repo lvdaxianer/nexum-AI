@@ -17,7 +17,7 @@ threshold = min(effectiveContext, max(8000, floor(effectiveContext × 80%)))
 
 示例：`16,000` 窗口得到 `10,240` 阈值；`32,000` 窗口且最大输出 `4,000` 得到 `22,400` 阈值。
 
-适配器没有提供有效窗口时，使用安全回退值 `8,000 token`。它是策略值，不代表供应商真实 tokenizer 或窗口大小。
+适配器没有提供有效窗口时，假定总上下文为 `256,000 token`，并预留 `76,800 token`（30%）作为最大输出；由此得到 `143,360 token` 的压缩阈值。这些都是策略值，不代表供应商真实 tokenizer 或窗口大小。
 
 ## 计算范围
 
@@ -35,4 +35,4 @@ threshold = min(effectiveContext, max(8000, floor(effectiveContext × 80%)))
 
 自动压缩发生在下一次模型步骤之前：Core 本地估算，发布 `context.compaction.started`，生成摘要并保留最近消息，再发布 `context.compaction.completed` 或 `context.compaction.failed`，随后继续模型步骤。界面应复用现有的思考/进度动画，压缩期间不能只显示空白。
 
-旧 Session 快照没有容量字段时仍兼容，使用 `8,000 token` 回退值和同一套本地估算器。
+旧 Session 快照没有容量字段时仍兼容，使用 `256,000 token` 上下文、`76,800 token` 输出预留和同一套本地估算器。

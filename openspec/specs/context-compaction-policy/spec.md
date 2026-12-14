@@ -21,21 +21,24 @@ Core SHALL calculate the default compression threshold from the model context wi
 - **THEN** the strategy calculates the threshold from 28,000 effective input tokens
 - **AND** the default compression threshold is 22,400 tokens
 
-### Requirement: Unknown model capacity SHALL use a safe local fallback
+### Requirement: Unknown model capacity SHALL use a 256K local fallback
 
-When the adapter or model does not expose a valid context window, Core SHALL use an 8,000-token default threshold. Threshold calculation SHALL be synchronous and local, and SHALL NOT call a Provider token-counting endpoint or any other remote service.
+When the adapter or model does not expose a valid context window, Core SHALL use a 256,000-token fallback context window and reserve 30% (76,800 tokens) for output. The resulting default compression threshold SHALL be 143,360 tokens. Threshold calculation SHALL be synchronous and local, and SHALL NOT call a Provider token-counting endpoint or any other remote service.
 
 #### Scenario: Use the fallback for an old adapter
 
 - **WHEN** a legacy adapter exposes an estimator but no context window
-- **THEN** Core uses 8,000 tokens as the default compression threshold
+- **THEN** Core uses 256,000 tokens as the fallback context window
+- **AND** Core reserves 76,800 tokens for output
+- **AND** Core uses 143,360 tokens as the default compression threshold
 - **AND** the model request proceeds without a metadata or token-counting network call
 
 #### Scenario: Ignore an invalid window
 
 - **WHEN** an adapter reports a zero, negative, non-finite, or otherwise invalid context window
 - **THEN** Core ignores that value
-- **AND** Core uses the 8,000-token fallback
+- **AND** Core uses the 256,000-token fallback context window
+- **AND** Core uses 143,360 tokens as the default compression threshold
 
 ### Requirement: Explicit threshold configuration SHALL override automatic calculation
 

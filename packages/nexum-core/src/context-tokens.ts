@@ -9,7 +9,11 @@ import type {
   ModelToolDefinition,
   ToolResult,
 } from "./index.js"
-import { NEXUM_GLOBAL_MAX_OUTPUT_TOKENS } from "./model-capacity.js"
+import {
+  NEXUM_FALLBACK_CONTEXT_WINDOW,
+  NEXUM_FALLBACK_MAX_OUTPUT_TOKENS,
+  NEXUM_GLOBAL_MAX_OUTPUT_TOKENS,
+} from "./model-capacity.js"
 
 const TOKENS_PER_TEXT_UNIT = 4
 const MESSAGE_PROTOCOL_OVERHEAD = 3
@@ -19,7 +23,7 @@ const AUDIO_ATTACHMENT_TOKENS = 256
 const FILE_ATTACHMENT_TOKENS = 128
 const COMPACTION_OUTPUT_RESERVE_RATIO = 0.2
 const COMPACTION_INPUT_RATIO = 0.8
-const DEFAULT_COMPACTION_THRESHOLD = 8_000
+const MIN_COMPACTION_THRESHOLD = 8_000
 
 /** 本地上下文 token 估算来源。 */
 export type NexumContextTokenSource = "provider" | "protocol" | "heuristic"
@@ -78,28 +82,26 @@ export interface NexumOutputTokenBudgetOptions {
  */
 export function resolveNexumCompactionThreshold(input: NexumCompactionThresholdOptions): number | undefined {
   if (input.explicitThreshold !== undefined) return normalizeThreshold(input.explicitThreshold)
-  const contextWindow = normalizePositiveInteger(input.contextWindow)
-  if (contextWindow === undefined) return DEFAULT_COMPACTION_THRESHOLD
-  const outputReserve = resolveOutputReserve(contextWindow, input.maxOutputTokens)
+  const knownContextWindow = normalizePositiveInteger(input.contextWindow)
+  const contextWindow = knownContextWindow ?? NEXUM_FALLBACK_CONTEXT_WINDOW
+  const maxOutputTokens = normalizePositiveInteger(input.maxOutputTokens) ?? (knownContextWindow === undefined ? NEXUM_FALLBACK_MAX_OUTPUT_TOKENS : undefined)
+  const outputReserve = resolveOutputReserve(contextWindow, maxOutputTokens)
   const effectiveContext = contextWindow - outputReserve
-  return Math.min(effectiveContext, Math.max(DEFAULT_COMPACTION_THRESHOLD, Math.floor(effectiveContext * COMPACTION_INPUT_RATIO)))
+  return Math.min(effectiveContext, Math.max(MIN_COMPACTION_THRESHOLD, Math.floor(effectiveContext * COMPACTION_INPUT_RATIO)))
 }
 
 /**
  * 在发送前根据本地容量元数据计算安全的最大输出预算。
  */
 export function resolveNexumOutputTokenBudget(input: NexumOutputTokenBudgetOptions): number | undefined {
-  const contextWindow = normalizePositiveInteger(input.contextWindow)
+  const knownContextWindow = normalizePositiveInteger(input.contextWindow)
+  const contextWindow = knownContextWindow ?? NEXUM_FALLBACK_CONTEXT_WINDOW
   const globalLimit = normalizePositiveInteger(input.globalMaxOutputTokens) ?? NEXUM_GLOBAL_MAX_OUTPUT_TOKENS
-  if (contextWindow === undefined) {
-    const providerLimit = normalizePositiveInteger(input.maxOutputTokens)
-    return providerLimit === undefined ? globalLimit : Math.min(providerLimit, globalLimit)
-  }
   const inputTokens = normalizeNonNegativeInteger(input.inputTokens) ?? 0
   const safetyReserve = normalizeNonNegativeInteger(input.safetyReserve) ?? 0
   const remainingContext = contextWindow - inputTokens - safetyReserve
   if (remainingContext < 1) return undefined
-  const providerLimit = normalizePositiveInteger(input.maxOutputTokens) ?? remainingContext
+  const providerLimit = normalizePositiveInteger(input.maxOutputTokens) ?? (knownContextWindow === undefined ? NEXUM_FALLBACK_MAX_OUTPUT_TOKENS : remainingContext)
   return Math.min(providerLimit, remainingContext, globalLimit)
 }
 

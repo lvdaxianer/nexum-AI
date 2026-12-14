@@ -2763,6 +2763,8 @@ export {
 } from "./context-tokens.js"
 export { NexumQuestionError } from "./context.js"
 export {
+  NEXUM_FALLBACK_CONTEXT_WINDOW,
+  NEXUM_FALLBACK_MAX_OUTPUT_TOKENS,
   NEXUM_GLOBAL_MAX_OUTPUT_TOKENS,
   isPositiveInteger,
   validateNexumModelCapacity,

@@ -184,7 +184,7 @@ test("fails safely when context compaction cannot produce a summary", async () =
   expect(events).toEqual(["context.compaction.started", "context.compaction.failed", "session.failed", "run.usage", "run.settled"])
 })
 
-test("uses the complete local prompt estimate at the default threshold", async () => {
+test("uses the complete local prompt estimate at the unknown-capacity threshold", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-compaction-threshold-"))
   temporaryDirectories.push(directory)
   const sessions = createNexumSessionService()
@@ -197,7 +197,7 @@ test("uses the complete local prompt estimate at the default threshold", async (
   const model: ModelPort = {
     estimateContextTokens(input) {
       estimateInputs.push(input)
-      const inputTokens = input.text === "below" ? 7_999 : input.text === "disabled" ? 9_000 : 8_000
+      const inputTokens = input.text === "below" ? 143_359 : input.text === "disabled" ? 150_000 : 143_360
       return {
         inputTokens,
         source: "heuristic",
@@ -247,7 +247,7 @@ test("uses the complete local prompt estimate at the default threshold", async (
   expect(compactCalls).toBe(1)
   expect(started).toHaveLength(1)
   expect(started[0]?.data).toMatchObject({
-    estimatedTokens: 8_000,
+    estimatedTokens: 143_360,
     source: "heuristic",
     confidence: "conservative",
   })

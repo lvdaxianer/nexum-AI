@@ -6,6 +6,16 @@
 export const NEXUM_GLOBAL_MAX_OUTPUT_TOKENS = 128_000
 
 /**
+ * 缺少模型容量元数据时使用的上下文窗口兜底值。
+ */
+export const NEXUM_FALLBACK_CONTEXT_WINDOW = 256_000
+
+/**
+ * 缺少模型容量元数据时使用的最大输出兜底值（上下文窗口的 30%）。
+ */
+export const NEXUM_FALLBACK_MAX_OUTPUT_TOKENS = 76_800
+
+/**
  * 模型容量字段的协议中立输入。
  */
 export interface NexumModelCapacityInput {
