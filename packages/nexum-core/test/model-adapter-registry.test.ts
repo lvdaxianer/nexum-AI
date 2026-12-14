@@ -188,6 +188,22 @@ test("rejects unsupported modality and capability values", () => {
   ).toThrow(expect.objectContaining({ code: "invalid_preset" }))
 })
 
+test("rejects invalid context capacity metadata", () => {
+  const chat = protocol("chat-completions")
+  const protocolRegistry = createNexumModelProtocolRegistry({ protocols: [chat] })
+  const invalidContextWindow = { ...preset("official"), contextWindow: 0 }
+  const invalidOutputLimit = { ...preset("official"), maxOutputTokens: Number.POSITIVE_INFINITY }
+
+  expect(() => createNexumModelAdapterRegistry({
+    protocolRegistry,
+    adapters: [adapter("official", [chat.id], [invalidContextWindow])],
+  })).toThrow(expect.objectContaining({ code: "invalid_preset" }))
+  expect(() => createNexumModelAdapterRegistry({
+    protocolRegistry,
+    adapters: [adapter("official", [chat.id], [invalidOutputLimit])],
+  })).toThrow(expect.objectContaining({ code: "invalid_preset" }))
+})
+
 test("rejects sensitive field suffixes", () => {
   const chat = protocol("chat-completions")
   const protocolRegistry = createNexumModelProtocolRegistry({ protocols: [chat] })

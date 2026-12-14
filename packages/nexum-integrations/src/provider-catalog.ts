@@ -218,6 +218,8 @@ function createBuiltInProviders(
       inputModalities: preset.inputModalities,
       outputModalities: preset.outputModalities,
       capabilities: preset.capabilities,
+      ...(preset.contextWindow !== undefined ? { contextWindow: preset.contextWindow } : {}),
+      ...(preset.maxOutputTokens !== undefined ? { maxOutputTokens: preset.maxOutputTokens } : {}),
     })),
   }))
 }

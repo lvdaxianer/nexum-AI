@@ -49,6 +49,7 @@ with [Nexum composition examples](examples/README.md):
 | Handle tool authorization | [Permission](ui/permission.md) | pending requests, policies, and user decisions |
 | Handle Agent Questions | [Question](ui/question.md) | structured questions, answers, cancellation, and errors |
 | Use context and history | [Context / History](capabilities/context-and-history.md) | project context, compaction, messages, and recovery |
+| Configure context compaction | [Context compaction](capabilities/context-compaction.md) | model-aware thresholds, local estimation, adapter metadata, and UI state |
 | Use Skills | [Skills](capabilities/skills.md) | discovery, validation, registration, activation, and updates |
 | Extend Runtime with a Plugin | [Plugin integration](capabilities/plugin-integration.md) | Plugin activation, Hook subscriptions, Session context, and product-owned usage reporting |
 | Use MCP | [MCP](capabilities/mcp.md) | HTTP/stdio server lifecycle, tools, resources, prompts, and OAuth |

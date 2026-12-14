@@ -16,6 +16,9 @@ const PROMPT_PROTOCOL_OVERHEAD = 2
 const IMAGE_ATTACHMENT_TOKENS = 85
 const AUDIO_ATTACHMENT_TOKENS = 256
 const FILE_ATTACHMENT_TOKENS = 128
+const COMPACTION_OUTPUT_RESERVE_RATIO = 0.2
+const COMPACTION_INPUT_RATIO = 0.6
+const DEFAULT_COMPACTION_THRESHOLD = 3_000
 
 /** 本地上下文 token 估算来源。 */
 export type NexumContextTokenSource = "provider" | "protocol" | "heuristic"
@@ -45,6 +48,71 @@ export interface NexumContextTokenEstimate {
 
 /** 同步、本地且不触发网络请求的 ModelPrompt 估算器。 */
 export type NexumContextTokenEstimator = (input: ModelPrompt) => NexumContextTokenEstimate
+
+/** 动态上下文压缩阈值的本地策略输入。 */
+export interface NexumCompactionThresholdOptions {
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
+  readonly explicitThreshold?: number
+}
+
+/**
+ * 根据模型容量和输出预留计算上下文压缩阈值。
+ *
+ * @param input - 模型容量、输出上限和可选显式阈值
+ * @returns 自动压缩阈值；显式关闭时返回 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+export function resolveNexumCompactionThreshold(input: NexumCompactionThresholdOptions): number | undefined {
+  if (input.explicitThreshold !== undefined) return normalizeThreshold(input.explicitThreshold)
+  const contextWindow = normalizePositiveInteger(input.contextWindow)
+  if (contextWindow === undefined) return DEFAULT_COMPACTION_THRESHOLD
+  const outputReserve = resolveOutputReserve(contextWindow, input.maxOutputTokens)
+  const effectiveContext = contextWindow - outputReserve
+  return Math.min(effectiveContext, Math.max(DEFAULT_COMPACTION_THRESHOLD, Math.floor(effectiveContext * COMPACTION_INPUT_RATIO)))
+}
+
+/**
+ * 规范化显式压缩阈值。
+ *
+ * @param value - 显式阈值
+ * @returns 正整数阈值或关闭标记
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function normalizeThreshold(value: number): number | undefined {
+  if (!Number.isFinite(value) || value <= 0) return undefined
+  return Math.max(1, Math.floor(value))
+}
+
+/**
+ * 规范化模型容量字段。
+ *
+ * @param value - 待校验的容量
+ * @returns 正整数容量或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function normalizePositiveInteger(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return undefined
+  return Math.max(1, Math.floor(value))
+}
+
+/**
+ * 计算模型输出预留空间。
+ *
+ * @param contextWindow - 模型上下文窗口
+ * @param maxOutputTokens - 模型最大输出 token 数
+ * @returns 输出预留 token 数
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function resolveOutputReserve(contextWindow: number, maxOutputTokens: number | undefined): number {
+  const explicitReserve = normalizePositiveInteger(maxOutputTokens)
+  if (explicitReserve !== undefined && explicitReserve < contextWindow) return explicitReserve
+  return Math.max(1, Math.floor(contextWindow * COMPACTION_OUTPUT_RESERVE_RATIO))
+}
 
 /**
  * 使用 Core heuristic 同步估算完整 ModelPrompt。

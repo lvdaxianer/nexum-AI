@@ -516,6 +516,47 @@ test("captures model identity metadata and invalidates a snapshot after digest c
   await expect(snapshots.resolve(snapshot!)).resolves.toEqual({ available: false })
 })
 
+test("captures context limits from the selected adapter preset", async () => {
+  const modelConfig = createNexumModelConfigStore()
+  await modelConfig.update({
+    adapterID: "capacity-adapter",
+    presetID: "capacity-preset",
+    protocol: "capacity-protocol",
+    baseUrl: "https://model.example.com/v1",
+    model: "capacity-model",
+  })
+  const protocolRegistry = createNexumModelProtocolRegistry({ protocols: [{
+    id: "capacity-protocol",
+    createModelPort: () => ({ async *prompt() { yield { type: "completed" } } }),
+  }] })
+  const adapterRegistry = createNexumModelAdapterRegistry({
+    protocolRegistry,
+    adapters: [{
+      id: "capacity-adapter",
+      protocols: ["capacity-protocol"],
+      presets: [{
+        id: "capacity-preset",
+        adapterID: "capacity-adapter",
+        protocol: "capacity-protocol",
+        baseUrl: "https://model.example.com/v1",
+        model: "capacity-model",
+        modelType: "text-generation",
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        capabilities: ["text", "streaming"],
+        credentialRequired: false,
+        contextWindow: 16_000,
+        maxOutputTokens: 4_000,
+      }],
+      createModelPort: () => ({ async *prompt() { yield { type: "completed" } } }),
+    }],
+  })
+
+  const snapshot = await createNexumModelSnapshotPort(modelConfig, adapterRegistry).capture()
+
+  expect(snapshot).toMatchObject({ contextWindow: 16_000, maxOutputTokens: 4_000 })
+})
+
 test("routes the configured coding loop through its registered protocol", async () => {
   const modelConfig = createNexumModelConfigStore()
   await modelConfig.update({ baseUrl: "https://protocol.example.com", model: "protocol-model", protocol: "test-protocol" })

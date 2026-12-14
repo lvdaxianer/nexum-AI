@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { createNexumModelConfigStore } from "../../nexum-persistence/src/model-config.ts"
 import { createNexumOfficialProviderCatalog, createNexumProtocolProviderCatalog, createOpenAICompatibleProviderCatalog } from "../src/provider-catalog.ts"
+import type { NexumModelProviderProfile } from "../src/model-adapters/provider-profiles.ts"
 
 test("lists a safe configured OpenAI-compatible model catalog", async () => {
   const config = createNexumModelConfigStore()
@@ -72,6 +73,34 @@ test("publishes official presets before credentials are configured", async () =>
   expect(models.every((model) => model.presetSource === "built-in")).toBe(true)
   expect(new Set(models.map((model) => model.presetID)).size).toBe(50)
   expect(models.every((model) => !("baseUrl" in model))).toBe(true)
+})
+
+test("publishes verified preset capacity metadata in the model catalog", async () => {
+  const profile: NexumModelProviderProfile = {
+    providerID: "capacity-provider",
+    displayName: "Capacity Provider",
+    adapterID: "capacity-adapter",
+    protocol: "chat-completions",
+    baseUrl: "https://model.example.com/v1",
+    credentialHeader: "authorization",
+    presets: [{
+      id: "capacity-preset",
+      adapterID: "capacity-adapter",
+      protocol: "chat-completions",
+      baseUrl: "https://model.example.com/v1",
+      model: "capacity-model",
+      modelType: "text-generation",
+      inputModalities: ["text"],
+      outputModalities: ["text"],
+      capabilities: ["text", "streaming"],
+      credentialRequired: true,
+      contextWindow: 16_000,
+      maxOutputTokens: 4_000,
+    }],
+  }
+  const catalog = await createNexumOfficialProviderCatalog({ config: createNexumModelConfigStore(), profiles: [profile] }).list()
+
+  expect(catalog.providers[0]?.models[0]).toMatchObject({ contextWindow: 16_000, maxOutputTokens: 4_000 })
 })
 
 test("keeps the built-in preset and marks a matching user configuration as overridden", async () => {

@@ -19,7 +19,7 @@ import type {
 } from "./context.js"
 import { redactNexumSensitiveValue } from "./permission.js"
 import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
-import { resolveNexumContextTokenEstimator } from "./context-tokens.js"
+import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 export {
   type NexumSkillPackage,
@@ -230,6 +230,8 @@ export interface ModelChunk {
 export interface ModelPort {
   readonly prompt: (input: ModelPrompt) => AsyncIterable<ModelChunk>
   readonly estimateContextTokens?: NexumContextTokenEstimator
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
 }
 
 /**
@@ -2315,7 +2317,7 @@ async function compactMessagesIfNeeded(
   force = false,
 ): Promise<{ messages: ModelMessage[]; compacted: boolean }> {
   const compaction = options.contextCompaction
-  const threshold = normalizeCompactionThreshold(options.compactionThreshold)
+  const threshold = normalizeCompactionThreshold(options, prompt.modelSnapshot)
   if (!compaction || (!force && threshold === undefined)) return { messages: [...(prompt.messages ?? [])], compacted: false }
   // 产品上下文是每次模型调用临时注入的公共上下文，不应改变压缩阈值或被摘要持久化。
   const messages = prompt.messages ?? []
@@ -2337,10 +2339,20 @@ async function compactMessagesIfNeeded(
   return { messages: compacted, compacted: true }
 }
 
-function normalizeCompactionThreshold(value: number | undefined): number | undefined {
-  if (value === undefined) return 3_000
-  if (!Number.isFinite(value) || value <= 0) return undefined
-  return Math.max(1, Math.floor(value))
+/**
+ * 解析本次 Coding Loop 使用的压缩阈值。
+ *
+ * @param options - Coding Loop 选项和模型容量元数据
+ * @returns 自动压缩阈值或关闭标记
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-14
+ */
+function normalizeCompactionThreshold(options: NexumCodingLoopOptions, modelSnapshot?: NexumModelSnapshot): number | undefined {
+  return resolveNexumCompactionThreshold({
+    contextWindow: options.model.contextWindow ?? modelSnapshot?.contextWindow,
+    maxOutputTokens: options.model.maxOutputTokens ?? modelSnapshot?.maxOutputTokens,
+    explicitThreshold: options.compactionThreshold,
+  })
 }
 
 /** 执行摘要并把失败转换为可观察的压缩失败事件。 */
@@ -2718,7 +2730,9 @@ export type {
 } from "./context.js"
 export {
   estimateNexumContextTokens,
+  resolveNexumCompactionThreshold,
   resolveNexumContextTokenEstimator,
+  type NexumCompactionThresholdOptions,
   type NexumContextTokenBreakdown,
   type NexumContextTokenConfidence,
   type NexumContextTokenEstimate,
