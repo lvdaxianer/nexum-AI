@@ -22,7 +22,7 @@ export function limitNexumToolResults(
   const limited = [...messages]
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
-    if (message.role !== "tool") continue
+    if (!message || message.role !== "tool") continue
     const resultTokens = remainingTokens === undefined
       ? perResultTokens
       : Math.min(perResultTokens ?? remainingTokens, remainingTokens)
