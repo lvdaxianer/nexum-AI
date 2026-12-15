@@ -1,6 +1,6 @@
 /** Nexum 支持的语言 locale 与 Session 级 Prompt Profile。 */
 
-import { loadNexumPromptResource, loadNexumPromptResourceSync } from "./prompt-resources.js"
+import { loadNexumPromptResource } from "./prompt-resources.js"
 
 export const NEXUM_DEFAULT_LOCALE = "zh-CN" as const
 
@@ -12,6 +12,11 @@ const LANGUAGE_PROMPT_RESOURCES = {
   "zh-CN": new URL("./prompts/language-zh-CN.txt", import.meta.url),
   "en-US": new URL("./prompts/language-en-US.txt", import.meta.url),
   "ja-JP": new URL("./prompts/language-ja-JP.txt", import.meta.url),
+} as const
+const LANGUAGE_PROMPT_TEXTS = {
+  "zh-CN": await loadNexumPromptResource(LANGUAGE_PROMPT_RESOURCES["zh-CN"], LANGUAGE_PROMPT_FALLBACK),
+  "en-US": await loadNexumPromptResource(LANGUAGE_PROMPT_RESOURCES["en-US"], LANGUAGE_PROMPT_FALLBACK),
+  "ja-JP": await loadNexumPromptResource(LANGUAGE_PROMPT_RESOURCES["ja-JP"], LANGUAGE_PROMPT_FALLBACK),
 } as const
 
 export type NexumLocale = (typeof NEXUM_SUPPORTED_LOCALES)[number]
@@ -84,7 +89,7 @@ export function createNexumPromptProfile(locale: NexumLocale = NEXUM_DEFAULT_LOC
     displayName: languageName(normalized),
     outputLanguage: languageName(normalized),
     reasoningLanguage: languageName(normalized),
-    systemPrompt: loadNexumPromptResourceSync(LANGUAGE_PROMPT_RESOURCES[normalized], LANGUAGE_PROMPT_FALLBACK),
+    systemPrompt: LANGUAGE_PROMPT_TEXTS[normalized],
   }
 }
 

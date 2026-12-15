@@ -1,12 +1,14 @@
 // Nexum 的通用产品上下文。
-import { loadNexumPromptResource, loadNexumPromptResourceSync } from "./prompt-resources.js"
+import { loadNexumPromptResource } from "./prompt-resources.js"
 
 export const NEXUM_PRODUCT_CONTEXT_SOURCE_ID = "runtime:product-context"
 const productContextResource = new URL("./prompts/product-context.txt", import.meta.url)
 const PRODUCT_CONTEXT_FALLBACK = "Nexum product context unavailable."
 
+const loadedProductContext = await loadNexumPromptResource(productContextResource, PRODUCT_CONTEXT_FALLBACK)
+
 /** 保留同步公共导出，内容来源于独立产品上下文资源。 */
-export const NEXUM_PRODUCT_CONTEXT = loadNexumPromptResourceSync(productContextResource, PRODUCT_CONTEXT_FALLBACK)
+export const NEXUM_PRODUCT_CONTEXT = loadedProductContext
 
 /**
  * 按需读取当前产品上下文。

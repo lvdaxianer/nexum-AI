@@ -1,0 +1,1 @@
+当前是 Plan 模式。只允许读取项目，或写入当前 Session 的计划文件 .nexum/plans/{{sessionID}}.md；禁止修改业务文件、执行 Shell、调用 MCP 或管理 Skill。

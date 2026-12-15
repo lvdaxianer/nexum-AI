@@ -414,9 +414,10 @@ test("limits Plan mode tools and injects the current plan path", async () => {
   }).run({ sessionID: session.sessionID, text: "制定实现计划" })
 
   expect(prompts[0]?.tools?.map((tool) => tool.name)).toEqual(["read", "write", "edit", "skill_registry"])
+  const agentModeTemplate = await Bun.file(new URL("../src/prompts/agent-mode-plan.txt", import.meta.url)).text()
   expect(prompts[0]?.messages).toContainEqual({
     role: "system",
-    content: `当前是 Plan 模式。只允许读取项目，或写入当前 Session 的计划文件 .nexum/plans/${session.sessionID}.md；禁止修改业务文件、执行 Shell、调用 MCP 或管理 Skill。`,
+    content: agentModeTemplate.trim().replace("{{sessionID}}", session.sessionID),
     sourceID: "runtime:agent-mode",
   })
 })
@@ -1332,6 +1333,8 @@ test("uses a configured step limit to request a tool-free graceful summary", asy
 
   expect(result.status).toBe("completed")
   expect(prompts[1]?.tools).toEqual([])
+  const maxStepsPrompt = await Bun.file(new URL("../src/prompts/max-steps.txt", import.meta.url)).text()
+  expect(prompts[1]?.text).toBe(maxStepsPrompt.trim())
   expect(prompts[1]?.messages?.at(-1)).toMatchObject({ role: "user" })
 })
 
@@ -1545,5 +1548,6 @@ test("continues a model response truncated by the output limit", async () => {
   expect(result.status).toBe("completed")
   expect(prompts).toHaveLength(2)
   expect(prompts[1]?.messages).toContainEqual({ role: "assistant", content: "回答前半" })
-  expect(prompts[1]?.messages?.at(-1)).toMatchObject({ role: "user" })
+  const continuationPrompt = await Bun.file(new URL("../src/prompts/output-continuation.txt", import.meta.url)).text()
+  expect(prompts[1]?.messages?.at(-1)).toEqual({ role: "user", content: continuationPrompt.trim() })
 })
