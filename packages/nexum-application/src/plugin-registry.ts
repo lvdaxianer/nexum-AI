@@ -16,16 +16,29 @@ import {
   type NexumPluginSummary,
 } from "@nexum/core"
 
-/** Application Plugin 来源扫描后的候选。 */
+/**
+ * Application Plugin 来源扫描后的候选。
+ */
 export interface NexumPluginSourceCandidate {
   readonly address: string
   readonly entryPath: string
   readonly manifest: NexumPluginManifest
+  readonly loader?: () => Promise<unknown>
 }
 
-/** Application Plugin 来源端口。 */
+/**
+ * Application Plugin 来源端口。
+ */
 export interface NexumPluginSource {
   readonly discover: () => Promise<readonly NexumPluginSourceCandidate[]>
+}
+
+/**
+ * 不依赖文件系统的内置 Plugin 定义。
+ */
+export interface NexumInProcessPluginDefinition {
+  readonly manifest: NexumPluginManifest
+  readonly load: () => Promise<unknown>
 }
 
 /** 可被激活端口继续加载的 Plugin 包。 */
@@ -69,6 +82,7 @@ export class NexumPluginLoaderError extends Error {
 export interface NexumPluginRegistryOptions {
   readonly roots?: readonly string[]
   readonly source?: NexumPluginSource
+  readonly sources?: readonly NexumPluginSource[]
 }
 
 interface PluginRecord extends NexumPluginSourceCandidate {
@@ -90,7 +104,7 @@ const pluginManifestFile = "plugin.json"
  * @date 2026-11-25
  */
 export function createNexumPluginRegistry(options: NexumPluginRegistryOptions): NexumApplicationPluginRegistry {
-  const source = options.source ?? createLocalPluginSource(options.roots ?? [])
+  const sources = options.sources ?? [options.source ?? createLocalPluginSource(options.roots ?? [])]
   let plugins = new Map<string, PluginRecord>()
   let discovered: Promise<void> | undefined
 
@@ -117,8 +131,25 @@ export function createNexumPluginRegistry(options: NexumPluginRegistryOptions): 
   }
 
   async function discoverPlugins(): Promise<void> {
-    const candidates = await source.discover()
+    const candidates = (await Promise.all(sources.map((source) => source.discover()))).flat()
     plugins = groupCandidates(candidates)
+  }
+}
+
+/**
+ * 创建供官方内置 Plugin 使用的进程内来源。
+ */
+export function createNexumInProcessPluginSource(
+  plugins: readonly NexumInProcessPluginDefinition[],
+): NexumPluginSource {
+  const definitions = [...plugins]
+  return {
+    discover: async () => definitions.map((plugin) => ({
+      address: `in-process:${plugin.manifest.id}`,
+      entryPath: `in-process:${plugin.manifest.id}`,
+      manifest: plugin.manifest,
+      loader: plugin.load,
+    })),
   }
 }
 
@@ -200,7 +231,8 @@ function loadPlugin(plugin: PluginRecord): Promise<unknown> {
       new NexumPluginLoaderError("plugin_not_ready", `Plugin 不可加载: ${plugin.manifest.id}`, plugin.manifest.id),
     )
   }
-  plugin.loaded = import(pathToFileURL(plugin.entryPath).href).catch(() => {
+  const load = plugin.loader ?? (() => import(pathToFileURL(plugin.entryPath).href))
+  plugin.loaded = Promise.resolve().then(load).catch(() => {
     plugin.status = "failed"
     plugin.diagnostics = ["plugin entry load failed"]
     throw new NexumPluginLoaderError(

@@ -1,0 +1,215 @@
+import { expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import type { NexumPluginModelInput } from "@nexum/application"
+import {
+  createEmbeddedRuntime,
+  createNexumPluginRegistry,
+  createNexumPluginRuntime,
+} from "@nexum/application"
+import type { ModelPort } from "@nexum/core"
+import {
+  formatRequirementOrchestrationPrompt,
+  parseRequirementOrchestrationResponse,
+  parseRequirementOrchestrationResult,
+} from "../src/requirement-orchestration/schema.ts"
+import {
+  createRequirementOrchestrationPluginSource,
+  requirementOrchestrationPlugin,
+} from "../src/requirement-orchestration/index.ts"
+
+const result = {
+  version: "1" as const,
+  shouldDecompose: true,
+  complexity: "high" as const,
+  summary: "实现一个跨模块的复杂系统",
+  goals: ["完成可运行系统"],
+  constraints: ["不破坏现有模块边界"],
+  assumptions: ["已有基础运行时"],
+  deliverables: ["代码", "测试"],
+  tasks: [{
+    id: "task-1",
+    title: "设计核心模块",
+    description: "确定模块边界和接口",
+    dependsOn: [],
+    parallelizable: false,
+    inputs: ["需求"],
+    outputs: ["设计方案"],
+    acceptanceCriteria: ["接口可被测试"],
+    priority: "high" as const,
+  }],
+  risks: ["需求可能继续变化"],
+  missingInformation: [],
+  executionPrompt: "请先完成核心模块设计，再实现代码和测试。",
+}
+
+test("validates a complete requirement orchestration result", () => {
+  expect(parseRequirementOrchestrationResult(result)).toEqual(result)
+})
+
+test("rejects invalid task dependencies", () => {
+  expect(() => parseRequirementOrchestrationResult({
+    ...result,
+    tasks: [{ ...result.tasks[0], dependsOn: ["missing-task"] }],
+  })).toThrow("任务依赖不存在")
+})
+
+test("rejects cyclic task dependencies", () => {
+  expect(() => parseRequirementOrchestrationResult({
+    ...result,
+    tasks: [
+      { ...result.tasks[0], dependsOn: ["task-2"] },
+      { ...result.tasks[0], id: "task-2", dependsOn: ["task-1"] },
+    ],
+  })).toThrow("任务依赖形成循环")
+})
+
+test("parses fenced JSON returned by the orchestration model", () => {
+  const response = ["```json", JSON.stringify(result), "```"].join("\n")
+  expect(parseRequirementOrchestrationResponse(response)).toEqual(result)
+})
+
+test("formats only actionable orchestration context for the main model", () => {
+  const prompt = formatRequirementOrchestrationPrompt(result)
+
+  expect(prompt).toContain("任务复杂度：高")
+  expect(prompt).toContain("分析假设")
+  expect(prompt).toContain("task-1")
+  expect(prompt).toContain("验收：接口可被测试")
+  expect(prompt).toContain("请先完成核心模块设计")
+  expect(prompt).not.toContain("undefined")
+})
+
+test("analyzes the prompt and returns a non-persistent runtime message", async () => {
+  const calls: Array<{ purpose: string; messages: readonly { role: string; content?: string }[] }> = []
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: {
+      model: {
+        async complete(input: NexumPluginModelInput) {
+          calls.push(input)
+          return { text: JSON.stringify(result) }
+        },
+      },
+    },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+  const output = await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "实现一个跨模块的复杂系统",
+    messages: [{ role: "user", content: "实现一个跨模块的复杂系统" }],
+  }) as { runtimeMessages: readonly { role: string; sourceID?: string; content?: string }[] }
+
+  expect(calls[0]?.purpose).toBe("requirement-orchestration")
+  expect(calls[0]?.messages).toHaveLength(2)
+  expect(output.runtimeMessages[0]?.sourceID).toBe("runtime:plugin:requirement-orchestration")
+  expect(output.runtimeMessages[0]?.content).toContain("task-1")
+})
+
+test("does not inject context for a simple requirement", async () => {
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: { complete: async () => ({ text: JSON.stringify({ ...result, shouldDecompose: false }) }) } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await expect(mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "查看一个文件",
+  })).resolves.toBeUndefined()
+})
+
+test("rejects invalid output so the host can isolate the hook", async () => {
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: { complete: async () => ({ text: "不是 JSON" }) } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await expect(mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "简单任务",
+  })).rejects.toThrow("需求编排模型返回的 JSON 无效")
+})
+
+test("fails open through the host runtime when orchestration output is invalid", async () => {
+  const runtime = createNexumPluginRuntime({
+    registry: createNexumPluginRegistry({ source: createRequirementOrchestrationPluginSource() }),
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    model: async () => ({ complete: async () => ({ text: "不是 JSON" }) }),
+  })
+
+  await expect(runtime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "一个复杂需求",
+  })).resolves.toEqual({})
+  await expect(runtime.listDiagnostics()).resolves.toMatchObject([
+    { code: "plugin_loop_hook_failed", pluginID: "requirement-orchestration", sessionID: "session-1" },
+  ])
+})
+
+test("loads the orchestration plugin through the in-process registry", async () => {
+  const registry = createNexumPluginRegistry({
+    source: createRequirementOrchestrationPluginSource(),
+  })
+  const runtime = createNexumPluginRuntime({
+    registry,
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    model: async () => ({
+      complete: async (input: NexumPluginModelInput) => ({
+        text: JSON.stringify({ ...result, summary: input.messages[1]?.content ?? result.summary }),
+      }),
+    }),
+  })
+
+  await expect(runtime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "实现一个复杂系统",
+  })).resolves.toMatchObject({ runtimeMessages: [{ sourceID: "runtime:plugin:requirement-orchestration" }] })
+})
+
+test("injects orchestration context into the main Coding Loop without persisting it", async () => {
+  const directory = await mkdtemp(`${tmpdir()}/nexum-requirement-orchestration-`)
+  const registry = createNexumPluginRegistry({
+    source: createRequirementOrchestrationPluginSource(),
+  })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      if (input.sessionID.startsWith("plugin:")) yield { type: "text", content: JSON.stringify(result) }
+      yield { type: "completed" }
+    },
+  }
+  const runtime = createEmbeddedRuntime({
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    model,
+  })
+  const session = await runtime.sessions.create({ directory })
+
+  await runtime.prompt({ sessionID: session.sessionID, text: "实现一个复杂系统" })
+
+  expect(prompts).toHaveLength(2)
+  expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({ sourceID: "runtime:plugin:requirement-orchestration" }))
+  expect(await runtime.messageStore.load(session.sessionID)).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:plugin:requirement-orchestration" }))
+  await runtime.close()
+  await rm(directory, { recursive: true, force: true })
+})

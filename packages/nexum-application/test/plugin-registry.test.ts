@@ -2,7 +2,8 @@ import { afterEach, expect, test } from "bun:test"
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { createNexumPluginRegistry } from "../src/index.ts"
+import { createNexumInProcessPluginSource, createNexumPluginRegistry } from "../src/index.ts"
+import type { NexumPluginManifest } from "@nexum/core"
 
 const directories: string[] = []
 
@@ -43,6 +44,31 @@ test("records a stable failure when lazy loading the entry module fails", async 
   await expect(registry.list()).resolves.toMatchObject([
     { id: "crm", status: "failed", diagnostics: ["plugin entry load failed"] },
   ])
+})
+
+test("discovers and lazily loads an in-process plugin module", async () => {
+  let loads = 0
+  const manifest: NexumPluginManifest = {
+    id: "requirement-orchestration",
+    version: "1.0.0",
+    description: "需求编排",
+    routing: { intents: [], examples: [], keywords: [] },
+    exports: [{ id: "requirement-orchestration.loop", kind: "loop-hook", description: "需求编排 Loop Hook" }],
+    permissions: [],
+  }
+  const source = createNexumInProcessPluginSource([{
+    manifest,
+    load: async () => {
+      loads += 1
+      return { default: { async mount() { return { capabilities: [], async unmount() {} } } } }
+    },
+  }])
+  const registry = createNexumPluginRegistry({ source })
+
+  await expect(registry.list()).resolves.toMatchObject([{ id: "requirement-orchestration", status: "registered" }])
+  expect(loads).toBe(0)
+  await expect((await registry.get("requirement-orchestration"))?.load()).resolves.toMatchObject({ default: { mount: expect.any(Function) } })
+  expect(loads).toBe(1)
 })
 
 async function createPluginFixture(id: string, entry: string): Promise<{ parent: string; marker: string }> {

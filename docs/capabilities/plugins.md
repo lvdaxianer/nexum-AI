@@ -165,6 +165,7 @@ canonical history；`modelPrompt` 和 `toolRequest` 是当前边界的受控补�
 
 ## 8. 相关入口
 
+- [需求编排 Plugin](requirement-orchestration.md)
 - [Plugin Runtime OpenSpec](../../openspec/changes/plugin-runtime/)
 - [Plugin Application Fixture](../../packages/nexum-application/test/crm-plugin.test.ts)
 - [Plugin Server API 测试](../../packages/nexum-server/test/plugin-api.test.ts)

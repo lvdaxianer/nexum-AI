@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@nexum/builtin-plugins",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./requirement-orchestration": "./src/requirement-orchestration/index.ts",
+    "./requirement-orchestration/schema": "./src/requirement-orchestration/schema.ts",
+    "./requirement-orchestration/types": "./src/requirement-orchestration/types.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc6 --noEmit",
+    "typecheck:tsc": "tsc6 --noEmit"
+  },
+  "dependencies": {
+    "@nexum/application": "workspace:*",
+    "@nexum/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@tsconfig/bun": "catalog:",
+    "@types/bun": "catalog:"
+  }
+}

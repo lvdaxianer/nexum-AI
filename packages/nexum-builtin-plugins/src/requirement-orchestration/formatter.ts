@@ -1,0 +1,75 @@
+import type { RequirementOrchestrationResult } from "./types.ts"
+
+/**
+ * 将结构化需求编排结果格式化为主模型可消费的运行时提示词。
+ *
+ * @param result - 已完成校验的需求编排结果
+ * @returns 可注入 Coding Loop 的提示词
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+export function formatRequirementOrchestrationPrompt(result: RequirementOrchestrationResult): string {
+  return [
+    "当前任务经过需求编排分析：",
+    `任务复杂度：${formatComplexity(result.complexity)}`,
+    `任务摘要：${result.summary}`,
+    formatSection("核心目标", result.goals),
+    formatSection("任务约束", result.constraints),
+    formatSection("分析假设", result.assumptions),
+    formatSection("交付物", result.deliverables),
+    formatTasks(result),
+    formatSection("风险", result.risks),
+    formatSection("待确认信息", result.missingInformation),
+    `执行建议：${result.executionPrompt}`,
+    "请根据以上分析决定下一步执行方式；需求简单时直接完成，需求复杂时自行选择合适的执行策略。",
+  ].filter((line) => line.length > 0).join("\n")
+}
+
+/**
+ * 将复杂度枚举转换成中文。
+ *
+ * @param complexity - 需求复杂度
+ * @returns 复杂度的中文展示值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function formatComplexity(complexity: RequirementOrchestrationResult["complexity"]): string {
+  return { low: "低", medium: "中", high: "高" }[complexity]
+}
+
+/**
+ * 格式化非空列表区块。
+ *
+ * @param title - 区块标题
+ * @param items - 区块条目
+ * @returns 格式化后的区块，空列表返回空字符串
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function formatSection(title: string, items: readonly string[]): string {
+  if (items.length === 0) return ""
+  return `${title}：\n${items.map((item) => `- ${item}`).join("\n")}`
+}
+
+/**
+ * 格式化任务和任务依赖。
+ *
+ * @param result - 已完成校验的需求编排结果
+ * @returns 任务清单文本
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+function formatTasks(result: RequirementOrchestrationResult): string {
+  if (result.tasks.length === 0) return ""
+  return [
+    "建议任务：",
+    ...result.tasks.map((task) => {
+      const dependencies = task.dependsOn.length > 0 ? `；依赖：${task.dependsOn.join(", ")}` : ""
+      const parallel = task.parallelizable ? "；可并行" : "；需按依赖执行"
+      const inputs = task.inputs.length > 0 ? `；输入：${task.inputs.join("、")}` : ""
+      const outputs = task.outputs.length > 0 ? `；输出：${task.outputs.join("、")}` : ""
+      const acceptance = task.acceptanceCriteria.length > 0 ? `；验收：${task.acceptanceCriteria.join("、")}` : ""
+      return `${task.id}：${task.title} - ${task.description}；优先级：${task.priority}${dependencies}${parallel}${inputs}${outputs}${acceptance}`
+    }),
+  ].join("\n")
+}

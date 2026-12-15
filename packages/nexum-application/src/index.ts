@@ -135,10 +135,16 @@ export type { NexumQuestionPortOptions } from "./context.ts"
 export type { NexumSandboxOptions } from "@nexum/integrations"
 export { createNexumSkillRegistry } from "./skill-registry.ts"
 export type { NexumSkillRegistryOptions } from "./skill-registry.ts"
-export { createLocalPluginSource, createNexumPluginRegistry, NexumPluginLoaderError } from "./plugin-registry.ts"
+export {
+  createLocalPluginSource,
+  createNexumInProcessPluginSource,
+  createNexumPluginRegistry,
+  NexumPluginLoaderError,
+} from "./plugin-registry.ts"
 export type {
   NexumApplicationPluginPackage,
   NexumApplicationPluginRegistry,
+  NexumInProcessPluginDefinition,
   NexumPluginLoaderErrorCode,
   NexumPluginRegistryOptions,
   NexumPluginSource,
