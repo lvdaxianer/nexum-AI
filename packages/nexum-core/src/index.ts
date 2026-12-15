@@ -77,7 +77,7 @@ import { normalizeNexumToolRequest } from "./tools.js"
 import { NexumSkillInvocationError } from "./skill-invocation.js"
 import type { NexumSkillActivationTools, NexumSkillInvocationPort, NexumSkillReference } from "./skill-invocation.js"
 import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
-import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
+import { loadNexumProductContext, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 export {
   NEXUM_DEFAULT_ROLE_PROMPT,
   NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK,
@@ -87,10 +87,15 @@ export {
   type NexumRolePromptSource,
   type NexumRolePromptStore,
 } from "./role-prompt.js"
-export { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
+export {
+  loadNexumProductContext,
+  NEXUM_PRODUCT_CONTEXT,
+  NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
+} from "./product-context.js"
 export {
   NEXUM_PROMPT_RESOURCE_FALLBACK,
   loadNexumPromptResource,
+  loadNexumPromptResourceSync,
   renderNexumPromptTemplate,
 } from "./prompt-resources.js"
 export type {
@@ -134,6 +139,7 @@ export {
   NexumLocaleError,
   createNexumPromptProfile,
   createNexumLocaleStore,
+  loadNexumLanguagePrompt,
   requireNexumLocale,
   type NexumLocale,
   type NexumLocaleErrorCode,
@@ -1206,7 +1212,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     const injectTemporaryContext = async (history: readonly ModelMessage[]): Promise<ModelMessage[]> => {
       const productSystemMessages = [{
         role: "system" as const,
-        content: NEXUM_PRODUCT_CONTEXT,
+        content: await loadNexumProductContext(),
         sourceID: NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
       }]
       const rolePrompt = options.rolePrompt ? await options.rolePrompt.get() : undefined

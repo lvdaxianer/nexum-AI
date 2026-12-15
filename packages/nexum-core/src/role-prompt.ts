@@ -1,6 +1,6 @@
 /** Nexum 默认角色提示词的持久化端口。 */
 
-import { loadNexumPromptResource } from "./prompt-resources.js"
+import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource } from "./prompt-resources.js"
 
 export type NexumRolePromptSource = "default" | "custom"
 
@@ -26,12 +26,12 @@ export class NexumRolePromptError extends Error {
 }
 
 export const NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK =
-  "你是 Nexum Agent。请理解任务并回答；需要解释时保持清晰、简洁。遵守系统和用户指令，不编造执行结果。"
+  NEXUM_PROMPT_RESOURCE_FALLBACK
 
 /** 保留旧导出，作为无法读取外部提示词时的兼容兜底。 */
 export const NEXUM_DEFAULT_ROLE_PROMPT = NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK
 
-const defaultRolePromptResource = new URL("./default-role-prompt.txt", import.meta.url)
+const defaultRolePromptResource = new URL("./prompts/default-role.txt", import.meta.url)
 
 /**
  * 读取打包的通用 Agent 默认提示词。

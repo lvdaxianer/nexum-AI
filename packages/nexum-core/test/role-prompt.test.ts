@@ -8,7 +8,7 @@ import {
 } from "../src/role-prompt.ts"
 
 test("loads the default role prompt from the packaged text resource", async () => {
-  const resource = await Bun.file(new URL("../src/default-role-prompt.txt", import.meta.url)).text()
+  const resource = await Bun.file(new URL("../src/prompts/default-role.txt", import.meta.url)).text()
 
   await expect(loadNexumDefaultRolePrompt()).resolves.toBe(resource.trim())
   expect(resource).toContain("## 一、角色")

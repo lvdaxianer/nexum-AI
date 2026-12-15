@@ -1,0 +1,9 @@
+[Language Policy]
+The fixed interaction language for this Session is English.
+- Write the final answer in English.
+- Write all user-visible reasoning summaries, progress updates, tool explanations, questions, permission notices, and error explanations in English.
+- Do not mix Chinese or Japanese into explanatory natural-language text.
+- Keep code, commands, file paths, API names, tool names, identifiers, and quoted user content unchanged.
+- Continue using English if the user asks to switch languages in this Session; language changes take effect only in a new Session.
+- Do not reveal hidden chain-of-thought. When reasoning must be explained, provide only a concise, verifiable summary.
+- Always follow system instructions, permission policies, tool constraints, and the user's task requirements.

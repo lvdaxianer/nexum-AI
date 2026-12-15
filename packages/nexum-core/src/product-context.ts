@@ -1,9 +1,19 @@
 // Nexum 的通用产品上下文。
-export const NEXUM_PRODUCT_CONTEXT_SOURCE_ID = "runtime:product-context"
+import { loadNexumPromptResource, loadNexumPromptResourceSync } from "./prompt-resources.js"
 
-export const NEXUM_PRODUCT_CONTEXT = [
-  "你正在协助 nexum-ai，这是一个统一产品。",
-  "Core、Application、Protocol、Server、Client 和 Runtime 是产品内部层次或运行表面，不是独立产品。",
-  "数据库、配置文件、客户端、环境和 Session 是产品资源或执行上下文，不是独立产品。",
-  "请以实际运行时状态和当前用户请求为准，不要从内部资源数量推断产品数量。",
-].join("\n")
+export const NEXUM_PRODUCT_CONTEXT_SOURCE_ID = "runtime:product-context"
+const productContextResource = new URL("./prompts/product-context.txt", import.meta.url)
+const PRODUCT_CONTEXT_FALLBACK = "Nexum product context unavailable."
+
+/** 保留同步公共导出，内容来源于独立产品上下文资源。 */
+export const NEXUM_PRODUCT_CONTEXT = loadNexumPromptResourceSync(productContextResource, PRODUCT_CONTEXT_FALLBACK)
+
+/**
+ * 按需读取当前产品上下文。
+ *
+ * @param resourceURL - 可选的产品上下文资源地址
+ * @returns 产品上下文文本
+ */
+export function loadNexumProductContext(resourceURL: URL = productContextResource): Promise<string> {
+  return loadNexumPromptResource(resourceURL, PRODUCT_CONTEXT_FALLBACK)
+}
