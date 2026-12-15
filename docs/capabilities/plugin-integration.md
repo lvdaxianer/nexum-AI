@@ -1,5 +1,10 @@
 # Plugin Integration Guide
 
+For a complete custom Plugin tutorial, including Node/TypeScript, Java service
+bridges, and frontend control-plane integration, see
+[`plugin-custom-development.md`](plugin-custom-development.md). This document
+focuses on the runtime contracts for Hooks and Loop Hooks.
+
 This guide is for products that want to add their own Plugin or consume
 Runtime events through a Plugin Hook. It explains the smallest integration
 boundary. Nexum provides the lifecycle, Session scope, event envelope, and

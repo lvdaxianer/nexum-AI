@@ -3,10 +3,15 @@
 状态：现状基线
 最后核对：2026-12-06
 
-如果你是第一次接入 Plugin 或 Hook，请先阅读[Plugin 接入指南](plugin-integration.md)。
+如果你是第一次接入 Plugin 或 Hook，请先阅读[Plugin 接入指南](plugin-integration.md)；
+如果要开发自己的 Plugin，请阅读[自定义 Plugin 开发指南](plugin-custom-development.md)。
 本页保留完整的能力、控制面和协议参考。
 
 Plugin 是与独立 Skill 平级的顶层扩展包。它可以在一个包里组合 Skill、Function、Workflow、Hook 和 Loop Hook，但用户只通过顶层 `@<plugin-id>` 激活整个包；内部能力不注册为独立的 `@` 目标。Hook 遵循 `nexum.plugin-hook.v1`，用于产品自定义扩展；Loop Hook 用于宿主 Coding Loop 的受控运行时扩展；Nexum 不实现 token 统计、计费或固定业务维度。
+
+Plugin 可以由业务方通过本地 Manifest 自定义，也可以由 Nexum 作为官方内置能力发布。
+当前需求编排 Plugin 属于后者，位于 `@nexum/builtin-plugins/requirement-orchestration`，
+与业务方自定义 Plugin 的发现和版本管理路径不同。
 
 ## 1. 最小 CRM Plugin
 
@@ -165,6 +170,7 @@ canonical history；`modelPrompt` 和 `toolRequest` 是当前边界的受控补�
 
 ## 8. 相关入口
 
+- [自定义 Plugin 开发指南](plugin-custom-development.md)
 - [需求编排 Plugin](requirement-orchestration.md)
 - [Plugin Runtime OpenSpec](../../openspec/changes/plugin-runtime/)
 - [Plugin Application Fixture](../../packages/nexum-application/test/crm-plugin.test.ts)
