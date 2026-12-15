@@ -8,6 +8,21 @@
 
 **Tech Stack:** Bun test、TypeScript、Nexum Core `ModelPort`/`NexumModelError`、Chat Completions SSE、现有 `ContextCompactionPort`。
 
+## 执行状态（2026-12-15）
+
+已完成：
+
+- 适配器传输诊断：fetch/SSE 阶段、异常类型、请求字节数、Provider request-id，并通过事件安全暴露有限诊断字段。
+- 请求预算：Core、Application、Server runtime 透传，以及 `NEXUM_MODEL_REQUEST_TOKEN_BUDGET` 本地调试入口。
+- 自适应重试：第一次无输出的可重试失败会先压缩当前模型可见 Prompt，再按原有退避策略重试。
+- 工具结果预算：只限制模型可见副本，durable history 保留完整工具结果；覆盖总预算、单条预算和稀疏工具历史。
+- 验证：受影响包测试、根目录 `bun run check` 和 `git diff --check` 已执行。
+
+已知验证边界：
+
+- `packages/nexum-server/test/server.test.ts` 有 1 个既有基线测试失败（allow-once permission 场景的第二次请求包含既有 `<skill_catalog>` 差异）；本次 diff 未修改该测试或相关权限逻辑，且服务端 typecheck 通过。
+- 尚未修改 Protocol/Server `HttpApi`，因此没有生成客户端文件；当前诊断已随现有事件详情进入 UI，不需要新增 API 字段。
+
 ---
 
 ## 当前基线与范围
@@ -15,7 +30,7 @@
 - 现场 Session 的最终请求估算约 117,793 tokens，包含 1,224 条消息、55,996 tokens 工具调用和 36,405 tokens 工具结果。
 - 当前 `chat-completions.ts` 在初始 `fetch` 和 SSE `reader.read()` 失败时丢弃原始异常，只留下 `network_error`。
 - 当前 Core 默认对 `network_error` 自动重试两次，重试之间不会改变 prompt。
-- `createNexumConfiguredModelPort` 的外层 `ModelPort` 目前只暴露 estimator，没有把配置的 `contextWindow`/`maxOutputTokens` 继续暴露给 Core；这会让 Core 使用 fallback 压缩阈值。
+- `createNexumModelSnapshotPort` 已将 `contextWindow`/`maxOutputTokens` 固化到 Session snapshot；Core 现在优先使用该快照，再结合独立 request budget 计算压缩阈值。
 - 本计划第一阶段不改公开 HTTP API，不修改生成客户端文件；如果后续要把诊断字段发送到浏览器，则必须单独走 Protocol/Server API 变更，并在 `packages/client` 执行 `bun run generate`。
 
 ## 文件地图
@@ -203,6 +218,8 @@ bun test test/server.test.ts
 ```
 
 预期：容量传递、模型容量阈值、请求预算阈值和既有 server 行为全部通过。
+
+实际：Core、Integration 和 Server typecheck 通过；Server 全量测试有 1 个既有 allow-once permission 基线失败，详见本计划的“执行状态”。
 
 - [ ] **Step 8: 提交容量和预算支持**
 
