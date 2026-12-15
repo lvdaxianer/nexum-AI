@@ -81,21 +81,31 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
       }
       if (credential) headers.authorization = `Bearer ${credential}`
 
+      const requestBody = JSON.stringify(createChatCompletionBody(config.model, input))
+      const requestBytes = new TextEncoder().encode(requestBody).byteLength
       let response: Response
       try {
         response = await fetcher(`${config.baseUrl}/chat/completions`, {
           method: "POST",
           headers,
-          body: JSON.stringify(createChatCompletionBody(config.model, input)),
+          body: requestBody,
           signal: input.signal,
         })
-      } catch {
+      } catch (error) {
         if (input.signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
-        throw new NexumModelError("network_error", "模型服务不可达")
+        throw new NexumModelError("network_error", "模型服务不可达", {
+          phase: "fetch",
+          errorName: safeErrorName(error),
+          requestBytes,
+        })
       }
 
+      const providerRequestID = readProviderRequestID(response)
       if (response.status === 401 || response.status === 403) {
-        throw new NexumModelError("authentication_failed", "模型认证失败", { status: response.status })
+        throw new NexumModelError("authentication_failed", "模型认证失败", {
+          status: response.status,
+          ...(providerRequestID ? { providerRequestID } : {}),
+        })
       }
       if (!response.ok) {
         const error = await readResponseError(response, credential)
@@ -109,12 +119,13 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
             status: response.status,
             ...(error.providerCode ? { providerCode: error.providerCode } : {}),
             ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+            ...(providerRequestID ? { providerRequestID } : {}),
           },
         )
       }
 
       if (isEventStream(response)) {
-        yield* readStreamedModelResult(response, input.signal)
+        yield* readStreamedModelResult(response, input.signal, { requestBytes, providerRequestID })
         return
       }
 
@@ -286,6 +297,18 @@ function readProviderCode(body: string): string | undefined {
   }
 }
 
+function readProviderRequestID(response: Response): string | undefined {
+  const requestID = ["x-request-id", "x-oneapi-request-id", "request-id"]
+    .map((name) => response.headers.get(name)?.trim())
+    .find((value): value is string => Boolean(value))
+  return requestID?.slice(0, 200)
+}
+
+function safeErrorName(error: unknown): string {
+  if (error instanceof Error && error.name) return error.name.slice(0, 100)
+  return typeof error
+}
+
 /**
  * 把 HTTP 错误映射为 Core 可执行重试策略的稳定错误码。
  *
@@ -427,7 +450,11 @@ function toolCallChunk(
  * @author lvdaxianer@yeah.net
  * @date 2026-11-21
  */
-async function* readStreamedModelResult(response: Response, signal?: AbortSignal): AsyncGenerator<ModelChunk, void> {
+async function* readStreamedModelResult(
+  response: Response,
+  signal?: AbortSignal,
+  diagnostics?: { readonly requestBytes: number; readonly providerRequestID?: string },
+): AsyncGenerator<ModelChunk, void> {
   if (!response.body) throw new NexumModelError("invalid_response", "模型响应格式无效")
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -450,9 +477,14 @@ async function* readStreamedModelResult(response: Response, signal?: AbortSignal
       let read: Awaited<ReturnType<typeof reader.read>>
       try {
         read = await reader.read()
-      } catch {
+      } catch (error) {
         if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
-        throw new NexumModelError("network_error", "模型流读取失败")
+        throw new NexumModelError("network_error", "模型流读取失败", {
+          phase: "stream",
+          errorName: safeErrorName(error),
+          ...(diagnostics?.requestBytes !== undefined ? { requestBytes: diagnostics.requestBytes } : {}),
+          ...(diagnostics?.providerRequestID ? { providerRequestID: diagnostics.providerRequestID } : {}),
+        })
       }
       if (aborted || signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
       finished = read.done

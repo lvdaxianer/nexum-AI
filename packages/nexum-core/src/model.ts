@@ -158,6 +158,10 @@ export interface NexumModelErrorDetails {
   readonly status?: number
   readonly providerCode?: string
   readonly retryAfterMs?: number
+  readonly phase?: "fetch" | "response" | "stream"
+  readonly errorName?: string
+  readonly requestBytes?: number
+  readonly providerRequestID?: string
 }
 
 /** 不泄露凭据值的模型运行时错误。 */

@@ -6,6 +6,19 @@ import {
   createChatCompletionsProtocol,
 } from "../src/chat-completions.ts"
 
+async function collect(source: AsyncIterable<unknown>): Promise<unknown[]> {
+  const chunks: unknown[] = []
+  for await (const chunk of source) chunks.push(chunk)
+  return chunks
+}
+
+function createConfiguredModel(fetcher: Parameters<typeof createChatCompletionsModelPort>[0]["fetch"]) {
+  const config = createNexumModelConfigStore()
+  return config.update({ baseUrl: "https://model.example.com/v1", model: "coding-model" }).then(() =>
+    createChatCompletionsModelPort({ config, fetch: fetcher }),
+  )
+}
+
 test("exposes Chat Completions as a reusable protocol implementation", async () => {
   const config = createNexumModelConfigStore()
   await config.update({ baseUrl: "https://model.example.com/v1", model: "coding-model" })
@@ -82,4 +95,40 @@ test("accepts the current adapter-aware model snapshot digest", async () => {
   for await (const chunk of model.prompt({ sessionID: "session", text: "你好", modelSnapshot: snapshot })) chunks.push(chunk)
 
   expect(chunks).toEqual([{ type: "text", content: "回答" }, { type: "completed" }])
+})
+
+test("preserves safe diagnostics when the model fetch rejects", async () => {
+  const model = await createConfiguredModel(async () => {
+    throw new TypeError("fetch failed")
+  })
+
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.toMatchObject({
+    code: "network_error",
+    details: { phase: "fetch", errorName: "TypeError" },
+  })
+})
+
+test("preserves safe diagnostics when the SSE reader rejects", async () => {
+  const model = await createConfiguredModel(async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      pull() {
+        throw new TypeError("stream failed")
+      },
+    })
+    return new Response(stream, {
+      headers: {
+        "content-type": "text/event-stream",
+        "x-request-id": "provider-request-123",
+      },
+    })
+  })
+
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.toMatchObject({
+    code: "network_error",
+    details: {
+      phase: "stream",
+      errorName: "TypeError",
+      providerRequestID: "provider-request-123",
+    },
+  })
 })
