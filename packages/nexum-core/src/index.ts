@@ -1362,13 +1362,33 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         let assistantText = ""
         let assistantReasoning: string | undefined
         let overflowCompacted = false
+        let retryCompacted = false
         let modelFinished = false
         while (!modelFinished) {
           latestContextEstimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
           runEstimatedPromptTokens += latestContextEstimate.inputTokens
           const stopThinkingHeartbeat = await startThinkingHeartbeat(publish, options.thinkingHeartbeatMs)
           try {
-            for await (const chunk of promptWithRetry(options.model, prompt, runState, options, publish)) {
+            for await (const chunk of promptWithRetry(
+              options.model,
+              () => prompt,
+              runState,
+              options,
+              publish,
+              async (error) => {
+                if (retryCompacted || !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent)) return
+                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true)
+                if (!recovered.compacted) return
+                retryCompacted = true
+                canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
+                await persist()
+                modelMessages = await injectTemporaryContext(canonicalHistory)
+                prompt = {
+                  ...prompt,
+                  messages: finalizing ? [...modelMessages, { role: "user", content: maxStepsPrompt! }] : modelMessages,
+                }
+              },
+            )) {
               throwIfCancelled(runState)
               if (chunk.type === "reasoning") {
                 const content = chunk.reasoningContent ?? ""
@@ -2134,10 +2154,11 @@ async function startThinkingHeartbeat(
  */
 async function* promptWithRetry(
   model: ModelPort,
-  prompt: ModelPrompt,
+  getPrompt: () => ModelPrompt,
   runState: ActiveRun,
   options: NexumCodingLoopOptions,
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
+  beforeRetry?: (error: NexumModelError) => Promise<void>,
 ): AsyncGenerator<ModelChunk, void> {
   const maxRetries = Math.max(0, options.maxModelRetries ?? 2)
   const baseDelay = Math.max(0, options.retryDelayMs ?? 250)
@@ -2152,7 +2173,7 @@ async function* promptWithRetry(
       throwIfCancelled(runState)
       await publish("model.attempt", { attempt: retryCount + 1, maxRetries })
       for await (const chunk of readModelWithTimeout(
-        model.prompt({ ...prompt, signal: modelController.signal }),
+        model.prompt({ ...getPrompt(), signal: modelController.signal }),
         runState,
         options.modelTimeoutMs,
         () => modelController.abort(),
@@ -2165,6 +2186,7 @@ async function* promptWithRetry(
       throwIfCancelled(runState)
       if (yielded || !isRetryableModelError(error) || retryCount >= maxRetries) throw error
       retryCount += 1
+      if (error instanceof NexumModelError) await beforeRetry?.(error)
       const delayMs = calculateRetryDelay(baseDelay, retryCount, error, maxDelay)
       await publish("model.retry", {
         attempt: retryCount,
@@ -2207,6 +2229,14 @@ function isRetryableModelError(error: unknown): boolean {
  */
 function isContextOverflowError(error: unknown): boolean {
   return error instanceof NexumModelError && error.code === "context_overflow"
+}
+
+function shouldCompactBeforeRetry(error: NexumModelError, prompt: ModelPrompt, keepRecent = 4): boolean {
+  if (!["network_error", "timeout", "upstream_error", "unavailable"].includes(error.code)) return false
+  const compactableMessages = (prompt.messages ?? []).filter(
+    (message) => message.role !== "system" || message.sourceID !== NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
+  )
+  return compactableMessages.length > Math.max(0, keepRecent)
 }
 
 /**

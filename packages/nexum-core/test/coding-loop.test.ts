@@ -1380,6 +1380,67 @@ test("retries a temporarily unavailable model before failing the session", async
   expect(eventTypes).toContain("model.retry")
 })
 
+test("compacts the current prompt before retrying a transport failure", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-retry-compaction-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, Array.from({ length: 8 }, (_, index) => ({
+    role: "user" as const,
+    content: `历史消息 ${index} `.repeat(500),
+  })))
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const eventTypes: string[] = []
+  let attempts = 0
+  let compactCalls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      attempts += 1
+      if (attempts === 1) throw new NexumModelError("network_error", "模型流读取失败")
+      yield { type: "text", content: "压缩后重试成功" }
+      yield { type: "completed" }
+    },
+  }
+  const result = await createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "unused" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    messageStore,
+    events: { async publish(event) { eventTypes.push(event.type) } },
+    contextCompaction: {
+      async compact(input) {
+        compactCalls += 1
+        return { summary: "历史摘要", recentMessages: [], context: [] }
+      },
+    },
+    compactionKeepRecent: 1,
+    maxModelRetries: 1,
+    retryDelayMs: 0,
+  }).run({ sessionID: session.sessionID, text: "继续任务" })
+
+  expect(result.status).toBe("completed")
+  expect(attempts).toBe(2)
+  expect(compactCalls).toBe(1)
+  const promptSize = (input: Parameters<ModelPort["prompt"]>[0] | undefined) =>
+    input?.messages?.reduce((size, message) => size + (typeof message.content === "string" ? message.content.length : 0), 0) ?? 0
+  expect(promptSize(prompts[1])).toBeLessThan(promptSize(prompts[0]))
+  expect(eventTypes).toEqual([
+    "assistant.thinking",
+    "model.attempt",
+    "context.compaction.started",
+    "context.compaction.completed",
+    "model.retry",
+    "model.attempt",
+    "assistant.text",
+    "session.completed",
+    "run.usage",
+    "run.settled",
+  ])
+})
+
 test("caps provider retry-after metadata and exposes the classified error", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-retry-after-"))
   temporaryDirectories.push(directory)
