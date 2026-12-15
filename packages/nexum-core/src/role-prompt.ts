@@ -1,5 +1,7 @@
 /** Nexum 默认角色提示词的持久化端口。 */
 
+import { loadNexumPromptResource } from "./prompt-resources.js"
+
 export type NexumRolePromptSource = "default" | "custom"
 
 export interface NexumRolePrompt {
@@ -38,8 +40,5 @@ const defaultRolePromptResource = new URL("./default-role-prompt.txt", import.me
  * @returns 去除首尾空白后的默认提示词，资源无效时返回安全兜底
  */
 export function loadNexumDefaultRolePrompt(resourceURL: URL = defaultRolePromptResource): Promise<string> {
-  return Bun.file(resourceURL).text().then(
-    (text) => text.trim() || NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK,
-    () => NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK,
-  )
+  return loadNexumPromptResource(resourceURL, NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK)
 }
