@@ -77,7 +77,7 @@ import { normalizeNexumToolRequest } from "./tools.js"
 import { NexumSkillInvocationError } from "./skill-invocation.js"
 import type { NexumSkillActivationTools, NexumSkillInvocationPort, NexumSkillReference } from "./skill-invocation.js"
 import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
-import { loadNexumProductContext, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
+import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
 export {
   NEXUM_DEFAULT_ROLE_PROMPT,
@@ -96,7 +96,6 @@ export {
 export {
   NEXUM_PROMPT_RESOURCE_FALLBACK,
   loadNexumPromptResource,
-  loadNexumPromptResourceSync,
   renderNexumPromptTemplate,
 } from "./prompt-resources.js"
 export type {
@@ -1213,7 +1212,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     const injectTemporaryContext = async (history: readonly ModelMessage[]): Promise<ModelMessage[]> => {
       const productSystemMessages = [{
         role: "system" as const,
-        content: await loadNexumProductContext(),
+        content: NEXUM_PRODUCT_CONTEXT,
         sourceID: NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
       }]
       const rolePrompt = options.rolePrompt ? await options.rolePrompt.get() : undefined
@@ -1229,10 +1228,19 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         content: languageProfile.systemPrompt,
         sourceID: NEXUM_LANGUAGE_PROFILE_SOURCE_ID,
       }]
-      const agentModeMessages = agentMode === "plan"
+      const agentModePrompt = agentMode === "plan"
+        ? renderNexumPromptTemplate(
+            await loadNexumPromptResource(
+              new URL("./prompts/agent-mode-plan.txt", import.meta.url),
+              NEXUM_PROMPT_RESOURCE_FALLBACK,
+            ),
+            { sessionID: input.sessionID },
+          )
+        : undefined
+      const agentModeMessages = agentModePrompt
         ? [{
             role: "system" as const,
-            content: `当前是 Plan 模式。只允许读取项目，或写入当前 Session 的计划文件 .nexum/plans/${input.sessionID}.md；禁止修改业务文件、执行 Shell、调用 MCP 或管理 Skill。`,
+            content: agentModePrompt,
             sourceID: "runtime:agent-mode",
           }]
         : []
@@ -1317,10 +1325,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         const finalizing = maxSteps !== undefined && step >= maxSteps
         if (finalizing) await publish("coding-loop.limit.reached", { maxSteps })
         await resolveToolDefinitions()
+        const maxStepsPrompt = finalizing
+          ? await loadNexumPromptResource(
+              new URL("./prompts/max-steps.txt", import.meta.url),
+              NEXUM_PROMPT_RESOURCE_FALLBACK,
+            )
+          : undefined
         const createStepPrompt = () => ({
           ...prompt,
-          text: finalizing ? MAX_STEPS_PROMPT : promptText,
-          messages: finalizing ? [...modelMessages, { role: "user" as const, content: MAX_STEPS_PROMPT }] : modelMessages,
+          text: finalizing ? maxStepsPrompt! : promptText,
+          messages: finalizing ? [...modelMessages, { role: "user" as const, content: maxStepsPrompt! }] : modelMessages,
           ...(finalizing
             ? { tools: [], toolChoice: "none" as const }
             : toolDefinitions
@@ -1369,12 +1383,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 }
                 if (chunk.finishReason === "length" && !finalizing && outputContinuations < maxOutputContinuations) {
                   outputContinuations += 1
+                  const outputContinuationPrompt = await loadNexumPromptResource(
+                    new URL("./prompts/output-continuation.txt", import.meta.url),
+                    NEXUM_PROMPT_RESOURCE_FALLBACK,
+                  )
                   appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
-                  appendCanonical([{ role: "user", content: OUTPUT_CONTINUATION_PROMPT }])
+                  appendCanonical([{ role: "user", content: outputContinuationPrompt }])
                   await persist()
                   prompt = {
                     sessionID: input.sessionID,
-                    text: OUTPUT_CONTINUATION_PROMPT,
+                    text: outputContinuationPrompt,
                     messages: modelMessages,
                     ...(toolDefinitions ? { tools: toolDefinitions, toolChoice: "auto" as const } : {}),
                   }
@@ -1596,7 +1614,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             modelMessages = await injectTemporaryContext(canonicalHistory)
             prompt = {
               ...prompt,
-              messages: finalizing ? [...modelMessages, { role: "user", content: MAX_STEPS_PROMPT }] : modelMessages,
+              messages: finalizing ? [...modelMessages, { role: "user", content: maxStepsPrompt! }] : modelMessages,
             }
             assistantText = ""
             assistantReasoning = undefined
@@ -2062,9 +2080,6 @@ async function* readModelWithTimeout(
   }
 }
 
-const MAX_STEPS_PROMPT =
-  "工具步骤预算已用尽。请基于当前上下文直接给出清晰、完整的阶段性结果和下一步建议，不要再调用工具。"
-const OUTPUT_CONTINUATION_PROMPT = "上一条回答因输出长度限制被截断，请从中断处继续，不要重复已经输出的内容。"
 const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
 const DEFAULT_TOOL_TIMEOUT_MS = 120_000
 const RETRYABLE_MODEL_ERROR_CODES = new Set([
