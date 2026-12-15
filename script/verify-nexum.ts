@@ -13,6 +13,10 @@ import {
 } from "./nexum-package"
 
 const failures: string[] = []
+const promptResourceRoots = [
+  "packages/nexum-core/src/prompts",
+  "packages/nexum-application/src/prompts",
+] as const
 
 function fail(message: string) {
   failures.push(message)
@@ -60,12 +64,34 @@ if (!existsSync(manifestPath)) {
   }
   if ("./surfaces" in exports || "./surfaces/styles.css" in exports) fail("发布 manifest 不能包含内部 surfaces 入口")
   if (!existsSync(join(artifactRoot, "dist", "chat-surface.css"))) fail("缺少 dist/chat-surface.css")
-  const sourceRolePrompt = await Bun.file("packages/nexum-core/src/default-role-prompt.txt").text()
-  const artifactRolePromptPath = join(artifactRoot, "dist", "default-role-prompt.txt")
-  if (!existsSync(artifactRolePromptPath)) {
-    fail("缺少 dist/default-role-prompt.txt")
-  } else if ((await Bun.file(artifactRolePromptPath).text()) !== sourceRolePrompt) {
-    fail("dist/default-role-prompt.txt 与源码资源不一致")
+  const sourcePromptResources = (
+    await Promise.all(
+      promptResourceRoots.map(async (sourceRoot) =>
+        (await Array.fromAsync(new Bun.Glob("**/*.txt").scan({ cwd: sourceRoot, onlyFiles: true }))).map((file) => ({
+          file,
+          source: join(sourceRoot, file),
+          artifact: join(artifactRoot, "dist", "prompts", file),
+        })),
+      ),
+    )
+  ).flat()
+  const artifactPromptResources = await Array.fromAsync(
+    new Bun.Glob("dist/prompts/**/*.txt").scan({ cwd: artifactRoot, onlyFiles: true }),
+  )
+  const expectedPromptPaths = new Set(sourcePromptResources.map((resource) => `dist/prompts/${resource.file}`))
+  for (const resource of sourcePromptResources) {
+    if (!existsSync(resource.artifact)) {
+      fail(`缺少 ${relative(process.cwd(), resource.artifact)}`)
+      continue
+    }
+    if ((await Bun.file(resource.artifact).text()) !== (await Bun.file(resource.source).text())) {
+      fail(`${relative(process.cwd(), resource.artifact)} 与源码资源不一致`)
+    }
+  }
+  for (const artifactPromptPath of artifactPromptResources) {
+    if (!expectedPromptPaths.has(artifactPromptPath)) {
+      fail(`发布目录包含未登记的提示词资源: ${artifactPromptPath}`)
+    }
   }
   if (existsSync(join(artifactRoot, "dist", "surfaces.js")) || existsSync(join(artifactRoot, "dist", "surfaces.css"))) {
     fail("发布目录不能包含内部 surfaces 产物")

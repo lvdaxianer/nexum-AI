@@ -12,7 +12,7 @@
 
 ## 3. 发布资源和整体验证
 
-- [ ] 3.1 更新发布构建与验证脚本，复制并逐一校验全部提示词资源，验证缺失或内容漂移时失败
+- [x] 3.1 更新发布构建与验证脚本，复制并逐一校验全部提示词资源，验证缺失或内容漂移时失败
 - [ ] 3.2 运行 OpenSpec 严格校验、Core/Application/Persistence/Server 聚焦测试、全量 lint/typecheck 和发布构建验证，确认模型注入顺序与公开 API 不变
 
 ## Workflow follow-up

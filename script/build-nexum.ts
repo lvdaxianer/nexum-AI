@@ -146,6 +146,11 @@ const solidTransformPlugin = {
   },
 }
 
+const promptResourceRoots = [
+  "packages/nexum-core/src/prompts",
+  "packages/nexum-application/src/prompts",
+] as const
+
 await rm(artifactRoot, { recursive: true, force: true })
 await mkdir(join(artifactRoot, "dist"), { recursive: true })
 
@@ -182,10 +187,13 @@ for (const [subpath, entry] of Object.entries(publicEntries)) {
 
 const chatSurfaceStyles = await Bun.file("packages/nexum-chat-surface/src/styles.css").text()
 await Bun.write(join(artifactRoot, "dist", "chat-surface.css"), chatSurfaceStyles)
-await Bun.write(
-  join(artifactRoot, "dist", "default-role-prompt.txt"),
-  Bun.file("packages/nexum-core/src/default-role-prompt.txt"),
-)
+for (const sourceRoot of promptResourceRoots) {
+  for (const file of await Array.fromAsync(new Bun.Glob("**/*.txt").scan({ cwd: sourceRoot, onlyFiles: true }))) {
+    const target = join(artifactRoot, "dist", "prompts", file)
+    await mkdir(dirname(target), { recursive: true })
+    await Bun.write(target, Bun.file(join(sourceRoot, file)))
+  }
+}
 
 for (const [subpath, entry] of Object.entries(publicEntries)) {
   if (subpath === ".") {
