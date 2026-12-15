@@ -8,7 +8,7 @@ Nexum 提供可持久化、可恢复且与 Skill 和 Session 历史隔离的全�
 
 ### Requirement: Persist and manage the default role prompt
 
-Nexum SHALL store one global default role prompt independently from model credentials and Session messages, expose read/save/reset operations, and restore it from the configured data directory after restart.
+Nexum SHALL store one global default role prompt independently from model credentials and Session messages, expose read/save/reset operations, and restore it from the configured data directory after restart. When no custom value exists, the built-in default SHALL be loaded from the packaged default prompt text resource; if that resource is unavailable or invalid, Nexum SHALL use a safe built-in fallback prompt.
 
 #### Scenario: Save and restore a role prompt
 
@@ -22,7 +22,15 @@ Nexum SHALL store one global default role prompt independently from model creden
 - **GIVEN** a custom default role prompt exists
 - **WHEN** the user resets the role prompt
 - **THEN** Nexum removes the custom value
-- **AND** subsequent reads return the built-in default prompt
+- **AND** subsequent reads return the prompt loaded from the packaged default prompt text resource
+
+#### Scenario: Fall back when the default prompt resource is unavailable
+
+- **GIVEN** no custom default role prompt exists
+- **AND** the packaged default prompt text resource cannot be read or is empty
+- **WHEN** Nexum reads or resets the role prompt
+- **THEN** the operation returns the safe built-in fallback prompt
+- **AND** the Runtime remains usable
 
 #### Scenario: Agent cannot modify global role policy
 
@@ -33,7 +41,7 @@ Nexum SHALL store one global default role prompt independently from model creden
 
 ### Requirement: Inject the default role prompt into every model call
 
-Nexum SHALL include the current default role prompt as a system message in every model call, including new, resumed, continued, and compacted Session execution, without persisting that message as a user or assistant history entry.
+Nexum SHALL include the current default role prompt as a system message in every model call, including new, resumed, continued, and compacted Session execution, without persisting that message as a user or assistant history entry. The injected content SHALL be the value resolved from the packaged text resource or its safe fallback when no custom prompt is configured.
 
 #### Scenario: New Session receives the role prompt
 
