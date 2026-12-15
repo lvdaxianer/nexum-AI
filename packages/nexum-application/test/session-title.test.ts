@@ -15,7 +15,9 @@ test("generates a bounded one-line Session title from model text", async () => {
   const generator = createNexumSessionTitleGenerator({ model })
   const title = await generator.generate({ sessionID: "session_001", text: "帮我检查权限配置" })
 
+  const template = await Bun.file(new URL("../src/prompts/session-title.txt", import.meta.url)).text()
   expect(title).toBe("用户权限管理")
+  expect(inputs[0]).toContain(template.trim())
   expect(inputs[0]).toContain("帮我检查权限配置")
   expect(inputs[0]).toContain("session_001")
 })

@@ -1,8 +1,9 @@
 import type { ModelPort, NexumSessionTitleGenerator } from "@nexum/core"
+import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource } from "@nexum/core"
 
 const MAX_SESSION_TITLE_LENGTH = 40
 const DEFAULT_SESSION_TITLE_TIMEOUT_MS = 15_000
-const SESSION_TITLE_SYSTEM_PROMPT = "请根据用户的任务生成一个简短的会话名称。只返回一行纯文本，不要解释、不要 Markdown、不要引号，长度不超过 40 个字符。"
+const SESSION_TITLE_PROMPT_RESOURCE = new URL("./prompts/session-title.txt", import.meta.url)
 
 /**
  * 创建一次性 Session 标题生成器。
@@ -37,11 +38,12 @@ export function createNexumSessionTitleGenerator(options: { readonly model: Mode
  */
 async function readTitleOutput(model: ModelPort, sessionID: string, text: string, signal: AbortSignal): Promise<string> {
   let output = ""
+  const systemPrompt = await loadNexumPromptResource(SESSION_TITLE_PROMPT_RESOURCE, NEXUM_PROMPT_RESOURCE_FALLBACK)
   for await (const chunk of model.prompt({
     sessionID,
     text,
     messages: [
-      { role: "system", content: SESSION_TITLE_SYSTEM_PROMPT },
+      { role: "system", content: systemPrompt },
       { role: "user", content: text },
     ],
     toolChoice: "none",
