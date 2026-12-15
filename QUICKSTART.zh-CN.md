@@ -136,6 +136,11 @@ Nexum 将两层提示词分开管理：
 使用表格”，适合放在 Session 提示词中。Session 提示词不会覆盖全局角色提示词，
 而是作为额外的 Session 级指令参与模型上下文。
 
+Runtime 始终保留内置默认角色提示词。它包含复杂任务识别、任务拆解和 subAgent
+协作规则；通过 `rolePrompt.update` 设置的自定义全局角色提示词会作为额外的
+Runtime 级 system message 追加，不会删除这些基础能力。这样自定义“使用中文”
+或业务角色时，模型仍然可以理解复杂度并使用 `subagent` 或 `subagent_fork`。
+
 ### 在 ChatSurface 中编辑 Session 提示词
 
 将已有 Session 的 ID 传给 `ChatSurface`，并保留标题栏：

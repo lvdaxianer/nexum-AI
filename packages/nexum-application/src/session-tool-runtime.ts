@@ -18,6 +18,7 @@ import type {
 } from "@nexum/core"
 
 const DIX_FORBIDDEN_HOST_TOOL_NAMES = new Set(["shell", "read", "write", "edit"])
+const ORCHESTRATION_TOOL_NAMES = new Set(["subagent", "subagent_fork"])
 
 export interface NexumSessionToolRuntimeOptions {
   readonly registry: NexumSkillRegistry
@@ -83,9 +84,13 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     readonly workflowId?: string
   }): Promise<NexumSessionToolCatalog> {
     const explicitCatalog = input.catalog && input.catalog.mode !== "default" ? input.catalog : undefined
+    const explicitToolNames = new Set(explicitCatalog?.definitions.map((definition) => definition.name) ?? [])
+    const orchestrationDefinitions = input.globalDefinitions.filter((definition) => ORCHESTRATION_TOOL_NAMES.has(definition.name) && !explicitToolNames.has(definition.name))
     const globalDefinitions = explicitCatalog?.mode === "dix-only"
-      ? explicitCatalog.definitions.filter((definition) => !DIX_FORBIDDEN_HOST_TOOL_NAMES.has(definition.name))
-      : explicitCatalog?.definitions ?? input.globalDefinitions
+      ? [...explicitCatalog.definitions.filter((definition) => !DIX_FORBIDDEN_HOST_TOOL_NAMES.has(definition.name)), ...orchestrationDefinitions]
+      : explicitCatalog
+        ? [...explicitCatalog.definitions, ...orchestrationDefinitions]
+        : input.globalDefinitions
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
       ...(input.traceId ?? explicitCatalog?.traceId ? { traceId: input.traceId ?? explicitCatalog?.traceId } : {}),

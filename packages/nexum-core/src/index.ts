@@ -79,6 +79,7 @@ import type { NexumSkillActivationTools, NexumSkillInvocationPort, NexumSkillRef
 import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
+import { loadNexumDefaultRolePrompt } from "./role-prompt.js"
 export {
   NEXUM_DEFAULT_ROLE_PROMPT,
   NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK,
@@ -1216,8 +1217,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         sourceID: NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
       }]
       const rolePrompt = options.rolePrompt ? await options.rolePrompt.get() : undefined
-      const roleSystemMessages = rolePrompt
-        ? [{ role: "system" as const, content: rolePrompt.prompt, sourceID: "runtime:default-role" }]
+      const defaultRolePrompt = rolePrompt?.source === "custom" ? await loadNexumDefaultRolePrompt() : rolePrompt?.prompt
+      const roleSystemMessages = defaultRolePrompt
+        ? [
+            { role: "system" as const, content: defaultRolePrompt, sourceID: "runtime:default-role" },
+            ...(rolePrompt?.source === "custom" ? [{ role: "system" as const, content: rolePrompt.prompt, sourceID: "runtime:custom-role" }] : []),
+          ]
         : []
       const sessionSystemMessages = session.sessionPrompt?.trim()
         ? [{ role: "system" as const, content: session.sessionPrompt, sourceID: "session:prompt" }]

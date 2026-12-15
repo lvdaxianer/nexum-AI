@@ -52,7 +52,7 @@ for await (const event of client.experimental.nexum.session.events({
 }
 ```
 
-角色提示词不放在 `session.prompt` 中。它属于 Runtime 级别的配置，通过 `rolePrompt` 设置；`prompt.text` 只表示用户这一次提交的任务。Coding Loop 会自动把角色提示词、历史消息、用户输入、Skill 和工具定义组合后交给模型。
+角色提示词不放在 `session.prompt` 中。它属于 Runtime 级别的配置，通过 `rolePrompt` 设置；`prompt.text` 只表示用户这一次提交的任务。Coding Loop 会自动把内置默认角色提示词、自定义角色提示词、历史消息、用户输入、Skill 和工具定义组合后交给模型。自定义角色提示词是追加层，不会覆盖默认的复杂任务识别和 subAgent 协作能力。
 
 ## 3. Session API 查询
 

@@ -581,7 +581,7 @@ test("publishes streamed reasoning without persisting it as visible assistant te
   ])
 })
 
-test("injects the configured role prompt into model context without persisting it", async () => {
+test("preserves the default delegation policy when a custom role prompt is configured", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-role-prompt-"))
   temporaryDirectories.push(directory)
   const sessions = createNexumSessionService()
@@ -616,10 +616,15 @@ test("injects the configured role prompt into model context without persisting i
     },
   }).run({ sessionID: session.sessionID, text: "介绍一下这个项目" })
 
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    role: "system",
+    sourceID: "runtime:default-role",
+    content: expect.stringContaining("## 五、subAgent 协作要求"),
+  }))
   expect(prompts[0]?.messages).toContainEqual({
     role: "system",
     content: "思考和回答都必须使用中文。",
-    sourceID: "runtime:default-role",
+    sourceID: "runtime:custom-role",
   })
   expect(await messageStore.load(session.sessionID)).toEqual([
     { role: "user", content: "介绍一下这个项目" },
@@ -666,10 +671,11 @@ test("re-reads the latest role prompt for a later Session run", async () => {
   currentPrompt = "第二版角色提示词"
   await loop.run({ sessionID: session.sessionID, text: "第二轮" })
 
-  expect(prompts.map((input) => input.messages?.find((message) => message.role === "system" && message.sourceID === "runtime:default-role")?.content)).toEqual([
+  expect(prompts.map((input) => input.messages?.find((message) => message.role === "system" && message.sourceID === "runtime:custom-role")?.content)).toEqual([
     "第一版角色提示词",
     "第二版角色提示词",
   ])
+  expect(prompts.every((input) => input.messages?.some((message) => message.role === "system" && message.sourceID === "runtime:default-role" && message.content.includes("## 五、subAgent 协作要求")))).toBe(true)
 })
 
 test("injects the Session prompt after the global role prompt without persisting either one", async () => {
@@ -712,14 +718,16 @@ test("injects the Session prompt after the global role prompt without persisting
 
   expect(prompts.map((input) => input.messages
     ?.filter((message): message is Extract<ModelMessage, { readonly role: "system" }> =>
-      message.role === "system" && (message.sourceID === "runtime:default-role" || message.sourceID === "session:prompt"))
+      message.role === "system" && (message.sourceID === "runtime:custom-role" || message.sourceID === "runtime:default-role" || message.sourceID === "session:prompt"))
     .map((message) => ({ sourceID: message.sourceID, content: message.content })))).toEqual([
     [
-      { sourceID: "runtime:default-role", content: "全局角色提示词" },
+      { sourceID: "runtime:default-role", content: expect.stringContaining("## 五、subAgent 协作要求") },
+      { sourceID: "runtime:custom-role", content: "全局角色提示词" },
       { sourceID: "session:prompt", content: "第一版会话提示词" },
     ],
     [
-      { sourceID: "runtime:default-role", content: "全局角色提示词" },
+      { sourceID: "runtime:default-role", content: expect.stringContaining("## 五、subAgent 协作要求") },
+      { sourceID: "runtime:custom-role", content: "全局角色提示词" },
       { sourceID: "session:prompt", content: "第二版会话提示词" },
     ],
   ])

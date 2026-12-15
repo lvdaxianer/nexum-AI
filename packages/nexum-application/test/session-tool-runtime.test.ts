@@ -91,6 +91,29 @@ test("merges global and Session Tools with Session precedence and isolation", as
   expect(globalCalls).toEqual([])
 })
 
+test("preserves built-in orchestration tools when a workflow catalog is explicit", async () => {
+  const runtime = createNexumSessionToolRuntime({
+    registry: registryFor("dip", []),
+    store: createInMemorySessionToolBindingStore(),
+    globalTool: { async execute() { return { ok: true, output: "global" } } },
+  })
+  const catalog = await runtime.resolveCatalog({
+    sessionID: "session-a",
+    globalDefinitions: [
+      { name: "read", description: "read", parameters: {} },
+      { name: "subagent", description: "subagent", parameters: {} },
+      { name: "subagent_fork", description: "fork", parameters: {} },
+    ],
+    catalog: {
+      version: "workflow-v1",
+      mode: "explicit",
+      definitions: [{ name: "read", description: "read", parameters: {} }],
+    },
+  })
+
+  expect(catalog.definitions.map((definition) => definition.name)).toEqual(["read", "subagent", "subagent_fork"])
+})
+
 test("reconciles added and removed Skill Tools before the next catalog", async () => {
   let declarations = [{ providerID: "dix", names: ["A", "B", "C"] }]
   const store = createInMemorySessionToolBindingStore()

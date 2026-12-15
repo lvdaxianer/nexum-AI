@@ -186,7 +186,7 @@ Nexum 当前提供以下运行时能力：
 | 分类 | 直达链接 |
 | --- | --- |
 | **快速入门** | [快速入门指南](QUICKSTART.zh-CN.md) · [组合案例目录](docs/examples/README.zh-CN.md) · [全栈聊天应用案例](docs/examples/full-stack-chat.zh-CN.md) |
-| **模型与工具** | [模型与运行时](docs/capabilities/model-runtime.zh-CN.md) · [模型适配器与 Token 上限](docs/capabilities/model-adapters.zh-CN.md) · [本地 JS 函数调用](docs/capabilities/local-functions.zh-CN.md) · [外部集成](docs/capabilities/integrations.zh-CN.md) |
+| **模型与工具** | [模型与运行时](docs/capabilities/model-runtime.zh-CN.md) · [提示词体系与关系矩阵](docs/prompts/README.zh-CN.md) · [模型适配器与 Token 上限](docs/capabilities/model-adapters.zh-CN.md) · [本地 JS 函数调用](docs/capabilities/local-functions.zh-CN.md) · [外部集成](docs/capabilities/integrations.zh-CN.md) |
 | **Agent 核心能力** | [Session 会话](docs/capabilities/session.zh-CN.md) · [事件与 SSE](docs/capabilities/events.zh-CN.md) · [上下文与历史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命周期](docs/capabilities/mcp.zh-CN.md) |
 | **扩展与联网** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力参考（英文）](docs/capabilities/plugins.md) · [可选联网搜索](QUICKSTART.zh-CN.md#可选联网能力) |
 | **UI 与交互协议** | [UI 交互协议](docs/ui/interaction-protocol.zh-CN.md) · [Permission 协议](docs/ui/permission.zh-CN.md) · [Question 协议](docs/ui/question.zh-CN.md) · [UI 状态与可靠性](docs/ui/states.zh-CN.md) · [样式与主题适配](docs/ui/theming.zh-CN.md) |

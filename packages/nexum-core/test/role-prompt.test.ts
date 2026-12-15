@@ -13,6 +13,8 @@ test("loads the default role prompt from the packaged text resource", async () =
   await expect(loadNexumDefaultRolePrompt()).resolves.toBe(resource.trim())
   expect(resource).toContain("## 一、角色")
   expect(resource).toContain("## 五、subAgent 协作要求")
+  expect(resource).toContain("跨模块")
+  expect(resource).toContain("主动考虑")
 })
 
 test("uses the fallback when the default role prompt resource cannot be read or is empty", async () => {
