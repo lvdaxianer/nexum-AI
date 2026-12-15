@@ -1,5 +1,7 @@
 /** Nexum 静态模型提示词资源的读取与模板渲染边界。 */
 
+import { readFileSync } from "node:fs"
+
 export const NEXUM_PROMPT_RESOURCE_FALLBACK = "Nexum prompt resource unavailable."
 
 /**
@@ -15,6 +17,22 @@ export function loadNexumPromptResource(resourceURL: URL, fallback = NEXUM_PROMP
     (text) => text.trim() || safeFallback,
     () => safeFallback,
   )
+}
+
+/**
+ * 同步读取一个提示词资源，供保留同步 API 的 Prompt Profile 使用。
+ *
+ * @param resourceURL - 提示词资源地址
+ * @param fallback - 资源不可用时使用的安全兜底
+ * @returns 去除首尾空白后的提示词文本
+ */
+export function loadNexumPromptResourceSync(resourceURL: URL, fallback = NEXUM_PROMPT_RESOURCE_FALLBACK): string {
+  const safeFallback = fallback.trim() || NEXUM_PROMPT_RESOURCE_FALLBACK
+  try {
+    return readFileSync(resourceURL, "utf8").trim() || safeFallback
+  } catch {
+    return safeFallback
+  }
 }
 
 /**

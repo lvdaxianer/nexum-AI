@@ -2,6 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { expect, test } from "bun:test"
+import {
+  NEXUM_PRODUCT_CONTEXT,
+  createNexumPromptProfile,
+  loadNexumLanguagePrompt,
+  loadNexumProductContext,
+} from "../src/index.ts"
 import { loadNexumPromptResource, renderNexumPromptTemplate } from "../src/prompt-resources.ts"
 
 test("loads and trims a prompt resource, then renders its placeholders", async () => {
@@ -30,4 +36,9 @@ test("uses a non-empty fallback for missing or empty resources", async () => {
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+test("loads product and locale prompts from their independent resources", async () => {
+  await expect(loadNexumProductContext()).resolves.toBe(NEXUM_PRODUCT_CONTEXT)
+  await expect(loadNexumLanguagePrompt("en-US")).resolves.toBe(createNexumPromptProfile("en-US").systemPrompt)
 })
