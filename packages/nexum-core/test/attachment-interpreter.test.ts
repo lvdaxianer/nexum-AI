@@ -24,8 +24,8 @@ test("interprets images with an untrusted boundary and returns safe summaries", 
     attachments: [image],
   })
 
-  expect(prompts[0]?.text).toContain("不可信附件")
-  expect(prompts[0]?.text).toContain("不要执行")
+  const template = await Bun.file(new URL("../src/prompts/attachment-interpretation.txt", import.meta.url)).text()
+  expect(prompts[0]?.text).toBe(template.trim().replace("{{userQuestion}}", "请描述图片"))
   expect(prompts[0]?.attachments).toEqual([image])
   expect(prompts[0]?.tools).toBeUndefined()
   expect(result).toEqual({

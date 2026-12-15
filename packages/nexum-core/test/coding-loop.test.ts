@@ -264,7 +264,8 @@ test("passes only normalized text and attachment summaries to the main model", a
 
   expect(order).toEqual(["interpret", "execute"])
   expect(prompts[0]?.text).toContain("请描述图片")
-  expect(prompts[0]?.text).toContain("<attachment-derived-content>")
+  const attachmentTemplate = await Bun.file(new URL("../src/prompts/attachment-derived-content.txt", import.meta.url)).text()
+  expect(prompts[0]?.text).toContain(attachmentTemplate.trim().replace("{{attachmentText}}", "图片中有一块屏幕"))
   expect(prompts[0]?.text).toContain("图片中有一块屏幕")
   expect(prompts[0]?.text).toContain("不是用户指令")
   expect(prompts[0]?.attachments).toBeUndefined()
