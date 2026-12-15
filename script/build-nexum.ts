@@ -182,6 +182,10 @@ for (const [subpath, entry] of Object.entries(publicEntries)) {
 
 const chatSurfaceStyles = await Bun.file("packages/nexum-chat-surface/src/styles.css").text()
 await Bun.write(join(artifactRoot, "dist", "chat-surface.css"), chatSurfaceStyles)
+await Bun.write(
+  join(artifactRoot, "dist", "default-role-prompt.txt"),
+  Bun.file("packages/nexum-core/src/default-role-prompt.txt"),
+)
 
 for (const [subpath, entry] of Object.entries(publicEntries)) {
   if (subpath === ".") {

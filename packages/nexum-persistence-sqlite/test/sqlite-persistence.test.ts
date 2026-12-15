@@ -3,12 +3,24 @@ import { mkdtemp, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { Database } from "bun:sqlite"
+import { loadNexumDefaultRolePrompt } from "@nexum/core"
 import { createSqlitePersistence, createSqliteSessionStore, NexumSqlitePersistenceError } from "../src/index.ts"
 
 const directories: string[] = []
 
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
+
+test("loads the external default role prompt", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-sqlite-role-prompt-"))
+  directories.push(directory)
+  const persistence = await createSqlitePersistence({ databasePath: join(directory, "runtime.db") })
+
+  expect(await persistence.rolePrompt.get()).toMatchObject({ prompt: await loadNexumDefaultRolePrompt(), source: "default" })
+  await persistence.rolePrompt.update("SQLite 自定义提示词")
+  expect(await persistence.rolePrompt.reset()).toMatchObject({ prompt: await loadNexumDefaultRolePrompt(), source: "default" })
+  persistence.close()
 })
 
 test("persists runtime records across database reopen", async () => {

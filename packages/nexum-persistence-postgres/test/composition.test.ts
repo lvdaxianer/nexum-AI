@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { randomUUID } from "node:crypto"
+import { loadNexumDefaultRolePrompt } from "@nexum/core"
 import { createPostgresPersistence } from "../src/index.ts"
 
 const testDatabaseUrl = process.env.NEXUM_TEST_POSTGRES_URL
@@ -16,6 +17,7 @@ describe("PostgreSQL persistence composition", () => {
     try {
       await persistence.sessionStore.save({ sessionID, name: "composition", directory: "/tmp", status: "idle", mode: "build", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
       await persistence.localeStore.set("en-US")
+      expect(await persistence.rolePrompt.get()).toMatchObject({ prompt: await loadNexumDefaultRolePrompt(), source: "default" })
       await persistence.rolePrompt.update("persistent role")
       await persistence.memory.upsert({ id: "memory", namespace: sessionID, content: "persistent memory" })
       expect((await persistence.sessionStore.get(sessionID))?.name).toBe("composition")
