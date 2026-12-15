@@ -1441,6 +1441,44 @@ test("compacts the current prompt before retrying a transport failure", async ()
   ])
 })
 
+test("publishes safe transport diagnostics for a model network failure", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-network-diagnostics-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const events: Array<{ type: string; data?: Record<string, unknown> }> = []
+  const model: ModelPort = {
+    async *prompt() {
+      throw new NexumModelError("network_error", "fetch failed", {
+        phase: "fetch",
+        errorName: "TypeError",
+        requestBytes: 2048,
+        providerRequestID: "req-safe-001",
+      })
+    },
+  }
+
+  await expect(createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "unused" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish(event) { events.push({ type: event.type, data: event.data }) } },
+    maxModelRetries: 0,
+  }).run({ sessionID: session.sessionID, text: "诊断网络错误" })).rejects.toBeInstanceOf(NexumModelError)
+
+  const failure = events.find((event) => event.type === "session.failed")
+  expect(failure?.data).toMatchObject({
+    message: "模型网络错误",
+    modelDiagnostics: {
+      phase: "fetch",
+      errorName: "TypeError",
+      requestBytes: 2048,
+      providerRequestID: "req-safe-001",
+    },
+  })
+})
+
 test("keeps the full tool result in history while limiting the model-visible result", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-tool-result-budget-"))
   temporaryDirectories.push(directory)
@@ -1523,7 +1561,14 @@ test("caps provider retry-after metadata and exposes the classified error", asyn
 
   expect(result.status).toBe("completed")
   expect(attempts).toBe(2)
-  expect(retryEvents).toEqual([{ attempt: 1, maxRetries: 1, delayMs: 5, errorCode: "rate_limited", willRetry: true }])
+  expect(retryEvents).toEqual([{
+    attempt: 1,
+    maxRetries: 1,
+    delayMs: 5,
+    errorCode: "rate_limited",
+    modelDiagnostics: { retryAfterMs: 10_000 },
+    willRetry: true,
+  }])
 })
 
 test("does not retry a permanent model request error", async () => {

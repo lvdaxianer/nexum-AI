@@ -1709,8 +1709,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             message: safeErrorMessage(error),
             failureCode,
             failureFingerprint: createFailureFingerprint(failureCode, "failed"),
+            ...(error instanceof NexumModelError && modelErrorDiagnostics(error)
+              ? { modelDiagnostics: modelErrorDiagnostics(error) }
+              : {}),
           }
-        : { message: safeErrorMessage(error) }
+        : {
+            message: safeErrorMessage(error),
+            ...(error instanceof NexumModelError && modelErrorDiagnostics(error)
+              ? { modelDiagnostics: modelErrorDiagnostics(error) }
+              : {}),
+          }
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "failed" })
       await publishTerminalEvents("session.failed", failureData, "failed")
       await options.sessions.setStatus(input.sessionID, "failed")
@@ -2201,7 +2209,12 @@ async function* promptWithRetry(
         maxRetries,
         delayMs,
         willRetry: true,
-        ...(error instanceof NexumModelError ? { errorCode: error.code } : {}),
+        ...(error instanceof NexumModelError
+          ? {
+              errorCode: error.code,
+              ...(modelErrorDiagnostics(error) ? { modelDiagnostics: modelErrorDiagnostics(error) } : {}),
+            }
+          : {}),
       })
       if (delayMs > 0) {
         await waitForAbortable(
@@ -2604,6 +2617,20 @@ function safeErrorMessage(error: unknown): string {
         : "Skill 权限被拒绝"
   }
   return "Coding Loop 执行失败"
+}
+
+/** 把模型传输的有限元数据安全地带入事件，避免暴露凭据、Prompt 或原始异常文本。 */
+function modelErrorDiagnostics(error: NexumModelError): Record<string, unknown> | undefined {
+  const diagnostics = {
+    ...(error.details.phase ? { phase: error.details.phase } : {}),
+    ...(error.details.errorName ? { errorName: error.details.errorName } : {}),
+    ...(error.details.status !== undefined ? { status: error.details.status } : {}),
+    ...(error.details.providerCode ? { providerCode: error.details.providerCode } : {}),
+    ...(error.details.retryAfterMs !== undefined ? { retryAfterMs: error.details.retryAfterMs } : {}),
+    ...(error.details.requestBytes !== undefined ? { requestBytes: error.details.requestBytes } : {}),
+    ...(error.details.providerRequestID ? { providerRequestID: error.details.providerRequestID } : {}),
+  }
+  return Object.keys(diagnostics).length > 0 ? diagnostics : undefined
 }
 
 function failureCodeFor(error: unknown): string {
