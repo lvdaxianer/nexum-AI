@@ -74,7 +74,7 @@ import { createHash } from "node:crypto"
 import { createNexumQuestionPort } from "./context.ts"
 import { createNexumSkillRegistry } from "./skill-registry.ts"
 import { createNexumPluginRegistry } from "./plugin-registry.ts"
-import { createNexumPluginRuntime } from "./plugin-runtime.ts"
+import { createNexumPluginModelPort, createNexumPluginRuntime } from "./plugin-runtime.ts"
 import type { NexumApplicationPluginRegistry } from "./plugin-registry.ts"
 import type { NexumPluginRuntime } from "./plugin-runtime.ts"
 import { createNexumLocalFunctionRegistry, type NexumLocalFunctionRegistry } from "./local-functions.ts"
@@ -144,13 +144,17 @@ export type {
   NexumPluginSource,
   NexumPluginSourceCandidate,
 } from "./plugin-registry.ts"
-export { createNexumPluginRuntime, NexumPluginRuntimeError } from "./plugin-runtime.ts"
+export { createNexumPluginModelPort, createNexumPluginRuntime, NexumPluginRuntimeError } from "./plugin-runtime.ts"
 export type {
   NexumActivePlugin,
   NexumPluginEntrypoint,
   NexumPluginHook,
+  NexumPluginLoopHook,
   NexumPluginMount,
   NexumPluginMountContext,
+  NexumPluginModelInput,
+  NexumPluginModelPort,
+  NexumPluginServices,
   NexumPluginTool,
   NexumPluginRuntime,
   NexumPluginRuntimeDiagnostic,
@@ -234,6 +238,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly pluginRegistry?: NexumApplicationPluginRegistry
   readonly pluginRuntime?: NexumPluginRuntime
   readonly pluginInvocation?: NexumPluginInvocationPort
+  readonly automaticLoopPluginIDs?: readonly string[]
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
   readonly maxSubagentDepth?: number
@@ -359,7 +364,21 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     skillRoot: options.skillRoot,
   })
   const plugins = options.pluginRegistry ?? createNexumPluginRegistry({ roots: options.pluginRoots ?? [] })
-  const pluginRuntime = options.pluginRuntime ?? createNexumPluginRuntime({ registry: plugins, permission })
+  let runtimeModel: ModelPort | undefined
+  const pluginRuntime = options.pluginRuntime ?? createNexumPluginRuntime({
+    registry: plugins,
+    permission,
+    automaticLoopPluginIDs: options.automaticLoopPluginIDs,
+    model: async (sessionID) => {
+      if (!runtimeModel) throw new Error("Plugin 模型服务尚未初始化")
+      return createNexumPluginModelPort({
+        model: runtimeModel,
+        sessionID,
+        sessions,
+        timeoutMs: options.modelTimeoutMs,
+      })
+    },
+  })
   const pluginInvocation = options.pluginInvocation ?? createNexumPluginInvocationPort({
     registry: plugins,
     activation: pluginRuntime,
@@ -508,6 +527,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     executionStore,
     tools: tools.definitions,
     toolCatalog: sessionToolCatalog,
+    loopHooks: pluginRuntime.loopHooks,
     question,
     skills: skillInvocation,
     plugins: pluginInvocation,
@@ -529,6 +549,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.compactionKeepRecent !== undefined ? { compactionKeepRecent: options.compactionKeepRecent } : {}),
   }
   const model = options.model ?? createOpenAICompatibleModelPort({ config: modelConfig })
+  runtimeModel = model
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
   const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig)
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })

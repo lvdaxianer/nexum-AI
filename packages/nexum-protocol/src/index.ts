@@ -378,7 +378,7 @@ export type NexumRunUsageEventData = {
 
 export type NexumPluginStatus = "registered" | "activating" | "active" | "failed" | "disabled"
 
-export type NexumPluginExportKind = "skill" | "function" | "workflow" | "hook"
+export type NexumPluginExportKind = "skill" | "function" | "workflow" | "hook" | "loop-hook"
 
 export type NexumPluginExport = {
   readonly id: string

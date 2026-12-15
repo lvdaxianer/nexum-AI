@@ -9,7 +9,7 @@
 export type NexumPluginStatus = "registered" | "activating" | "active" | "failed" | "disabled"
 
 /** Plugin 可以向 Runtime 导出的内部能力类型。 */
-export type NexumPluginExportKind = "skill" | "function" | "workflow" | "hook"
+export type NexumPluginExportKind = "skill" | "function" | "workflow" | "hook" | "loop-hook"
 
 /** Plugin Hook 导出使用的协议版本。 */
 export type NexumPluginHookProtocol = "nexum.plugin-hook.v1"
@@ -77,7 +77,7 @@ export interface NexumPluginRegistry {
 }
 
 const PLUGIN_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-const PLUGIN_EXPORT_KINDS: readonly NexumPluginExportKind[] = ["skill", "function", "workflow", "hook"]
+const PLUGIN_EXPORT_KINDS: readonly NexumPluginExportKind[] = ["skill", "function", "workflow", "hook", "loop-hook"]
 
 /**
  * 校验 Plugin Manifest 的公开契约，不执行 Plugin 运行时代码。
