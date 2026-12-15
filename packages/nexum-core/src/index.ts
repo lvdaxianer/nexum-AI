@@ -88,6 +88,11 @@ export {
   type NexumRolePromptStore,
 } from "./role-prompt.js"
 export { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
+export {
+  NEXUM_PROMPT_RESOURCE_FALLBACK,
+  loadNexumPromptResource,
+  renderNexumPromptTemplate,
+} from "./prompt-resources.js"
 export type {
   NexumLocalFunction,
   NexumLocalFunctionContext,
