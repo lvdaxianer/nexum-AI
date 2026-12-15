@@ -13,4 +13,5 @@ packages/httpapi-codegen/test/generated/*.ts text eol=lf
 # >>> project-hygiene (managed, do not edit by hand) >>>
 *.py text eol=lf
 packages/nexum-core/src/**/*.txt text eol=lf
+packages/nexum-application/src/**/*.txt text eol=lf
 # <<< project-hygiene (managed) <<<
