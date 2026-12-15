@@ -3,9 +3,9 @@ import { mkdtemp, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import {
-  NEXUM_DEFAULT_ROLE_PROMPT,
   NEXUM_PRODUCT_CONTEXT,
   createNexumPromptProfile,
+  loadNexumDefaultRolePrompt,
   NexumSessionError,
   type NexumCodingLoopInput,
   type NexumSubagentEntry,
@@ -1987,7 +1987,7 @@ test("completes a function-calling task after an allow-once permission reply", a
       role: "system",
       content: NEXUM_PRODUCT_CONTEXT,
     },
-    { role: "system", content: NEXUM_DEFAULT_ROLE_PROMPT },
+    { role: "system", content: await loadNexumDefaultRolePrompt() },
     { role: "system", content: createNexumPromptProfile("zh-CN").systemPrompt },
     { role: "user", content: "请写入 notes.txt" },
     {

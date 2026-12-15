@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import {
-  NEXUM_DEFAULT_ROLE_PROMPT,
+  loadNexumDefaultRolePrompt,
   NexumPermissionPolicyError,
   NexumRolePromptError,
   nexumAnyToolAction,
@@ -344,7 +344,9 @@ function writeSqliteModelConfigState(database: Database, state: NexumModelConfig
 export function createSqliteRolePromptStore(database: Database): NexumRolePromptStore {
   return {
     async get() {
-      return readRecord<NexumRolePrompt>(database, "role-prompt", "active") ?? { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
+      const value = readRecord<NexumRolePrompt>(database, "role-prompt", "active")
+      if (value?.source === "custom") return value
+      return { prompt: await loadNexumDefaultRolePrompt(), source: "default" }
     },
     async update(prompt) {
       if (!prompt.trim()) throw new NexumRolePromptError("invalid_prompt", "默认角色提示词不能为空")
@@ -354,7 +356,7 @@ export function createSqliteRolePromptStore(database: Database): NexumRolePrompt
       return next
     },
     async reset() {
-      const next: NexumRolePrompt = { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
+      const next: NexumRolePrompt = { prompt: await loadNexumDefaultRolePrompt(), source: "default" }
       writeRecord(database, "role-prompt", "active", next)
       return next
     },

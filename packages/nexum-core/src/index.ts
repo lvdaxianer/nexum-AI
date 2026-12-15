@@ -80,7 +80,9 @@ import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 export {
   NEXUM_DEFAULT_ROLE_PROMPT,
+  NEXUM_DEFAULT_ROLE_PROMPT_FALLBACK,
   NexumRolePromptError,
+  loadNexumDefaultRolePrompt,
   type NexumRolePrompt,
   type NexumRolePromptSource,
   type NexumRolePromptStore,

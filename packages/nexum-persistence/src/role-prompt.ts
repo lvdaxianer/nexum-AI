@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import {
-  NEXUM_DEFAULT_ROLE_PROMPT,
+  loadNexumDefaultRolePrompt,
   NexumRolePromptError,
   type NexumRolePrompt,
   type NexumRolePromptStore,
@@ -24,32 +24,33 @@ interface StoredRolePrompt {
 }
 
 export function createNexumRolePromptStore(): NexumRolePromptStore {
-  let active: NexumRolePrompt = { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
+  let active: NexumRolePrompt | undefined
 
   return {
     async get() {
-      return { ...active }
+      if (active?.source === "custom") return { ...active }
+      return defaultRolePrompt()
     },
     async update(prompt) {
       active = createCustomRolePrompt(prompt)
       return { ...active }
     },
     async reset() {
-      active = { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
-      return { ...active }
+      active = undefined
+      return defaultRolePrompt()
     },
   }
 }
 
 export function createFileRolePromptStore(options: FileRolePromptStoreOptions): NexumRolePromptStore {
-  let active: NexumRolePrompt = { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
+  let active: NexumRolePrompt | undefined
   let loaded: Promise<void> | undefined
   let writeQueue = Promise.resolve()
 
   async function load(): Promise<void> {
     if (!loaded) {
       loaded = readRolePrompt(options.filePath).then((value) => {
-        active = value ?? { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
+        active = value?.source === "custom" ? value : undefined
       })
     }
     await loaded
@@ -67,7 +68,8 @@ export function createFileRolePromptStore(options: FileRolePromptStoreOptions): 
   return {
     async get() {
       await load()
-      return { ...active }
+      if (active?.source === "custom") return { ...active }
+      return defaultRolePrompt()
     },
     async update(prompt) {
       await load()
@@ -78,12 +80,21 @@ export function createFileRolePromptStore(options: FileRolePromptStoreOptions): 
     },
     async reset() {
       await load()
-      const next: NexumRolePrompt = { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }
+      const next = await defaultRolePrompt()
       await persist(next)
-      active = next
-      return { ...next }
+      active = undefined
+      return next
     },
   }
+}
+
+/**
+ * 构造当前资源解析后的默认角色提示词记录。
+ *
+ * @returns 默认角色提示词记录
+ */
+async function defaultRolePrompt(): Promise<NexumRolePrompt> {
+  return { prompt: await loadNexumDefaultRolePrompt(), source: "default" }
 }
 
 function createCustomRolePrompt(prompt: string): NexumRolePrompt {

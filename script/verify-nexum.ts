@@ -60,6 +60,13 @@ if (!existsSync(manifestPath)) {
   }
   if ("./surfaces" in exports || "./surfaces/styles.css" in exports) fail("发布 manifest 不能包含内部 surfaces 入口")
   if (!existsSync(join(artifactRoot, "dist", "chat-surface.css"))) fail("缺少 dist/chat-surface.css")
+  const sourceRolePrompt = await Bun.file("packages/nexum-core/src/default-role-prompt.txt").text()
+  const artifactRolePromptPath = join(artifactRoot, "dist", "default-role-prompt.txt")
+  if (!existsSync(artifactRolePromptPath)) {
+    fail("缺少 dist/default-role-prompt.txt")
+  } else if ((await Bun.file(artifactRolePromptPath).text()) !== sourceRolePrompt) {
+    fail("dist/default-role-prompt.txt 与源码资源不一致")
+  }
   if (existsSync(join(artifactRoot, "dist", "surfaces.js")) || existsSync(join(artifactRoot, "dist", "surfaces.css"))) {
     fail("发布目录不能包含内部 surfaces 产物")
   }

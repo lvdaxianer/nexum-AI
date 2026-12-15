@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import {
   NEXUM_DEFAULT_LOCALE,
-  NEXUM_DEFAULT_ROLE_PROMPT,
+  loadNexumDefaultRolePrompt,
   NexumPermissionPolicyError,
   NexumRolePromptError,
   normalizeMcpServerConfig,
@@ -70,9 +70,13 @@ export function createPostgresModelConfigStore(database: PostgresDatabase): Nexu
 
 export function createPostgresRolePromptStore(database: PostgresDatabase): NexumRolePromptStore {
   return {
-    async get() { return (await readRecord(database, "role-prompt", "default") as NexumRolePrompt | undefined) ?? { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" } },
+    async get() {
+      const value = await readRecord(database, "role-prompt", "default") as NexumRolePrompt | undefined
+      if (value?.source === "custom") return value
+      return { prompt: await loadNexumDefaultRolePrompt(), source: "default" }
+    },
     async update(prompt) { if (!prompt.trim() || prompt.length > 32_000) throw new NexumRolePromptError("invalid_prompt", "默认角色提示词无效"); const next: NexumRolePrompt = { prompt, source: "custom", updatedAt: new Date().toISOString() }; await writeRecord(database, "role-prompt", "default", next); return next },
-    async reset() { const next: NexumRolePrompt = { prompt: NEXUM_DEFAULT_ROLE_PROMPT, source: "default" }; await writeRecord(database, "role-prompt", "default", next); return next },
+    async reset() { const next: NexumRolePrompt = { prompt: await loadNexumDefaultRolePrompt(), source: "default" }; await writeRecord(database, "role-prompt", "default", next); return next },
   }
 }
 
