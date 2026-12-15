@@ -919,6 +919,8 @@ export interface NexumCodingLoopOptions {
   readonly rolePrompt?: NexumRolePromptStore
   /** 可选的模型快照可用性校验；快照不可用时禁止 fallback。 */
   readonly modelSnapshotPort?: NexumModelSnapshotPort
+  /** 发送给上游的输入 token 安全上限；未配置时使用模型容量或 Core fallback。 */
+  readonly requestContextBudget?: number
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
   readonly maxSteps?: number
@@ -2401,11 +2403,22 @@ function hasFreshCompactionSummary(
  * @date 2026-12-14
  */
 function normalizeCompactionThreshold(options: NexumCodingLoopOptions, modelSnapshot?: NexumModelSnapshot): number | undefined {
-  return resolveNexumCompactionThreshold({
+  if (options.compactionThreshold !== undefined) {
+    return resolveNexumCompactionThreshold({ explicitThreshold: options.compactionThreshold })
+  }
+  const modelThreshold = resolveNexumCompactionThreshold({
     contextWindow: options.model.contextWindow ?? modelSnapshot?.contextWindow,
     maxOutputTokens: options.model.maxOutputTokens ?? modelSnapshot?.maxOutputTokens,
-    explicitThreshold: options.compactionThreshold,
   })
+  const requestBudget = normalizeRequestContextBudget(options.requestContextBudget)
+  if (modelThreshold === undefined) return requestBudget
+  if (requestBudget === undefined) return modelThreshold
+  return Math.min(modelThreshold, requestBudget)
+}
+
+function normalizeRequestContextBudget(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || !Number.isInteger(value) || value <= 0) return undefined
+  return value
 }
 
 /** 执行摘要并把失败转换为可观察的压缩失败事件。 */

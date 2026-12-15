@@ -20,6 +20,10 @@ const compactionThreshold = resolveCompactionThreshold(compactionThresholdOverri
 const web = createNexumTestWebOptions(process.env.NEXUM_AI_USE)
 const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS ?? 120_000)
 const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000
+const configuredRequestContextBudget = Number(process.env.NEXUM_MODEL_REQUEST_TOKEN_BUDGET)
+const requestContextBudget = Number.isFinite(configuredRequestContextBudget) && configuredRequestContextBudget > 0
+  ? Math.floor(configuredRequestContextBudget)
+  : undefined
 const contextCompaction: ContextCompactionPort | undefined = compactionThresholdOverride === undefined || compactionThreshold !== undefined
   ? {
       async compact(input) {
@@ -32,8 +36,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, requestContextBudget, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, requestContextBudget, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
 const server = await startNexumServer({
   port: 4097,
   runtime,

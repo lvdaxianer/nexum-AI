@@ -333,3 +333,44 @@ test("uses context limits from the Session model snapshot", async () => {
   expect(compactCalls).toBe(0)
   expect(events).not.toContain("context.compaction.started")
 })
+
+test("uses a configured request budget before the provider context limit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-compaction-request-budget-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const events: string[] = []
+  let compactCalls = 0
+  const model: ModelPort = {
+    contextWindow: 1_000_000,
+    estimateContextTokens() {
+      return {
+        inputTokens: 20_000,
+        source: "heuristic",
+        confidence: "conservative",
+        breakdown: { messages: 20_000, reasoning: 0, toolCalls: 0, toolResults: 0, tools: 0, attachments: 0, toolChoice: 0, protocolOverhead: 0 },
+      }
+    },
+    async *prompt() {
+      yield { type: "completed" }
+    },
+  }
+  const result = await createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish(event) { events.push(event.type) } },
+    contextCompaction: {
+      async compact() {
+        compactCalls += 1
+        return { summary: "摘要", recentMessages: [], context: [] }
+      },
+    },
+    requestContextBudget: 10_000,
+  }).run({ sessionID: session.sessionID, text: "继续任务" })
+
+  expect(result.status).toBe("completed")
+  expect(compactCalls).toBe(1)
+  expect(events).toContain("context.compaction.started")
+})

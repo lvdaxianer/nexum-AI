@@ -285,6 +285,7 @@ export interface NexumServerOptions {
   readonly corsOrigins?: readonly string[]
   readonly idleTimeout?: number
   readonly modelTimeoutMs?: number
+  readonly requestContextBudget?: number
   readonly runTimeoutMs?: number
   readonly sseHeartbeatMs?: number
   readonly persistence?: NexumPersistence
@@ -342,6 +343,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.subagentCoordinator ? { subagentCoordinator: options.subagentCoordinator } : {}),
       ...(options.sessionTitleGenerator ? { sessionTitleGenerator: options.sessionTitleGenerator } : {}),
       ...(options.modelTimeoutMs !== undefined ? { modelTimeoutMs: options.modelTimeoutMs } : {}),
+      ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
       ...(options.runTimeoutMs !== undefined ? { runTimeoutMs: options.runTimeoutMs } : {}),
       ...(options.mcp ? { mcp: options.mcp } : {}),
       ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),

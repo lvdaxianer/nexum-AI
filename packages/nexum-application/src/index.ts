@@ -197,6 +197,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
   readonly contextCompaction?: ContextCompactionPort
+  readonly requestContextBudget?: number
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
   readonly modelConfig?: NexumModelConfigStore
@@ -533,6 +534,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
     },
     ...(options.contextCompaction ? { contextCompaction: options.contextCompaction } : {}),
+    ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.compactionKeepRecent !== undefined ? { compactionKeepRecent: options.compactionKeepRecent } : {}),
   }
