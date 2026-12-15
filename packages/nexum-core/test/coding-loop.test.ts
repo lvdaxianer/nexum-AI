@@ -1441,6 +1441,42 @@ test("compacts the current prompt before retrying a transport failure", async ()
   ])
 })
 
+test("keeps the full tool result in history while limiting the model-visible result", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-tool-result-budget-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const fullOutput = "完整工具结果 ".repeat(500)
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      if (prompts.length === 1) {
+        yield { type: "tool-call", toolName: "read", toolInput: {} }
+        return
+      }
+      yield { type: "completed" }
+    },
+  }
+
+  const result = await createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: fullOutput } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    messageStore,
+    events: { async publish() {} },
+    singleToolResultTokenLimit: 12,
+  }).run({ sessionID: session.sessionID, text: "读取内容" })
+
+  const visibleResult = prompts[1]?.messages?.find((message) => message.role === "tool")
+  const durableResult = (await messageStore.load(session.sessionID)).find((message) => message.role === "tool")
+  expect(result.status).toBe("completed")
+  expect(visibleResult?.content).toContain("结果已截断")
+  expect(durableResult?.content).toBe(fullOutput)
+})
+
 test("caps provider retry-after metadata and exposes the classified error", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-retry-after-"))
   temporaryDirectories.push(directory)

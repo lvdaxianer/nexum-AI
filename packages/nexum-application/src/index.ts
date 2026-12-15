@@ -198,6 +198,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
   readonly contextCompaction?: ContextCompactionPort
   readonly requestContextBudget?: number
+  readonly toolResultTokenBudget?: number
+  readonly singleToolResultTokenLimit?: number
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
   readonly modelConfig?: NexumModelConfigStore
@@ -535,6 +537,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     },
     ...(options.contextCompaction ? { contextCompaction: options.contextCompaction } : {}),
     ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
+    ...(options.toolResultTokenBudget !== undefined ? { toolResultTokenBudget: options.toolResultTokenBudget } : {}),
+    ...(options.singleToolResultTokenLimit !== undefined ? { singleToolResultTokenLimit: options.singleToolResultTokenLimit } : {}),
     ...(options.compactionThreshold !== undefined ? { compactionThreshold: options.compactionThreshold } : {}),
     ...(options.compactionKeepRecent !== undefined ? { compactionKeepRecent: options.compactionKeepRecent } : {}),
   }

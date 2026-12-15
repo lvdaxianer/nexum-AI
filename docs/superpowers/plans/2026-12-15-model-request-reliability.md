@@ -24,15 +24,16 @@
 
 - Modify: `packages/nexum-core/src/model.ts` — 扩展不含凭据的模型错误诊断字段。
 - Modify: `packages/nexum-integrations/src/chat-completions.ts` — 记录请求大小、传输阶段、原始异常类型和上游 request-id；保持错误正文脱敏。
-- Modify: `packages/nexum-integrations/src/model-runtime.ts` — 保留 configured model 的容量元数据。
+- Verify: `packages/nexum-application/src/index.ts` — 确认新 Session snapshot 已携带模型容量元数据。
 - Modify: `packages/nexum-core/src/index.ts` — 增加请求预算、发送前压缩和压缩后重试的编排。
+- Modify: `packages/nexum-application/src/index.ts` — 将请求预算传递给 Coding Loop。
 - Modify: `packages/nexum-server/src/index.ts` — 将请求预算从 server runtime 选项传递给 Core。
 - Modify: `packages/nexum-test/src/dev.ts` — 增加本地可调请求预算环境变量，便于复现和压测。
 
 ### 第一阶段测试
 
 - Modify: `packages/nexum-integrations/test/chat-completions.test.ts` — 覆盖 fetch 失败、SSE 读取失败、响应 request-id 和请求大小诊断。
-- Modify: `packages/nexum-integrations/test/model-runtime.test.ts` — 覆盖容量元数据不会在 configured model wrapper 中丢失。
+- Verify: `packages/nexum-application/test/runtime.test.ts` — 覆盖 Session snapshot 保留容量元数据。
 - Modify: `packages/nexum-core/test/context-compaction.test.ts` — 覆盖请求预算提前压缩。
 - Modify: `packages/nexum-core/test/coding-loop.test.ts` — 覆盖第一次可重试失败后压缩，再用新 prompt 重试。
 
@@ -145,32 +146,29 @@ git add packages/nexum-integrations/src/chat-completions.ts packages/nexum-integ
 git commit -m "fix(integrations): preserve model transport diagnostics"
 ```
 
-## Task 3: 修复模型容量元数据传递并增加保守请求预算
+## Task 3: 使用 Session 容量并增加保守请求预算
 
 **Files:**
-- Modify: `packages/nexum-integrations/src/model-runtime.ts`
-- Modify: `packages/nexum-integrations/test/model-runtime.test.ts`
+- Verify: `packages/nexum-application/src/index.ts`
+- Verify: `packages/nexum-application/test/runtime.test.ts`
 - Modify: `packages/nexum-core/src/index.ts`
 - Modify: `packages/nexum-core/test/context-compaction.test.ts`
 - Modify: `packages/nexum-server/src/index.ts`
 - Modify: `packages/nexum-test/src/dev.ts`
 
-- [ ] **Step 1: 写 configured wrapper 容量测试**
+- [ ] **Step 1: 验证 Session snapshot 容量测试**
 
-构造带 `contextWindow: 1_000_000` 和 `maxOutputTokens: 383_894` 的模型配置，解析 configured model port，断言外层 `ModelPort.contextWindow` 和 `ModelPort.maxOutputTokens` 保持这些值。
+使用现有 Runtime 测试验证模型配置捕获的 Session snapshot 包含 `contextWindow` 和 `maxOutputTokens`。该能力已经由 `createNexumModelSnapshotPort` 提供，不重复在同步 configured `ModelPort` wrapper 上添加无法同步读取配置的容量字段。
 
-- [ ] **Step 2: 把容量字段从 configured preset 传给外层 ModelPort**
+- [ ] **Step 2: 确认 Core 优先使用 Session snapshot 容量**
 
-在 `createNexumConfiguredModelPort` 返回值中补齐：
+在 `normalizeCompactionThreshold` 中确认容量来源顺序为 `ModelPort`，其次是 Session snapshot，最后才是 Core fallback：
 
 ```ts
-const preset = createConfiguredPreset(definition, config)
-return {
-  ...(preset.contextWindow !== undefined ? { contextWindow: preset.contextWindow } : {}),
-  ...(preset.maxOutputTokens !== undefined ? { maxOutputTokens: preset.maxOutputTokens } : {}),
-  estimateContextTokens(input) { /* 保持现有 estimator 解析逻辑 */ },
-  async *prompt(input) { /* 保持现有 adapter/protocol 解析逻辑 */ },
-}
+resolveNexumCompactionThreshold({
+  contextWindow: options.model.contextWindow ?? modelSnapshot?.contextWindow,
+  maxOutputTokens: options.model.maxOutputTokens ?? modelSnapshot?.maxOutputTokens,
+})
 ```
 
 实际实现应避免重复解析配置；先取得 definition/config，再复用已有 `createConfiguredPreset`。
@@ -209,7 +207,7 @@ bun test test/server.test.ts
 - [ ] **Step 8: 提交容量和预算支持**
 
 ```bash
-git add packages/nexum-integrations/src/model-runtime.ts packages/nexum-integrations/test/model-runtime.test.ts packages/nexum-core/src/index.ts packages/nexum-core/test/context-compaction.test.ts packages/nexum-server/src/index.ts packages/nexum-test/src/dev.ts
+git add packages/nexum-application/src/index.ts packages/nexum-core/src/index.ts packages/nexum-core/test/context-compaction.test.ts packages/nexum-server/src/index.ts packages/nexum-test/src/dev.ts
 git commit -m "fix(core): enforce model request context budgets"
 ```
 
@@ -221,7 +219,7 @@ git commit -m "fix(core): enforce model request context budgets"
 
 - [ ] **Step 1: 写失败测试**
 
-构造一个模型：第一次收到大 prompt 时抛出 `NexumModelError("network_error", ...)`，第二次只有在 prompt 消息数量减少后才返回 `completed`。配置 `contextCompaction`、`requestContextBudget` 和 `maxModelRetries: 1`，断言：
+构造一个模型：第一次收到包含历史消息的 prompt 时抛出 `NexumModelError("network_error", ...)`，第二次只有在 prompt 内容缩小后才返回 `completed`。配置 `contextCompaction` 和 `maxModelRetries: 1`，断言：
 
 ```ts
 expect(result.status).toBe("completed")

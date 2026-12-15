@@ -24,6 +24,14 @@ const configuredRequestContextBudget = Number(process.env.NEXUM_MODEL_REQUEST_TO
 const requestContextBudget = Number.isFinite(configuredRequestContextBudget) && configuredRequestContextBudget > 0
   ? Math.floor(configuredRequestContextBudget)
   : undefined
+const configuredToolResultTokenBudget = Number(process.env.NEXUM_MODEL_TOOL_RESULT_TOKEN_BUDGET)
+const toolResultTokenBudget = Number.isFinite(configuredToolResultTokenBudget) && configuredToolResultTokenBudget > 0
+  ? Math.floor(configuredToolResultTokenBudget)
+  : undefined
+const configuredSingleToolResultTokenLimit = Number(process.env.NEXUM_MODEL_SINGLE_TOOL_RESULT_TOKEN_LIMIT)
+const singleToolResultTokenLimit = Number.isFinite(configuredSingleToolResultTokenLimit) && configuredSingleToolResultTokenLimit > 0
+  ? Math.floor(configuredSingleToolResultTokenLimit)
+  : undefined
 const contextCompaction: ContextCompactionPort | undefined = compactionThresholdOverride === undefined || compactionThreshold !== undefined
   ? {
       async compact(input) {
@@ -36,8 +44,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, requestContextBudget, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, requestContextBudget, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot })
 const server = await startNexumServer({
   port: 4097,
   runtime,

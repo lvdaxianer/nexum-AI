@@ -78,6 +78,7 @@ import { NexumSkillInvocationError } from "./skill-invocation.js"
 import type { NexumSkillActivationTools, NexumSkillInvocationPort, NexumSkillReference } from "./skill-invocation.js"
 import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
+import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
 import { loadNexumDefaultRolePrompt } from "./role-prompt.js"
 export {
@@ -921,6 +922,10 @@ export interface NexumCodingLoopOptions {
   readonly modelSnapshotPort?: NexumModelSnapshotPort
   /** 发送给上游的输入 token 安全上限；未配置时使用模型容量或 Core fallback。 */
   readonly requestContextBudget?: number
+  /** 模型可见的全部工具结果 token 上限。 */
+  readonly toolResultTokenBudget?: number
+  /** 模型可见的单个工具结果 token 上限。 */
+  readonly singleToolResultTokenLimit?: number
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
   readonly maxSteps?: number
@@ -1364,14 +1369,15 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         let overflowCompacted = false
         let retryCompacted = false
         let modelFinished = false
+        let requestPrompt = createModelRequestPrompt(prompt, options)
         while (!modelFinished) {
-          latestContextEstimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
+          latestContextEstimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(requestPrompt)
           runEstimatedPromptTokens += latestContextEstimate.inputTokens
           const stopThinkingHeartbeat = await startThinkingHeartbeat(publish, options.thinkingHeartbeatMs)
           try {
             for await (const chunk of promptWithRetry(
               options.model,
-              () => prompt,
+              () => requestPrompt,
               runState,
               options,
               publish,
@@ -1387,6 +1393,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   ...prompt,
                   messages: finalizing ? [...modelMessages, { role: "user", content: maxStepsPrompt! }] : modelMessages,
                 }
+                requestPrompt = createModelRequestPrompt(prompt, options)
               },
             )) {
               throwIfCancelled(runState)
@@ -1643,6 +1650,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               ...prompt,
               messages: finalizing ? [...modelMessages, { role: "user", content: maxStepsPrompt! }] : modelMessages,
             }
+            requestPrompt = createModelRequestPrompt(prompt, options)
             assistantText = ""
             assistantReasoning = undefined
           } finally {
@@ -2449,6 +2457,15 @@ function normalizeCompactionThreshold(options: NexumCodingLoopOptions, modelSnap
 function normalizeRequestContextBudget(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value) || !Number.isInteger(value) || value <= 0) return undefined
   return value
+}
+
+function createModelRequestPrompt(prompt: ModelPrompt, options: NexumCodingLoopOptions): ModelPrompt {
+  const budget: NexumToolResultBudget = {
+    ...(options.toolResultTokenBudget !== undefined ? { totalTokens: options.toolResultTokenBudget } : {}),
+    ...(options.singleToolResultTokenLimit !== undefined ? { perResultTokens: options.singleToolResultTokenLimit } : {}),
+  }
+  if (budget.totalTokens === undefined && budget.perResultTokens === undefined) return prompt
+  return { ...prompt, messages: limitNexumToolResults(prompt.messages ?? [], budget) }
 }
 
 /** 执行摘要并把失败转换为可观察的压缩失败事件。 */

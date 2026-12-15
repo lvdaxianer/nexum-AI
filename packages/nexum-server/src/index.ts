@@ -286,6 +286,8 @@ export interface NexumServerOptions {
   readonly idleTimeout?: number
   readonly modelTimeoutMs?: number
   readonly requestContextBudget?: number
+  readonly toolResultTokenBudget?: number
+  readonly singleToolResultTokenLimit?: number
   readonly runTimeoutMs?: number
   readonly sseHeartbeatMs?: number
   readonly persistence?: NexumPersistence
@@ -344,6 +346,8 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.sessionTitleGenerator ? { sessionTitleGenerator: options.sessionTitleGenerator } : {}),
       ...(options.modelTimeoutMs !== undefined ? { modelTimeoutMs: options.modelTimeoutMs } : {}),
       ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
+      ...(options.toolResultTokenBudget !== undefined ? { toolResultTokenBudget: options.toolResultTokenBudget } : {}),
+      ...(options.singleToolResultTokenLimit !== undefined ? { singleToolResultTokenLimit: options.singleToolResultTokenLimit } : {}),
       ...(options.runTimeoutMs !== undefined ? { runTimeoutMs: options.runTimeoutMs } : {}),
       ...(options.mcp ? { mcp: options.mcp } : {}),
       ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),
