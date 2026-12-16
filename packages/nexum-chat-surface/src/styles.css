@@ -1055,16 +1055,13 @@
 .nexum-chat-subagent-transcript-status.status-failed,
 .nexum-chat-subagent-transcript-status.status-inactive { color: var(--nexum-chat-danger); }
 
-/* 结算回执：固定在头部下方，产出/失败摘要常驻；不铺底色，避免长报告染绿抽屉 */
+/* 结算回执：固定在头部下方，产出/失败摘要常驻；不铺底色不限高，随抽屉整体滚动 */
 .nexum-chat-subagent-transcript-receipt {
   margin: 0;
   padding: 10px 22px;
   border-bottom: 1px solid var(--nexum-chat-border);
   border-left: 2px solid var(--nexum-chat-accent);
   color: var(--nexum-chat-text);
-  /* 结论文常是完整报告：限制回执高度，长文内部滚动，不挤占 transcript */
-  max-height: 38vh;
-  overflow-y: auto;
 }
 
 .nexum-chat-subagent-transcript-receipt.is-failed {
@@ -1825,16 +1822,14 @@ article.nexum-chat-item > .nexum-chat-copy-button {
   text-align: center;
 }
 
-/* 子代理结算项：runtime 注入的结算报告按 Markdown 排版展示，长文限高内部滚动，
+/* 子代理结算项：runtime 注入的结算报告按 Markdown 排版展示，
    不用 .nexum-chat-status-item 的分隔条形态（居中短状态专用）；
-   只留左边强调条、不铺底色，避免多个结算块把消息流染成整片色块 */
+   只留左边强调条、不铺底色不限高，长文随消息流整体滚动，避免嵌套滚动条 */
 .nexum-chat-settlement {
   margin: 10px 0;
   padding: 2px 14px;
   border-left: 2px solid var(--nexum-chat-accent);
   text-align: left;
-  max-height: 30vh;
-  overflow-y: auto;
 }
 
 .nexum-chat-status-item::before,
