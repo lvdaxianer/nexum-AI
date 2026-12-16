@@ -52,5 +52,6 @@ test("主消息流的子代理结算项按 Markdown 排版渲染，不用分隔�
 
   expect(source).toContain('<MarkdownView class="nexum-chat-settlement nexum-chat-copy"')
   expect(styles).toMatch(/\.nexum-chat-settlement\s*\{[^}]*border-left:\s*2px solid var\(--nexum-chat-accent\);/s)
-  expect(styles).toMatch(/\.nexum-chat-settlement\s*\{[^}]*max-height:\s*40vh;/s)
+  expect(styles).toMatch(/\.nexum-chat-settlement\s*\{[^}]*max-height:\s*30vh;/s)
+  expect(styles).not.toMatch(/\.nexum-chat-settlement\s*\{[^}]*background:/s)
 })

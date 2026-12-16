@@ -1827,14 +1827,14 @@ article.nexum-chat-item > .nexum-chat-copy-button {
 }
 
 /* 子代理结算项：runtime 注入的结算报告按 Markdown 排版展示，长文限高内部滚动，
-   不用 .nexum-chat-status-item 的分隔条形态（居中短状态专用） */
+   不用 .nexum-chat-status-item 的分隔条形态（居中短状态专用）；
+   只留左边强调条、不铺底色，避免多个结算块把消息流染成整片色块 */
 .nexum-chat-settlement {
   margin: 10px 0;
-  padding: 10px 14px;
+  padding: 2px 14px;
   border-left: 2px solid var(--nexum-chat-accent);
-  background: var(--nexum-chat-accent-soft);
   text-align: left;
-  max-height: 40vh;
+  max-height: 30vh;
   overflow-y: auto;
 }
 
