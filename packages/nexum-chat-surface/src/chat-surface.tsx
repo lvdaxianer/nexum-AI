@@ -121,6 +121,8 @@ export type ChatItem = {
   readonly runID?: string
   /** 排序时间戳（ms）：历史项为 0，事件项取 occurredAt，本地乐观项取发送时刻。 */
   readonly at?: number
+  /** 内容为 Markdown 的 status 条目（如子代理结算报告），按排版渲染而非纯文本。 */
+  readonly markdown?: boolean
 }
 
 export type ChatSurfaceTheme = "light" | "dark"
@@ -2775,7 +2777,13 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
     <Match when={props.item.kind === "status"}>
       <Show
         when={props.item.thinking}
-        fallback={<div class="nexum-chat-status-item">{props.item.content || props.item.title}</div>}
+        fallback={<Show
+          when={props.item.markdown}
+          fallback={<div class="nexum-chat-status-item">{props.item.content || props.item.title}</div>}
+        >
+          {/* runtime 注入的结算报告（Markdown）按排版渲染，不套分隔条样式 */}
+          <MarkdownView class="nexum-chat-settlement nexum-chat-copy" content={props.item.content ?? ""} />
+        </Show>}
       >
         <ThinkingStatusView item={props.item} locale={props.locale} />
       </Show>
@@ -3558,7 +3566,7 @@ export function historyItemsFromMessages(messages: NexumSessionMessages["message
     if (message.role === "user") {
       lastAssistantRunID = undefined
       if (message.source === "runtime") {
-        return [...items, { id: `history:runtime:${entry.index}`, kind: "status", title: "子代理结算", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0 }]
+        return [...items, { id: `history:runtime:${entry.index}`, kind: "status", title: "子代理结算", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0, markdown: true }]
       }
       return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], message.attachments?.[0]?.name), at: 0 }]
     }

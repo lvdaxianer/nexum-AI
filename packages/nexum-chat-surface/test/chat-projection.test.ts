@@ -38,7 +38,7 @@ test("ChatSurface renders runtime settlement as a status item instead of a user 
     { index: 1, message: { role: "user", source: "runtime", sourceID: "runtime:subagent-settlement:r1", content: "子代理已完成" } },
   ])
 
-  expect(items[0]).toMatchObject({ kind: "status", title: "子代理结算", content: "子代理已完成" })
+  expect(items[0]).toMatchObject({ kind: "status", title: "子代理结算", content: "子代理已完成", markdown: true })
 })
 
 test("ChatSurface batches same-frame updates in arrival order", () => {
