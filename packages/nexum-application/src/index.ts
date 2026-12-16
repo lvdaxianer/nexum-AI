@@ -164,6 +164,7 @@ export type {
   NexumPluginLoopHook,
   NexumPluginMount,
   NexumPluginMountContext,
+  NexumPluginModelChunk,
   NexumPluginModelInput,
   NexumPluginModelPort,
   NexumPluginServices,
@@ -387,12 +388,14 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     registry: plugins,
     permission,
     automaticLoopPluginIDs: options.automaticLoopPluginIDs,
-    model: async (sessionID) => {
+    model: async (sessionID, pluginID = "unknown") => {
       if (!runtimeModel) throw new Error("Plugin 模型服务尚未初始化")
       return createNexumPluginModelPort({
         model: runtimeModel,
+        pluginID,
         sessionID,
         sessions,
+        events: eventHub,
         timeoutMs: options.modelTimeoutMs,
       })
     },

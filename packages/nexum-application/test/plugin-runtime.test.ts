@@ -209,6 +209,10 @@ test("runs loop hooks with a host-provided model port and returns runtime messag
   const runtime = createNexumPluginRuntime({
     registry,
     model: async () => ({
+      async *stream() {
+        yield { type: "text", content: "decompose" }
+        yield { type: "completed" }
+      },
       complete: async (input) => {
         prompts.push(input.messages.map((message) => message.content ?? "").join("\n"))
         return { text: "decompose" }
@@ -280,13 +284,82 @@ test("creates a no-tool model port for Plugin analysis", async () => {
       yield { type: "completed", usage: { promptTokens: 2, completionTokens: 3 } }
     },
   }
-  const port = createNexumPluginModelPort({ model, sessionID: session.sessionID, sessions })
+  const port = createNexumPluginModelPort({ model, pluginID: "orchestrator", sessionID: session.sessionID, sessions })
 
   await expect(port.complete({
     purpose: "task-analysis",
     messages: [{ role: "user", content: "分析这个任务" }],
   })).resolves.toEqual({ text: "分析结果", usage: { promptTokens: 2, completionTokens: 3 } })
   expect(prompts[0]).toMatchObject({ sessionID: `plugin:${session.sessionID}`, tools: [], toolChoice: "none" })
+})
+
+test("streams the provider reasoning chunks and publishes the Plugin model trace", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-trace-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const events: Array<{ readonly type: string; readonly data?: Record<string, unknown> }> = []
+  const model: ModelPort = {
+    async *prompt() {
+      yield { type: "reasoning", reasoningContent: "先识别模块" }
+      yield { type: "reasoning", reasoningContent: "再判断依赖" }
+      yield { type: "text", content: "任务拆解" }
+      yield { type: "completed", finishReason: "stop" }
+    },
+  }
+  const port = createNexumPluginModelPort({
+    model,
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    events: { publish: async (event) => { events.push({ type: event.type, data: event.data }) } },
+  })
+
+  const chunks = []
+  for await (const chunk of port.stream({
+    purpose: "task-analysis",
+    messages: [{ role: "user", content: "分析这个任务" }],
+  })) chunks.push(chunk)
+
+  expect(chunks).toEqual([
+    { type: "reasoning", content: "先识别模块" },
+    { type: "reasoning", content: "再判断依赖" },
+    { type: "text", content: "任务拆解" },
+    { type: "completed", finishReason: "stop" },
+  ])
+  expect(events.map((event) => event.type)).toEqual([
+    "plugin.model.started",
+    "plugin.model.reasoning",
+    "plugin.model.reasoning",
+    "plugin.model.text",
+    "plugin.model.completed",
+  ])
+  expect(events[1]?.data).toMatchObject({ pluginID: "orchestrator", delta: "先识别模块" })
+})
+
+test("marks provider reasoning as unavailable without fabricating a trace", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-unavailable-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const events: string[] = []
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        yield { type: "text", content: "只有结论" }
+        yield { type: "completed" }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    events: { publish: async (event) => { events.push(event.type) } },
+  })
+
+  await port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })
+
+  expect(events).toContain("plugin.model.reasoning.unavailable")
+  expect(events).not.toContain("plugin.model.reasoning")
 })
 
 test("automatically activates loop plugins before the main model call", async () => {

@@ -15,9 +15,9 @@ import {
   type NexumLoopHookInput,
   type NexumLoopHookPort,
   type NexumLoopHookResult,
+  type EventSink,
   type ModelMessage,
   type ModelPort,
-  type NexumModelSnapshot,
   type NexumModelUsage,
   type PermissionPort,
   type NexumSessionService,
@@ -32,6 +32,7 @@ import {
   type NexumPluginEntrypoint,
   type NexumPluginHook,
   type NexumPluginLoopHook,
+  type NexumPluginModelChunk,
   type NexumPluginModelInput,
   type NexumPluginModelPort,
   type NexumPluginMount,
@@ -42,6 +43,7 @@ export type {
   NexumPluginLoopHook,
   NexumPluginMount,
   NexumPluginMountContext,
+  NexumPluginModelChunk,
   NexumPluginModelInput,
   NexumPluginModelPort,
   NexumPluginServices,
@@ -52,59 +54,137 @@ export { normalizeNexumPluginMount } from "./plugin-mount.ts"
 /** 创建只允许无工具文本生成的 Plugin 模型端口。 */
 export function createNexumPluginModelPort(options: {
   readonly model: ModelPort
+  readonly pluginID: string
   readonly sessionID: string
   readonly sessions: Pick<NexumSessionService, "get">
+  readonly events?: EventSink
   readonly timeoutMs?: number
 }): NexumPluginModelPort {
   return {
+    stream: (input) => streamPluginModelResponse(options, input),
     complete: async (input) => {
-      const session = await options.sessions.get(options.sessionID)
-      if (!session) throw new Error("Plugin 模型调用的 Session 不存在")
-      const controller = new AbortController()
-      const abort = () => controller.abort()
-      let timedOut = false
-      input.signal?.addEventListener("abort", abort, { once: true })
-      if (input.signal?.aborted) controller.abort()
-      const timeout = options.timeoutMs && options.timeoutMs > 0
-        ? setTimeout(() => {
-            timedOut = true
-            controller.abort()
-          }, options.timeoutMs)
-        : undefined
-      try {
-        return await collectPluginModelResponse(options, input, session.modelSnapshot, controller, () => timedOut)
-      } finally {
-        if (timeout) clearTimeout(timeout)
-        input.signal?.removeEventListener("abort", abort)
+      const text: string[] = []
+      let usage: NexumModelUsage | undefined
+      for await (const chunk of streamPluginModelResponse(options, input)) {
+        if (chunk.type === "text") text.push(chunk.content)
+        if (chunk.type === "completed") usage = chunk.usage
       }
+      return { text: text.join(""), ...(usage ? { usage } : {}) }
     },
   }
 }
 
-/** 收集 Plugin 模型的文本响应，并拒绝工具调用结果。 */
-async function collectPluginModelResponse(
-  options: { readonly model: ModelPort; readonly sessionID: string },
+/** 转发 Plugin 模型流，并为每个真实 Provider 增量发布统一事件。 */
+async function* streamPluginModelResponse(
+  options: {
+    readonly model: ModelPort
+    readonly pluginID: string
+    readonly sessionID: string
+    readonly sessions: Pick<NexumSessionService, "get">
+    readonly events?: EventSink
+    readonly timeoutMs?: number
+  },
   input: NexumPluginModelInput,
-  modelSnapshot: NexumModelSnapshot | undefined,
-  controller: AbortController,
-  isTimedOut: () => boolean,
-): Promise<{ readonly text: string; readonly usage?: NexumModelUsage }> {
-  const text: string[] = []
-  let usage: NexumModelUsage | undefined
-  for await (const chunk of options.model.prompt({
-    sessionID: `plugin:${options.sessionID}`,
-    text: "",
-    messages: input.messages,
-    ...(modelSnapshot ? { modelSnapshot } : {}),
-    tools: [],
-    toolChoice: "none",
-    signal: controller.signal,
-  })) {
-    if (chunk.type === "text") text.push(chunk.content ?? "")
-    if (chunk.type === "completed") usage = chunk.usage
+): AsyncIterable<NexumPluginModelChunk> {
+  const session = await options.sessions.get(options.sessionID)
+  if (!session) throw new Error("Plugin 模型调用的 Session 不存在")
+  const invocationID = crypto.randomUUID()
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  let timedOut = false
+  let reasoningSeen = false
+  let completed = false
+  input.signal?.addEventListener("abort", abort, { once: true })
+  if (input.signal?.aborted) controller.abort()
+  const timeout = options.timeoutMs && options.timeoutMs > 0
+    ? setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, options.timeoutMs)
+    : undefined
+  try {
+    await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.started", { purpose: input.purpose })
+    for await (const chunk of options.model.prompt({
+      sessionID: `plugin:${options.sessionID}`,
+      text: "",
+      messages: input.messages,
+      ...(session.modelSnapshot ? { modelSnapshot: session.modelSnapshot } : {}),
+      tools: [],
+      toolChoice: "none",
+      signal: controller.signal,
+    })) {
+      if (chunk.type === "reasoning") {
+        const content = chunk.reasoningContent ?? ""
+        if (!content) continue
+        reasoningSeen = true
+        await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.reasoning", { delta: content })
+        yield { type: "reasoning", content }
+        continue
+      }
+      if (chunk.type === "text") {
+        const content = chunk.content ?? ""
+        if (!content) continue
+        await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.text", { delta: content })
+        yield { type: "text", content }
+        continue
+      }
+      if (chunk.type !== "completed") throw new Error("Plugin 模型端口不允许工具或交互请求")
+      completed = true
+      if (!reasoningSeen) await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.reasoning.unavailable", { reason: "not_returned" })
+      await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.completed", {
+        ...(chunk.finishReason ? { finishReason: chunk.finishReason } : {}),
+        ...(chunk.usage?.promptTokens !== undefined ? { promptTokens: chunk.usage.promptTokens } : {}),
+        ...(chunk.usage?.completionTokens !== undefined ? { completionTokens: chunk.usage.completionTokens } : {}),
+      })
+      yield { type: "completed", ...(chunk.finishReason ? { finishReason: chunk.finishReason } : {}), ...(chunk.usage ? { usage: chunk.usage } : {}) }
+    }
+    if (timedOut) throw new Error("Plugin 模型调用超时")
+    if (!completed) {
+      if (!reasoningSeen) await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.reasoning.unavailable", { reason: "not_returned" })
+      await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.completed", {})
+      yield { type: "completed" }
+    }
+  } catch (error) {
+    await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.failed", { errorCode: error instanceof Error && error.message === "Plugin 模型调用超时" ? "timeout" : "plugin_model_failed" })
+    throw error
+  } finally {
+    if (timeout) clearTimeout(timeout)
+    input.signal?.removeEventListener("abort", abort)
   }
-  if (isTimedOut()) throw new Error("Plugin 模型调用超时")
-  return { text: text.join(""), ...(usage ? { usage } : {}) }
+}
+
+/** 发布 Plugin 模型协议事件；观测链路失败时不改变模型调用结果。 */
+async function publishPluginModelEvent(
+  events: EventSink | undefined,
+  options: { readonly pluginID: string; readonly sessionID: string },
+  input: NexumPluginModelInput,
+  invocationID: string,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  if (!events) return
+  const event = {
+    eventID: crypto.randomUUID(),
+    type,
+    sessionID: options.sessionID,
+    ...(input.runID ? { runID: input.runID } : {}),
+    occurredAt: new Date().toISOString(),
+    data: {
+      pluginID: options.pluginID,
+      invocationID,
+      ...(input.executionID ? { executionID: input.executionID } : {}),
+      ...data,
+    },
+  }
+  try {
+    if (events.append) {
+      await events.append(event)
+      return
+    }
+    await events.publish({ ...event, sequence: events.nextSequence ? await events.nextSequence(options.sessionID) : 0 })
+  } catch {
+    return
+  }
 }
 
 /** 当前 Session 已挂载的 Plugin 快照。 */
@@ -157,7 +237,7 @@ export class NexumPluginRuntimeError extends Error {
 export interface NexumPluginRuntimeOptions {
   readonly registry: NexumApplicationPluginRegistry
   readonly permission?: PermissionPort
-  readonly model?: (sessionID: string) => Promise<NexumPluginModelPort>
+  readonly model?: (sessionID: string, pluginID?: string) => Promise<NexumPluginModelPort>
   readonly automaticLoopPluginIDs?: readonly string[]
 }
 
@@ -385,7 +465,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
         extensionContext: input.extensionContext ?? {},
         services: {
           model: options.model
-            ? await options.model(input.sessionID)
+            ? await options.model(input.sessionID, input.pluginID)
             : unavailablePluginModel(),
         },
       })
@@ -406,6 +486,9 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
 /** 返回未配置模型时的稳定失败端口，避免普通 Plugin 激活被模型配置阻断。 */
 function unavailablePluginModel(): NexumPluginModelPort {
   return {
+    stream: async function* () {
+      throw new Error("Plugin 模型服务未配置")
+    },
     complete: async () => {
       throw new Error("Plugin 模型服务未配置")
     },

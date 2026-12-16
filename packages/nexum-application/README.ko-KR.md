@@ -31,6 +31,12 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 전체 섹션, 매개변수 및 경계 설명은 [README.md](README.md).
 
 
+## Plugin 모델 스트림
+
+Plugin 모델 서비스는 프로토콜 중립적인 `reasoning`, `text`, `completed` 증분을 반환하는 비동기 `NexumPluginModelPort.stream`을 제공합니다. 전체 관찰성이 필요한 Plugin은 `stream`을 사용하고, `complete`는 기존 통합을 위한 편의 수집기로 사용할 수 있습니다. 호스트는 Provider의 실제 reasoning 증분을 전달하고 메인 Agent와 공유하는 Session 이벤트 스트림에 `plugin.model.*` 이벤트를 게시합니다. Plugin은 Provider reasoning을 자체 요약으로 바꾸면 안 됩니다.
+
+Provider가 reasoning 증분을 반환하지 않으면 호스트는 `plugin.model.reasoning.unavailable`을 게시하며 사고 과정을 만들지 않습니다. UI는 `plugin.model.*` 타입과 `data.pluginID`로 구분하여 Plugin 추론을 메인 Agent와 같은 화면에 표시할 수 있습니다.
+
 관련 링크
 
 - [README.md](../../README.md)

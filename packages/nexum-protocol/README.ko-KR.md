@@ -24,6 +24,14 @@ function consume(event: NexumEvent) { /* 按事件类型更新 UI */ }
 전체 섹션, 매개변수 및 경계 설명은 [README.md](README.md).
 
 
+## Plugin 모델 추론 프로토콜
+
+`nexum.plugin-model.v1`은 Plugin이 모델을 호출할 때 Provider의 실제 스트림을 노출하는 방법을 정의합니다. 호스트는 Provider가 반환한 비어 있지 않은 reasoning 증분을 그대로 `plugin.model.reasoning`으로 전달해야 하며, 호스트가 만든 요약으로 대체하거나 Provider가 반환하지 않은 사고 과정을 만들어서는 안 됩니다.
+
+수명 주기는 `plugin.model.started`, 0개 이상의 `plugin.model.reasoning`/`plugin.model.text`, 마지막의 `plugin.model.completed` 또는 `plugin.model.failed`입니다. reasoning 증분이 없으면 `reason: "not_returned"`와 함께 `plugin.model.reasoning.unavailable`을 전달합니다. 모든 이벤트에는 `pluginID`와 `invocationID`가 포함되며 `runID`, `executionID`로 상위 Loop를 추적합니다.
+
+이 이벤트는 기존 Session 이벤트 스트림과 SSE 엔드포인트를 재사용합니다. 클라이언트는 `plugin.model.*` 타입과 `data.pluginID`로 구분하면서 메인 Agent 이벤트와 같은 화면에 표시할 수 있습니다.
+
 관련 링크
 
 - [README.md](../../README.md)

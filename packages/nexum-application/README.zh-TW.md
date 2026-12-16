@@ -31,6 +31,12 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 完整章節、參數與邊界說明請參閱 [README.md](README.md).
 
 
+## Plugin 模型串流
+
+Plugin 的模型服務提供 `NexumPluginModelPort.stream`，回傳協定中立的非同步增量：`reasoning`、`text` 與 `completed`。需要完整可觀測性的 Plugin 應消費 `stream`；`complete` 保留作為既有整合的便利收集器。宿主會轉發 Provider 回傳的真實非空 reasoning 增量，並將 `plugin.model.*` 事件發布到與主 Agent 共用的 Session 事件流。Plugin 不得用自行產生的摘要取代 Provider reasoning。
+
+若 Provider 沒有回傳 reasoning 增量，宿主會發布 `plugin.model.reasoning.unavailable`，不會虛構思考過程。UI 透過 `plugin.model.*` 事件類型和 `data.pluginID`，即可把 Plugin 推理與主 Agent 事件放在同一頁面展示，不需要新增抽屜或傳輸通道。
+
 相關連結
 
 - [README.md](../../README.md)
