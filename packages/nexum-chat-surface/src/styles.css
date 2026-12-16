@@ -1055,13 +1055,12 @@
 .nexum-chat-subagent-transcript-status.status-failed,
 .nexum-chat-subagent-transcript-status.status-inactive { color: var(--nexum-chat-danger); }
 
-/* 结算回执：固定在头部下方，产出/失败摘要常驻 */
+/* 结算回执：固定在头部下方，产出/失败摘要常驻；不铺底色，避免长报告染绿抽屉 */
 .nexum-chat-subagent-transcript-receipt {
   margin: 0;
   padding: 10px 22px;
   border-bottom: 1px solid var(--nexum-chat-border);
   border-left: 2px solid var(--nexum-chat-accent);
-  background: var(--nexum-chat-accent-soft);
   color: var(--nexum-chat-text);
   /* 结论文常是完整报告：限制回执高度，长文内部滚动，不挤占 transcript */
   max-height: 38vh;
