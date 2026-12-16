@@ -31,6 +31,12 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 Para ver todas as seções, parâmetros e limites, consulte [README.md](README.md).
 
 
+## Fluxo de modelos de Plugin
+
+O serviço de modelo do Plugin oferece `NexumPluginModelPort.stream`, um iterável assíncrono de incrementos `reasoning`, `text` e `completed`. Plugins que precisam de observabilidade completa devem consumir `stream`; `complete` continua disponível como coletor para integrações existentes. O host encaminha o reasoning real do Provider e publica os eventos `plugin.model.*` no mesmo fluxo de eventos da Session usado pelo Agent principal. O Plugin não deve substituir o reasoning do Provider por um resumo próprio.
+
+Se o Provider não retornar incrementos reasoning, o host publica `plugin.model.reasoning.unavailable` e não inventa um processo de pensamento. A UI pode mostrar o raciocínio do Plugin junto ao Agent principal usando o tipo `plugin.model.*` e `data.pluginID`.
+
 Links relacionados
 
 - [README.md](../../README.md)

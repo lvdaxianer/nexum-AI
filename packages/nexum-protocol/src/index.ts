@@ -1,4 +1,5 @@
 export const NEXUM_PROTOCOL_VERSION = "nexum.runtime.v1" as const
+export const NEXUM_PLUGIN_MODEL_PROTOCOL = "nexum.plugin-model.v1" as const
 export const NEXUM_API_PREFIX = "/api/nexum" as const
 export const NEXUM_EXPERIMENTAL_API_PREFIX = "/api/experimental/nexum" as const
 export const NEXUM_DEFAULT_LOCALE = "zh-CN" as const
@@ -106,6 +107,12 @@ export const NEXUM_EVENT_TYPES = [
   "plugin.activated",
   "plugin.failed",
   "plugin.deactivated",
+  "plugin.model.started",
+  "plugin.model.reasoning",
+  "plugin.model.text",
+  "plugin.model.reasoning.unavailable",
+  "plugin.model.completed",
+  "plugin.model.failed",
   "model.attempt",
   "model.retry",
   "coding-loop.limit.reached",
@@ -146,6 +153,21 @@ export type NexumReasoningEventData = {
 
 export type NexumTextEventData = {
   readonly content: string
+}
+
+export type NexumPluginModelReasoningUnavailableReason = "not_returned" | "provider_suppressed" | "provider_unsupported"
+
+export type NexumPluginModelEventData = {
+  readonly pluginID: string
+  readonly invocationID: string
+  readonly executionID?: string
+  readonly purpose?: string
+  readonly delta?: string
+  readonly finishReason?: string
+  readonly promptTokens?: number
+  readonly completionTokens?: number
+  readonly reason?: NexumPluginModelReasoningUnavailableReason
+  readonly errorCode?: string
 }
 
 export type NexumModelErrorCode =
@@ -458,6 +480,12 @@ export type NexumEventDataByType = {
   "plugin.activated": NexumPluginLifecycleEventData
   "plugin.failed": NexumPluginLifecycleEventData
   "plugin.deactivated": NexumPluginLifecycleEventData
+  "plugin.model.started": NexumPluginModelEventData
+  "plugin.model.reasoning": NexumPluginModelEventData
+  "plugin.model.text": NexumPluginModelEventData
+  "plugin.model.reasoning.unavailable": NexumPluginModelEventData
+  "plugin.model.completed": NexumPluginModelEventData
+  "plugin.model.failed": NexumPluginModelEventData
   "model.attempt": NexumModelAttemptEventData
   "model.retry": NexumModelRetryEventData
   "run.started": NexumRunStartedEventData

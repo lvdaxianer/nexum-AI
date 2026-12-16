@@ -5,7 +5,7 @@ import type {
   NexumPluginMountContext,
 } from "@nexum/application"
 import { createNexumInProcessPluginSource } from "@nexum/application"
-import type { NexumPluginManifest } from "@nexum/core"
+import type { NexumLoopHookInput, NexumPluginManifest } from "@nexum/core"
 import {
   REQUIREMENT_ORCHESTRATION_PURPOSE,
   REQUIREMENT_ORCHESTRATION_SOURCE_ID,
@@ -67,7 +67,7 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
       phases: ["prompt.received" as const],
       handle: async (input) => {
         if (input.phase !== "prompt.received" || !input.text?.trim()) return undefined
-        const result = await analyzeRequirement(context, input.text, input.signal)
+        const result = await analyzeRequirement(context, input)
         return createRuntimePatch(result)
       },
     }],
@@ -79,21 +79,22 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
  * 调用宿主模型并解析需求编排结果。
  *
  * @param context - 当前 Session 的宿主服务
- * @param text - 用户本轮输入
- * @param signal - 当前 Loop 的取消信号
+ * @param input - 当前 Loop 的生命周期快照
  * @returns 已校验的需求编排结果
  * @throws {Error} 模型返回内容无法通过需求编排契约时抛出
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
-async function analyzeRequirement(context: NexumPluginMountContext, text: string, signal?: AbortSignal): Promise<RequirementOrchestrationResult> {
+async function analyzeRequirement(context: NexumPluginMountContext, input: NexumLoopHookInput): Promise<RequirementOrchestrationResult> {
   const response = await context.services.model.complete({
     purpose: REQUIREMENT_ORCHESTRATION_PURPOSE,
     messages: [
       { role: "system", content: REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT },
-      { role: "user", content: text },
+      { role: "user", content: input.text ?? "" },
     ],
-    ...(signal ? { signal } : {}),
+    ...(input.runID ? { runID: input.runID } : {}),
+    ...(input.executionID ? { executionID: input.executionID } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
   })
   return parseRequirementOrchestrationResponse(response.text)
 }

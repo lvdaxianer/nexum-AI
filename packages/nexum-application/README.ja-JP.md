@@ -31,6 +31,12 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 章、パラメーター、境界の詳細は [README.md](README.md).
 
 
+## Plugin モデルストリーム
+
+Plugin のモデルサービスは、プロトコルに依存しない `reasoning`、`text`、`completed` の非同期増分を返す `NexumPluginModelPort.stream` を提供します。完全な可観測性が必要な Plugin は `stream` を利用し、`complete` は既存統合向けの便利なコレクターとして利用できます。ホストは Provider の実際の reasoning 増分を転送し、メイン Agent と共有する Session イベントストリームへ `plugin.model.*` イベントを公開します。Plugin は Provider の reasoning を独自の要約で置き換えてはいけません。
+
+Provider が reasoning 増分を返さない場合、ホストは `plugin.model.reasoning.unavailable` を公開し、思考過程を作りません。UI は `plugin.model.*` と `data.pluginID` で区別しながら、Plugin の推論をメイン Agent と同じ画面に表示できます。
+
 関連リンク
 
 - [README.md](../../README.md)

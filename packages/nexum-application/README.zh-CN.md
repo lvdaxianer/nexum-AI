@@ -63,4 +63,22 @@ Persistence 的子代理 Store。启动时 Application 会异步扫描 `starting
 
 运行约束：`model`、工作目录和敏感能力由宿主提供；生产服务应使用可恢复的文件或 SQLite Persistence，不要把内存状态当作重启恢复方案。
 
+## Plugin 模型流
+
+Plugin 的模型服务提供 `NexumPluginModelPort.stream`，返回协议中立的异步增量：`reasoning`、`text` 和 `completed`。需要完整可观测性的 Plugin 应消费 `stream`；`complete` 仍作为兼容已有集成的便捷收集器。宿主会把 Provider 返回的真实非空 reasoning 增量转发出来，并将对应的 `plugin.model.*` 事件发布到与主 Agent 共用的 Session 事件流。Plugin 不得用自己生成的摘要替代 Provider reasoning。
+
+```ts
+for await (const chunk of context.services.model.stream({
+  purpose: "task-analysis",
+  messages,
+  runID: input.runID,
+  executionID: input.executionID,
+})) {
+  if (chunk.type === "reasoning") observe(chunk.content)
+  if (chunk.type === "text") collect(chunk.content)
+}
+```
+
+如果 Provider 没有返回 reasoning 增量，宿主会发布 `plugin.model.reasoning.unavailable`，不会臆造思考过程。UI 通过 `plugin.model.*` 事件类型和 `data.pluginID`，即可把 Plugin 推理和主 Agent 事件放在同一页面展示，不需要新增抽屉或传输通道。
+
 仓库内开发：`bun test --cwd packages/nexum-application`、`bun run --cwd packages/nexum-application typecheck`。

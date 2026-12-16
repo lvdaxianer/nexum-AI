@@ -24,6 +24,14 @@ function consume(event: NexumEvent) { /* 按事件类型更新 UI */ }
 章、パラメーター、境界の詳細は [README.md](README.md).
 
 
+## Plugin モデル推論プロトコル
+
+`nexum.plugin-model.v1` は、Plugin がモデルを呼び出す際に Provider の実際のストリームを公開する方法を定義します。ホストは Provider が返した空でない reasoning 増分をそのまま `plugin.model.reasoning` として公開し、ホスト側の要約で置き換えたり、Provider が返していない思考過程を作ったりしてはいけません。
+
+ライフサイクルは `plugin.model.started`、0 個以上の `plugin.model.reasoning`/`plugin.model.text`、最後に `plugin.model.completed` または `plugin.model.failed` です。reasoning 増分がなかった場合は `reason: "not_returned"` を持つ `plugin.model.reasoning.unavailable` を公開します。各イベントには `pluginID` と `invocationID` が含まれ、`runID` と `executionID` で親 Loop と関連付けます。
+
+これらのイベントは既存の Session イベントストリームと SSE エンドポイントを再利用します。クライアントは `plugin.model.*` と `data.pluginID` で区別しながら、メイン Agent のイベントと同じ画面に表示できます。
+
 関連リンク
 
 - [README.md](../../README.md)

@@ -120,6 +120,10 @@ test("analyzes the prompt and returns a non-persistent runtime message", async (
     extensionContext: {},
     services: {
       model: {
+        async *stream() {
+          yield { type: "text", content: JSON.stringify(result) }
+          yield { type: "completed" }
+        },
         async complete(input: NexumPluginModelInput) {
           calls.push(input)
           return { text: JSON.stringify(result) }
@@ -148,7 +152,13 @@ test("does not inject context for a simple requirement", async () => {
     pluginID: "requirement-orchestration",
     source: "automatic",
     extensionContext: {},
-    services: { model: { complete: async () => ({ text: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }) } },
+    services: { model: {
+      async *stream() {
+        yield { type: "text", content: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }
+        yield { type: "completed" }
+      },
+      complete: async () => ({ text: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }),
+    } },
   }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
 
   await expect(mount.loopHooks[0]!.handle({
@@ -166,7 +176,13 @@ test("rejects invalid output so the host can isolate the hook", async () => {
     pluginID: "requirement-orchestration",
     source: "automatic",
     extensionContext: {},
-    services: { model: { complete: async () => ({ text: "不是 JSON" }) } },
+    services: { model: {
+      async *stream() {
+        yield { type: "text", content: "不是 JSON" }
+        yield { type: "completed" }
+      },
+      complete: async () => ({ text: "不是 JSON" }),
+    } },
   }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
 
   await expect(mount.loopHooks[0]!.handle({
@@ -180,7 +196,13 @@ test("fails open through the host runtime when orchestration output is invalid",
   const runtime = createNexumPluginRuntime({
     registry: createNexumPluginRegistry({ source: createRequirementOrchestrationPluginSource() }),
     automaticLoopPluginIDs: ["requirement-orchestration"],
-    model: async () => ({ complete: async () => ({ text: "不是 JSON" }) }),
+    model: async () => ({
+      async *stream() {
+        yield { type: "text", content: "不是 JSON" }
+        yield { type: "completed" }
+      },
+      complete: async () => ({ text: "不是 JSON" }),
+    }),
   })
 
   await expect(runtime.runLoopHooks({
@@ -201,6 +223,10 @@ test("loads the orchestration plugin through the in-process registry", async () 
     registry,
     automaticLoopPluginIDs: ["requirement-orchestration"],
     model: async () => ({
+      async *stream() {
+        yield { type: "text", content: JSON.stringify(result) }
+        yield { type: "completed" }
+      },
       complete: async (input: NexumPluginModelInput) => ({
         text: JSON.stringify({ ...result, summary: input.messages[1]?.content ?? result.summary }),
       }),

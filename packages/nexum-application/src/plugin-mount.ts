@@ -41,11 +41,20 @@ export interface NexumPluginMountContext {
 export interface NexumPluginModelInput {
   readonly purpose: string
   readonly messages: readonly ModelMessage[]
+  readonly runID?: string
+  readonly executionID?: string
   readonly signal?: AbortSignal
 }
 
+/** Plugin 模型流的协议中立增量。 */
+export type NexumPluginModelChunk =
+  | { readonly type: "reasoning"; readonly content: string }
+  | { readonly type: "text"; readonly content: string }
+  | { readonly type: "completed"; readonly finishReason?: string; readonly usage?: NexumModelUsage }
+
 /** 宿主向 Plugin 注入的无工具模型能力。 */
 export interface NexumPluginModelPort {
+  readonly stream: (input: NexumPluginModelInput) => AsyncIterable<NexumPluginModelChunk>
   readonly complete: (input: NexumPluginModelInput) => Promise<{
     readonly text: string
     readonly usage?: NexumModelUsage

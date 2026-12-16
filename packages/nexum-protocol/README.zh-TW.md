@@ -24,6 +24,14 @@ function consume(event: NexumEvent) { /* 按事件类型更新 UI */ }
 完整章節、參數與邊界說明請參閱 [README.md](README.md).
 
 
+## Plugin 模型推理協定
+
+`nexum.plugin-model.v1` 定義 Plugin 呼叫模型時如何暴露 Provider 的真實串流。宿主必須將 Provider 回傳的非空 reasoning 增量原樣發布為 `plugin.model.reasoning`，不得用宿主摘要取代，也不得在 Provider 沒有回傳 reasoning 時虛構思考過程。
+
+生命週期為 `plugin.model.started`、零個或多個 `plugin.model.reasoning`/`plugin.model.text`，最後是 `plugin.model.completed` 或 `plugin.model.failed`。若本次沒有收到 reasoning 增量，宿主發布 `plugin.model.reasoning.unavailable`，並帶有 `reason: "not_returned"`。每個事件都包含 `pluginID` 和 `invocationID`；`runID`、`executionID` 用於關聯父級 Loop。
+
+這些事件重用 Session 既有事件流和 SSE 介面。客戶端可以將它們與主 Agent 事件放在同一頁面，透過 `plugin.model.*` 類型及 `data.pluginID` 區分，不需要新增傳輸通道。
+
 相關連結
 
 - [README.md](../../README.md)

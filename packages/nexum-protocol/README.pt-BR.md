@@ -24,6 +24,14 @@ function consume(event: NexumEvent) { /* 按事件类型更新 UI */ }
 Para ver todas as seções, parâmetros e limites, consulte [README.md](README.md).
 
 
+## Protocolo de raciocínio de modelos de Plugin
+
+`nexum.plugin-model.v1` define como um Plugin expõe o fluxo real do Provider ao chamar um modelo. O host deve publicar sem alterações os deltas reasoning não vazios como `plugin.model.reasoning`; não deve substituí-los por um resumo próprio nem inventar um processo de raciocínio que o Provider não retornou.
+
+O ciclo é `plugin.model.started`, zero ou mais eventos `plugin.model.reasoning`/`plugin.model.text` e, por fim, `plugin.model.completed` ou `plugin.model.failed`. Se nenhum delta reasoning for retornado, o host publica `plugin.model.reasoning.unavailable` com `reason: "not_returned"`. Cada evento contém `pluginID` e `invocationID`; `runID` e `executionID` fazem a correlação com o Loop pai.
+
+Esses eventos reutilizam o fluxo de eventos da Session e o endpoint SSE existentes. O cliente pode exibi-los junto dos eventos do Agent principal e diferenciá-los por `plugin.model.*` e `data.pluginID`.
+
 Links relacionados
 
 - [README.md](../../README.md)

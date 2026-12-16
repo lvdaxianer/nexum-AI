@@ -28,6 +28,7 @@ import {
   NEXUM_IDEMPOTENCY_CONFLICT,
   NEXUM_EVENT_CURSOR_EXPIRED,
   NEXUM_INTERACTION_RECOVERY_REQUIRED,
+  NEXUM_PLUGIN_MODEL_PROTOCOL,
 } from "../src/index.ts"
 import type {
   NexumEvent,
@@ -104,6 +105,13 @@ test("types chat runtime recovery contracts", () => {
   expect(NEXUM_IDEMPOTENCY_CONFLICT).toBe("NEXUM_IDEMPOTENCY_CONFLICT")
   expect(NEXUM_EVENT_CURSOR_EXPIRED).toBe("NEXUM_EVENT_CURSOR_EXPIRED")
   expect(NEXUM_INTERACTION_RECOVERY_REQUIRED).toBe("NEXUM_INTERACTION_RECOVERY_REQUIRED")
+})
+
+test("defines the Plugin model reasoning stream protocol and events", () => {
+  expect(NEXUM_PLUGIN_MODEL_PROTOCOL).toBe("nexum.plugin-model.v1")
+  expect(NEXUM_EVENT_TYPES).toContain("plugin.model.reasoning")
+  expect(NEXUM_EVENT_TYPES).toContain("plugin.model.reasoning.unavailable")
+  expect(NEXUM_EVENT_TYPES).toContain("plugin.model.completed")
 })
 
 test("exposes protocol-neutral model adapter metadata without credential fields", () => {
@@ -246,6 +254,12 @@ test("publishes typed reasoning events in the protocol contract", () => {
     "plugin.activated",
     "plugin.failed",
     "plugin.deactivated",
+    "plugin.model.started",
+    "plugin.model.reasoning",
+    "plugin.model.text",
+    "plugin.model.reasoning.unavailable",
+    "plugin.model.completed",
+    "plugin.model.failed",
     "model.attempt",
     "model.retry",
     "coding-loop.limit.reached",
