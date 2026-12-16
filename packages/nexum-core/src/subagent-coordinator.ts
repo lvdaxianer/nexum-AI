@@ -424,6 +424,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       await queueForParent(parentSessionID, async () => undefined)
     }
     const children = await options.store.list(parentSessionID)
+    await Promise.all(children.map((entry) => closeChildren(entry.childSessionID, reason)))
     await Promise.all(children.map(async (entry) => {
       const current = await options.store.get(entry.childSessionID)
       if (!current || current.closedAt) return
@@ -622,12 +623,12 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   async function deliverSettlement(entry: NexumSubagentEntry): Promise<void> {
     if (!entry.result) return
     const parent = await options.runner.sessions.get(entry.parentSessionID)
-    if (!parent || parent.status === "cancelled") return
+    if (!parent || parent.status === "cancelled" || closedParentReasons.has(entry.parentSessionID)) return
     const continuation = await queueForParent(entry.parentSessionID, async () => {
       const current = await options.store.get(entry.childSessionID)
       if (!current?.result) return undefined
       const parent = await options.runner.sessions.get(current.parentSessionID)
-      if (!parent || parent.status === "cancelled") return undefined
+      if (!parent || parent.status === "cancelled" || closedParentReasons.has(current.parentSessionID)) return undefined
       if (current.settlement?.status === "delivered") {
         if (current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "started" || parent.status === "running") return undefined
         if (parent.status === "failed") {
@@ -670,7 +671,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   async function startSettlementContinuation(entry: NexumSubagentEntry): Promise<NexumSubagentEntry | undefined> {
     if (!entry.result || !options.runner.continue || entry.settlement?.continuationStatus === "completed") return
     const parent = await options.runner.sessions.get(entry.parentSessionID)
-    if (!parent || parent.status === "running" || parent.status === "failed" || parent.status === "cancelled") return
+    if (!parent || parent.status === "running" || parent.status === "failed" || parent.status === "cancelled" || closedParentReasons.has(entry.parentSessionID)) return
     const continuationID = entry.settlement?.continuationID ?? settlementContinuationID(entry.result.resultID)
     const startedAt = new Date().toISOString()
     const started: NexumSubagentEntry = {

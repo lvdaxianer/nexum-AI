@@ -320,6 +320,20 @@ test("rejects deletion when a persisted execution claim is still running", async
   expect(await service.get(session.sessionID)).toMatchObject({ sessionID: session.sessionID })
 })
 
+test("settles stale execution claims for a cancelled Session before deletion", async () => {
+  const directory = await makeDirectory()
+  const executionStore = createInMemoryExecutionStore()
+  const service = createNexumSessionService({ executionStore })
+  const session = await service.create({ directory })
+  await service.setStatus(session.sessionID, "running")
+  await service.setStatus(session.sessionID, "cancelled")
+  await executionStore.claim({ executionID: "stale-cancelled", sessionID: session.sessionID, mode: "prompt", maxAttempts: 3 })
+
+  await service.delete(session.sessionID)
+
+  expect(await service.get(session.sessionID)).toBeUndefined()
+})
+
 test("returns a deletion conflict without waiting behind a queued session operation", async () => {
   const directory = await makeDirectory()
   const baseStore = createInMemorySessionStore()

@@ -395,6 +395,44 @@ test("preserves a child settlement after parent timeout without auto-continuing"
   expect(await messageStore.load(parent.sessionID)).toMatchObject([{ sourceID: expect.stringContaining("runtime:subagent-settlement:") }])
 })
 
+test("recursively closes nested children when a parent is cancelled", async () => {
+  const fixture = createFixture()
+  const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const child = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "child" })
+  const grandchild = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "grandchild" })
+  await fixture.sessions.setStatus(parent.sessionID, "running")
+  await fixture.sessions.setStatus(parent.sessionID, "cancelled")
+  await fixture.sessions.setStatus(child.sessionID, "running")
+  await fixture.sessions.setStatus(grandchild.sessionID, "running")
+  await fixture.store.save({
+    parentSessionID: parent.sessionID,
+    childSessionID: child.sessionID,
+    name: child.name,
+    mode: "continuable",
+    status: "running",
+    depth: 1,
+    createdAt: child.createdAt,
+    updatedAt: child.updatedAt,
+  })
+  await fixture.store.save({
+    parentSessionID: child.sessionID,
+    childSessionID: grandchild.sessionID,
+    name: grandchild.name,
+    mode: "continuable",
+    status: "running",
+    depth: 2,
+    createdAt: grandchild.createdAt,
+    updatedAt: grandchild.updatedAt,
+  })
+
+  await fixture.coordinator.closeChildren(parent.sessionID, "parent_cancelled")
+
+  expect((await fixture.sessions.get(child.sessionID))?.status).toBe("cancelled")
+  expect((await fixture.sessions.get(grandchild.sessionID))?.status).toBe("cancelled")
+  expect((await fixture.coordinator.get(child.sessionID))?.closedAt).toBeDefined()
+  expect((await fixture.coordinator.get(grandchild.sessionID))?.closedAt).toBeDefined()
+})
+
 test("blocks a delivered settlement when the parent fails at the next boundary", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()

@@ -773,11 +773,24 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
  * @author lvdaxianer@yeah.net
  * @date 2026-12-07
  */
-async function hasRunningExecution(executionStore: NexumExecutionStore | undefined, sessionID: string): Promise<boolean> {
+async function hasRunningExecution(
+  executionStore: NexumExecutionStore | undefined,
+  store: SessionStore,
+  sessionID: string,
+): Promise<boolean> {
   // 未配置执行存储时没有可检查的持久化执行声明。
   if (!executionStore) return false
   const executions = await executionStore.list()
-  return executions.some((execution) => execution.sessionID === sessionID && execution.status === "running")
+  const running = executions.filter((execution) => execution.status === "running" && execution.sessionID === sessionID)
+  const active = await Promise.all(running.map(async (execution) => {
+    const session = await store.get(execution.sessionID)
+    if (session?.status === "completed" || session?.status === "failed" || session?.status === "cancelled") {
+      await executionStore.settle(execution.executionID, "cancelled")
+      return false
+    }
+    return true
+  }))
+  return active.some(Boolean)
 }
 
 async function assertSessionCanBeDeleted(
@@ -793,7 +806,7 @@ async function assertSessionCanBeDeleted(
     throw new NexumSessionError("session_busy", "Session 当前正在运行", sessionID)
   }
   // 活动执行声明存在时拒绝删除，避免数据库清理与后台写入竞争。
-  if (await hasRunningExecution(executionStore, sessionID)) {
+  if (await hasRunningExecution(executionStore, store, sessionID)) {
     throw new NexumSessionError("session_busy", "Session 当前存在活动执行", sessionID)
   }
 }
@@ -955,6 +968,8 @@ export interface NexumCodingLoopOptions {
   readonly thinkingHeartbeatMs?: number
   readonly maxOutputContinuations?: number
   readonly maxRecoveryAttempts?: number
+  /** 恢复持久化执行前确认其所属 Session 树仍允许继续。 */
+  readonly isRecoveryAllowed?: (sessionID: string) => Promise<boolean>
   /** 发布父 Session 终态事件前等待其直接子代理收敛。 */
   readonly beforeTerminal?: (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => Promise<void>
 }
@@ -2058,6 +2073,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     try {
       const session = await options.sessions.get(record.sessionID)
       if (!session) return options.executionStore!.settle(record.executionID, "recovery_waiting", "session_not_found")
+      if (session.status === "cancelled" || session.status === "failed") {
+        return options.executionStore!.settle(record.executionID, "cancelled")
+      }
+      if (options.isRecoveryAllowed && !(await options.isRecoveryAllowed(record.sessionID))) {
+        return options.executionStore!.settle(record.executionID, "cancelled")
+      }
       if (record.attempt >= Math.min(record.maxAttempts, maxRecoveryAttempts)) {
         return options.executionStore!.settle(record.executionID, "recovery_exhausted", "attempt_limit")
       }

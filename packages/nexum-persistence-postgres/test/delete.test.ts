@@ -94,4 +94,33 @@ describe("PostgreSQL Session cascade deletion", () => {
       await database.close()
     }
   })
+
+  test("删除已取消的父 Session 时会清理深层孤儿执行记录", async () => {
+    const database = await createPostgresDatabase({ databaseUrl: testDatabaseUrl })
+    const parentSessionID = `delete-stale-parent-${randomUUID()}`
+    const childSessionID = `delete-stale-child-${randomUUID()}`
+    const grandchildSessionID = `delete-stale-grandchild-${randomUUID()}`
+    const timestamp = new Date().toISOString()
+    const sessionStore = createPostgresSessionStore(database)
+    const executionStore = createPostgresExecutionStore(database)
+    try {
+      await migratePostgresDatabase(database)
+      await sessionStore.save({ sessionID: parentSessionID, name: parentSessionID, directory: "/tmp", status: "cancelled", mode: "build", createdAt: timestamp, updatedAt: timestamp })
+      await sessionStore.save({ sessionID: childSessionID, name: childSessionID, directory: "/tmp", status: "cancelled", mode: "build", createdAt: timestamp, updatedAt: timestamp })
+      await sessionStore.save({ sessionID: grandchildSessionID, name: grandchildSessionID, directory: "/tmp", status: "cancelled", mode: "build", createdAt: timestamp, updatedAt: timestamp })
+      const subagentStore = createPostgresSubagentStore(database)
+      await subagentStore.save({ parentSessionID, childSessionID, name: "child", mode: "one_shot", status: "failed", depth: 1, createdAt: timestamp, updatedAt: timestamp, closedAt: timestamp })
+      await subagentStore.save({ parentSessionID: childSessionID, childSessionID: grandchildSessionID, name: "grandchild", mode: "one_shot", status: "failed", depth: 2, createdAt: timestamp, updatedAt: timestamp, closedAt: timestamp })
+      await executionStore.claim({ executionID: `delete-stale-execution-${randomUUID()}`, sessionID: grandchildSessionID, mode: "recovery", maxAttempts: 3 })
+
+      await atomicDeletePostgresSession(database, parentSessionID)
+
+      expect(await sessionStore.get(parentSessionID)).toBeUndefined()
+      expect(await sessionStore.get(childSessionID)).toBeUndefined()
+      expect(await sessionStore.get(grandchildSessionID)).toBeUndefined()
+    } finally {
+      await database.query((sql) => sql`delete from nexum_session where id in (${parentSessionID}, ${childSessionID}, ${grandchildSessionID})`)
+      await database.close()
+    }
+  })
 })

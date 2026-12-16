@@ -17,6 +17,7 @@ import { createNexumPromptProfile } from "../src/language.ts"
 import { createNexumCodingLoop, createNexumSessionService, withoutLanguageProfile } from "./test-ports.ts"
 import { createNexumProjectContextPort } from "../../nexum-integrations/src/index.ts"
 import { createFileMessageStore, createInMemoryMessageStore } from "../../nexum-persistence/src/message-store.ts"
+import { createInMemoryExecutionStore } from "../../nexum-persistence/src/execution-store.ts"
 import type { ContextCompactionPort } from "../src/context.ts"
 
 const temporaryDirectories: string[] = []
@@ -312,6 +313,40 @@ test("rejects attachment interpretation during admission before status and claim
   expect(admissionError).toMatchObject({ code: "attachment_interpretation_failed" })
   expect(statusCalls).toEqual([])
   expect(claimCalls).toEqual([])
+})
+
+test("settles a recovery record when the application disallows the Session", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-recovery-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  await sessions.setStatus(session.sessionID, "running")
+  await sessions.setStatus(session.sessionID, "completed")
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [{ role: "user", content: "继续处理" }])
+  const executionStore = createInMemoryExecutionStore()
+  await executionStore.claim({ executionID: "recovery-disallowed", sessionID: session.sessionID, mode: "recovery", maxAttempts: 3 })
+  let modelCalls = 0
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        modelCalls += 1
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+    executionStore,
+    isRecoveryAllowed: async () => false,
+  })
+
+  const recovered = await loop.recover!()
+
+  expect(recovered).toMatchObject([{ executionID: "recovery-disallowed", status: "cancelled" }])
+  expect(modelCalls).toBe(0)
 })
 
 test("passes only normalized text and attachment summaries to the main model", async () => {

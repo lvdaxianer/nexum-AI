@@ -543,6 +543,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     events: pluginEvents,
     messageStore,
     executionStore,
+    isRecoveryAllowed: (sessionID: string) => isSessionRecoveryAllowed(sessionID, sessions, persistence.subagentStore),
     tools: tools.definitions,
     toolCatalog: sessionToolCatalog,
     loopHooks: pluginRuntime.loopHooks,
@@ -1120,6 +1121,22 @@ function comparableMcpConfig(config: McpServerConfig): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+async function isSessionRecoveryAllowed(
+  sessionID: string,
+  sessions: NexumSessionService,
+  subagentStore: NexumSubagentStore,
+  visiting = new Set<string>(),
+): Promise<boolean> {
+  if (visiting.has(sessionID)) return false
+  visiting.add(sessionID)
+  const session = await sessions.get(sessionID)
+  if (!session || session.status === "cancelled" || session.status === "failed") return false
+  const entry = await subagentStore.get(sessionID)
+  if (!entry) return true
+  if (entry.closedAt || entry.status === "completed" || entry.status === "failed" || entry.status === "cancelled" || entry.status === "inactive") return false
+  return isSessionRecoveryAllowed(entry.parentSessionID, sessions, subagentStore, visiting)
 }
 
 export const createDefaultRuntime = createLocalRuntime
