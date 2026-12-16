@@ -34,7 +34,7 @@ Plugin 是与 Skill 平级的顶层扩展包：一个 `@plugin` 激活，解锁�
 
 内置的**需求编排 Plugin** 是这套机制的样板间：一句话需求，它拆解成多个并行子代理 Session 执行、跟踪各自状态、收敛最终结果。插件模型的原始推理过程通过 `plugin.model.*` 协议实时流到 UI，不摘要、不改写。
 
-![子代理并行委派演示](https://raw.githubusercontent.com/lvdaxianer/nexum-ai/v1.0.0/docs/assets/readme/subagent-demo.gif)
+![子代理并行委派演示](https://raw.githubusercontent.com/lvdaxianer/nexum-ai/develop/docs/assets/readme/subagent-demo-poster.png)
 
 ### 3. Durable Inbox：崩溃是一等公民
 
