@@ -977,6 +977,17 @@
   align-items: stretch;
   justify-content: flex-end;
   background: color-mix(in srgb, #0f172a 24%, transparent);
+  animation: nexum-chat-backdrop-in 0.16s ease both;
+}
+
+@keyframes nexum-chat-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .nexum-chat-subagent-transcript-drawer {
@@ -1331,6 +1342,11 @@
      contain-intrinsic-size 提供估算高度，避免滚动条抖动。 */
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
+}
+
+/* 展开的推理卡含 320px 滚动区，单独给出更贴近真实高度的离屏估算，减少上翻物化跳变。 */
+.nexum-chat-item.chat-message.reasoning {
+  contain-intrinsic-size: auto 180px;
 }
 
 /* 回合之间留白大于回合内条目间距，形成视觉分组 */

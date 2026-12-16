@@ -1,0 +1,115 @@
+import { expect, test } from "bun:test"
+import {
+  LIVE_ELAPSED_INTERVAL_MS,
+  createMarkdownBlockCache,
+  createVisibilityInterval,
+  isNearScrollBottom,
+  reuseStringSet,
+  splitMarkdownBlocks,
+} from "../src/chat-surface.tsx"
+
+const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
+
+test("Markdown 按空行拆块，但代码围栏内的空行保持为同一块", () => {
+  const content = [
+    "第一段介绍。",
+    "",
+    "```ts",
+    "const a = 1",
+    "",
+    "const b = 2",
+    "```",
+    "",
+    "收尾说明。",
+  ].join("\n")
+
+  const blocks = splitMarkdownBlocks(content)
+
+  expect(blocks).toHaveLength(3)
+  expect(blocks[1]).toContain("const a = 1\n\nconst b = 2")
+})
+
+test("未闭合的代码围栏吞并后续内容，避免提前把代码拆成正文块", () => {
+  const blocks = splitMarkdownBlocks("前文\n\n```python\ndef foo():\n\n    return 1\n\n后续说明")
+  expect(blocks).toHaveLength(2)
+  expect(blocks[1]).toContain("后续说明")
+})
+
+test("Markdown 块级缓存对未变化的分块只解析一次", () => {
+  const parsed: string[] = []
+  const render = createMarkdownBlockCache((block) => {
+    parsed.push(block)
+    return `<p>${block}</p>`
+  })
+
+  expect(render("稳定块")).toBe("<p>稳定块</p>")
+  expect(render("稳定块")).toBe("<p>稳定块</p>")
+  expect(render("新尾块")).toBe("<p>新尾块</p>")
+  expect(parsed).toEqual(["稳定块", "新尾块"])
+})
+
+test("只有滚动位置接近底部时才跟随推理输出，用户上翻阅读时不强制拉回", () => {
+  expect(isNearScrollBottom(1000, 952, 0, 48)).toBe(true)
+  expect(isNearScrollBottom(1000, 800, 0, 48)).toBe(false)
+  expect(isNearScrollBottom(1000, 800, 152, 48)).toBe(true)
+})
+
+test("推理块滚动写入按帧批处理，且离屏推理卡片使用更贴近真实高度的估算", () => {
+  const reasoningView = source.slice(source.indexOf("function ReasoningView"), source.indexOf("export function historyItemsFromMessages"))
+  expect(reasoningView).not.toContain("element.scrollTop = element.scrollHeight")
+  expect(styles).toMatch(/\.nexum-chat-item\.chat-message\.reasoning\s*\{[^}]*contain-intrinsic-size:\s*auto 180px;/s)
+})
+
+test("状态计时器降频到 200ms，并在页面隐藏时暂停、恢复可见时重启", () => {
+  expect(LIVE_ELAPSED_INTERVAL_MS).toBeGreaterThanOrEqual(200)
+
+  let hidden = false
+  let listener: (() => void) | undefined
+  let nextHandle = 0
+  const active = new Map<number, () => void>()
+  const cleared: number[] = []
+  const stop = createVisibilityInterval(() => undefined, LIVE_ELAPSED_INTERVAL_MS, {
+    isHidden: () => hidden,
+    onVisibilityChange: (callback) => {
+      listener = callback
+      return () => { listener = undefined }
+    },
+    setInterval: (callback) => {
+      const id = ++nextHandle
+      active.set(id, callback)
+      return id
+    },
+    clearInterval: (handle) => {
+      const id = handle as number
+      active.delete(id)
+      cleared.push(id)
+    },
+  })
+
+  expect(active.size).toBe(1)
+  hidden = true
+  listener?.()
+  expect(active.size).toBe(0)
+  hidden = false
+  listener?.()
+  expect(active.size).toBe(1)
+
+  stop()
+  expect(active.size).toBe(0)
+  expect(listener).toBeUndefined()
+  expect(cleared).toHaveLength(2)
+})
+
+test("字符串集合内容不变时复用原引用，避免抽屉每帧重建回合索引", () => {
+  const previous = new Set(["a", "b"])
+  expect(reuseStringSet(previous, new Set(["b", "a"]))).toBe(previous)
+  const changed = reuseStringSet(previous, new Set(["a", "c"]))
+  expect(changed).not.toBe(previous)
+  expect([...changed]).toEqual(["a", "c"])
+})
+
+test("子代理抽屉遮罩带淡入过渡，并沿用动效降级", () => {
+  expect(styles).toMatch(/\.nexum-chat-subagent-transcript-modal\s*\{[^}]*animation:[^;]*backdrop-in/s)
+  expect(styles).toContain("@keyframes nexum-chat-backdrop-in")
+})

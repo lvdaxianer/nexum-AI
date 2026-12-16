@@ -541,8 +541,53 @@ function MessageCopyButton(props: { readonly text: string; readonly locale?: str
   )
 }
 
+/** 按空行拆分顶层 Markdown 块，保留代码围栏（含未闭合围栏）内部的空行。 */
+export function splitMarkdownBlocks(content: string): readonly string[] {
+  if (!content) return []
+  const blocks: string[] = []
+  let current = ""
+  let fence: string | undefined
+  for (const line of content.split("\n")) {
+    const marker = line.trimStart().match(/^(`{3,}|~{3,})/)?.[1]
+    if (marker) {
+      if (!fence) fence = marker
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = undefined
+    }
+    if (!fence && line.trim() === "" && current.trim()) {
+      blocks.push(current)
+      current = ""
+      continue
+    }
+    current += `${current ? "\n" : ""}${line}`
+  }
+  if (current) blocks.push(current)
+  return blocks
+}
+
+/** 相同分块只解析一次，长文重复渲染时避免对未变化的前置块重复跑 Markdown + 消毒。 */
+export function createMarkdownBlockCache(render: (block: string) => string): (block: string) => string {
+  const cache = new Map<string, string>()
+  return (block) => {
+    const cached = cache.get(block)
+    if (cached !== undefined) return cached
+    const html = render(block)
+    if (cache.size >= 128) cache.clear()
+    cache.set(block, html)
+    return html
+  }
+}
+
 function MarkdownView(props: { readonly content: string; readonly class?: string }) {
-  return <div class={props.class} innerHTML={DOMPurify.sanitize(markdown.parse(props.content, { async: false }))} />
+  const renderBlock = createMarkdownBlockCache((block) => DOMPurify.sanitize(markdown.parse(block, { async: false })))
+  const [blocks, setBlocks] = createSignal<readonly string[]>(splitMarkdownBlocks(props.content).map(renderBlock))
+  const batch = createFrameBatch<string>((contents) => {
+    const latest = contents.at(-1)
+    if (latest !== undefined) setBlocks(splitMarkdownBlocks(latest).map(renderBlock))
+  })
+  createEffect(() => { batch.push(props.content) })
+  onCleanup(() => batch.clear())
+  // <For> 按字符串值复用未变化的块节点，长文更新只重绘变化的尾块。
+  return <div class={props.class}><For each={blocks()}>{(html) => <div class="nexum-chat-markdown-block" innerHTML={html} />}</For></div>
 }
 
 /** 完整的、以 Session 为边界的可嵌入聊天组件。 */
@@ -750,11 +795,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const inputLocked = createMemo(() => ["running", "retrying", "awaiting permission", "awaiting question"].includes(status()))
   const orderedChatItems = createMemo(() => orderChatItems(chatItems()))
   // 内容不变时返回上一次的 Set：流式增量不该让每一行的 turnStart 判定都重跑。
-  const agentTurnStarts = createMemo((previous: ReadonlySet<string>) => {
-    const next = turnStartIDs(orderedChatItems())
-    if (previous.size === next.size && [...next].every((id) => previous.has(id))) return previous
-    return next
-  }, new Set<string>())
+  const agentTurnStarts = createMemo(
+    (previous: ReadonlySet<string>) => reuseStringSet(previous, turnStartIDs(orderedChatItems())),
+    new Set<string>(),
+  )
   // 每个 Agent 回合的实时统计（按 runID 聚合）：工具数、失败数、等待权限数。
   const turnStatsByRun = createMemo(() => {
     const stats = new Map<string, { tools: number; failed: number; waiting: number }>()
@@ -2489,6 +2533,63 @@ export function isCompactReasoning(content: string, live: boolean): boolean {
   return !live && content.trim().length < 32
 }
 
+/** 状态计时刷新间隔：200ms 保持 0.2s 步进，同时将主线程唤醒次数较 100ms 减半。 */
+export const LIVE_ELAPSED_INTERVAL_MS = 200
+
+/** 判断滚动位置是否接近底部（用于推理框仅在贴底时跟随新输出）。 */
+export function isNearScrollBottom(scrollHeight: number, scrollTop: number, clientHeight: number, threshold = 48): boolean {
+  return scrollHeight - scrollTop - clientHeight <= threshold
+}
+
+/** 字符串集合内容一致时复用旧引用，避免无关流式更新触发行级重算。 */
+export function reuseStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>): ReadonlySet<string> {
+  if (previous.size === next.size && [...next].every((item) => previous.has(item))) return previous
+  return next
+}
+
+export interface VisibilityIntervalHost {
+  readonly isHidden: () => boolean
+  readonly onVisibilityChange: (listener: () => void) => () => void
+  readonly setInterval: (callback: () => void, ms: number) => unknown
+  readonly clearInterval: (handle: unknown) => void
+}
+
+/** 页面隐藏时暂停周期任务，恢复可见时重启；未提供宿主时直接对接浏览器 API。 */
+export function createVisibilityInterval(tick: () => void, intervalMs: number, host?: VisibilityIntervalHost): () => void {
+  const target: VisibilityIntervalHost = host ?? {
+    isHidden: () => typeof document !== "undefined" && document.hidden,
+    onVisibilityChange: (listener) => {
+      if (typeof document === "undefined") return () => {}
+      document.addEventListener("visibilitychange", listener)
+      return () => document.removeEventListener("visibilitychange", listener)
+    },
+    setInterval: (callback, ms) => globalThis.setInterval(callback, ms),
+    clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof globalThis.setInterval>),
+  }
+  let handle: unknown
+  const stopTimer = () => {
+    if (handle === undefined) return
+    target.clearInterval(handle)
+    handle = undefined
+  }
+  const startTimer = () => {
+    if (handle !== undefined || target.isHidden()) return
+    handle = target.setInterval(tick, intervalMs)
+  }
+  const unsubscribe = target.onVisibilityChange(() => {
+    if (target.isHidden()) {
+      stopTimer()
+      return
+    }
+    startTimer()
+  })
+  startTimer()
+  return () => {
+    unsubscribe()
+    stopTimer()
+  }
+}
+
 export interface ReplayedReasoning {
   readonly runID: string
   readonly content: string
@@ -2527,8 +2628,7 @@ function ThinkingStatusView(props: { readonly item: ChatItem; readonly locale?: 
   createEffect(() => {
     if (!running()) return
     const startedAt = Date.now()
-    const timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 100)
-    onCleanup(() => clearInterval(timer))
+    onCleanup(createVisibilityInterval(() => setElapsed((Date.now() - startedAt) / 1000), LIVE_ELAPSED_INTERVAL_MS))
   })
   return <div class="thinking-card">
     <div class="nexum-chat-status-item thinking-status">
@@ -2558,10 +2658,9 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
     startedAt = Date.now()
     setElapsed(0)
   })
-  const timer = setInterval(() => {
+  onCleanup(createVisibilityInterval(() => {
     if (activeID) setElapsed((Date.now() - startedAt) / 1000)
-  }, 100)
-  onCleanup(() => clearInterval(timer))
+  }, LIVE_ELAPSED_INTERVAL_MS))
   return <Show when={props.item}>
     {(item) => <div class="nexum-chat-live-tail" role="status">
       <Switch>
@@ -3114,7 +3213,10 @@ function SubagentTranscriptModal(props: {
   let body: HTMLDivElement | undefined
   const [following, setFollowing] = createSignal(true)
   const [unread, setUnread] = createSignal(0)
-  const turns = () => turnStartIDs(props.items)
+  const turns = createMemo(
+    (previous: ReadonlySet<string>) => reuseStringSet(previous, turnStartIDs(props.items)),
+    new Set<string>(),
+  )
   // 行身份按条目 id 固定：推理流式更新只经行内信号下发，不重挂载 DOM，
   // 避免推理折叠的 grid-rows 过渡反复重播造成页面抖动。
   const drawerRowMap = new Map<string, { readonly id: string; readonly item: Accessor<ChatItem>; readonly set: (item: ChatItem) => void }>()
@@ -3137,8 +3239,8 @@ function SubagentTranscriptModal(props: {
       if (!seen.has(id)) drawerRowMap.delete(id)
     }
   })
-  // 头部实时统计与回合序号：长跑 child 的扫描锚点。
-  const drawerStats = createMemo(() => {
+  // 头部实时统计与回合序号：长跑 child 的扫描锚点；计数与回合集合未变时复用旧对象。
+  const drawerStats = createMemo((previous: { tools: number; failed: number; runNumbers: Map<string, number> } | undefined) => {
     let tools = 0
     let failed = 0
     const runNumbers = new Map<string, number>()
@@ -3150,8 +3252,9 @@ function SubagentTranscriptModal(props: {
       const runID = item.runID
       if (runID && !runNumbers.has(runID)) runNumbers.set(runID, runNumbers.size + 1)
     }
+    if (previous && previous.tools === tools && previous.failed === failed && previous.runNumbers.size === runNumbers.size && [...runNumbers.keys()].every((id) => previous.runNumbers.has(id))) return previous
     return { tools, failed, runNumbers }
-  })
+  }, undefined)
   const receipt = createMemo(() => {
     const item = props.item
     if (!item || (item.status !== "completed" && item.status !== "failed" && item.status !== "cancelled" && item.status !== "inactive")) return undefined
@@ -3349,11 +3452,19 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
   // 渐进显露：不足 8 字的残句碎片（常被工具调用打断的半句话）不渲染；
   // 流式期间用带标题的折叠面板，完成后的 8~31 字短句按行内文字渲染。
   const compact = () => isCompactReasoning(text(), live())
-  let copyElement: HTMLDivElement | undefined
-  const copyScrollBatch = createFrameBatch(() => {
-    if (copyElement) copyElement.scrollTop = copyElement.scrollHeight
+  const [foldEntered, setFoldEntered] = createSignal(false)
+  // 从紧凑片段切换为卡片的首帧先保持 0fr，下一帧再展开，避免高度突变。
+  createEffect(() => {
+    if (compact()) return
+    const frame = requestAnimationFrame(() => setFoldEntered(true))
+    onCleanup(() => cancelAnimationFrame(frame))
   })
-  /** 流式且展开时让思考内容跟随尾部滚动，始终展示最新推理。 */
+  let copyElement: HTMLDivElement | undefined
+  let followCopyTail = true
+  const copyScrollBatch = createFrameBatch(() => {
+    if (copyElement && followCopyTail) copyElement.scrollTop = copyElement.scrollHeight
+  })
+  /** 流式且展开时跟随尾部滚动；用户上翻阅读推理前文时不强制拉回底部。 */
   createEffect(() => {
     chars()
     if (!live() || !open() || compact()) {
@@ -3367,7 +3478,7 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
     <Show when={text().length >= 8} fallback={null}>
     <Show when={!compact()} fallback={<div class={`nexum-chat-reasoning is-compact ${live() ? "is-live" : ""}`}><span class="nexum-chat-reasoning-stars" aria-hidden="true">✻</span><span class="reasoning-inline">{text()}</span></div>}>
       <div class={`nexum-chat-reasoning ${live() ? "is-live" : ""} ${chars() === 0 ? "is-empty" : ""}`}>
-      <button type="button" class="nexum-chat-reasoning-head" aria-expanded={open()} onClick={() => { setTouched(true); setUserOpen(!open()) }}>
+      <button type="button" class="nexum-chat-reasoning-head" aria-expanded={open()} onClick={() => { followCopyTail = true; setTouched(true); setUserOpen(!open()) }}>
         <span class="nexum-chat-reasoning-stars" aria-hidden="true">✻</span>
         <Show
           when={live()}
@@ -3376,12 +3487,14 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
           <span>{chatSurfaceText(props.locale, "thinkingLive", { count: chars() })}</span>
         </Show>
       </button>
-      <div class="nexum-chat-reasoning-fold" classList={{ "is-open": open() }}>
+      <div class="nexum-chat-reasoning-fold" classList={{ "is-open": open() && foldEntered() }}>
         <div class="nexum-chat-reasoning-fold-inner">
           <Show when={chars() > 0} fallback={<div class="reasoning-copy reasoning-empty-copy">{chatSurfaceText(props.locale, "thinkingEmpty")}</div>}>
-            {/* 流式增量会重挂载节点：ref 里同步钉到底部，首帧就渲染底部内容，
-                避免「先画顶部、下一帧再跳到底部」的抖动。 */}
-            <div class="reasoning-copy" ref={(element) => { copyElement = element; element.scrollTop = element.scrollHeight }}>{props.item.content}</div>
+            <div
+              class="reasoning-copy"
+              ref={(element) => { copyElement = element; copyScrollBatch.push(undefined) }}
+              onScroll={(event) => { followCopyTail = isNearScrollBottom(event.currentTarget.scrollHeight, event.currentTarget.scrollTop, event.currentTarget.clientHeight) }}
+            >{props.item.content}</div>
           </Show>
         </div>
       </div>
