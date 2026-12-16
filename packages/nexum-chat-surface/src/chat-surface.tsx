@@ -843,6 +843,35 @@ export function ChatSurface(props: ChatSurfaceProps) {
     (previous: ReadonlySet<string>) => reuseStringSet(previous, turnStartIDs(orderedChatItems())),
     new Set<string>(),
   )
+  // 连续多条已收口思考合并为一组：组首条目带「还有 N 段」展开钮，跟随者默认隐藏，
+  // 避免长任务逐步骤的思考头行把消息流刷屏。流式思考天然打断分组，始终完整显示。
+  const reasoningStreaks = createMemo(() => {
+    const heads = new Map<string, number>()
+    const followers = new Map<string, string>()
+    let streak: string[] = []
+    const flush = () => {
+      if (streak.length <= 1) return
+      heads.set(streak[0]!, streak.length - 1)
+      for (const id of streak.slice(1)) followers.set(id, streak[0]!)
+    }
+    for (const item of orderedChatItems()) {
+      if (item.kind === "reasoning" && item.status === "completed") {
+        streak.push(item.id)
+        continue
+      }
+      flush()
+      streak = []
+    }
+    flush()
+    return { heads, followers }
+  })
+  const [expandedStreakIDs, setExpandedStreakIDs] = createSignal<ReadonlySet<string>>(new Set())
+  const toggleReasoningStreak = (headID: string) => {
+    const next = new Set(expandedStreakIDs())
+    if (next.has(headID)) next.delete(headID)
+    else next.add(headID)
+    setExpandedStreakIDs(next)
+  }
   // 每个 Agent 回合的实时统计（按 runID 聚合）：工具数、失败数、等待权限数。
   const turnStatsByRun = createMemo(() => {
     const stats = new Map<string, { tools: number; failed: number; waiting: number }>()
@@ -2279,7 +2308,15 @@ export function ChatSurface(props: ChatSurfaceProps) {
               <div class="nexum-chat-error" role="alert"><span>{historyError()}</span><button type="button" onClick={() => void initialize(props.sessionID, lifecycle)}>{copy("retry")}</button></div>
             </Show>
             <Show when={chatItems().length > 0} fallback={<div class="nexum-chat-empty"><strong>{props.sessionID ? copy("sessionReady") : copy("waitingSession")}</strong><p>{props.sessionID ? copy("sessionReadyHint") : copy("waitingSessionHint")}</p></div>}>
-              <For each={streamRows()}>{(row) => <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={turnStatsByRun().get(row.item().runID ?? row.item().id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} />}</For>
+              <For each={streamRows()}>{(row) => {
+                const streakHead = () => reasoningStreaks().heads.get(row.id)
+                const streakFollowerHead = () => reasoningStreaks().followers.get(row.id)
+                const reasoningHidden = () => {
+                  const head = streakFollowerHead()
+                  return head !== undefined && !expandedStreakIDs().has(head)
+                }
+                return <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={turnStatsByRun().get(row.item().runID ?? row.item().id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} />
+              }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
               </Show>
@@ -2728,7 +2765,7 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
   </Show>
 }
 
-function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
   return <Switch>
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
@@ -2769,7 +2806,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
         </Show>
         <div class={props.turnStart === false ? "nexum-chat-turn-continuation" : "nexum-chat-turn"}>
           <div class="nexum-chat-turn-main">
-            <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
+            <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} reasoningStreakCount={props.reasoningStreakCount} reasoningHidden={props.reasoningHidden} onToggleStreak={props.onToggleStreak} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
           </div>
         </div>
       </article>
@@ -2792,7 +2829,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
 }
 
 /** 回合内单个条目的正文：思考折叠行、执行记录、子代理卡或 Markdown 输出。 */
-function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
   return <Switch>
     <Match when={props.item.kind === "assistant"}>
       {/* 流式期间边输出边排版：空行分隔的稳定块走缓存 HTML，只有尾块
@@ -2807,7 +2844,9 @@ function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: strin
       <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
     </Match>
     <Match when={props.item.kind === "reasoning"}>
-      <ReasoningView item={props.item} locale={props.locale} defaultOpen={props.transcript} />
+      <Show when={!props.reasoningHidden} fallback={null}>
+        <ReasoningView item={props.item} locale={props.locale} defaultOpen={props.transcript} streakCount={props.reasoningStreakCount} onToggleStreak={props.onToggleStreak} />
+      </Show>
     </Match>
     <Match when={props.item.kind === "execution"}>
       <ExecutionRow item={props.item} locale={props.locale} />
@@ -3493,7 +3532,7 @@ function formatElapsed(value: number): string {
 }
 
 /** 思考过程生命周期面板：占位（尚无文本）→ 流式 → 折叠/展开。 */
-function ReasoningView(props: { readonly item: ChatItem; readonly locale?: string; readonly defaultOpen?: boolean }) {
+function ReasoningView(props: { readonly item: ChatItem; readonly locale?: string; readonly defaultOpen?: boolean; readonly streakCount?: number; readonly onToggleStreak?: () => void }) {
   const live = () => props.item.status === "streaming"
   const [touched, setTouched] = createSignal(false)
   const [userOpen, setUserOpen] = createSignal(Boolean(props.defaultOpen))
@@ -3540,6 +3579,11 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
           <span>{props.item.pluginID ? `${props.item.title} · ` : ""}{chatSurfaceText(props.locale, "thinkingLive", { count: chars() })}</span>
         </Show>
       </button>
+      <Show when={(props.streakCount ?? 0) > 0}>
+        <button type="button" class="nexum-chat-reasoning-streak" onClick={() => props.onToggleStreak?.()}>
+          {chatSurfaceText(props.locale, "reasoningStreakMore", { count: props.streakCount ?? 0 })} <span aria-hidden="true">▸</span>
+        </button>
+      </Show>
       <div class="nexum-chat-reasoning-fold" classList={{ "is-open": open() && foldEntered() }}>
         <div class="nexum-chat-reasoning-fold-inner">
           <Show when={chars() > 0} fallback={<div class="reasoning-copy reasoning-empty-copy">{chatSurfaceText(props.locale, "thinkingEmpty")}</div>}>
@@ -3779,8 +3823,8 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
           ? chatSurfaceText(locale, "toolCancelled")
           : data.ok === false
             ? chatSurfaceText(locale, "toolFailed")
-            : compactSummary(value("output")) || chatSurfaceText(locale, "toolCompleted")
-    return upsertChatItem(closeReasoning(removeTransientThinking(items), event.runID, event.occurredAt), { id: `tool:${value("toolCallID")}`, kind: "execution", title: `${event.type === "tool.request" ? chatSurfaceText(locale, "toolCall") : chatSurfaceText(locale, "toolResult")} · ${value("toolName") || value("toolCallID") || chatSurfaceText(locale, "toolCall")}`, content, detail, status: event.type === "tool.request" ? "running" : data.ok === false ? "failed" : "completed", localTime: timestamp, eventType: event.type })
+            : toolResultSummary(value("output")) || chatSurfaceText(locale, "toolCompleted")
+    return upsertChatItem(closeReasoning(removeTransientThinking(items), event.runID, event.occurredAt), { id: `tool:${value("toolCallID")}`, kind: "execution", title: `${event.type === "tool.request" ? chatSurfaceText(locale, "toolCall") : chatSurfaceText(locale, "toolResult")} · ${value("toolName") || shortToolCallID(value("toolCallID")) || chatSurfaceText(locale, "toolCall")}`, content, detail, status: event.type === "tool.request" ? "running" : data.ok === false ? "failed" : "completed", localTime: timestamp, eventType: event.type })
   }
   if (event.type === "permission.requested") return upsertChatItem(items, { id: `permission:${value("requestID")}`, kind: "execution", title: `${chatSurfaceText(locale, "permissionRequest")} · ${value("action") || chatSurfaceText(locale, "toolCall")}`, content: value("reason") || chatSurfaceText(locale, "waitingPermission"), detail, status: "waiting", localTime: timestamp, eventType: event.type })
   if (event.type === "question.request") return upsertChatItem(items, { id: `question:${value("requestID")}`, kind: "execution", title: chatSurfaceText(locale, "questionRequest"), content: chatSurfaceText(locale, "waitingQuestion"), detail, status: "waiting", localTime: timestamp, eventType: event.type })
@@ -4032,11 +4076,59 @@ function compactSummary(value: string): string {
   return value.replace(/\s+/g, " ").trim().slice(0, 120)
 }
 
+/** 工具调用 ID 的短形态：长随机 ID 只保留头尾，行内标题不再被随机串占满。 */
+export function shortToolCallID(value: string): string {
+  if (value.length <= 15) return value
+  return `${value.slice(0, 8)}…${value.slice(-5)}`
+}
+
+/**
+ * 工具输出的行内摘要：JSON 报文给出关键字段或体积，curl 命令给出方法与路径，
+ * 其余走压缩文本。完整内容始终在展开详情里。
+ */
+export function toolResultSummary(output: string): string {
+  const trimmed = output.trim()
+  if (!trimmed) return ""
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>
+        const parts: string[] = []
+        if (record.success === true) parts.push("success")
+        else if (record.success === false) parts.push("failed")
+        for (const key of ["message", "error", "errorCode", "code"] as const) {
+          const candidate = record[key]
+          if (typeof candidate === "string" && candidate.trim()) {
+            parts.push(compactSummary(candidate).slice(0, 60))
+            break
+          }
+        }
+        if (parts.length > 0) return parts.join(" · ")
+      }
+    } catch {
+      // 非严格 JSON，回落到体积标签
+    }
+    const bytes = new TextEncoder().encode(trimmed).length
+    return `JSON · ${bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`}`
+  }
+  if (trimmed.startsWith("curl") || trimmed.includes("$(curl")) {
+    const method = /-X\s+(\w+)/.exec(trimmed)?.[1]?.toUpperCase() ?? "GET"
+    const target = /(https?:\/\/[^\s'"$]+|\/[^\s'"$]+)/.exec(trimmed)?.[1]
+    if (target) {
+      const path = target.replace(/https?:\/\/[^/]+/, "").split("?")[0] || target
+      const label = `${method} ${path}`
+      return label.length > 80 ? `${label.slice(0, 77)}…` : label
+    }
+  }
+  return compactSummary(trimmed)
+}
+
 /** 历史工具结果的摘要：JSON 输出（如子代理 receipt）不铺原始报文，细节留在「查看详情」里。 */
 function historyToolSummary(content: string, locale: string): string {
   const summary = compactSummary(content)
   if (!summary) return chatSurfaceText(locale, "toolCompleted")
-  if (summary.startsWith("{") || summary.startsWith("[")) return ""
+  if (summary.startsWith("{") || summary.startsWith("[")) return toolResultSummary(content)
   return summary
 }
 

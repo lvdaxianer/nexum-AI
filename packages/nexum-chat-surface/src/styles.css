@@ -1726,6 +1726,26 @@ article.nexum-chat-item > .nexum-chat-copy-button {
   user-select: none;
 }
 
+/* 连续思考的组标记：跟在头行按钮后的小药丸，点击展开/收起被合并的思考段 */
+.nexum-chat-reasoning-streak {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--nexum-chat-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nexum-chat-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.nexum-chat-reasoning-streak:hover {
+  color: var(--nexum-chat-accent);
+  border-color: var(--nexum-chat-accent);
+}
+
 .nexum-chat-reasoning-head::after {
   content: "▸";
   color: var(--nexum-chat-muted);

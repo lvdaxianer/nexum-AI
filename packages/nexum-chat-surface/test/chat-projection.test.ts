@@ -28,8 +28,8 @@ test("ChatSurface projects canonical history into user, assistant, reasoning and
     ["assistant", "我开始检查。"],
     ["execution", ""],
     ["execution", "/workspace/project"],
-    // JSON 报文不铺原始内容，细节留在「查看详情」
-    ["execution", ""],
+    // JSON 报文不铺原始内容，行内只给体积标签，细节留在「查看详情」
+    ["execution", "JSON · 47 B"],
   ])
 })
 
@@ -753,3 +753,19 @@ function event(type: NexumEvent["type"], data: Record<string, unknown>, sequence
     data,
   }
 }
+
+test("工具结果行内摘要：JSON 给关键字段或体积，curl 给方法与路径", async () => {
+  const { toolResultSummary } = await import("../src/chat-surface.tsx")
+  expect(toolResultSummary('{"success":true,"data":{"id":"x"}}')).toBe("success")
+  expect(toolResultSummary('{"success":false,"errorCode":"NEXUM_FORBIDDEN","message":"无权限"}')).toBe("failed · 无权限")
+  expect(toolResultSummary(`{"a":"${"x".repeat(300)}"}`)).toMatch(/^JSON · \d+(\.\d+)? (B|KB)$/)
+  expect(toolResultSummary('curl -s -X POST "$B/api/tasks" -d "{\\"projectId\\":1}"')).toBe("POST /api/tasks")
+  expect(toolResultSummary('ok\n编译通过')).toBe("ok 编译通过")
+  expect(toolResultSummary("   ")).toBe("")
+})
+
+test("工具调用 ID 超过 15 字符时只保留头尾", async () => {
+  const { shortToolCallID } = await import("../src/chat-surface.tsx")
+  expect(shortToolCallID("call_00_yyt2cs3nbgqb5jfjozaihp")).toBe("call_00_…zaihp")
+  expect(shortToolCallID("shell")).toBe("shell")
+})
