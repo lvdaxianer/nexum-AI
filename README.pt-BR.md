@@ -178,6 +178,41 @@ Acesse diretamente o guia ou referência de que precisa, ou comece pelo [Centro 
 
 Os documentos de capacidades têm espelhos em chinês simplificado ou inglês; use o link de idioma no topo de cada página para alternar.
 
+## Validação de estabilidade de tarefas longas
+
+Em 2026-12-16, executamos um cenário de entrega empresarial do WorkOS em uma
+única Session persistente, com Goal Mode ativado e o documento de requisitos
+anexado. O teste foi interrompido antes do horário final planejado de 12 horas,
+portanto os dados abaixo são um ponto de controle verificado, não uma
+certificação de 12 horas.
+
+- **Continuidade da Session**——a mesma Session sobreviveu a uma reconexão do
+  Runtime e à compactação do contexto; recuperou o objetivo original, os fatos
+  anteriores e as métricas sem criar uma nova Session.
+- **Ciclos longos**——11 ciclos foram concluídos. Cada um processou 8 tarefas,
+  com fluxo de estados 8/8, comentários, verificações de idempotência e
+  exportações bem-sucedidas. As rodadas automáticas r1–r27 foram concluídas e
+  a r28 tinha acabado de começar quando o teste foi interrompido. Cada rodada
+  concluída processou 5 projetos × 20 tarefas (100 tarefas), com 100/100
+  verificações de estado, 100 comentários, 40 tags, 10 marcos, 100 aprovações
+  e zero violações de invariantes.
+- **Carga mista**——foram validados 40–50 clientes concorrentes a 150–377 RPS.
+  As amostras válidas registraram 0 respostas 5xx do serviço; as respostas 4xx
+  foram conflitos esperados de validação, estado ou idempotência.
+- **Recuperação**——abortos do cliente, pausas do banco, encerramento de conexões,
+  encerramento forçado e reinício gradual foram recuperados corretamente. Pausas
+  do banco se recuperaram em 8,1–12,1 s, encerramento de conexões em cerca de 3 s
+  e encerramento/reinício em cerca de 4,2–4,3 s. O health permaneceu correto e a
+  espera do pool voltou a 0.
+- **Instantâneo ao parar**——health `ok`, database `up`, `inflight=0` e
+  `awaiting=0`; o sampler observou 588.425 requisições e 5.230 erros contados
+  (todos 4xx), com o banco em cerca de 1,1 GB, exportações em cerca de 17 GB e
+  cerca de 135 GB de espaço livre.
+- **Descobertas**——o restore de tarefas concluídas foi corrigido para retornar ao
+  estado anterior do fluxo de trabalho e a suíte completa passou em 44/44 testes.
+  Uma verificação de notificações esperava +2 e observou +1; a semântica desse
+  evento ainda precisa de confirmação.
+
 ## Estado do projeto
 
 O Nexum inclui atualmente camadas componíveis de Core, Persistence, Integrations, Application, Protocol, Server, Client e Surface. Há implementações ou entradas de verificação para Persistence em arquivo e SQLite, HTTP/SSE, CLI, permissões, Questions, Skills, MCP e recuperação de execução. O projeto continua evoluindo por meio de Ports substituíveis e protocolos versionados.

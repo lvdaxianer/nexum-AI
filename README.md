@@ -250,6 +250,39 @@ Jump directly to the guide or reference you need, or start at the
 Every public usage page has a Chinese mirror. Use the language link at the top
 of a page to switch languages.
 
+## Long-task stability validation
+
+On 2026-12-16, a WorkOS enterprise-delivery scenario was exercised in one
+persistent Session with Goal Mode enabled and a requirements document attached.
+The run was intentionally stopped before the planned 12-hour end time, so the
+figures below are a verified checkpoint rather than a 12-hour certification.
+
+- **Session continuity** — the same Session survived a Runtime reconnect and
+  context compaction; the agent recovered the original goal, prior facts, and
+  metrics without creating a new Session.
+- **Completed long cycles** — 11 cycles completed. Each processed 8 tasks with
+  state flow 8/8, comments, idempotency checks, and successful exports.
+  Automated rounds r1–r27 completed; r28 had just started when the run was
+  stopped. Every completed round processed 5 projects × 20 tasks (100 tasks),
+  with 100/100 state checks, 100 comments, 40 tags, 10 milestones, 100
+  approvals, and zero invariant violations.
+- **Mixed load** — validated 40–50 concurrent clients at 150–377 RPS. The
+  valid samples recorded 0 service-side 5xx responses; 4xx responses were
+  expected validation, state-transition, or idempotency conflicts.
+- **Recovery** — client aborts, database pauses, connection kills, hard kills,
+  and graceful restarts all recovered. Database pauses resumed in 8.1–12.1s;
+  connection kills recovered in about 3s; process kill and graceful restart
+  recovered in about 4.2–4.3s. Health stayed OK and connection-pool waiting
+  returned to 0 after recovery.
+- **Checkpoint at stop** — health `ok`, database `up`, `inflight=0`, and
+  `awaiting=0`; the sampler had observed 588,425 requests and 5,230 counted
+  errors (all 4xx), with the database at about 1.1 GB, exports at about 17 GB,
+  and about 135 GB of free disk space.
+- **Findings** — completed-task restore was corrected to return the task to its
+  previous workflow state and passed the full 44/44 test suite. One notification
+  count check expected +2 but observed +1; its event-semantics follow-up remains
+  open.
+
 ## Project status
 
 Nexum currently includes composable Core, Persistence, Integrations,
