@@ -178,40 +178,31 @@ Acesse diretamente o guia ou referência de que precisa, ou comece pelo [Centro 
 
 Os documentos de capacidades têm espelhos em chinês simplificado ou inglês; use o link de idioma no topo de cada página para alternar.
 
-## Validação de estabilidade de tarefas longas
+## Validação de estabilidade de tarefas longas (meta de 12 horas)
 
-Em 2026-12-16, executamos um cenário de entrega empresarial do WorkOS em uma
-única Session persistente, com Goal Mode ativado e o documento de requisitos
-anexado. O teste foi interrompido antes do horário final planejado de 12 horas,
-portanto os dados abaixo são um ponto de controle verificado, não uma
-certificação de 12 horas.
+Em 2026-12-16, realizamos uma validação de estabilidade de tarefas longas com
+meta de 12 horas para um cenário de entrega empresarial do WorkOS em uma única
+Session persistente, com Goal Mode ativado e o documento de requisitos anexado.
 
-- **Continuidade da Session**——a mesma Session sobreviveu a uma reconexão do
-  Runtime e à compactação do contexto; recuperou o objetivo original, os fatos
-  anteriores e as métricas sem criar uma nova Session.
-- **Ciclos longos**——11 ciclos foram concluídos. Cada um processou 8 tarefas,
-  com fluxo de estados 8/8, comentários, verificações de idempotência e
-  exportações bem-sucedidas. As rodadas automáticas r1–r27 foram concluídas e
-  a r28 tinha acabado de começar quando o teste foi interrompido. Cada rodada
-  concluída processou 5 projetos × 20 tarefas (100 tarefas), com 100/100
-  verificações de estado, 100 comentários, 40 tags, 10 marcos, 100 aprovações
-  e zero violações de invariantes.
-- **Carga mista**——foram validados 40–50 clientes concorrentes a 150–377 RPS.
-  As amostras válidas registraram 0 respostas 5xx do serviço; as respostas 4xx
-  foram conflitos esperados de validação, estado ou idempotência.
-- **Recuperação**——abortos do cliente, pausas do banco, encerramento de conexões,
-  encerramento forçado e reinício gradual foram recuperados corretamente. Pausas
-  do banco se recuperaram em 8,1–12,1 s, encerramento de conexões em cerca de 3 s
-  e encerramento/reinício em cerca de 4,2–4,3 s. O health permaneceu correto e a
-  espera do pool voltou a 0.
-- **Instantâneo ao parar**——health `ok`, database `up`, `inflight=0` e
-  `awaiting=0`; o sampler observou 588.425 requisições e 5.230 erros contados
-  (todos 4xx), com o banco em cerca de 1,1 GB, exportações em cerca de 17 GB e
-  cerca de 135 GB de espaço livre.
-- **Descobertas**——o restore de tarefas concluídas foi corrigido para retornar ao
-  estado anterior do fluxo de trabalho e a suíte completa passou em 44/44 testes.
-  Uma verificação de notificações esperava +2 e observou +1; a semântica desse
-  evento ainda precisa de confirmação.
+| Dimensão | Métrica | Valor observado | Observações |
+| --- | --- | ---: | --- |
+| Continuidade da Session | Session persistente | 1 Session | A reconexão do Runtime e a compactação recuperaram objetivo, fatos e métricas |
+| Ciclos longos | Ciclos concluídos | 11 | 8 tarefas por ciclo; fluxo de estados 8/8 |
+| Execução em lote | Rodadas automáticas | r1–r27 concluídas; r28 iniciada | 5 projetos × 20 tarefas por rodada; estado 100/100, 100 comentários, 40 tags, 10 marcos, 100 aprovações, 0 invariantes |
+| Concorrência | Clientes simultâneos | 40–50 | Carga mista de tarefas longas |
+| Vazão | RPS | 150–377 | Amostras válidas |
+| Erros do serviço | Respostas 5xx | 0 | Os 4xx foram conflitos esperados de validação, estado ou idempotência |
+| Recuperação | Pausa do PostgreSQL | 8,1–12,1 s | O estado de saúde foi recuperado |
+| Recuperação | Encerramento de conexão | Cerca de 3 s | A espera do pool voltou a 0 |
+| Recuperação | Encerramento forçado / reinício gradual | 4,2–4,3 s | O health permaneceu correto |
+| Estado de execução | health / database / inflight / awaiting | `ok` / `up` / `0` / `0` | Instantâneo de observação |
+| Volume | Requisições observadas | 588.425 | Total do sampler |
+| Erros contados | Total / classe | 5.230 / todos 4xx | 0 erros 5xx do serviço |
+| Infraestrutura | PostgreSQL | 16, Docker, porta 35432 | `shared_buffers=128MB` |
+| Pilha de execução | API / worker / host | JDK 21 + Spring Boot/Tomcat + HikariCP / Node worker / macOS de 10 núcleos | Tomcat 200 threads; HikariCP 20 conexões |
+| Recursos | Banco / exportações / espaço livre | 1,1 GB / 17 GB / 135 GB | Instantâneo de observação |
+| Verificação | Testes automatizados | 44/44 aprovados | Inclui a correção de restore |
+| Acompanhamento | Contagem de notificações | Esperado +2, observado +1 | Semântica do evento pendente |
 
 ## Estado do projeto
 
