@@ -105,7 +105,7 @@ Pi、OpenCode 和 Claude Code 都是安裝後即可使用的 terminal-first codi
 | 執行環境與儲存 | Bun `>=1.4.4`；Memory、File、SQLite 或 PostgreSQL 埠 | Node.js；本地 JSONL 工作階段樹 | 用戶端/伺服器（Bun）+ 本地持久化 | Node.js；本地 + 雲端工作階段 |
 | 多模態 | 適配器原生視覺輸入 + 可選兩段式視覺解析；本地解析 DOCX、PDF、CSV、XLSX | 透過所選模型輸入圖片 | 透過所選模型輸入圖片/PDF | 針對 Claude 優化的圖片/PDF 輸入 |
 | **優點** | 五層埠架構清晰；版本化協議可被任意 UI/語言驅動；可直接嵌入 `ChatSurface`；官方模型適配器與 Provider Catalog；可插拔資料庫持久化與當機復原；Core 級權限強制；一等 Plugin 擴充包與生命週期 Hook（內建需求編排） | 極致精簡（4 個工具 + 極短提示詞），Token 開銷低；可用 TS 擴充原地自改造並透過 npm/git 套件分享；樹狀工作階段分支；TUI/RPC/SDK 模式彈性 | 同類最大開源生態；75+ Provider 與本地模型；TUI、Web、Desktop、IDE/ACP 成熟；用戶端/伺服器架構；內建 Agent、子代理、MCP、Skill | 與 Claude 模型深度協同最佳化；Hook、Skill、Worktree、復原、Agent Teams 打磨成熟；官方 TS/Python Agent SDK；IDE/CI 整合強 |
-| **缺點** | 處於 Beta 早期（`0.4.0-beta.x`），生態較小；Runtime/Server/CLI 依賴 Bun（尚無 Node.js 伺服器目標）；Provider 目錄規模小於 OpenCode（9 家官方適配、50 個模型 vs 75+）；終端 UI 以實用為主 | 預設不內建子代理和 Plan 模式；預設無權限審批/沙箱（需裝擴充）；本地 JSONL 儲存而非多用戶端服務後端；無嵌入式 Web 聊天 UI | 完整產品 Monorepo 而非輕量嵌入式聊天庫；大版本升級可能破壞伺服器 API（如 2.0 遷移）；模組與儲存替換不如 Nexum 埠化彈性 | 閉源且綁定 Anthropic 模型；不支援任意 OpenAI 相容端點或本地模型；需付費訂閱或 API 預算；Runtime 非開放中立協議 |
+| **缺點** | 1.0 版本生態尚小；Runtime/Server/CLI 依賴 Bun（尚無 Node.js 伺服器目標）；Provider 目錄規模小於 OpenCode（9 家官方適配、50 個模型 vs 75+）；終端 UI 以實用為主 | 預設不內建子代理和 Plan 模式；預設無權限審批/沙箱（需裝擴充）；本地 JSONL 儲存而非多用戶端服務後端；無嵌入式 Web 聊天 UI | 完整產品 Monorepo 而非輕量嵌入式聊天庫；大版本升級可能破壞伺服器 API（如 2.0 遷移）；模組與儲存替換不如 Nexum 埠化彈性 | 閉源且綁定 Anthropic 模型；不支援任意 OpenAI 相容端點或本地模型；需付費訂閱或 API 預算；Runtime 非開放中立協議 |
 | **適合場景** | 自建 Web、桌面端或企業內部 Agent 產品，需要可嵌入聊天 UI、版本化協議、可替換資料庫和工作階段斷點復原 | 想用 TypeScript 自由改造極簡終端 Harness、並壓低系統提示詞開銷的開發者 | 需要成熟、模型無關的開源編碼 Agent，用於日常終端、IDE 或桌面端開發 | 全面採用 Anthropic Claude，希望開箱即用獲得企業級成熟編碼 Agent 的團隊 |
 
 ## 為什麼叫 Nexum
