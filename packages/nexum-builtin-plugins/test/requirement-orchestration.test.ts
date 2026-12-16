@@ -41,6 +41,17 @@ const result = {
   risks: ["需求可能继续变化"],
   missingInformation: [],
   executionPrompt: "请先完成核心模块设计，再实现代码和测试。",
+  delegationStrategy: "parallel-by-domain" as const,
+  delegations: [{
+    id: "backend-agent",
+    name: "后端 Agent",
+    mission: "实现核心后端模块",
+    taskIDs: ["task-1"],
+    scope: ["packages/backend"],
+    dependsOn: [],
+    deliverables: ["后端代码", "测试"],
+    acceptanceCriteria: ["接口可被测试"],
+  }],
 }
 
 test("validates a complete requirement orchestration result", () => {
@@ -64,8 +75,20 @@ test("rejects cyclic task dependencies", () => {
   })).toThrow("任务依赖形成循环")
 })
 
+test("rejects delegation plans that reference unknown tasks", () => {
+  expect(() => parseRequirementOrchestrationResult({
+    ...result,
+    delegations: [{ ...result.delegations[0], taskIDs: ["missing-task"] }],
+  })).toThrow("委派计划引用的任务不存在")
+})
+
 test("parses fenced JSON returned by the orchestration model", () => {
   const response = ["```json", JSON.stringify(result), "```"].join("\n")
+  expect(parseRequirementOrchestrationResponse(response)).toEqual(result)
+})
+
+test("parses JSON wrapped in short model reasoning", () => {
+  const response = `我已完成分析：${JSON.stringify(result)}\n以上为结构化结果。`
   expect(parseRequirementOrchestrationResponse(response)).toEqual(result)
 })
 
@@ -76,6 +99,12 @@ test("formats only actionable orchestration context for the main model", () => {
   expect(prompt).toContain("分析假设")
   expect(prompt).toContain("task-1")
   expect(prompt).toContain("验收：接口可被测试")
+  expect(prompt).toContain("SubAgent 编排指令")
+  expect(prompt).toContain("backend-agent")
+  expect(prompt).toContain("主模型必须根据以上编排启动 SubAgent")
+  expect(prompt).toContain("按委派依赖拓扑分批调度")
+  expect(prompt).toContain("无响应时按相同任务重试一次")
+  expect(prompt).toContain("不得只输出计划或把未完成委派标记为完成")
   expect(prompt).toContain("请先完成核心模块设计")
   expect(prompt).not.toContain("undefined")
 })
@@ -119,7 +148,7 @@ test("does not inject context for a simple requirement", async () => {
     pluginID: "requirement-orchestration",
     source: "automatic",
     extensionContext: {},
-    services: { model: { complete: async () => ({ text: JSON.stringify({ ...result, shouldDecompose: false }) }) } },
+    services: { model: { complete: async () => ({ text: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }) } },
   }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
 
   await expect(mount.loopHooks[0]!.handle({

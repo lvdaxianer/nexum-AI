@@ -223,6 +223,8 @@ export interface NexumSubagentCoordinator {
   readonly list: (parentSessionID: string) => Promise<readonly NexumSubagentEntry[]>
   /** 父 Agent 已进入子代理编排态；父总超时在该阶段由上层暂缓。 */
   readonly isOrchestrating: (parentSessionID: string) => Promise<boolean>
+  /** 等待直接子代理全部进入终态；父 Session 不能在委派尚未收敛时提前完成。 */
+  readonly waitForChildren?: (parentSessionID: string) => Promise<void>
   readonly get: (childSessionID: string) => Promise<NexumSubagentEntry | undefined>
   readonly cancel: (childSessionID: string) => Promise<NexumSubagentEntry>
   /** 父 Session 进入终态前取消并关闭仍在运行的直接子代理。 */

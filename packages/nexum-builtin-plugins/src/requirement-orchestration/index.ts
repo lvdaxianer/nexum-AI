@@ -119,4 +119,10 @@ function createRuntimePatch(result: RequirementOrchestrationResult) {
 
 export { formatRequirementOrchestrationPrompt, parseRequirementOrchestrationResponse, parseRequirementOrchestrationResult } from "./schema.ts"
 export { requirementOrchestrationManifest } from "./manifest.ts"
-export type { RequirementOrchestrationResult, RequirementTask, RequirementTaskPriority } from "./types.ts"
+export type {
+  RequirementDelegation,
+  RequirementDelegationStrategy,
+  RequirementOrchestrationResult,
+  RequirementTask,
+  RequirementTaskPriority,
+} from "./types.ts"

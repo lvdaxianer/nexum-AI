@@ -547,7 +547,11 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     isLongRunningTool: (request: ToolRequest) => request.toolName === "subagent_collect",
     estimateContextTokens: options.estimateContextTokens ?? estimateContextTokensByChars,
     beforeTerminal: async (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => {
-      if (input.reason === "completed" || input.reason === "timeout") return
+      if (input.reason === "completed") {
+        await subagentCoordinator.waitForChildren?.(input.sessionID)
+        return
+      }
+      if (input.reason === "timeout") return
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
     },
     ...(options.contextCompaction ? { contextCompaction: options.contextCompaction } : {}),

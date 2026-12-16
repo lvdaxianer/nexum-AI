@@ -23,6 +23,25 @@ export interface RequirementTask {
 }
 
 /**
+ * 需求编排结果中的 SubAgent 委派策略。
+ */
+export type RequirementDelegationStrategy = "single" | "parallel-by-domain" | "sequential" | "hybrid"
+
+/**
+ * 需求编排结果中的单个 SubAgent 委派定义。
+ */
+export interface RequirementDelegation {
+  readonly id: string
+  readonly name: string
+  readonly mission: string
+  readonly taskIDs: readonly string[]
+  readonly scope: readonly string[]
+  readonly dependsOn: readonly string[]
+  readonly deliverables: readonly string[]
+  readonly acceptanceCriteria: readonly string[]
+}
+
+/**
  * 需求编排模型返回的稳定结果。
  */
 export interface RequirementOrchestrationResult {
@@ -38,4 +57,6 @@ export interface RequirementOrchestrationResult {
   readonly risks: readonly string[]
   readonly missingInformation: readonly string[]
   readonly executionPrompt: string
+  readonly delegationStrategy: RequirementDelegationStrategy
+  readonly delegations: readonly RequirementDelegation[]
 }

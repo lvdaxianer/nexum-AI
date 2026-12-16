@@ -53,6 +53,7 @@ test("spawns one direct child and publishes a settled parent event", async () =>
   expect(await fixture.messageStore.load(parent.sessionID)).toMatchObject([
     { role: "user", source: "runtime", sourceID: `runtime:subagent-settlement:${result.resultID}` },
   ])
+  await expect(fixture.coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
 })
 
 test("continues a completed parent once after child settlement", async () => {

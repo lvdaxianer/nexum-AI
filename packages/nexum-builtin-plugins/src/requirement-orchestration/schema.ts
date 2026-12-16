@@ -1,9 +1,16 @@
-import type { RequirementOrchestrationResult, RequirementTask, RequirementTaskPriority } from "./types.ts"
+import type {
+  RequirementDelegation,
+  RequirementDelegationStrategy,
+  RequirementOrchestrationResult,
+  RequirementTask,
+  RequirementTaskPriority,
+} from "./types.ts"
 
 const MAX_TASK_COUNT = 24
 const MAX_TEXT_LENGTH = 4_000
 const COMPLEXITIES: readonly RequirementOrchestrationResult["complexity"][] = ["low", "medium", "high"]
 const PRIORITIES: readonly RequirementTaskPriority[] = ["low", "medium", "high", "critical"]
+const DELEGATION_STRATEGIES: readonly RequirementDelegationStrategy[] = ["single", "parallel-by-domain", "sequential", "hybrid"]
 
 /**
  * 校验并复制未知的需求编排结果。
@@ -18,9 +25,12 @@ export function parseRequirementOrchestrationResult(input: unknown): Requirement
   const record = requireRecord(input, "需求编排结果")
   const tasks = readTasks(record.tasks)
   validateDependencies(tasks)
+  const shouldDecompose = requireBoolean(record.shouldDecompose, "shouldDecompose")
+  const delegations = readDelegations(record.delegations)
+  validateDelegations(delegations, tasks, shouldDecompose)
   return {
     version: requireLiteral(record.version, "1", "version"),
-    shouldDecompose: requireBoolean(record.shouldDecompose, "shouldDecompose"),
+    shouldDecompose,
     complexity: requireEnum(record.complexity, COMPLEXITIES, "complexity"),
     summary: requireText(record.summary, "summary"),
     goals: readTextList(record.goals, "goals"),
@@ -31,6 +41,8 @@ export function parseRequirementOrchestrationResult(input: unknown): Requirement
     risks: readTextList(record.risks, "risks"),
     missingInformation: readTextList(record.missingInformation, "missingInformation"),
     executionPrompt: requireText(record.executionPrompt, "executionPrompt"),
+    delegationStrategy: requireEnum(record.delegationStrategy, DELEGATION_STRATEGIES, "delegationStrategy"),
+    delegations,
   }
 }
 
@@ -44,7 +56,7 @@ export function parseRequirementOrchestrationResult(input: unknown): Requirement
  * @date 2026-12-15
  */
 export function parseRequirementOrchestrationResponse(text: string): RequirementOrchestrationResult {
-  const candidate = stripJsonFence(text)
+  const candidate = extractJsonCandidate(text)
   let parsed: unknown
   try {
     parsed = JSON.parse(candidate) as unknown
@@ -95,6 +107,90 @@ function readTask(input: unknown): RequirementTask {
     acceptanceCriteria: readTextList(record.acceptanceCriteria, "task.acceptanceCriteria"),
     priority: requireEnum(record.priority, PRIORITIES, "task.priority"),
   }
+}
+
+/**
+ * 读取并校验 SubAgent 委派列表。
+ *
+ * @param input - 未知委派列表
+ * @returns 已完成字段校验的委派列表
+ * @throws {Error} 输入不是合法委派列表时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-16
+ */
+function readDelegations(input: unknown): readonly RequirementDelegation[] {
+  if (!Array.isArray(input) || input.length > MAX_TASK_COUNT) throw new Error("委派列表无效或超出数量限制")
+  return input.map((item) => {
+    const record = requireRecord(item, "委派")
+    return {
+      id: requireText(record.id, "delegation.id"),
+      name: requireText(record.name, "delegation.name"),
+      mission: requireText(record.mission, "delegation.mission"),
+      taskIDs: readTextList(record.taskIDs, "delegation.taskIDs"),
+      scope: readTextList(record.scope, "delegation.scope"),
+      dependsOn: readTextList(record.dependsOn, "delegation.dependsOn"),
+      deliverables: readTextList(record.deliverables, "delegation.deliverables"),
+      acceptanceCriteria: readTextList(record.acceptanceCriteria, "delegation.acceptanceCriteria"),
+    }
+  })
+}
+
+/**
+ * 确认 SubAgent 委派引用任务和委派自身均合法，且委派依赖无环。
+ *
+ * @param delegations - 已完成字段校验的委派列表
+ * @param tasks - 已完成字段校验的任务列表
+ * @param shouldDecompose - 是否应拆分需求
+ * @throws {Error} 委派引用无效、重复、成环或与拆分结论矛盾时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-16
+ */
+function validateDelegations(
+  delegations: readonly RequirementDelegation[],
+  tasks: readonly RequirementTask[],
+  shouldDecompose: boolean,
+): void {
+  if (!shouldDecompose && delegations.length > 0) throw new Error("简单需求不能包含 SubAgent 委派")
+  if (shouldDecompose && delegations.length === 0) throw new Error("复杂需求必须包含 SubAgent 委派")
+  const delegationIDs = new Set(delegations.map((delegation) => delegation.id))
+  if (delegationIDs.size !== delegations.length) throw new Error("委派 id 重复")
+  const taskIDs = new Set(tasks.map((task) => task.id))
+  delegations.flatMap((delegation) => delegation.taskIDs).forEach((taskID) => {
+    if (!taskIDs.has(taskID)) throw new Error("委派计划引用的任务不存在")
+  })
+  delegations.flatMap((delegation) => delegation.dependsOn).forEach((dependency) => {
+    if (!delegationIDs.has(dependency)) throw new Error("委派依赖不存在")
+  })
+  const delegationByID = new Map(delegations.map((delegation) => [delegation.id, delegation]))
+  const visited = new Set<string>()
+  delegations.forEach((delegation) => visitDelegation(delegation.id, delegationByID, visited, new Set<string>()))
+}
+
+/**
+ * 深度优先检查委派依赖是否形成循环。
+ *
+ * @param delegationID - 当前委派 ID
+ * @param delegationByID - 委派索引
+ * @param visited - 已完成访问的委派 ID
+ * @param visiting - 当前递归路径中的委派 ID
+ * @throws {Error} 委派依赖形成循环或依赖不存在时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-16
+ */
+function visitDelegation(
+  delegationID: string,
+  delegationByID: ReadonlyMap<string, RequirementDelegation>,
+  visited: Set<string>,
+  visiting: Set<string>,
+): void {
+  if (visited.has(delegationID)) return
+  if (visiting.has(delegationID)) throw new Error("委派依赖形成循环")
+  const delegation = delegationByID.get(delegationID)
+  if (!delegation) throw new Error("委派依赖不存在")
+  visiting.add(delegationID)
+  delegation.dependsOn.forEach((dependency) => visitDelegation(dependency, delegationByID, visited, visiting))
+  visiting.delete(delegationID)
+  visited.add(delegationID)
 }
 
 /**
@@ -155,6 +251,25 @@ function stripJsonFence(text: string): string {
   const lines = text.trim().split("\n")
   if (lines[0]?.trim().startsWith("```") && lines.at(-1)?.trim() === "```") return lines.slice(1, -1).join("\n").trim()
   return text.trim()
+}
+
+/**
+ * 兼容模型在 JSON 前后输出简短解释或 reasoning 的情况。
+ *
+ * 需求编排模型仍被要求只返回 JSON；这里的容错只提取首个完整对象，避免
+ * 合法分析结果因为供应商的包装文本被宿主静默隔离。
+ */
+function extractJsonCandidate(text: string): string {
+  const fenced = stripJsonFence(text)
+  try {
+    JSON.parse(fenced) as unknown
+    return fenced
+  } catch {
+    const start = fenced.indexOf("{")
+    const end = fenced.lastIndexOf("}")
+    if (start < 0 || end <= start) return fenced
+    return fenced.slice(start, end + 1)
+  }
 }
 
 /**

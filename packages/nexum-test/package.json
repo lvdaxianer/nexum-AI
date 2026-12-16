@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@nexum/application": "workspace:*",
+    "@nexum/builtin-plugins": "workspace:*",
     "@nexum/chat-surface": "workspace:*",
     "@nexum/client": "workspace:*",
     "@nexum/core": "workspace:*",

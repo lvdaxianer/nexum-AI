@@ -20,8 +20,11 @@ export function formatRequirementOrchestrationPrompt(result: RequirementOrchestr
     formatTasks(result),
     formatSection("风险", result.risks),
     formatSection("待确认信息", result.missingInformation),
+    formatDelegations(result),
     `执行建议：${result.executionPrompt}`,
-    "请根据以上分析决定下一步执行方式；需求简单时直接完成，需求复杂时自行选择合适的执行策略。",
+    result.shouldDecompose
+      ? "主模型必须根据以上编排启动 SubAgent，而不是只输出计划；按委派依赖拓扑分批调度，只并发执行当前无未完成依赖的委派，避免一次性启动全部委派导致运行时过载。启动前将每个委派的任务、范围、依赖、交付物和验收标准传给对应 SubAgent；等待每个委派返回真实结果后再推进依赖委派，遇到超时或无响应时按相同任务重试一次，仍失败则由主模型接管并记录原因；所有委派收敛后由主模型汇总、验证并继续完成主任务，不得只输出计划或把未完成委派标记为完成。"
+      : "当前需求不需要拆分，不要启动 SubAgent，直接完成需求。",
   ].filter((line) => line.length > 0).join("\n")
 }
 
@@ -71,5 +74,30 @@ function formatTasks(result: RequirementOrchestrationResult): string {
       const acceptance = task.acceptanceCriteria.length > 0 ? `；验收：${task.acceptanceCriteria.join("、")}` : ""
       return `${task.id}：${task.title} - ${task.description}；优先级：${task.priority}${dependencies}${parallel}${inputs}${outputs}${acceptance}`
     }),
+  ].join("\n")
+}
+
+/**
+ * 格式化主模型必须执行的 SubAgent 委派计划。
+ *
+ * @param result - 已完成校验的需求编排结果
+ * @returns 委派指令文本
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-16
+ */
+function formatDelegations(result: RequirementOrchestrationResult): string {
+  if (!result.shouldDecompose) return "SubAgent 编排指令：\n当前需求不需要拆分。"
+  return [
+    "SubAgent 编排指令：",
+    `委派策略：${result.delegationStrategy}`,
+    ...result.delegations.map((delegation) => [
+      `Agent ${delegation.id}（${delegation.name}）：`,
+      `- 目标：${delegation.mission}`,
+      `- 负责任务：${delegation.taskIDs.join("、")}`,
+      `- 工作范围：${delegation.scope.join("、")}`,
+      `- 依赖：${delegation.dependsOn.length > 0 ? delegation.dependsOn.join("、") : "无"}`,
+      `- 交付物：${delegation.deliverables.join("、")}`,
+      `- 验收标准：${delegation.acceptanceCriteria.join("、")}`,
+    ].join("\n")),
   ].join("\n")
 }
