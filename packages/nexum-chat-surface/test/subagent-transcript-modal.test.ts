@@ -34,3 +34,14 @@ test("子代理会话抽屉不包含输入框和发送入口", async () => {
   expect(modal).not.toContain("nexum-chat-composer")
   expect(modal).not.toContain("sendMessage")
 })
+
+test("子代理结算回执按 Markdown 排版渲染，长文限制高度内部滚动", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+  const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
+  const modal = source.slice(source.indexOf("function SubagentTranscriptModal"), source.indexOf("function subagentStatusLabel"))
+
+  expect(modal).toContain('<MarkdownView class="nexum-chat-copy" content={receiptItem().summary} />')
+  expect(modal).not.toMatch(/transcript-receipt[^>]*>\{receiptItem\(\)\.summary\}/)
+  expect(styles).toMatch(/\.nexum-chat-subagent-transcript-receipt\s*\{[^}]*max-height:\s*38vh;/s)
+  expect(styles).toMatch(/\.nexum-chat-subagent-transcript-receipt\s*\{[^}]*overflow-y:\s*auto;/s)
+})

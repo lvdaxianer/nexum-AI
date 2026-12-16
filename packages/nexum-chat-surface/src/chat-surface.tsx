@@ -611,6 +611,27 @@ function MarkdownView(props: { readonly content: string; readonly class?: string
   return <div class={props.class}><For each={blocks()}>{(html) => <div class="nexum-chat-markdown-block" innerHTML={html} />}</For></div>
 }
 
+/** 流式边输出边排版：空行已分隔的稳定块按缓存 HTML 渲染，只有仍在增长的
+    尾块按纯文本渲染；尾块跨空行提交后转为 Markdown 块，每帧不整篇重解析。 */
+function LiveMarkdownView(props: { readonly content: string; readonly class?: string }) {
+  const renderBlock = createMarkdownBlockCache((block) => DOMPurify.sanitize(markdown.parse(block, { async: false })))
+  const toView = (content: string) => {
+    const parts = splitMarkdownBlocks(content)
+    return { settled: parts.slice(0, -1).map(renderBlock), tail: parts.at(-1) ?? "" }
+  }
+  const [view, setView] = createSignal(toView(props.content))
+  const batch = createFrameBatch<string>((contents) => {
+    const latest = contents.at(-1)
+    if (latest !== undefined) setView(toView(latest))
+  })
+  createEffect(() => { batch.push(props.content) })
+  onCleanup(() => batch.clear())
+  return <div class={props.class}>
+    <For each={view().settled}>{(html) => <div class="nexum-chat-markdown-block" innerHTML={html} />}</For>
+    <div class="nexum-chat-markdown-live-tail">{view().tail}</div>
+  </div>
+}
+
 /** 完整的、以 Session 为边界的可嵌入聊天组件。 */
 export function ChatSurface(props: ChatSurfaceProps) {
   const adapter = props.adapter ?? createChatProtocolAdapter(props.client)
@@ -2766,14 +2787,13 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
 function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
   return <Switch>
     <Match when={props.item.kind === "assistant"}>
-      {/* 流式期间渲染纯文本节点（textContent 级更新），避免每帧全量重解析
-          Markdown 并替换 innerHTML 导致整条消息子树重排重绘；结算后一次性
-          切换为排版后的 Markdown。 */}
+      {/* 流式期间边输出边排版：空行分隔的稳定块走缓存 HTML，只有尾块
+          纯文本更新；结算后一次性切换为完整 Markdown 排版。 */}
       <Show
         when={props.item.status === "streaming"}
         fallback={<MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />}
       >
-        <div class="nexum-chat-copy is-plain">{props.item.content}</div>
+        <LiveMarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
         <span class="nexum-chat-cursor" aria-hidden="true" />
       </Show>
       <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
@@ -3371,7 +3391,10 @@ function SubagentTranscriptModal(props: {
               <button type="button" class="nexum-chat-subagent-transcript-close" aria-label={chatSurfaceText(props.locale, "close")} onClick={props.onClose}>✕</button>
             </header>
             <Show when={receipt()}>
-              {(receiptItem) => <div class="nexum-chat-subagent-transcript-receipt" classList={{ "is-failed": receiptItem().failed }} role="status">{receiptItem().summary}</div>}
+              {(receiptItem) => <div class="nexum-chat-subagent-transcript-receipt" classList={{ "is-failed": receiptItem().failed }} role="status">
+                {/* 结算摘要即子代理最终报告（Markdown），按排版渲染而不是纯文本铺原始标记 */}
+                <MarkdownView class="nexum-chat-copy" content={receiptItem().summary} />
+              </div>}
             </Show>
             <div
               class="nexum-chat-subagent-transcript-body"

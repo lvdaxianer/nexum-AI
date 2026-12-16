@@ -1063,8 +1063,9 @@
   border-left: 2px solid var(--nexum-chat-accent);
   background: var(--nexum-chat-accent-soft);
   color: var(--nexum-chat-text);
-  font-size: 12.5px;
-  line-height: 1.6;
+  /* 结论文常是完整报告：限制回执高度，长文内部滚动，不挤占 transcript */
+  max-height: 38vh;
+  overflow-y: auto;
 }
 
 .nexum-chat-subagent-transcript-receipt.is-failed {
@@ -1567,15 +1568,16 @@ article.nexum-chat-item > .nexum-chat-copy-button {
   overflow-wrap: anywhere;
 }
 
-/* 流式期间的纯文本形态：与 Markdown 排版保持相同字阶行高，结算切换时不跳版 */
-.nexum-chat-copy.is-plain {
-  white-space: pre-wrap;
-}
-
 /* 拆块包装不产生自己的盒：块与块之间的标题/段落外边距仍按折叠规则计算，
    避免拆块渲染后标题前间距由折叠值（18px）变成相加值（28px）。 */
 .nexum-chat-markdown-block {
   display: contents;
+}
+
+/* 流式排版中仍在增长的尾块：保留换行与纯文本流式形态同字阶行高，结算后该块
+   转为 Markdown 排版。 */
+.nexum-chat-copy .nexum-chat-markdown-live-tail {
+  white-space: pre-wrap;
 }
 
 .nexum-chat-copy p,
