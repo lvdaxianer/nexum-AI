@@ -29,7 +29,7 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 - **子代理平行執行** — 主 Agent 透過 `subagent`、`subagent_fork`、`subagent_collect` 將獨立工作交給子 Session；ChatSurface 即時顯示子代理狀態、唯讀轉錄與收集結果。請參閱[使用子代理](QUICKSTART.md#use-subagents)。
 - **重新啟動後仍存活的 Session** — durable inbox 加上有序事件記錄與 SSE cursor，可在崩潰、斷線或部署後從 `lastSequence` 繼續。
 - **由 Core 強制執行的權限** — 危險的工具呼叫透過結構化協議暫停等待核准，而不是依賴 prompt 自我約束。
-- **按需載入 Tools 與 Skills** — Session 級工具目錄；MCP、HTTP 和本地 JavaScript 函式共用 `NexumToolBinding` 契約；一等 Plugin 擴充包把 Skill、Function、Workflow 與生命週期 Hook 收斂到單次 `@plugin` 啟用，並內建需求編排 Plugin。
+- **按需載入 Tools 與 Skills** — 基於 Skill 的 Function Calling 延遲載入：Session 級工具目錄；MCP、HTTP 和本地 JavaScript 函式共用 `NexumToolBinding` 契約；一等 Plugin 擴充包把 Skill、Function、Workflow 與生命週期 Hook 收斂到單次 `@plugin` 啟用，並內建需求編排 Plugin。
 - **模型自由** — 透過 HTTP 熱更新 Runtime 模型註冊表，並以兩階段多模態流程處理圖片與文件。
 - **一個套件、所有 Surface** — 執行 `npm install nexum-ai` 後，可把 `ChatSurface` 嵌入應用程式，或用同一套 Runtime 提供 CLI、TUI 與 HTTP/SSE。
 
@@ -91,7 +91,7 @@ Pi、OpenCode 和 Claude Code 都是安裝後即可使用的 terminal-first codi
 | 授權與成本 | MIT；自備模型 Key | MIT；自備模型 Key | MIT；BYOK、本地模型或 Zen/Go | 閉源商業軟體；Claude 訂閱或 API 計費 |
 | 模型支援 | 內建 9 個官方適配器與 50 個模型預設：OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、Mistral、Gemini；支援 Provider Catalog、自訂相容端點與 HTTP 熱更新 | 15+ Provider；支援工作階段中切換 | 透過 Models.dev 支援 75+ Provider 及本地模型 | Anthropic Claude（API、Bedrock、Vertex） |
 | 嵌入與介面 | HTTP/SSE 協議、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node 行程內 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 外掛、headless `-p`、Claude Agent SDK（TS/Python） |
-| 工具、MCP 與 Skill | Session 級延遲載入工具目錄；MCP + OAuth；Skill；可選聯網搜尋/讀取；一等 Plugin 擴充包（Skill + Function + Workflow + Hook + Loop Hook），支援 `@plugin` 啟用與自然語言路由；內建需求編排 Plugin；Plugin 模型推理流即時呈現到 UI | 4 個預設工具（`read`/`write`/`edit`/`bash`）；TS 擴充 + Skill；內建/擴充 MCP | 完整工具集、MCP、Skill、外掛 | 完整工具集、MCP、Skill、Hook、外掛 |
+| 工具、MCP 與 Skill | 基於 Skill 的 Function Calling 延遲載入（Session 級目錄、Provider 按需載入）；MCP + OAuth；Skill；可選聯網搜尋/讀取；一等 Plugin 擴充包（Skill + Function + Workflow + Hook + Loop Hook），支援 `@plugin` 啟用與自然語言路由；內建需求編排 Plugin；Plugin 模型推理流即時呈現到 UI | 4 個預設工具（`read`/`write`/`edit`/`bash`）；TS 擴充 + Skill；內建/擴充 MCP | 完整工具集、MCP、Skill、外掛 | 完整工具集、MCP、Skill、Hook、外掛 |
 | 子代理 | 內建 `subagent`、`subagent_fork`、`subagent_collect` 及即時 UI；需求編排 Plugin 可將需求拆解為平行子 Session | 預設不內建，透過擴充/套件安裝 | 內建主 Agent + 背景子代理 | 內建子代理、fork 子代理、Agent Teams |
 | 權限與復原 | Core 強制審批；durable 收件匣 + 有序事件日誌（`lastSequence`） | 預設無審批彈窗；樹狀 JSONL 工作階段（`/tree`） | 權限規則、Build/Plan 模式、本地工作階段快照 | 細緻權限、Hook、Worktree、`/rewind` |
 | 執行環境與儲存 | Bun `>=1.4.4`；Memory、File、SQLite 或 PostgreSQL 埠 | Node.js；本地 JSONL 工作階段樹 | 用戶端/伺服器（Bun）+ 本地持久化 | Node.js；本地 + 雲端工作階段 |

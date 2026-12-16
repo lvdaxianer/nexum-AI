@@ -50,7 +50,7 @@ results — all rendered by the embeddable ChatSurface.
   deploy.
 - **Core-enforced permissions** — dangerous tool calls pause for approval
   through a structured protocol instead of trusting the prompt.
-- **Tools and Skills on demand** — Session-scoped tool catalogs; MCP, HTTP, and
+- **Tools and Skills on demand** — Skill-driven lazy Function Calling: Session-scoped tool catalogs; MCP, HTTP, and
   local JavaScript functions share one `NexumToolBinding` contract; first-class
   Plugin packages with lifecycle Hooks and a built-in orchestration plugin.
 - **Model freedom** — hot-update the runtime model registry over HTTP;
@@ -69,7 +69,7 @@ runtime semantics:
 | --- | --- | --- |
 | Crash or restart mid-task | In-memory loop state is lost | Durable inbox and ordered event log resume from `lastSequence` |
 | Dangerous tool call | Prompt-level guardrails | Core-enforced permission policies with a pause/resume approval protocol |
-| Tool exposure | Every tool in every prompt | Session-scoped tool catalogs; Providers load lazily |
+| Tool exposure | Every tool in every prompt | Skill-driven lazy Function Calling: Session-scoped catalogs; Providers load lazily |
 | UI integration | Framework-owned UI | UI-agnostic protocol; embed `ChatSurface` or build your own Surface |
 | Switching models | Code changes and redeploy | Runtime model registry, hot-updated over HTTP |
 
@@ -143,7 +143,7 @@ public documentation as of late 2026.
 | License & cost | MIT; bring your own model key | MIT; bring your own model key | MIT; BYOK, local models, or Zen/Go | Proprietary; Claude subscription or API usage |
 | Model providers | 9 official adapters and 50 built-in presets for OpenAI (Responses), Anthropic (Messages), DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral, and Gemini; Provider Catalog; custom compatible endpoints; HTTP hot-update registry | 15+ providers; mid-session switching | 75+ providers via Models.dev, including local models | Anthropic Claude (API, Bedrock, Vertex) |
 | Embedding & surfaces | HTTP/SSE protocol, `ChatSurface` Web Component, CLI/TUI | TUI, print/JSON, RPC, in-process Node SDK | TUI, Web/Desktop, IDE/ACP, `@opencode/client` | CLI, IDE extensions, headless `-p`, Claude Agent SDK (TS/Python) |
-| Tools, MCP & Skills | Session-scoped lazy tool catalogs; MCP + OAuth; Skills; optional Web search/fetch; first-class Plugin packages (Skills + Functions + Workflows + Hooks + Loop Hooks) with `@plugin` activation and natural-language routing; built-in requirement-orchestration plugin; plugin model reasoning streams live to the UI | 4 core tools (`read`, `write`, `edit`, `bash`); TypeScript extensions + Skills; built-in/extension MCP | Full toolset, MCP, Skills, plugins | Full toolset, MCP, Skills, Hooks, plugins |
+| Tools, MCP & Skills | Skill-driven lazy Function Calling (Session-scoped catalogs; Providers lazy until resolved); MCP + OAuth; Skills; optional Web search/fetch; first-class Plugin packages (Skills + Functions + Workflows + Hooks + Loop Hooks) with `@plugin` activation and natural-language routing; built-in requirement-orchestration plugin; plugin model reasoning streams live to the UI | 4 core tools (`read`, `write`, `edit`, `bash`); TypeScript extensions + Skills; built-in/extension MCP | Full toolset, MCP, Skills, plugins | Full toolset, MCP, Skills, Hooks, plugins |
 | Subagents | Built-in `subagent`, `subagent_fork`, `subagent_collect` with live UI; requirement-orchestration plugin decomposes requirements into parallel child Sessions | Not built in; add via extensions/packages | Built-in primary + background subagents | Built-in subagents, fork subagents, agent teams |
 | Permissions & recovery | Core-enforced approvals; durable inbox + ordered event log (`lastSequence`) | No approval popups by default; tree-structured JSONL sessions (`/tree`) | Permission rules, Build/Plan modes, local session snapshots | Granular permissions, Hooks, worktrees, `/rewind` |
 | Runtime & storage | Bun `>=1.4.4`; Memory, File, SQLite, or PostgreSQL ports | Node.js; local JSONL session trees | Client/server (Bun) + local persistence | Node.js; local + cloud sessions |

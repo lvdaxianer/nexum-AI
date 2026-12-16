@@ -37,7 +37,7 @@ ChatSurface 渲染。[MP4 版本](docs/assets/readme/subagent-demo.mp4)。
   崩溃、断线、部署后从 `lastSequence` 无缝续跑。
 - **Core 级权限强制** — 危险工具调用进入结构化审批协议,暂停/恢复
   执行,而不是靠提示词“自觉”。
-- **工具与 Skill 按需加载** — Session 级工具目录;MCP、HTTP、本地
+- **工具与 Skill 按需加载** — 基于 Skill 的 Function Calling 懒加载:Session 级工具目录;MCP、HTTP、本地
   JavaScript 函数共用同一个 `NexumToolBinding` 契约;一等 Plugin 扩展包
   带生命周期 Hook,并内置需求编排 Plugin。
 - **模型自由** — HTTP 热更新运行时模型注册表;图片与文档走两段式
@@ -54,7 +54,7 @@ ChatSurface 渲染。[MP4 版本](docs/assets/readme/subagent-demo.mp4)。
 | --- | --- | --- |
 | 任务中途崩溃或重启 | 内存态循环直接丢失 | durable 收件箱 + 有序事件日志,从 `lastSequence` 恢复 |
 | 危险工具调用 | 依赖提示词"自觉" | Core 强制的权限策略,可暂停/恢复的审批协议 |
-| 工具暴露 | 每次请求带上全部工具 | Session 级工具目录,Provider 懒加载 |
+| 工具暴露 | 每次请求带上全部工具 | 基于 Skill 的 Function Calling 懒加载:Session 级工具目录,Provider 按需加载 |
 | UI 集成 | 框架自带 UI | UI 无关协议,嵌入 `ChatSurface` 或自研 Surface |
 | 切换模型 | 改代码、重新部署 | 运行时模型注册表,HTTP 热更新 |
 
@@ -105,7 +105,7 @@ Pi、OpenCode 和 Claude Code 都是开箱即用的终端优先编码 Agent；Ne
 | 许可证与成本 | MIT；自带模型 Key | MIT；自带模型 Key | MIT；BYOK、本地模型或 Zen/Go | 闭源商业软件；Claude 订阅或 API 按量计费 |
 | 模型支持 | 内置 9 个官方适配器和 50 个模型预设：OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、Mistral、Gemini；支持 Provider Catalog、自定义兼容端点与 HTTP 热更新 | 15+ Provider；支持会话中切换 | 通过 Models.dev 支持 75+ Provider 及本地模型 | Anthropic Claude（API、Bedrock、Vertex） |
 | 嵌入与交互形态 | HTTP/SSE 协议、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node 进程内 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 插件、headless `-p`、Claude Agent SDK（TS/Python） |
-| 工具、MCP 与 Skill | Session 级懒加载工具目录；MCP + OAuth；Skill；可选联网搜索/读取；一等 Plugin 扩展包（Skill + Function + Workflow + Hook + Loop Hook），支持 `@plugin` 激活与自然语言路由；内置需求编排 Plugin；Plugin 模型推理流实时呈现到 UI | 4 个默认工具（`read`/`write`/`edit`/`bash`）；TS 扩展 + Skill；内置/扩展 MCP | 完整工具集、MCP、Skill、插件 | 完整工具集、MCP、Skill、Hook、插件 |
+| 工具、MCP 与 Skill | 基于 Skill 的 Function Calling 懒加载（Session 级目录、Provider 按需加载）；MCP + OAuth；Skill；可选联网搜索/读取；一等 Plugin 扩展包（Skill + Function + Workflow + Hook + Loop Hook），支持 `@plugin` 激活与自然语言路由；内置需求编排 Plugin；Plugin 模型推理流实时呈现到 UI | 4 个默认工具（`read`/`write`/`edit`/`bash`）；TS 扩展 + Skill；内置/扩展 MCP | 完整工具集、MCP、Skill、插件 | 完整工具集、MCP、Skill、Hook、插件 |
 | 子代理 | 内置 `subagent`、`subagent_fork`、`subagent_collect` 及实时 UI；需求编排 Plugin 可将需求拆解为并行子 Session | 默认不内置，通过扩展/包安装 | 内置主 Agent + 后台子代理 | 内置子代理、fork 子代理、Agent Teams |
 | 权限与恢复 | Core 强制审批；durable 收件箱 + 有序事件日志（`lastSequence`） | 默认无审批弹窗；树状 JSONL 会话（`/tree` 分支） | 权限规则、Build/Plan 模式、本地会话快照 | 细粒度权限、Hook、Worktree、`/rewind` |
 | 运行时与存储 | Bun `>=1.4.4`；Memory、File、SQLite 或 PostgreSQL 端口 | Node.js；本地 JSONL 会话树 | 客户端/服务端（Bun）+ 本地持久化 | Node.js；本地 + 云端会话 |

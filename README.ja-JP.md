@@ -29,7 +29,7 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 - **サブエージェントの並列実行** — メイン Agent は `subagent`、`subagent_fork`、`subagent_collect` で子 Session に独立した作業を委譲できます。ChatSurface は子のライブ状態、読み取り専用のトランスクリプト、収集結果を表示します。[サブエージェントの利用](QUICKSTART.md#use-subagents)を参照してください。
 - **再起動後も存続する Session** — durable inbox と順序付きイベントログ、SSE cursor により、クラッシュ、切断、デプロイ後も `lastSequence` から再開できます。
 - **Core が強制する権限** — 危険なツール呼び出しは、プロンプトに任せず、構造化された承認プロトコルで一時停止・再開できます。
-- **オンデマンドの Tools と Skills** — Session 単位のツールカタログを使い、MCP、HTTP、ローカル JavaScript 関数が一つの `NexumToolBinding` 契約を共有します。Skill、Function、Workflow、ライフサイクル Hook を一つの `@plugin` アクティベーションにまとめた第一級 Plugin パッケージを備え、requirement orchestration Plugin を内蔵します。
+- **オンデマンドの Tools と Skills** — Skill 主導のレイジー Function Calling により、Session 単位のツールカタログを使い、MCP、HTTP、ローカル JavaScript 関数が一つの `NexumToolBinding` 契約を共有します。Skill、Function、Workflow、ライフサイクル Hook を一つの `@plugin` アクティベーションにまとめた第一級 Plugin パッケージを備え、requirement orchestration Plugin を内蔵します。
 - **モデルの自由** — HTTP 経由でランタイムのモデルレジストリを更新でき、画像とドキュメントを二段階のマルチモーダル解析にかけられます。
 - **一つのパッケージですべての Surface** — `npm install nexum-ai` の後、`ChatSurface` をアプリケーションに埋め込むことも、同じ Runtime から CLI、TUI、HTTP/SSE を提供することもできます。
 
@@ -91,7 +91,7 @@ Pi、OpenCode、Claude Code はすぐに使える terminal-first の coding Agen
 | ライセンスと費用 | MIT。モデルキーは持ち込み | MIT。モデルキーは持ち込み | MIT。BYOK、ローカルモデル、または Zen/Go | プロプライエタリ。Claude サブスクまたは API 従量課金 |
 | モデル対応 | OpenAI（Responses）、Anthropic（Messages）、DeepSeek、Moonshot/Kimi、Qwen、GLM、MiniMax、Mistral、Gemini の 9 公式アダプターと 50 モデルプリセットを内蔵。Provider Catalog、カスタム互換エンドポイント、HTTP ホット更新に対応 | 15+ プロバイダー。セッション中の切り替えに対応 | Models.dev 経由で 75+ プロバイダーとローカルモデル | Anthropic Claude（API、Bedrock、Vertex） |
 | 埋め込みと Surface | HTTP/SSE プロトコル、`ChatSurface` Web Component、CLI/TUI | TUI、print/JSON、RPC、Node プロセス内 SDK | TUI、Web/Desktop、IDE/ACP、`@opencode/client` | CLI、IDE 拡張、headless `-p`、Claude Agent SDK（TS/Python） |
-| Tools・MCP・Skills | Session 単位の遅延ツールカタログ。MCP + OAuth。Skills。オプションの Web 検索/取得。第一級 Plugin パッケージ（Skill + Function + Workflow + Hook + Loop Hook）。`@plugin` アクティベーションと自然言語ルーティング対応。組み込み requirement-orchestration Plugin。Plugin モデル推論を UI にリアルタイムストリーミング | 4 つの標準ツール（`read`/`write`/`edit`/`bash`）。TS 拡張 + Skills。組み込み/拡張 MCP | 完全なツールセット、MCP、Skills、プラグイン | 完全なツールセット、MCP、Skills、Hooks、プラグイン |
+| Tools・MCP・Skills | Skill 主導のレイジー Function Calling（Session 単位カタログ、Provider は解決まで遅延）。MCP + OAuth。Skills。オプションの Web 検索/取得。第一級 Plugin パッケージ（Skill + Function + Workflow + Hook + Loop Hook）。`@plugin` アクティベーションと自然言語ルーティング対応。組み込み requirement-orchestration Plugin。Plugin モデル推論を UI にリアルタイムストリーミング | 4 つの標準ツール（`read`/`write`/`edit`/`bash`）。TS 拡張 + Skills。組み込み/拡張 MCP | 完全なツールセット、MCP、Skills、プラグイン | 完全なツールセット、MCP、Skills、Hooks、プラグイン |
 | サブエージェント | `subagent`、`subagent_fork`、`subagent_collect` とライブ UI を内蔵。requirement-orchestration Plugin が要件を並列子 Session に分解 | 標準未搭載。拡張/パッケージで追加 | 組み込みメイン Agent + バックグラウンドサブエージェント | 組み込みサブエージェント、fork サブエージェント、Agent Teams |
 | 権限と復旧 | Core 強制の承認。durable inbox + 順序付きイベントログ（`lastSequence`） | 標準で承認ポップアップなし。ツリー構造の JSONL セッション（`/tree`） | 権限ルール、Build/Plan モード、ローカルスナップショット | きめ細かな権限、Hooks、Worktree、`/rewind` |
 | ランタイムと保存 | Bun `>=1.4.4`。Memory、File、SQLite、PostgreSQL のポート | Node.js。ローカル JSONL セッションツリー | クライアント/サーバー（Bun）+ ローカル永続化 | Node.js。ローカル + クラウドセッション |
