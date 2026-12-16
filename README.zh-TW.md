@@ -33,6 +33,14 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 - **模型自由** — 透過 HTTP 熱更新 Runtime 模型註冊表，並以兩階段多模態流程處理圖片與文件。
 - **一個套件、所有 Surface** — 執行 `npm install nexum-ai` 後，可把 `ChatSurface` 嵌入應用程式，或用同一套 Runtime 提供 CLI、TUI 與 HTTP/SSE。
 
+## 核心概念
+
+- **基於 Skill 的 Function Calling 延遲載入** — 按 Session 解析目錄，Provider 按需載入
+- **一等 Plugin 擴充包** — 單次 `@plugin` 啟用解鎖 Skill、Function、Workflow 與 Hook，內建編排 Plugin
+- **Durable Inbox** — 執行前持久化准入，`lastSequence` 斷點恢復
+- **協議級權限強制** — 危險呼叫由 Core 暫停並等待結構化決策
+- **Goal Mode** — 自動批准僅詢問類權限，拒絕與安全檢查維持強制
+
 ## 為什麼選擇 Nexum
 
 大多數 Agent 框架只提供聊天迴圈，復原、權限、工具與 UI 整合都要自行補上。Nexum 將這些能力提供為可組合的 Runtime 語義：

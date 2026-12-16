@@ -33,6 +33,14 @@ Nexum은 특정 UI에 묶인 완성형 채팅 제품도 아니고 모든 기능�
 - **모델 선택의 자유** — HTTP로 런타임 모델 레지스트리를 갱신하고, 이미지와 문서를 2단계 멀티모달 파싱으로 처리합니다.
 - **하나의 패키지, 모든 Surface** — `npm install nexum-ai` 후 애플리케이션에 `ChatSurface`를 임베드하거나 같은 Runtime으로 CLI, TUI, HTTP/SSE를 제공할 수 있습니다.
 
+## 핵심 개념
+
+- **Skill 기반 레이지 Function Calling** — Session 단위로 카탈로그를 해석하고 Provider는 필요 시점까지 지연
+- **1급 Plugin 패키지** — `@plugin` 일괄 활성화로 Skill·Function·Workflow·Hook을 해제하고 오케스트레이션 Plugin 내장
+- **Durable Inbox** — 실행 전 수신을 영속화하고 `lastSequence`부터 크래시 후에도 재개
+- **프로토콜 강제 권한** — 위험 호출은 Core가 일시 정지하고 구조화된 승인을 대기
+- **Goal Mode** — 문의 전용 권한은 자동 승인, 명시 거부와 안전 검사는 유지
+
 ## 왜 Nexum인가
 
 대부분의 Agent 프레임워크는 채팅 루프만 제공하고 복구, 권한, 도구, UI 통합은 사용자가 직접 구현해야 합니다. Nexum은 이러한 요소를 조합 가능한 런타임 의미론으로 제공합니다.

@@ -46,6 +46,19 @@ ChatSurface 渲染。[MP4 版本](docs/assets/readme/subagent-demo.mp4)。
   `ChatSurface` 嵌进你的应用,也可以用同一套 Runtime 发布 CLI、TUI
   和 HTTP/SSE 服务。
 
+## 核心概念
+
+Nexum 的差异化能力以具名运行时语义交付——是可以直接指认的能力,而不是实现细节:
+
+| 概念 | 含义 |
+| --- | --- |
+| **基于 Skill 的 Function Calling 懒加载** | Skill 在 frontmatter 中声明所需工具;每个 Session 解析自己的工具目录,宿主 Provider 在此之前保持懒加载——模型永远看不到用不到的工具。 |
+| **一等 Plugin 扩展包** | 一次 `@plugin` 激活解锁一组 Skill、Function、Workflow 与生命周期 Hook,入口模块激活后才动态加载;内置需求编排 Plugin 把需求拆解为并行子代理 Session,Plugin 模型推理流实时呈现到 UI。 |
+| **Durable Inbox(持久收件箱)** | Prompt 准入先于执行落盘;崩溃、断连、部署后,Session 从有序事件日志的 `lastSequence` 恢复。 |
+| **协议级权限强制** | 危险工具调用暂停运行并等待结构化决策;安全检查在 Core 层,不在提示词里。 |
+| **Session 级状态** | 工具目录、Skill、Plugin、提示词都按 Session 解析——切换 Session 即切换整套能力集。 |
+| **Goal Mode** | 按 Session 开关:自动批准仅询问类权限,显式拒绝与 Host/沙箱检查保持强制。 |
+
 ## 为什么选择 Nexum
 
 大多数 Agent 框架只给你一个聊天循环,恢复、权限、工具和 UI 集成都要自己补。Nexum 把这些能力做成了可组合的运行时语义:

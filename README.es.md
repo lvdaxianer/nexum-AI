@@ -33,6 +33,14 @@ Una sola grabación muestra toda la historia: el Agent principal razona, delega 
 - **Libertad de modelos** — actualiza el registro de modelos del runtime por HTTP y usa un pipeline multimodal de dos etapas para imágenes y documentos.
 - **Un paquete, todas las Surface** — instala `npm install nexum-ai`, integra `ChatSurface` en tu aplicación o publica CLI, TUI y HTTP/SSE desde el mismo Runtime.
 
+## Conceptos clave
+
+- **Function Calling perezoso basado en Skills** — catálogos resueltos por Session; Providers diferidos hasta que se necesitan
+- **Paquetes Plugin de primera clase** — activación `@plugin` única para Skills, Functions, Workflows y Hooks; plugin de orquestación integrado
+- **Durable Inbox** — admisión persistente antes de ejecutar; reanudación desde `lastSequence` tras caídas
+- **Permisos impuestos por protocolo** — llamadas peligrosas pausan en Core y esperan una decisión estructurada
+- **Goal Mode** — autoaprueba permisos de solo consulta manteniendo denegaciones y comprobaciones de seguridad
+
 ## Por qué Nexum
 
 La mayoría de los frameworks de Agent te entregan un bucle de chat y dejan la recuperación, los permisos, las herramientas y la integración de UI en tus manos. Nexum ofrece esas preocupaciones como semántica de runtime componible:
