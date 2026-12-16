@@ -4,7 +4,7 @@
 
 如果你正被这类问题折磨——"换个模型要改代码重新部署"、"任务跑到一半挂了 token 全白花"、"成品工具的 UI 拆不出来样式改不动"——可以往下看看我们做的这套东西。
 
-![Nexum 工作台：流式回答与工具调用](https://gitee.com/lvdaxianer/personal-images/raw/v1.0/nexum/zh-streaming.png)
+![Nexum 工作台：流式回答与工具调用](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-ai@v1.0.0/docs/assets/readme/zh-streaming.png)
 
 ## Nexum 是什么
 
@@ -34,7 +34,7 @@ Plugin 是与 Skill 平级的顶层扩展包：一个 `@plugin` 激活，解锁�
 
 内置的**需求编排 Plugin** 是这套机制的样板间：一句话需求，它拆解成多个并行子代理 Session 执行、跟踪各自状态、收敛最终结果。插件模型的原始推理过程通过 `plugin.model.*` 协议实时流到 UI，不摘要、不改写。
 
-![子代理并行委派演示](https://gitee.com/lvdaxianer/personal-images/raw/v1.0/nexum/subagent-demo-poster.png)
+![子代理并行委派演示](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-ai@develop/docs/assets/readme/subagent-demo-poster.png)
 
 ### 3. Durable Inbox：崩溃是一等公民
 
@@ -44,7 +44,7 @@ Prompt 准入先于执行落盘。崩溃、断连、重新部署之后，Session
 
 危险工具调用在协议层暂停，等一个结构化的人工决策再恢复。安全检查住在 Core 里，不靠 prompt 劝模型向善。
 
-![权限审批](https://gitee.com/lvdaxianer/personal-images/raw/v1.0/nexum/zh-permission.png)
+![权限审批](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-ai@v1.0.0/docs/assets/readme/zh-permission.png)
 
 ### 5. Session 级状态
 
@@ -65,7 +65,7 @@ Prompt 准入先于执行落盘。崩溃、断连、重新部署之后，Session
 | **持久化** | Memory / File / SQLite / PostgreSQL 四个存储端口，换存储不动语义层 |
 | **交互面** | ChatSurface（容器自适应、亮暗主题、CSS 变量覆盖、Web Component 形式 `<nexum-chat>`）+ CLI + TUI + HTTP/SSE，同一个包出 |
 
-![Skill 注册表](https://gitee.com/lvdaxianer/personal-images/raw/v1.0/nexum/zh-skills.png)
+![Skill 注册表](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-ai@v1.0.0/docs/assets/readme/zh-skills.png)
 
 ## 12 小时压测结果
 
