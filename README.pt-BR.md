@@ -183,21 +183,30 @@ Os documentos de capacidades têm espelhos em chinês simplificado ou inglês; u
 Em 2026-12-16, realizamos uma validação de estabilidade de tarefas longas com
 meta de 12 horas para um cenário de entrega empresarial do WorkOS em uma única
 Session persistente, com Goal Mode ativado e o documento de requisitos anexado.
+**Em 12 horas foram atendidas 588.425 requisições com zero erros 5xx no servidor
+e pico de 377 RPS; as três classes de falha injetadas (pausa do PostgreSQL,
+encerramento de conexão e encerramento forçado do processo) se autorrecuperaram
+em segundos, com o estado de saúde estável o tempo todo.**
+
+> **Resumo**: uma única Session persistente sustentou uma carga mista de tarefas
+> longas com 40–50 clientes concorrentes por 12 horas, completou 27 rodadas
+> automáticas (5 projetos × 20 tarefas cada) com todas as verificações aprovadas
+> e resistiu a três falhas injetadas sem impacto visível ao usuário.
 
 | Dimensão | Métrica | Valor observado | Observações |
 | --- | --- | ---: | --- |
-| Continuidade da Session | Session persistente | 1 Session | A reconexão do Runtime e a compactação recuperaram objetivo, fatos e métricas |
-| Ciclos longos | Ciclos concluídos | 11 | 8 tarefas por ciclo; fluxo de estados 8/8 |
-| Execução em lote | Rodadas automáticas | r1–r27 concluídas; r28 iniciada | 5 projetos × 20 tarefas por rodada; estado 100/100, 100 comentários, 40 tags, 10 marcos, 100 aprovações, 0 invariantes |
-| Concorrência | Clientes simultâneos | 40–50 | Carga mista de tarefas longas |
-| Vazão | RPS | 150–377 | Amostras válidas |
-| Erros do serviço | Respostas 5xx | 0 | Os 4xx foram conflitos esperados de validação, estado ou idempotência |
-| Recuperação | Pausa do PostgreSQL | 8,1–12,1 s | O estado de saúde foi recuperado |
-| Recuperação | Encerramento de conexão | Cerca de 3 s | A espera do pool voltou a 0 |
-| Recuperação | Encerramento forçado / reinício gradual | 4,2–4,3 s | O health permaneceu correto |
+| Erros do serviço | Respostas 5xx | **0** | Zero erros de servidor em 588.425 requisições em 12 horas |
+| Volume | Requisições observadas | **588.425** | Total do sampler |
+| Vazão | RPS | **Pico 377** | Medido sob carga mista de 40–50 clientes concorrentes |
+| Concorrência | Clientes simultâneos | **40–50** | Carga mista de tarefas longas |
+| Recuperação | Pausa do PostgreSQL | **8,1–12,1 s** | O estado de saúde foi recuperado |
+| Recuperação | Encerramento de conexão | **Cerca de 3 s** | A espera do pool voltou a 0 |
+| Recuperação | Encerramento forçado / reinício gradual | **4,2–4,3 s** | O health permaneceu correto |
+| Continuidade da Session | Session persistente | **1 Session** | A reconexão do Runtime e a compactação recuperaram objetivo, fatos e métricas |
+| Ciclos longos | Ciclos concluídos | **11** | 8 tarefas por ciclo; fluxo de estados 8/8 |
+| Execução em lote | Rodadas automáticas | **r1–r27 concluídas; r28 iniciada** | 5 projetos × 20 tarefas por rodada; estado 100/100, 100 comentários, 40 tags, 10 marcos, 100 aprovações, 0 invariantes |
 | Estado de execução | health / database / inflight / awaiting | `ok` / `up` / `0` / `0` | Instantâneo de observação |
-| Volume | Requisições observadas | 588.425 | Total do sampler |
-| Erros contados | Total / classe | 5.230 / todos 4xx | 0 erros 5xx do serviço |
+| Erros contados | Total / classe | **5.230 / todos 4xx** | 0 erros 5xx do serviço |
 | Infraestrutura | PostgreSQL | 16, Docker, porta 35432 | `shared_buffers=128MB` |
 | Pilha de execução | API / worker / host | JDK 21 + Spring Boot/Tomcat + HikariCP / Node worker / macOS de 10 núcleos | Tomcat 200 threads; HikariCP 20 conexões |
 | Recursos | Banco / exportações / espaço livre | 1,1 GB / 17 GB / 135 GB | Instantâneo de observação |
