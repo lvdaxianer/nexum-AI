@@ -63,7 +63,7 @@ Calling 选择 `subagent` 或 `subagent_fork`；前者创建独立 child Session
 继承当前 Session 历史。Application 负责校验和编排，ChatSurface 只负责展示父级
 receipt、右侧子代理列表和 child Session 的只读完整交互过程。
 
-父 Session 派生子代理时，组件用两种方式展示。消息流中按事件时序插入一张内联 receipt 卡片，显示名称、任务预览、运行状态和耗时；后续 `subagent.*` 事件原地更新同一张卡片到终态。子代理目录在宽容器（≥720px）中显示为右侧栏，窄容器中显示为消息区顶部面板；点击任一列表项会从 ChatSurface 右侧打开只读 child Session transcript 抽屉，加载该 child 的完整历史并继续接收实时事件。抽屉只有标题、状态、关闭操作和交互过程，没有输入框、发送入口或概要尾巴；用户任务右对齐，子代理回答、思考、工具调用和工具结果左对齐，执行过程保持 Codex 风格的无卡片背景平面。支持 Esc、点击遮罩或关闭按钮收起，待审批权限仍在抽屉底部提供决定按钮。嵌套子代理按深度缩进。组件只消费父 Session 的 `subagent.*` summary 事件和 child Session 的观察流，child transcript 不会混入父消息流。子代理能力依赖 Adapter 的可选操作 `listSubagents`、`getSubagent`、`promptSubagent` 和 `cancelSubagent`；未提供时面板不显示。
+父 Session 派生子代理时，组件用两种方式展示。消息流中按事件时序插入一张内联 receipt 卡片，显示名称、任务预览、运行状态和耗时；后续 `subagent.*` 事件原地更新同一张卡片到终态。子代理目录在宽容器（≥720px）中显示为右侧栏，窄容器中显示为消息区顶部面板；点击任一列表项会从 ChatSurface 右侧打开只读 child Session transcript 抽屉，加载该 child 的完整历史并继续接收实时事件。抽屉只有标题、状态、关闭操作和交互过程，没有输入框、发送入口或概要尾巴；用户任务右对齐，子代理回答、思考、工具调用和工具结果左对齐，执行过程保持 Codex 风格的无卡片背景平面。支持 Esc 或关闭按钮显式收起（点击遮罩或重复选中保持打开，避免误关进行中的子代理），待审批权限仍在抽屉底部提供决定按钮。嵌套子代理按深度缩进。组件只消费父 Session 的 `subagent.*` summary 事件和 child Session 的观察流，child transcript 不会混入父消息流。子代理能力依赖 Adapter 的可选操作 `listSubagents`、`getSubagent`、`promptSubagent` 和 `cancelSubagent`；未提供时面板不显示。
 
 Skill 只有在用户从候选列表中选中后才会被附加。输入框里手动输入的 `@skill` 只是普通文本，不会触发 Skill 激活；普通文本中的说明、示例和 Markdown 也不会被误标记。自定义 Adapter 应将选中的结构化引用随 Prompt 发送：
 

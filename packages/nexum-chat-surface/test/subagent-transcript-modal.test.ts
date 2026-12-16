@@ -16,6 +16,15 @@ test("子代理点击后打开只读完整会话抽屉", async () => {
   expect(styles).toMatch(/\.nexum-chat-subagent-transcript-entry\.is-user\s*\{[^}]*justify-content:\s*flex-end;/s)
 })
 
+test("子代理会话抽屉仅通过关闭按钮或 Escape 显式关闭，避免误触遮罩或重复选中丢失进度", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+  const modal = source.slice(source.indexOf("function SubagentTranscriptModal"), source.indexOf("function subagentStatusLabel"))
+  const toggle = source.slice(source.indexOf("function toggleSubagentLive"), source.indexOf("function closeSubagentTranscript"))
+
+  expect(modal).not.toContain("closeOnBackdrop")
+  expect(toggle).not.toContain("closeSubagentTranscript()")
+})
+
 test("子代理会话抽屉不包含输入框和发送入口", async () => {
   const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
   const modal = source.slice(source.indexOf("function SubagentTranscriptModal"), source.indexOf("function subagentStatusLabel"))

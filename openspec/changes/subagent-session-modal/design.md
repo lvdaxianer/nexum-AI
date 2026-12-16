@@ -16,7 +16,7 @@
 - modal 是 `role="dialog"`，提供标题、执行状态、关闭按钮和可滚动 transcript。
 - child 用户任务靠右；child assistant、reasoning、execution 靠左。
 - child transcript 不渲染 composer；权限事件在 transcript 中以只读事件行显示，真正的权限操作继续由既有 child permission 区域处理。
-- 弹框遮罩、关闭按钮和 Escape 提供清晰退出路径，关闭后焦点回到触发 Subagent 行。
+- 关闭按钮和 Escape 提供明确退出路径，点击遮罩或重复选中不关闭进行中的弹框，关闭后焦点回到触发 Subagent 行。
 - 过程行保持透明背景，不复用旧的摘要卡片填充样式；长工具 detail 仍可通过现有 `details` 展开。
 
 ## Scope boundaries

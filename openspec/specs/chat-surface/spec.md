@@ -609,12 +609,17 @@ When a user selects a Subagent, ChatSurface SHALL render the child transcript in
 
 ### Requirement: Drawer close behavior
 
-The child transcript drawer SHALL close from its close button, Escape, or a click on the overlay outside the drawer, and SHALL restore focus to the Subagent trigger.
+The child transcript drawer SHALL close only from its close button or Escape, and SHALL restore focus to the Subagent trigger. Clicking the overlay outside the drawer or re-selecting the active Subagent SHALL keep the drawer open so an in-progress child run is not accidentally dismissed.
 
 #### Scenario: Close the drawer
 
-- **WHEN** the user clicks the close button, presses Escape, or clicks the overlay outside the drawer
+- **WHEN** the user clicks the close button or presses Escape
 - **THEN** the drawer closes and focus returns to the previously selected Subagent row
+
+#### Scenario: Keep the drawer open on overlay click or re-selection
+
+- **WHEN** the user clicks the overlay outside the drawer or clicks the already selected Subagent row
+- **THEN** the drawer remains open and keeps consuming the live child event stream
 
 ### Requirement: Drawer content remains the real child process
 

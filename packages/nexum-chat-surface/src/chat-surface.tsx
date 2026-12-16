@@ -1002,19 +1002,18 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
   }
 
-  /** 右侧列表与窄屏顶部面板共用的 transcript 开关。 */
+  /** 右侧列表与窄屏顶部面板共用的 transcript 开关；重复选中保持打开，避免误关丢失实时进度。 */
   function toggleSubagentLive(childSessionID: string) {
-    if (subagentLiveTarget() === childSessionID) {
-      closeSubagentTranscript()
-      return
-    }
+    if (subagentLiveTarget() === childSessionID) return
+    const child = subagents().find((item) => item.childSessionID === childSessionID)
+    const replayActive = child?.status === "running" || child?.status === "starting"
     stopSubagentEvents()
     subagentTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     setSubagentLiveTarget(childSessionID)
     void loadSubagentTranscript(childSessionID, lifecycle).then(() => {
       if (subagentLiveTarget() !== childSessionID) return
       void loadSubagentPermissions(childSessionID, lifecycle)
-      void connectSubagentEvents(childSessionID, lifecycle)
+      void connectSubagentEvents(childSessionID, lifecycle, replayActive)
     })
   }
 
@@ -1037,7 +1036,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
   }
 
-  async function connectSubagentEvents(childSessionID: string, currentLifecycle: number) {
+  async function connectSubagentEvents(childSessionID: string, currentLifecycle: number, replayActive = false) {
     if (subagentControllers.has(childSessionID) || !isCurrent(props.sessionID, currentLifecycle)) return
     const reconnectTimer = subagentReconnectTimers.get(childSessionID)
     if (reconnectTimer) {
@@ -1048,9 +1047,38 @@ export function ChatSurface(props: ChatSurfaceProps) {
     subagentControllers.set(childSessionID, controller)
     let terminal = false
     try {
-      const afterSequence = eventSequences.get(childSessionID)
+      const knownSequence = eventSequences.get(childSessionID)
+      const afterSequence = replayActive ? undefined : knownSequence
+      let replayedReasoning: ReplayedReasoning | undefined
+      const flushReplayedReasoning = () => {
+        const pending = replayedReasoning
+        replayedReasoning = undefined
+        if (!pending?.content.trim() || subagentLiveTarget() !== childSessionID) return
+        setSubagentTranscriptItems((current) => {
+          const items = [...(current[childSessionID] ?? [])]
+          if (items.some((item) => item.kind === "reasoning" && item.id.startsWith(`reasoning:${pending.runID}:`))) return current
+          return {
+            ...current,
+            [childSessionID]: projectChatEvent(items, {
+              eventID: `replay:${childSessionID}:${pending.sequence}`,
+              sessionID: childSessionID,
+              runID: pending.runID,
+              type: "assistant.reasoning",
+              sequence: pending.sequence,
+              occurredAt: pending.startedAt ?? new Date().toISOString(),
+              data: { content: pending.content },
+            }),
+          }
+        })
+      }
       for await (const event of adapter.subscribeEvents({ sessionID: childSessionID, afterSequence, signal: controller.signal })) {
         if (controller.signal.aborted || !isCurrent(props.sessionID, currentLifecycle)) return
+        if (replayActive && knownSequence !== undefined && event.sequence <= knownSequence) {
+          replayedReasoning = accumulateReplayedReasoning(replayedReasoning, event, knownSequence)
+          if (event.sequence === knownSequence) flushReplayedReasoning()
+          continue
+        }
+        flushReplayedReasoning()
         const lastSequence = eventSequences.get(childSessionID) ?? -1
         if (event.sequence <= lastSequence) continue
         const seen = seenEventIDs.get(childSessionID) ?? new Set<string>()
@@ -1333,7 +1361,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   function handleSurfaceClick(event: MouseEvent) {
     const target = event.target
-    if (subagentLiveTarget() && target instanceof Element && !target.closest("[data-subagent-live]")) closeSubagentTranscript()
     if (!sessionPromptOpen() || sessionPromptBusy()) return
     if (target instanceof Element && !target.closest("[data-session-prompt-editor]")) handleSessionPromptEscape()
   }
@@ -2439,6 +2466,55 @@ function tailItemSelfVisible(item: ChatItem): boolean {
   return item.kind !== "reasoning" || (item.content ?? "").trim().length >= 8
 }
 
+/** 末尾条目已在列表中可见时不重复渲染尾行，仅碎片推理或尾行不在末尾时才补。 */
+export function shouldShowTailIndicator(items: readonly ChatItem[], tail: ChatItem | undefined): boolean {
+  if (!tail) return false
+  if (items.at(-1)?.id !== tail.id) return true
+  return !tailItemSelfVisible(tail)
+}
+
+/** 向上滚动才视为用户主动离开底部，向下滚动不打断自动跟随。 */
+export function shouldBreakFollowOnWheel(deltaY: number): boolean {
+  return deltaY < 0
+}
+
+/** 忽略思考心跳的内容刷新：心跳只更新计时，不应增加未读活动数。 */
+export function chatActivityMarker(item: ChatItem | undefined): string | undefined {
+  if (!item) return undefined
+  return `${item.id}:${item.eventType === "assistant.thinking" ? "" : (item.content ?? "")}`
+}
+
+/** 流式中的推理统一用带标题的面板承载，避免半截代码片段以裸文本内联展示；完成后的短句才内联。 */
+export function isCompactReasoning(content: string, live: boolean): boolean {
+  return !live && content.trim().length < 32
+}
+
+export interface ReplayedReasoning {
+  readonly runID: string
+  readonly content: string
+  readonly startedAt?: string
+  readonly sequence: number
+}
+
+const concludedReasoningEvents: ReadonlySet<string> = new Set(["assistant.text", "tool.request", "run.settled", "session.completed", "session.failed", "session.cancelled"])
+
+/** 在打开抽屉时的历史回放窗口内累积最新一轮推理，避免进行中的长推理从中间半句开始。 */
+export function accumulateReplayedReasoning(
+  previous: ReplayedReasoning | undefined,
+  event: NexumEvent,
+  knownSequence: number,
+): ReplayedReasoning | undefined {
+  if (event.sequence > knownSequence) return previous
+  if (event.type === "assistant.reasoning") {
+    const chunk = eventDataOf(event.data).content
+    if (typeof chunk !== "string" || !chunk) return previous
+    const base = previous?.runID === event.runID ? previous : { runID: event.runID, content: "", startedAt: event.occurredAt, sequence: event.sequence }
+    return { ...base, content: base.content + chunk }
+  }
+  if (previous && event.runID === previous.runID && concludedReasoningEvents.has(event.type)) return undefined
+  return previous
+}
+
 /** 时间线里是否存在任何活动态条目（含 reasoning/assistant 流式）。 */
 function hasActiveChatItem(items: readonly ChatItem[]): boolean {
   return items.some((item) => item.status === "running" || item.status === "streaming" || item.status === "waiting")
@@ -2472,14 +2548,20 @@ function ThinkingStatusView(props: { readonly item: ChatItem; readonly locale?: 
 /** 时间线尾部的实时工作状态行：跟随当前活动（Thinking / 工具 / 权限）。 */
 function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonly locale?: string }) {
   const [elapsed, setElapsed] = createSignal(0)
+  let activeID: string | undefined
+  let startedAt = 0
+  // 心跳会替换 item 对象引用，只在条目 id 变化时重置计时，避免秒数周期性跳回 0。
   createEffect(() => {
-    const item = props.item
-    if (!item) return
-    const startedAt = Date.now()
+    const id = props.item?.id
+    if (id === activeID) return
+    activeID = id
+    startedAt = Date.now()
     setElapsed(0)
-    const timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 100)
-    onCleanup(() => clearInterval(timer))
   })
+  const timer = setInterval(() => {
+    if (activeID) setElapsed((Date.now() - startedAt) / 1000)
+  }, 100)
+  onCleanup(() => clearInterval(timer))
   return <Show when={props.item}>
     {(item) => <div class="nexum-chat-live-tail" role="status">
       <Switch>
@@ -3078,23 +3160,44 @@ function SubagentTranscriptModal(props: {
     return { failed: item.status === "failed", summary }
   })
   const tailItem = createMemo(() => liveTailFromItems(props.items))
-  // 跟随滚动：每帧把 scrollTop 钉在底部（仅跟随态且漂移时写入，目标单调无振荡）。
-  // following 只会被两类信号改变：用户滚轮/触摸/翻页键置 false；
-  // scroll 事件只在确实贴底时置 true。不用 scroll 事件推断上翻，杜绝状态翻转抖动。
-  createEffect(() => {
-    if (!contentElement()) return
-    let frame = 0
-    const tick = () => {
-      if (following() && body && body.scrollTop !== body.scrollHeight) {
-        body.scrollTop = body.scrollHeight
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    onCleanup(() => cancelAnimationFrame(frame))
+  let programmaticScroll = false
+  let userScrollIntentAt = 0
+  const tailScrollBatch = createFrameBatch(() => {
+    if (!following() || !body) return
+    scrollToTail()
   })
-  const markUserScrollIntent = () => setFollowing(false)
-  const [contentElement, setContentElement] = createSignal<HTMLDivElement | undefined>()
+  function scrollToTail() {
+    if (!body) return
+    setBodyScrollTop(body.scrollHeight)
+    // content-visibility 的估算高度会在底部条目物化后修正 scrollHeight，下一帧再对齐一次。
+    requestAnimationFrame(() => {
+      if (following() && body) setBodyScrollTop(body.scrollHeight)
+    })
+  }
+  function setBodyScrollTop(value: number) {
+    if (!body) return
+    if (body.scrollHeight - body.scrollTop - body.clientHeight < 2) return
+    programmaticScroll = true
+    body.scrollTop = value
+    requestAnimationFrame(() => { programmaticScroll = false })
+  }
+  createEffect(() => {
+    if (!following()) {
+      tailScrollBatch.clear()
+      return
+    }
+    props.items
+    tailScrollBatch.push(undefined)
+  })
+  const markUserScrollIntent = () => { userScrollIntentAt = Date.now() }
+  function observeDrawerContent(element: HTMLDivElement) {
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => {
+      if (following()) tailScrollBatch.push(undefined)
+    })
+    observer.observe(element)
+    onCleanup(() => observer.disconnect())
+  }
   // 打开抽屉时若 child 已在思考/执行（开始事件早于打开时刻，回放不含运行态条目），
   // 用稳定的合成条目补一条 Thinking 尾行，避免尾部空白；
   // 流里已有任何活动态条目（含 reasoning 流式）时不补，避免与自身实时视图重复。
@@ -3103,40 +3206,38 @@ function SubagentTranscriptModal(props: {
     if (props.item.status !== "running" && props.item.status !== "starting") return undefined
     return DRAWER_THINKING_TAIL
   })
-  // 活动条目已在流末尾且抽屉正在跟随滚动时，条目自身可见则不重复渲染尾部行；
-  // 碎片推理等不可见形态即使处于流末尾也需要尾行代言。
-  const showTail = createMemo(() => {
-    const tail = tailItem() ?? genericTail()
-    if (!tail) return false
-    if (props.items.at(-1)?.id !== tail.id) return true
-    return !following() || !tailItemSelfVisible(tail)
-  })
+  const showTail = createMemo(() => shouldShowTailIndicator(props.items, tailItem() ?? genericTail()))
+  let lastActivityMarker: string | undefined
   createEffect(() => {
-    const last = props.items.at(-1)
-    if (!last || !body) return
+    const marker = chatActivityMarker(props.items.at(-1))
+    if (!body) return
     if (following()) {
-      body.scrollTop = body.scrollHeight
+      lastActivityMarker = marker
       setUnread(0)
       return
     }
+    // 思考心跳不增加未读数，只有真实的新条目或内容进展才提示。
+    if (marker === lastActivityMarker) return
+    lastActivityMarker = marker
     setUnread((current) => current + 1)
   })
   const handleScroll = (event: Event) => {
     const target = event.currentTarget
     if (!(target instanceof HTMLElement)) return
-    const atBottom = target.scrollHeight - target.scrollTop - target.clientHeight <= 24
-    if (atBottom) {
-      setFollowing(true)
-      setUnread(0)
+    if (programmaticScroll) {
+      programmaticScroll = false
+      return
     }
-  }
-  const closeOnBackdrop = (event: MouseEvent) => {
-    if (event.target === event.currentTarget) props.onClose()
+    // 无用户滚动意图的 scroll 事件来自 scroll anchoring 或 content-visibility 物化，不改变跟随状态。
+    if (Date.now() - userScrollIntentAt > 600) return
+    const atBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 96
+    setFollowing(atBottom)
+    if (atBottom) setUnread(0)
   }
   return (
     <Show when={props.item}>
       {(item) => (
-        <div class="nexum-chat-subagent-transcript-modal" role="presentation" onClick={closeOnBackdrop} data-subagent-live>
+        <div class="nexum-chat-subagent-transcript-modal" role="presentation" data-subagent-live>
           <section class="nexum-chat-subagent-transcript-drawer nexum-chat-subagent-transcript-readonly" role="dialog" aria-modal="true" aria-label={item().label || item().name} data-subagent-live>
             <header class="nexum-chat-subagent-transcript-header">
               <div>
@@ -3152,11 +3253,11 @@ function SubagentTranscriptModal(props: {
               class="nexum-chat-subagent-transcript-body"
               ref={(element) => { body = element }}
               onScroll={handleScroll}
-              onWheel={markUserScrollIntent}
+              onWheel={(event) => { if (shouldBreakFollowOnWheel(event.deltaY)) markUserScrollIntent() }}
               onTouchMove={markUserScrollIntent}
               onKeyDown={(event) => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markUserScrollIntent() }}
             >
-              <div ref={setContentElement}>
+              <div ref={observeDrawerContent}>
               <Show when={!props.loading} fallback={<p class="nexum-chat-subagent-transcript-state">{chatSurfaceText(props.locale, "loadingChat")}</p>}>
                 <Show when={!props.error} fallback={<p class="nexum-chat-subagent-transcript-state" role="alert">{props.error}</p>}>
                   <Show when={props.items.length > 0} fallback={<p class="nexum-chat-subagent-transcript-state">{chatSurfaceText(props.locale, "subagentLiveEmpty")}</p>}>
@@ -3183,7 +3284,7 @@ function SubagentTranscriptModal(props: {
               </div>
             </div>
             <Show when={unread() > 0}>
-              <button type="button" class="nexum-chat-subagent-transcript-new" onClick={() => { setFollowing(true); setUnread(0); if (body) body.scrollTop = body.scrollHeight }}>{chatSurfaceText(props.locale, "subagentNewActivity", { count: unread() })} ↓</button>
+              <button type="button" class="nexum-chat-subagent-transcript-new" onClick={() => { setFollowing(true); setUnread(0); scrollToTail() }}>{chatSurfaceText(props.locale, "subagentNewActivity", { count: unread() })} ↓</button>
             </Show>
             <Show when={props.permissionError}>
               <p class="nexum-chat-subagent-transcript-permission-error" role="alert">{props.permissionError}</p>
@@ -3246,8 +3347,8 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
   // 空白内容（空格/换行构成的占位推理）不渲染，避免出现裸 ✻。
   const text = () => (props.item.content ?? "").trim()
   // 渐进显露：不足 8 字的残句碎片（常被工具调用打断的半句话）不渲染；
-  // 8~31 字按行内文字渲染；32 字以上才值得折叠框外壳。
-  const compact = () => text().length < 32
+  // 流式期间用带标题的折叠面板，完成后的 8~31 字短句按行内文字渲染。
+  const compact = () => isCompactReasoning(text(), live())
   let copyElement: HTMLDivElement | undefined
   const copyScrollBatch = createFrameBatch(() => {
     if (copyElement) copyElement.scrollTop = copyElement.scrollHeight

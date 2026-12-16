@@ -68,5 +68,5 @@ test("打开子代理详情时只加载最近 5 条历史并继续订阅实时�
   expect(load).toContain("adapter.loadHistory({ sessionID: childSessionID, limit: subagentTranscriptPageSize })")
 
   const toggle = source.slice(source.indexOf("function toggleSubagentLive"), source.indexOf("function closeSubagentTranscript"))
-  expect(toggle).toContain("connectSubagentEvents(childSessionID, lifecycle)")
+  expect(toggle).toContain("connectSubagentEvents(childSessionID, lifecycle, replayActive)")
 })

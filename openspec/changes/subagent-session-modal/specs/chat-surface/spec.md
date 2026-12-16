@@ -21,8 +21,8 @@ When a user selects a visible Subagent from the child list or a child receipt, C
 
 #### Scenario: Close the child transcript modal safely
 
-- **WHEN** the user clicks the close control, presses Escape, or clicks the modal backdrop
-- **THEN** ChatSurface closes the modal, restores focus to the selected Subagent trigger when possible, and leaves the parent transcript and child execution state intact
+- **WHEN** the user clicks the close control or presses Escape
+- **THEN** ChatSurface closes the modal, restores focus to the selected Subagent trigger when possible, and leaves the parent transcript and child execution state intact; clicking the modal backdrop or re-selecting the active Subagent keeps the modal open
 
 #### Scenario: Keep live child events visible
 
