@@ -56,9 +56,10 @@ child Session transcript with the complete history and continued live events.
 The transcript shows the title, status, close action, user task, Agent
 responses, reasoning, tool calls, and tool results. It has no composer or
 input box. User tasks are right-aligned, child responses and execution items
-are left-aligned, and process rows use a flat transparent surface. Escape,
-outside click, or the close button dismisses it; pending child permissions
-remain actionable in the detail view. Nested subagents indent by depth. The
+are left-aligned, and process rows use a flat transparent surface. Only the close button or
+Escape dismisses it; clicking outside or re-selecting the same subagent keeps it
+open so live progress is not lost accidentally. Pending child permissions remain
+actionable in the detail view. Nested subagents indent by depth. The
 component consumes only the parent Session's `subagent.*` summary events plus
 the child observation stream, and child transcript content never enters the
 parent conversation.
