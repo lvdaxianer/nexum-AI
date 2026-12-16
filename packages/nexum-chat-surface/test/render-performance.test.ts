@@ -109,6 +109,48 @@ test("字符串集合内容不变时复用原引用，避免抽屉每帧重建�
   expect([...changed]).toEqual(["a", "c"])
 })
 
+test("块级缓存跨实例共享，重复出现的相同分块不再重复解析", () => {
+  const firstParsed: string[] = []
+  const first = createMarkdownBlockCache((block) => {
+    firstParsed.push(block)
+    return `<p>${block}</p>`
+  })
+  const secondParsed: string[] = []
+  const second = createMarkdownBlockCache((block) => {
+    secondParsed.push(block)
+    return `<p>${block}</p>`
+  })
+
+  expect(first("跨实例块")).toBe("<p>跨实例块</p>")
+  expect(second("跨实例块")).toBe("<p>跨实例块</p>")
+  expect(secondParsed).toEqual([])
+  expect(firstParsed).toEqual(["跨实例块"])
+})
+
+test("块级缓存满容时按最久未使用淘汰，不整块清空", () => {
+  const parsed: string[] = []
+  const render = createMarkdownBlockCache((block) => {
+    parsed.push(block)
+    return block
+  })
+  for (let index = 0; index < 256; index++) render(`填充-${index}`)
+  parsed.length = 0
+
+  // 容量已满时再插入新块，只淘汰最久未使用的旧块，不整块清空。
+  render("额外块")
+  expect(parsed).toEqual(["额外块"])
+  // 较新的块仍命中；若退化为整块清空，这里会重新解析。
+  render("填充-255")
+  expect(parsed).toEqual(["额外块"])
+  // 最旧的块被淘汰，再次访问需要重新解析。
+  render("填充-0")
+  expect(parsed).toEqual(["额外块", "填充-0"])
+})
+
+test("拆块包装使用 display:contents，块间标题外边距仍按折叠计算", () => {
+  expect(styles).toMatch(/\.nexum-chat-markdown-block\s*\{[^}]*display:\s*contents;/s)
+})
+
 test("子代理抽屉遮罩带淡入过渡，并沿用动效降级", () => {
   expect(styles).toMatch(/\.nexum-chat-subagent-transcript-modal\s*\{[^}]*animation:[^;]*backdrop-in/s)
   expect(styles).toContain("@keyframes nexum-chat-backdrop-in")

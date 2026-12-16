@@ -573,15 +573,27 @@ export function splitMarkdownBlocks(content: string): readonly string[] {
   return blocks
 }
 
+/** 模块级 LRU：跨消息组件共享，重复出现的相同分块（如重复代码片段）也只解析一次。 */
+const MARKDOWN_BLOCK_CACHE_LIMIT = 256
+const markdownBlockCache = new Map<string, string>()
+
 /** 相同分块只解析一次，长文重复渲染时避免对未变化的前置块重复跑 Markdown + 消毒。 */
 export function createMarkdownBlockCache(render: (block: string) => string): (block: string) => string {
-  const cache = new Map<string, string>()
   return (block) => {
-    const cached = cache.get(block)
-    if (cached !== undefined) return cached
+    const cached = markdownBlockCache.get(block)
+    if (cached !== undefined) {
+      // 命中后刷新插入序，让稳定头部块在容量淘汰时最后出局。
+      markdownBlockCache.delete(block)
+      markdownBlockCache.set(block, cached)
+      return cached
+    }
     const html = render(block)
-    if (cache.size >= 128) cache.clear()
-    cache.set(block, html)
+    while (markdownBlockCache.size >= MARKDOWN_BLOCK_CACHE_LIMIT) {
+      const oldest = markdownBlockCache.keys().next().value
+      if (oldest === undefined) break
+      markdownBlockCache.delete(oldest)
+    }
+    markdownBlockCache.set(block, html)
     return html
   }
 }

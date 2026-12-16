@@ -1572,6 +1572,12 @@ article.nexum-chat-item > .nexum-chat-copy-button {
   white-space: pre-wrap;
 }
 
+/* 拆块包装不产生自己的盒：块与块之间的标题/段落外边距仍按折叠规则计算，
+   避免拆块渲染后标题前间距由折叠值（18px）变成相加值（28px）。 */
+.nexum-chat-markdown-block {
+  display: contents;
+}
+
 .nexum-chat-copy p,
 .nexum-chat-copy ul,
 .nexum-chat-copy ol,
