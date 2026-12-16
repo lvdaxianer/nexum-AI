@@ -27,6 +27,18 @@ export function ChatPanel(props: { sessionID: string; apiBaseUrl: string }) {
   return <ChatSurface sessionID={props.sessionID} client={{ baseUrl: props.apiBaseUrl }} locale="en-US" theme="light" title="Nexum Chat" showHeader={false} />
 }
 ```
+## Plugin 模型推理協議
+
+ChatSurface 與主要 Agent 共用同一條 Session SSE 事件流接收 Plugin 模型事件。前端會原樣保留模型提供的推理 `delta`，不會摘要、改寫或捏造推理內容；收到 `plugin.model.reasoning.unavailable` 時，不會顯示虛假的思考內容。
+
+前端協議由 `nexum-ai/chat-surface` 公開匯出：
+
+```ts
+import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-ai/chat-surface"
+```
+
+`plugin.model.started` 會建立暫時的 Plugin 狀態；連續的 `plugin.model.reasoning` 依 `invocationID` 原樣追加；`plugin.model.completed` 或 `plugin.model.failed` 只會結束對應呼叫。`ChatItem.pluginID` 與 `ChatItem.pluginInvocationID` 用來識別來源，Plugin 推理直接顯示在現有訊息時間線，不需要新增抽屜或改變頁面布局。
+
 ## 完整參考
 
 完整章節、參數與邊界說明請參閱 [README.md](README.md).

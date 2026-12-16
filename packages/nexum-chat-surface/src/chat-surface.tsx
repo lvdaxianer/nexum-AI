@@ -27,6 +27,7 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, createClipboardImageFile, parseAt
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
 import { chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
+import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 
 type ChatStatus = "streaming" | "running" | "waiting" | "completed" | "failed" | "cancelled"
 type TaskTimingStatus = "running" | "waiting" | "final"
@@ -104,6 +105,14 @@ export type ChatItem = {
   readonly status: ChatStatus
   readonly localTime: string
   readonly eventType?: string
+  /**
+   * Plugin 模型调用的来源标识；推理内容必须保持原始 delta，不由前端摘要。
+   */
+  readonly pluginID?: string
+  /**
+   * Plugin 模型调用标识；同一 run 内多个插件调用可以并发交错。
+   */
+  readonly pluginInvocationID?: string
   /** 子代理 receipt 对应的 child Session ID，点击可打开 child 会话。 */
   readonly subagentID?: string
   /** 子代理嵌套深度，用于消息流内联 receipt 的缩进。 */
@@ -3451,7 +3460,8 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
   const text = () => (props.item.content ?? "").trim()
   // 渐进显露：不足 8 字的残句碎片（常被工具调用打断的半句话）不渲染；
   // 流式期间用带标题的折叠面板，完成后的 8~31 字短句按行内文字渲染。
-  const compact = () => isCompactReasoning(text(), live())
+  const compact = () => !props.item.pluginID && isCompactReasoning(text(), live())
+  const hasDisplayableText = () => props.item.pluginID ? text().length > 0 : text().length >= 8
   const [foldEntered, setFoldEntered] = createSignal(false)
   // 从紧凑片段切换为卡片的首帧先保持 0fr，下一帧再展开，避免高度突变。
   createEffect(() => {
@@ -3475,16 +3485,16 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
   })
   onCleanup(() => copyScrollBatch.clear())
   return (
-    <Show when={text().length >= 8} fallback={null}>
+    <Show when={hasDisplayableText()} fallback={null}>
     <Show when={!compact()} fallback={<div class={`nexum-chat-reasoning is-compact ${live() ? "is-live" : ""}`}><span class="nexum-chat-reasoning-stars" aria-hidden="true">✻</span><span class="reasoning-inline">{text()}</span></div>}>
       <div class={`nexum-chat-reasoning ${live() ? "is-live" : ""} ${chars() === 0 ? "is-empty" : ""}`}>
       <button type="button" class="nexum-chat-reasoning-head" aria-expanded={open()} onClick={() => { followCopyTail = true; setTouched(true); setUserOpen(!open()) }}>
         <span class="nexum-chat-reasoning-stars" aria-hidden="true">✻</span>
         <Show
           when={live()}
-          fallback={<span>{props.item.elapsedMs !== undefined ? chatSurfaceText(props.locale, "thinkingDone", { value: Math.max(1, Math.round((props.item.elapsedMs ?? 0) / 1000)) }) : chatSurfaceText(props.locale, "thinkingSummary", { count: chars() })}</span>}
+          fallback={<span>{props.item.pluginID ? `${props.item.title} · ` : ""}{props.item.elapsedMs !== undefined ? chatSurfaceText(props.locale, "thinkingDone", { value: Math.max(1, Math.round((props.item.elapsedMs ?? 0) / 1000)) }) : chatSurfaceText(props.locale, "thinkingSummary", { count: chars() })}</span>}
         >
-          <span>{chatSurfaceText(props.locale, "thinkingLive", { count: chars() })}</span>
+          <span>{props.item.pluginID ? `${props.item.title} · ` : ""}{chatSurfaceText(props.locale, "thinkingLive", { count: chars() })}</span>
         </Show>
       </button>
       <div class="nexum-chat-reasoning-fold" classList={{ "is-open": open() && foldEntered() }}>
@@ -3641,6 +3651,53 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   const timestamp = formatLocalTime(event.occurredAt)
   const detail = JSON.stringify(data, null, 2)
   const value = (key: string) => stringValue(data[key])
+  const pluginModel = readChatPluginModelEvent(event)
+  if (pluginModel) {
+    const plugin = pluginModel.data
+    const pluginTitle = `${chatSurfaceText(locale, "pluginReasoning")} · ${plugin.pluginID}`
+    if (pluginModel.event.type === "plugin.model.started") {
+      if (items.some((item) => item.pluginInvocationID === plugin.invocationID)) return items
+      return upsertChatItem(removeTransientThinking(items), {
+        id: `plugin-thinking:${plugin.invocationID}`,
+        kind: "status",
+        title: pluginTitle,
+        content: plugin.purpose || chatSurfaceText(locale, "pluginReasoningWaiting"),
+        thinking: true,
+        thinkingStatus: chatSurfaceText(locale, "pluginReasoningWaiting"),
+        startedAt: pluginModel.event.occurredAt,
+        status: "streaming",
+        localTime: timestamp,
+        eventType: pluginModel.event.type,
+      })
+    }
+    if (pluginModel.event.type === "plugin.model.reasoning") {
+      const delta = stringValue(plugin.delta)
+      if (!delta) return items
+      const active = removeTransientThinking(items)
+      const existing = active.find((item) => item.kind === "reasoning" && item.pluginInvocationID === plugin.invocationID)
+      if (existing) return updateChatItem(active, existing.id, { content: `${existing.content ?? ""}${delta}`, status: "streaming", localTime: timestamp, eventType: pluginModel.event.type })
+      const placeholder = items.find((item) => item.id === `plugin-thinking:${plugin.invocationID}`)
+      return [...active, {
+        id: chatPluginModelItemID(plugin.invocationID),
+        kind: "reasoning",
+        title: pluginTitle,
+        content: delta,
+        pluginID: plugin.pluginID,
+        pluginInvocationID: plugin.invocationID,
+        status: "streaming",
+        startedAt: placeholder?.startedAt ?? pluginModel.event.occurredAt,
+        localTime: timestamp,
+        eventType: pluginModel.event.type,
+      }]
+    }
+    if (pluginModel.event.type === "plugin.model.reasoning.unavailable") {
+      return closePluginReasoning(items, plugin.invocationID, "completed", pluginModel.event.occurredAt)
+    }
+    if (pluginModel.event.type === "plugin.model.completed" || pluginModel.event.type === "plugin.model.failed") {
+      return closePluginReasoning(items, plugin.invocationID, pluginModel.event.type === "plugin.model.failed" ? "failed" : "completed", pluginModel.event.occurredAt)
+    }
+    return items
+  }
   if (event.type === "assistant.thinking") {
     const hasActiveTool = items.some((item) => item.eventType === "tool.request" && (item.status === "running" || item.status === "waiting"))
     const hasSettledRun = items.some((item) => item.id === `run:${event.runID}:settled` || item.id.startsWith(`session:${event.runID}:`))
@@ -3868,6 +3925,25 @@ function closeReasoning(items: ChatItem[], runID: string, occurredAt?: string): 
 }
 
 /**
+ * 只收口指定 Plugin 调用的推理条目，不影响同一 run 中其他并发调用。
+ *
+ * @param items - 当前聊天时间线投影
+ * @param invocationID - 需要收口的 Plugin 模型调用标识
+ * @param status - 调用的最终状态
+ * @param occurredAt - 收口事件时间
+ * @returns 收口后的聊天时间线投影
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-16
+ */
+function closePluginReasoning(items: ChatItem[], invocationID: string, status: "completed" | "failed", occurredAt?: string): ChatItem[] {
+  return removeTransientThinking(items).map((item) => {
+    if (item.kind !== "reasoning" || item.pluginInvocationID !== invocationID) return item
+    const elapsedMs = item.startedAt ? Math.max(0, new Date(occurredAt ?? Date.now()).getTime() - new Date(item.startedAt).getTime()) : undefined
+    return { ...item, status, ...(elapsedMs !== undefined ? { elapsedMs } : {}) }
+  })
+}
+
+/**
  * 清理临时思考占位，同时保留尚未结束的上下文压缩状态。
  *
  * @param items 当前聊天投影项
@@ -3894,7 +3970,7 @@ function settleRunItems(items: ChatItem[], runID: string, result: "completed" | 
   return removeTransientThinking(items)
     .filter((item) => item.kind !== "subagent")
     .map((item) => {
-      if (item.kind === "reasoning" && item.id.startsWith(`reasoning:${runID}:`)) {
+      if (item.kind === "reasoning" && (item.id.startsWith(`reasoning:${runID}:`) || item.runID === runID)) {
         const elapsedMs = item.startedAt ? Math.max(0, new Date(occurredAt ?? Date.now()).getTime() - new Date(item.startedAt).getTime()) : undefined
         return { ...item, status: result, ...(elapsedMs !== undefined ? { elapsedMs } : {}) }
       }

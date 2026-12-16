@@ -27,6 +27,18 @@ export function ChatPanel(props: { sessionID: string; apiBaseUrl: string }) {
   return <ChatSurface sessionID={props.sessionID} client={{ baseUrl: props.apiBaseUrl }} locale="en-US" theme="light" title="Nexum Chat" showHeader={false} />
 }
 ```
+## Protocolo de raciocínio do modelo Plugin
+
+O ChatSurface recebe os eventos do modelo Plugin no mesmo fluxo SSE de Session usado pelo Agent principal. O frontend preserva exatamente o `delta` de raciocínio retornado pelo modelo: não resume, reescreve nem inventa conteúdo. Quando recebe `plugin.model.reasoning.unavailable`, não exibe um raciocínio fictício.
+
+O protocolo do frontend é exportado por `nexum-ai/chat-surface`:
+
+```ts
+import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-ai/chat-surface"
+```
+
+`plugin.model.started` cria um estado temporário do Plugin; eventos consecutivos `plugin.model.reasoning` são concatenados por `invocationID`; `plugin.model.completed` ou `plugin.model.failed` encerra somente aquela invocação. `ChatItem.pluginID` e `ChatItem.pluginInvocationID` identificam a origem e exibem o raciocínio na linha do tempo existente, sem adicionar outro drawer ou alterar o layout.
+
 ## Referência completa
 
 Para ver todas as seções, parâmetros e limites, consulte [README.md](README.md).

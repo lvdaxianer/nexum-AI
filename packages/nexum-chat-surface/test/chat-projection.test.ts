@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { readChatPluginModelEvent } from "../src/index.ts"
 import type { NexumEvent } from "../src/index.ts"
 import type { ChatSubagentCatalogItem } from "../src/index.ts"
 import { composeChatPrompt, createFrameBatch, appendSubagentActivityLog, historyItemsFromMessages, mergeHistoryItems, mergePendingChatItems, mergeSubagentCatalog, orderChatItems, projectChatEvent, projectSubagentActivityEntry, projectSubagentEvent, rebaseSkillReferences, retainVisibleSubagents, turnStartIDs } from "../src/chat-surface.tsx"
@@ -239,6 +240,82 @@ test("ChatSurface records reasoning timing across the streaming lifecycle", () =
   expect(reasoning?.status).toBe("completed")
   expect(reasoning?.startedAt).toBe("2026-11-24T00:00:00.000Z")
   expect(reasoning?.elapsedMs).toBe(12_000)
+})
+
+test("ChatSurface renders plugin model reasoning as the exact plugin stream", () => {
+  const started = projectChatEvent([], event("plugin.model.started", {
+    pluginID: "requirement-orchestration",
+    invocationID: "invocation_001",
+    purpose: "分析需求并决定是否拆分子任务",
+  }, 1))
+  const first = projectChatEvent(started, event("plugin.model.reasoning", {
+    pluginID: "requirement-orchestration",
+    invocationID: "invocation_001",
+    delta: "先识别需求中的独立边界。",
+  }, 2))
+  const second = projectChatEvent(first, event("plugin.model.reasoning", {
+    pluginID: "requirement-orchestration",
+    invocationID: "invocation_001",
+    delta: "再判断任务之间是否可以并行。",
+  }, 3))
+
+  expect(second).toHaveLength(1)
+  expect(second[0]).toMatchObject({
+    kind: "reasoning",
+    pluginID: "requirement-orchestration",
+    pluginInvocationID: "invocation_001",
+    content: "先识别需求中的独立边界。再判断任务之间是否可以并行。",
+    eventType: "plugin.model.reasoning",
+    status: "streaming",
+  })
+  expect(second[0]?.title).toContain("requirement-orchestration")
+})
+
+test("ChatSurface frontend protocol accepts plugin metadata once and rejects malformed events", () => {
+  const valid = readChatPluginModelEvent(event("plugin.model.reasoning", {
+    pluginID: "planner",
+    invocationID: "invocation_001",
+    delta: "原始推理",
+  }, 1))
+  expect(valid?.data).toMatchObject({ pluginID: "planner", invocationID: "invocation_001", delta: "原始推理" })
+  expect(readChatPluginModelEvent(event("plugin.model.reasoning", { pluginID: "planner" }, 2))).toBeUndefined()
+})
+
+test("ChatSurface closes only the matching plugin reasoning stream", () => {
+  const first = projectChatEvent([], event("plugin.model.reasoning", {
+    pluginID: "planner",
+    invocationID: "invocation_001",
+    delta: "规划中……",
+  }, 1))
+  const second = projectChatEvent(first, event("plugin.model.reasoning", {
+    pluginID: "planner",
+    invocationID: "invocation_002",
+    delta: "校验中……",
+  }, 2))
+  const completed = projectChatEvent(second, event("plugin.model.completed", {
+    pluginID: "planner",
+    invocationID: "invocation_001",
+  }, 3))
+
+  expect(completed.find((item) => item.pluginInvocationID === "invocation_001")).toMatchObject({ status: "completed" })
+  expect(completed.find((item) => item.pluginInvocationID === "invocation_002")).toMatchObject({ status: "streaming" })
+})
+
+test("ChatSurface settles plugin reasoning without fabricating unavailable content", () => {
+  const streamed = projectChatEvent([], event("plugin.model.reasoning", {
+    pluginID: "planner",
+    invocationID: "invocation_001",
+    delta: "收到需求，开始分析。",
+  }, 1))
+  const unavailable = projectChatEvent(streamed, event("plugin.model.reasoning.unavailable", {
+    pluginID: "planner",
+    invocationID: "invocation_001",
+    reason: "provider_suppressed",
+  }, 2))
+  expect(unavailable[0]).toMatchObject({ content: "收到需求，开始分析。", status: "completed" })
+
+  const settled = projectChatEvent(unavailable, event("run.settled", { result: "completed" }, 3))
+  expect(settled[0]).toMatchObject({ status: "completed" })
 })
 
 test("ChatSurface settles streamed items when a run completes", () => {

@@ -31,6 +31,25 @@ export function ChatPanel(props: { sessionID: string; apiBaseUrl: string }) {
 }
 ```
 
+## Plugin model reasoning protocol
+
+ChatSurface consumes Plugin model events from the same Session SSE stream as the
+main Agent. The frontend keeps the provider's reasoning `delta` unchanged: it
+does not summarize, rewrite, or fabricate reasoning when the provider reports
+`plugin.model.reasoning.unavailable`.
+
+The public frontend protocol is exported from `nexum-ai/chat-surface`:
+
+```ts
+import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-ai/chat-surface"
+```
+
+`plugin.model.started` creates a temporary Plugin status, consecutive
+`plugin.model.reasoning` events are appended by `invocationID`, and
+`plugin.model.completed` or `plugin.model.failed` closes only that invocation.
+`ChatItem.pluginID` and `ChatItem.pluginInvocationID` identify the source in the
+existing message timeline; no additional drawer or layout is required.
+
 ## Related documentation
 
 - [Nexum documentation hub](../../docs/README.md)

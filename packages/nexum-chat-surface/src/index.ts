@@ -41,6 +41,8 @@ export type {
 
 export { ChatSurface, mergeSkillSuggestions } from "./chat-surface"
 export type { ChatItem, ChatSubagentActivityEntry, ChatSurfaceProps, ChatSurfaceTheme } from "./chat-surface"
+export { CHAT_PLUGIN_MODEL_EVENT_TYPES, chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
+export type { ChatPluginModelEvent, ChatPluginModelEventData, ChatPluginModelEventType } from "./plugin-model-protocol"
 export { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, parseAttachmentFile, validateAttachmentFile } from "./attachment-context"
 export type { AttachmentContext, ImageMime } from "./attachment-context"
 export const CHAT_SURFACE_TAG = "nexum-chat" as const

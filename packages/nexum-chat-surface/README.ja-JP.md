@@ -27,6 +27,18 @@ export function ChatPanel(props: { sessionID: string; apiBaseUrl: string }) {
   return <ChatSurface sessionID={props.sessionID} client={{ baseUrl: props.apiBaseUrl }} locale="en-US" theme="light" title="Nexum Chat" showHeader={false} />
 }
 ```
+## Plugin モデル推論プロトコル
+
+ChatSurface はメイン Agent と同じ Session SSE イベントストリームから Plugin モデルイベントを受け取ります。モデルが返した推論 `delta` は要約・書き換え・捏造をせず、そのまま表示します。`plugin.model.reasoning.unavailable` の場合も偽の思考内容は追加しません。
+
+フロントエンドプロトコルは `nexum-ai/chat-surface` から公開されています。
+
+```ts
+import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-ai/chat-surface"
+```
+
+`plugin.model.started` は一時的な Plugin 状態を作成し、連続する `plugin.model.reasoning` は `invocationID` ごとにそのまま連結します。`plugin.model.completed` または `plugin.model.failed` は該当する呼び出しだけを終了します。`ChatItem.pluginID` と `ChatItem.pluginInvocationID` で発生元を識別し、追加のドロワーやレイアウト変更なしで既存のメッセージタイムラインに表示します。
+
 ## 完全なリファレンス
 
 章、パラメーター、境界の詳細は [README.md](README.md).

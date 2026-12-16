@@ -44,6 +44,18 @@ export function ChatPanel(props: { sessionID: string; apiBaseUrl: string }) {
 
 `showHeader` 默认值为 `true`。宿主不需要组件自带的标题栏时传入 `showHeader={false}`；这只隐藏顶部标题栏，不会隐藏消息、输入框或底部操作。
 
+### Plugin 模型推理前端协议
+
+ChatSurface 与主 Agent 使用同一条 Session SSE 事件流消费 Plugin 模型事件。前端会原样保留模型提供的推理 `delta`，不会摘要、改写或补造推理内容；当服务端发送 `plugin.model.reasoning.unavailable` 时，不会伪造一段“思考过程”。
+
+前端协议从 `nexum-ai/chat-surface` 公开导出：
+
+```ts
+import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-ai/chat-surface"
+```
+
+`plugin.model.started` 创建临时的 Plugin 状态行；连续的 `plugin.model.reasoning` 按 `invocationID` 原样追加；`plugin.model.completed` 或 `plugin.model.failed` 只结束对应的调用。`ChatItem.pluginID` 和 `ChatItem.pluginInvocationID` 用于标识来源，插件推理直接显示在现有消息时间线中，不新增抽屉或改动页面布局。
+
 `historyPageSize`（Solid `ChatSurface` 属性）用于配置主 Session 历史消息的分页大小，默认值为 `20`，支持 `1`～`100` 的整数。该值会同时用于首次回显、历史刷新、事件恢复和滚动到顶部加载更早消息；当历史超过当前页时，组件会按同样的大小继续分页加载。需要保持旧的 50 条行为时，可传入 `historyPageSize={50}`。子代理 transcript 的回放上限独立保持为每次 `5` 条。
 
 首条 Prompt 的后台名称生成完成后，组件会通过 `onSessionNameChange`
