@@ -1804,6 +1804,14 @@ article.nexum-chat-item > .nexum-chat-copy-button {
   overflow: auto;
 }
 
+/* 思考正文内的 Markdown 排版容器沿用思考区字阶行高，不套用消息流字号；
+   pre-wrap 只留给流式尾块（自身规则），排版块按正常 white-space 渲染 */
+.nexum-chat-reasoning .reasoning-copy > .nexum-chat-copy {
+  font-size: inherit;
+  line-height: inherit;
+  white-space: normal;
+}
+
 .nexum-chat-reasoning .reasoning-empty-copy {
   font-style: italic;
 }

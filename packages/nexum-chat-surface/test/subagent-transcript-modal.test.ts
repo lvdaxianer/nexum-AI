@@ -54,3 +54,15 @@ test("主消息流的子代理结算项按 Markdown 排版渲染，不用分隔�
   expect(styles).not.toMatch(/\.nexum-chat-settlement\s*\{[^}]*max-height:/s)
   expect(styles).not.toMatch(/\.nexum-chat-settlement\s*\{[^}]*background:/s)
 })
+
+test("思考过程正文按 Markdown 排版渲染，流式与完成形态分别走 Live/整体排版", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+  const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
+  const reasoning = source.slice(source.indexOf("function ReasoningView"), source.indexOf("export function historyItemsFromMessages"))
+
+  expect(reasoning).toContain('<Show when={live()} fallback={<MarkdownView class="nexum-chat-copy"')
+  expect(reasoning).toContain('<LiveMarkdownView class="nexum-chat-copy"')
+  expect(reasoning).not.toContain(">{props.item.content}</div>")
+  expect(styles).toMatch(/\.nexum-chat-reasoning \.reasoning-copy > \.nexum-chat-copy\s*\{[^}]*font-size:\s*inherit;/s)
+  expect(styles).toMatch(/\.nexum-chat-reasoning \.reasoning-copy > \.nexum-chat-copy\s*\{[^}]*white-space:\s*normal;/s)
+})

@@ -3547,7 +3547,12 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
               class="reasoning-copy"
               ref={(element) => { copyElement = element; copyScrollBatch.push(undefined) }}
               onScroll={(event) => { followCopyTail = isNearScrollBottom(event.currentTarget.scrollHeight, event.currentTarget.scrollTop, event.currentTarget.clientHeight) }}
-            >{props.item.content}</div>
+            >
+              {/* 思考文本常带列表/强调等 Markdown 标记：流式边输出边排版，完成后整体排版 */}
+              <Show when={live()} fallback={<MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />}>
+                <LiveMarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
+              </Show>
+            </div>
           </Show>
         </div>
       </div>
