@@ -29,7 +29,7 @@ Nexum은 특정 UI에 묶인 완성형 채팅 제품도 아니고 모든 기능�
 - **병렬 서브에이전트** — 메인 Agent는 `subagent`, `subagent_fork`, `subagent_collect`로 독립적인 작업을 자식 Session에 위임합니다. ChatSurface는 자식 상태, 읽기 전용 transcript, 수집된 결과를 실시간으로 보여 줍니다. [서브에이전트 사용](QUICKSTART.md#use-subagents)을 참고하세요.
 - **재시작 후에도 유지되는 Session** — durable inbox와 순서가 있는 이벤트 로그, SSE cursor를 이용해 충돌·연결 끊김·배포 후에도 `lastSequence`에서 재개합니다.
 - **Core가 강제하는 권한** — 위험한 도구 호출은 프롬프트에 의존하지 않고 구조화된 승인 프로토콜로 일시 중지하고 재개할 수 있습니다.
-- **필요할 때 로드되는 Tools와 Skills** — Session 단위 도구 카탈로그를 사용하며 MCP, HTTP, 로컬 JavaScript 함수가 하나의 `NexumToolBinding` 계약을 공유합니다.
+- **필요할 때 로드되는 Tools와 Skills** — Session 단위 도구 카탈로그를 사용하며 MCP, HTTP, 로컬 JavaScript 함수가 하나의 `NexumToolBinding` 계약을 공유합니다. Skill, Function, Workflow, 수명 주기 Hook을 하나의 `@plugin` 활성화로 묶은 1급 Plugin 패키지와 내장 requirement orchestration Plugin을 제공합니다.
 - **모델 선택의 자유** — HTTP로 런타임 모델 레지스트리를 갱신하고, 이미지와 문서를 2단계 멀티모달 파싱으로 처리합니다.
 - **하나의 패키지, 모든 Surface** — `npm install nexum-ai` 후 애플리케이션에 `ChatSurface`를 임베드하거나 같은 Runtime으로 CLI, TUI, HTTP/SSE를 제공할 수 있습니다.
 
@@ -63,7 +63,7 @@ Nexum은 특정 UI에 묶인 완성형 채팅 제품도 아니고 모든 기능�
 
 - Skill은 frontmatter에 필요한 도구를 선언하고 Host Provider는 Session이 도구 카탈로그를 해석할 때까지 지연 로드됩니다.
 - 모델에는 현재 Session에 필요한 도구만 표시되며 Skill 변경은 다음 모델 요청에 적용됩니다.
-- MCP, HTTP, 로컬 JavaScript 함수는 권한·타임아웃·취소 경계를 포함한 동일한 `NexumToolBinding` 계약을 공유합니다.
+- MCP, HTTP, 로컬 JavaScript 함수는 권한·타임아웃·취소 경계를 포함한 동일한 `NexumToolBinding` 계약을 공유합니다. 1급 Plugin 패키지는 Skill, Function, Workflow, 수명 주기 Hook을 하나의 `@plugin` 활성화로 묶고, 내장 requirement-orchestration Plugin이 요구사항을 병렬 서브에이전트로 분해하며 Plugin 모델 추론을 UI에 실시간 스트리밍합니다.
 
 ![검증된 Skill 레지스트리](docs/assets/readme/en-skills.png)
 
@@ -91,12 +91,12 @@ Pi, OpenCode, Claude Code는 바로 설치해 사용하는 terminal-first coding
 | 라이선스와 비용 | MIT. 모델 키는 직접 제공 | MIT. 모델 키는 직접 제공 | MIT. BYOK, 로컬 모델 또는 Zen/Go | 클로즈드 소스. Claude 구독 또는 API 사용량 과금 |
 | 모델 지원 | OpenAI(Responses), Anthropic(Messages), DeepSeek, Moonshot/Kimi, Qwen, GLM, MiniMax, Mistral, Gemini의 공식 어댑터 9개와 모델 프리셋 50개 내장. Provider Catalog, 커스텀 호환 엔드포인트와 HTTP 핫 업데이트 지원 | 15+ Provider. 세션 중 모델 전환 지원 | Models.dev를 통한 75+ Provider 및 로컬 모델 | Anthropic Claude(API, Bedrock, Vertex) |
 | 임베딩과 Surface | HTTP/SSE 프로토콜, `ChatSurface` Web Component, CLI/TUI | TUI, print/JSON, RPC, Node 인프로세스 SDK | TUI, Web/Desktop, IDE/ACP, `@opencode/client` | CLI, IDE 확장, headless `-p`, Claude Agent SDK(TS/Python) |
-| Tools·MCP·Skills | Session 단위 지연 로드 도구 카탈로그. MCP + OAuth. Skills. 선택형 웹 검색/가져오기. Plugin Hook | 4개 기본 도구(`read`/`write`/`edit`/`bash`). TS 확장 + Skills. 내장/확장 MCP | 전체 도구 세트, MCP, Skills, 플러그인 | 전체 도구 세트, MCP, Skills, Hooks, 플러그인 |
-| 서브에이전트 | `subagent`, `subagent_fork`, `subagent_collect`와 라이브 UI 내장 | 기본 미탑재. 확장/패키지로 추가 | 내장 메인 Agent + 백그라운드 서브에이전트 | 내장 서브에이전트, fork 서브에이전트, Agent Teams |
+| Tools·MCP·Skills | Session 단위 지연 로드 도구 카탈로그. MCP + OAuth. Skills. 선택형 웹 검색/가져오기. 1급 Plugin 패키지(Skill + Function + Workflow + Hook + Loop Hook). `@plugin` 활성화와 자연어 라우팅 지원. 내장 requirement-orchestration Plugin. Plugin 모델 추론을 UI에 실시간 스트리밍 | 4개 기본 도구(`read`/`write`/`edit`/`bash`). TS 확장 + Skills. 내장/확장 MCP | 전체 도구 세트, MCP, Skills, 플러그인 | 전체 도구 세트, MCP, Skills, Hooks, 플러그인 |
+| 서브에이전트 | `subagent`, `subagent_fork`, `subagent_collect`와 라이브 UI 내장. requirement-orchestration Plugin이 요구사항을 병렬 자식 Session으로 분해 | 기본 미탑재. 확장/패키지로 추가 | 내장 메인 Agent + 백그라운드 서브에이전트 | 내장 서브에이전트, fork 서브에이전트, Agent Teams |
 | 권한과 복구 | Core 강제 승인. durable inbox + 순서가 있는 이벤트 로그(`lastSequence`) | 기본 승인 팝업 없음. 트리형 JSONL 세션(`/tree`) | 권한 규칙, Build/Plan 모드, 로컬 세션 스냅샷 | 세밀한 권한, Hooks, Worktree, `/rewind` |
 | 런타임과 저장 | Bun `>=1.4.4`. Memory, File, SQLite 또는 PostgreSQL 포트 | Node.js. 로컬 JSONL 세션 트리 | 클라이언트/서버(Bun) + 로컬 영속성 | Node.js. 로컬 + 클라우드 세션 |
 | 멀티모달 | 어댑터 네이티브 Vision 입력 + 선택형 2단계 Vision 파싱. DOCX, PDF, CSV, XLSX 로컬 파싱 | 선택한 모델을 통한 이미지 입력 | 선택한 모델을 통한 이미지/PDF 입력 | Claude에 최적화된 이미지/PDF 입력 |
-| **장점** | 명확한 5계층 포트 구조. 임의의 UI/언어로 구동 가능한 버전 관리 프로토콜. 바로 임베드 가능한 `ChatSurface`. 공식 모델 어댑터 + Provider Catalog. 충돌 복구가 있는 교체형 DB 영속성. Core 강제 권한 | 4개 도구와 짧은 프롬프트로 토큰 오버헤드를 최소화. TS 확장으로 즉석에서 자체 수정하고 npm/git 패키지로 공유. 트리형 세션 분기. 유연한 TUI/RPC/SDK | 동급 최대 오픈소스 생태계. 75+ Provider와 로컬 모델. 성숙한 TUI, Web, Desktop, IDE/ACP. 클라이언트/서버 구조. Agent, 서브에이전트, MCP, Skills 내장 | Claude 모델과의 밀접한 공동 최적화. Hooks, Skills, Worktree, rewind, Agent Teams가 세련됨. 공식 TS/Python Agent SDK. 강력한 IDE/CI 통합 |
+| **장점** | 명확한 5계층 포트 구조. 임의의 UI/언어로 구동 가능한 버전 관리 프로토콜. 바로 임베드 가능한 `ChatSurface`. 공식 모델 어댑터 + Provider Catalog. 충돌 복구가 있는 교체형 DB 영속성. Core 강제 권한. 1급 Plugin 패키지와 수명 주기 Hook(내장 requirement orchestration) | 4개 도구와 짧은 프롬프트로 토큰 오버헤드를 최소화. TS 확장으로 즉석에서 자체 수정하고 npm/git 패키지로 공유. 트리형 세션 분기. 유연한 TUI/RPC/SDK | 동급 최대 오픈소스 생태계. 75+ Provider와 로컬 모델. 성숙한 TUI, Web, Desktop, IDE/ACP. 클라이언트/서버 구조. Agent, 서브에이전트, MCP, Skills 내장 | Claude 모델과의 밀접한 공동 최적화. Hooks, Skills, Worktree, rewind, Agent Teams가 세련됨. 공식 TS/Python Agent SDK. 강력한 IDE/CI 통합 |
 | **단점** | 초기 Beta(`0.4.0-beta.x`)로 생태계가 작음. Runtime/Server/CLI는 Bun 필요(Node.js 서버 미지원). Provider 카탈로그가 OpenCode보다 작음(공식 9곳, 모델 50개 vs 75+). 터미널 UI는 실용 위주 | 서브에이전트와 Plan 모드가 기본 미탑재. 권한 게이트/샌드박스가 기본 없음(확장 필요). 다중 클라이언트 서비스 백엔드가 아닌 로컬 JSONL 저장. 임베드 웹 채팅 UI 없음 | 가벼운 임베드 채팅 라이브러리가 아닌 전체 제품 Monorepo. 2.0 같은 메이저 업그레이드에서 서버 API가 깨질 수 있음. 모듈/저장소 교체가 Nexum의 포트 방식보다 경직됨 | 클로즈드 소스이며 Anthropic 모델에 종속. 임의의 OpenAI 호환 또는 로컬 모델 불가. 유료 플랜 또는 API 예산 필요. Runtime이 개방형 중립 프로토콜이 아님 |
 | **적합한 대상** | 임베드 채팅 UI, 버전 관리 프로토콜, 교체형 DB, durable 복구가 필요한 자체 Web/Desktop/사내 Agent 제품 구축 | 프롬프트 오버헤드를 최소화하면서 TypeScript로 자유롭게 수정할 수 있는 터미널 하네스를 원하는 개발자 | 일상적인 터미널, IDE, Desktop 작업에 쓸 성숙하고 모델 비종속적인 오픈소스 coding Agent | Anthropic Claude를 전면 도입해 가장 완성도 높은 엔터프라이즈 Agent를 바로 쓰려는 팀 |
 
