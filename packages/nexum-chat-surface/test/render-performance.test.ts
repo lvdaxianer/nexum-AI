@@ -151,6 +151,16 @@ test("拆块包装使用 display:contents，块间标题外边距仍按折叠计
   expect(styles).toMatch(/\.nexum-chat-markdown-block\s*\{[^}]*display:\s*contents;/s)
 })
 
+test("流式期间边输出边排版：稳定块走缓存 HTML，尾块纯文本渲染", () => {
+  const body = source.slice(source.indexOf("function AgentItemBody"), source.indexOf("function ExecutionRow"))
+  expect(body).toContain('<LiveMarkdownView class="nexum-chat-copy"')
+  expect(body).not.toContain('nexum-chat-copy is-plain')
+  expect(source.slice(source.indexOf("function LiveMarkdownView"), source.indexOf("/** 完整的、以 Session 为边界的可嵌入聊天组件。")))
+    .toContain("parts.slice(0, -1).map(renderBlock)")
+  expect(styles).toMatch(/\.nexum-chat-copy \.nexum-chat-markdown-live-tail\s*\{[^}]*white-space:\s*pre-wrap;/s)
+  expect(styles).not.toContain(".nexum-chat-copy.is-plain")
+})
+
 test("子代理抽屉遮罩带淡入过渡，并沿用动效降级", () => {
   expect(styles).toMatch(/\.nexum-chat-subagent-transcript-modal\s*\{[^}]*animation:[^;]*backdrop-in/s)
   expect(styles).toContain("@keyframes nexum-chat-backdrop-in")
