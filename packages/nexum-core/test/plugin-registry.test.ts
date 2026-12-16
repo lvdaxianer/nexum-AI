@@ -44,6 +44,13 @@ test("validates the versioned Session Hook declaration", () => {
   })).toContainEqual({ code: "invalid_hook_contract", path: "exports.0" })
 })
 
+test("accepts a Loop Hook export without confusing it with an observational Hook", () => {
+  expect(validateNexumPluginManifest({
+    ...validManifest,
+    exports: [{ id: "task-analysis", kind: "loop-hook", description: "分析任务结构" }],
+  })).toEqual([])
+})
+
 test("rejects duplicate exported capability IDs", () => {
   const issues = validateNexumPluginManifest({
     ...validManifest,

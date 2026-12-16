@@ -54,6 +54,97 @@ test("injects the one-product context into every model call without naming a con
   expect(await sessions.get(session.sessionID)).toBeDefined()
 })
 
+test("injects loop hook runtime messages without persisting them in Session history", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-hook-context-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const phases: string[] = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "completed" }
+    },
+  }
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+    loopHooks: {
+      async run(input) {
+        phases.push(input.phase)
+        if (input.phase !== "prompt.received") return undefined
+        return {
+          runtimeMessages: [{
+            role: "system",
+            content: "请先分析任务结构",
+            sourceID: "runtime:test-loop-hook",
+          }],
+        }
+      },
+    },
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "分析这个任务" })
+
+  expect(phases).toContain("prompt.received")
+  expect(phases).toContain("prompt.prepared")
+  expect(phases).toContain("before.compaction")
+  expect(phases).toContain("before.model")
+  expect(phases).toContain("after.model")
+  expect(phases).toContain("before.terminal")
+  expect(prompts[0]?.messages).toContainEqual({
+    role: "system",
+    content: "请先分析任务结构",
+    sourceID: "runtime:test-loop-hook",
+  })
+  expect(await messageStore.load(session.sessionID)).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:test-loop-hook" }))
+})
+
+test("runs a loop hook before continuing a truncated model response", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-hook-continue-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const phases: string[] = []
+  let calls = 0
+  const model: ModelPort = {
+    async *prompt() {
+      calls += 1
+      if (calls === 1) {
+        yield { type: "text", content: "前半" }
+        yield { type: "completed", finishReason: "length" }
+        return
+      }
+      yield { type: "text", content: "后半" }
+      yield { type: "completed", finishReason: "stop" }
+    },
+  }
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    loopHooks: {
+      async run(input) {
+        phases.push(input.phase)
+        return undefined
+      },
+    },
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "继续回答" })
+
+  expect(calls).toBe(2)
+  expect(phases).toContain("before.continue")
+})
+
 test("re-injects product context after a later run without persisting it in Session history", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-product-context-history-"))
   temporaryDirectories.push(directory)

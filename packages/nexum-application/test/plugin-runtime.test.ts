@@ -2,7 +2,9 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { createEmbeddedRuntime, createNexumPluginRegistry, createNexumPluginRuntime } from "../src/index.ts"
+import { createEmbeddedRuntime, createNexumPluginModelPort, createNexumPluginRegistry, createNexumPluginRuntime } from "../src/index.ts"
+import { createNexumSessionService } from "@nexum/core"
+import { createInMemorySessionStore } from "../../nexum-persistence/src/session-store.ts"
 import type { ModelPort, NexumPluginHookEvent, NexumPluginManifest, PermissionPort, ToolRequest } from "@nexum/core"
 
 const directories: string[] = []
@@ -198,6 +200,125 @@ test("isolates plugin hook failures from the runtime and records a diagnostic", 
   ])
 })
 
+test("runs loop hooks with a host-provided model port and returns runtime messages", async () => {
+  const fixture = await createLoopHookFixture()
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: fixture.root, entryPath: fixture.entry, manifest: loopHookManifest }] },
+  })
+  const prompts: string[] = []
+  const runtime = createNexumPluginRuntime({
+    registry,
+    model: async () => ({
+      complete: async (input) => {
+        prompts.push(input.messages.map((message) => message.content ?? "").join("\n"))
+        return { text: "decompose" }
+      },
+    }),
+  })
+
+  await runtime.activate({ sessionID: "session-1", pluginID: "orchestrator", source: "automatic" })
+
+  await expect(runtime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "构建一个复杂的系统",
+    messages: [{ role: "user", content: "构建一个复杂的系统" }],
+  })).resolves.toMatchObject({
+    runtimeMessages: [{ role: "system", content: "analysis:decompose" }],
+  })
+  expect(prompts).toEqual(["请分析任务\n构建一个复杂的系统"])
+})
+
+test("runs loop hooks in priority order and isolates a failed hook", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-plugin-loop-hook-order-"))
+  directories.push(root)
+  const entry = join(root, "index.ts")
+  await writeFile(entry, `export default {
+  async mount() {
+    return {
+      capabilities: ["task-analysis"],
+      loopHooks: [
+        { id: "late", priority: 20, phases: ["prompt.received"], async handle() { return { runtimeMessages: [{ role: "system", content: "late" }] } } },
+        { id: "broken", priority: 10, phases: ["prompt.received"], async handle() { throw new Error("broken") } },
+        { id: "early", priority: 0, phases: ["prompt.received"], async handle(input) { return { runtimeMessages: [{ role: "system", content: "early:" + (input.messages?.length ?? 0) }] } } },
+      ],
+      async unmount() {},
+    }
+  },
+}`)
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: root, entryPath: entry, manifest: loopHookManifest }] },
+  })
+  const runtime = createNexumPluginRuntime({ registry })
+  await runtime.activate({ sessionID: "session-1", pluginID: "orchestrator", source: "automatic" })
+
+  await expect(runtime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    messages: [{ role: "user", content: "任务" }],
+  })).resolves.toMatchObject({
+    runtimeMessages: [
+      { role: "system", content: "early:1" },
+      { role: "system", content: "late" },
+    ],
+  })
+  await expect(runtime.listDiagnostics()).resolves.toMatchObject([
+    { code: "plugin_loop_hook_failed", pluginID: "orchestrator", sessionID: "session-1" },
+  ])
+})
+
+test("creates a no-tool model port for Plugin analysis", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-port-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "text", content: "分析结果" }
+      yield { type: "completed", usage: { promptTokens: 2, completionTokens: 3 } }
+    },
+  }
+  const port = createNexumPluginModelPort({ model, sessionID: session.sessionID, sessions })
+
+  await expect(port.complete({
+    purpose: "task-analysis",
+    messages: [{ role: "user", content: "分析这个任务" }],
+  })).resolves.toEqual({ text: "分析结果", usage: { promptTokens: 2, completionTokens: 3 } })
+  expect(prompts[0]).toMatchObject({ sessionID: `plugin:${session.sessionID}`, tools: [], toolChoice: "none" })
+})
+
+test("automatically activates loop plugins before the main model call", async () => {
+  const fixture = await createLoopHookFixture()
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: fixture.root, entryPath: fixture.entry, manifest: loopHookManifest }] },
+  })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      if (input.toolChoice === "none") {
+        yield { type: "text", content: "decompose" }
+      }
+      yield { type: "completed" }
+    },
+  }
+  const runtime = createEmbeddedRuntime({
+    model,
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["orchestrator"],
+  })
+  const session = await runtime.sessions.create({ directory: fixture.root })
+
+  await runtime.prompt({ sessionID: session.sessionID, text: "构建一个复杂的系统" })
+
+  expect(prompts).toHaveLength(2)
+  expect(prompts[0]?.tools).toEqual([])
+  expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({ content: "analysis:decompose" }))
+  await runtime.close()
+})
+
 test("dispatches runtime events with the Session context", async () => {
   const fixture = await createHookFixture()
   const extensionContext = { tenant: "tenant-a", product: "craft" }
@@ -243,6 +364,15 @@ const hookManifest: NexumPluginManifest = {
     scope: "session",
     events: ["run.completed"],
   }],
+  permissions: [],
+}
+
+const loopHookManifest: NexumPluginManifest = {
+  id: "orchestrator",
+  version: "1.0.0",
+  description: "分析任务结构",
+  routing: { intents: [], examples: [], keywords: [] },
+  exports: [{ id: "task-analysis", kind: "loop-hook", description: "分析任务结构" }],
   permissions: [],
 }
 
@@ -319,4 +449,35 @@ async function createHookFixture(fails = false) {
   },
 }`)
   return { root, entry, marker }
+}
+
+async function createLoopHookFixture() {
+  const root = await mkdtemp(join(tmpdir(), "nexum-plugin-loop-hook-"))
+  directories.push(root)
+  const entry = join(root, "index.ts")
+  await writeFile(entry, `export default {
+  async mount(context) {
+    return {
+      capabilities: ["task-analysis"],
+      loopHooks: [{
+        id: "task-analysis",
+        phases: ["prompt.received"],
+        async handle(input) {
+          const result = await context.services.model.complete({
+            purpose: "task-analysis",
+            messages: [
+              { role: "system", content: "请分析任务" },
+              { role: "user", content: input.text ?? "" },
+            ],
+          })
+          return {
+            runtimeMessages: [{ role: "system", content: "analysis:" + result.text }],
+          }
+        },
+      }],
+      async unmount() {},
+    }
+  },
+}`)
+  return { root, entry }
 }

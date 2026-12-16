@@ -5,10 +5,15 @@
 状态：现状基线
 最后核对：2026-12-06
 
-如果你是第一次接入 Plugin 或 Hook，请先阅读[Plugin 接入指南](plugin-integration.md)。
+如果你是第一次接入 Plugin 或 Hook，请先阅读[Plugin 接入指南](plugin-integration.md)；
+如果要开发自己的 Plugin，请阅读[自定义 Plugin 开发指南](plugin-custom-development.md)。
 本页保留完整的能力、控制面和协议参考。
 
-Plugin 是与独立 Skill 平级的顶层扩展包。它可以在一个包里组合 Skill、Function、Workflow 和 Hook，但用户只通过顶层 `@<plugin-id>` 激活整个包；内部能力不注册为独立的 `@` 目标。Hook 遵循 `nexum.plugin-hook.v1`，用于产品自定义扩展；Nexum 不实现 token 统计、计费或固定业务维度。
+Plugin 是与独立 Skill 平级的顶层扩展包。它可以在一个包里组合 Skill、Function、Workflow、Hook 和 Loop Hook，但用户只通过顶层 `@<plugin-id>` 激活整个包；内部能力不注册为独立的 `@` 目标。Hook 遵循 `nexum.plugin-hook.v1`，用于产品自定义扩展；Loop Hook 用于宿主 Coding Loop 的受控运行时扩展；Nexum 不实现 token 统计、计费或固定业务维度。
+
+Plugin 可以由业务方通过本地 Manifest 自定义，也可以由 Nexum 作为官方内置能力发布。
+当前需求编排 Plugin 属于后者，位于 `@nexum/builtin-plugins/requirement-orchestration`，
+与业务方自定义 Plugin 的发现和版本管理路径不同。
 
 ## 1. 最小 CRM Plugin
 
@@ -121,9 +126,56 @@ Manifest 中的 Hook 导出应声明：
 决定如何统计、聚合和持久化。Hook 异常会隔离并进入 Plugin Runtime 诊断，不会
 改变 Agent 运行结果。
 
-## 7. 相关入口
+## 7. Loop Hook：受控的 Loop 生命周期扩展
 
-- [Plugin Runtime OpenSpec](../../openspec/changes/archive/2026-11-25-plugin-runtime/)
+Loop Hook 是 Plugin 内部能力，不是事件 Hook，也不是 Subagent 创建器。它挂载
+在当前 Session 的 Coding Loop 上，由宿主在生命周期边界调用。Plugin 可以使用
+宿主提供的无工具模型端口做任务分析，然后返回本轮临时上下文：
+
+```ts
+{
+  id: "task-analysis",
+  phases: ["prompt.received", "before.model"],
+  async handle(input) {
+    const result = await context.services.model.complete({
+      purpose: "task-analysis",
+      messages: [
+        { role: "system", content: "分析任务，给出执行前的结构化建议" },
+        { role: "user", content: input.text ?? "" },
+      ],
+      signal: input.signal,
+    })
+    return {
+      runtimeMessages: [{ role: "system", content: result.text }],
+    }
+  },
+}
+```
+
+支持的生命周期阶段包括：
+
+- `prompt.received` / `prompt.prepared`：用户输入进入 Loop 后、准备模型上下文时；
+- `before.model` / `after.model`：模型请求前后；
+- `before.tool` / `after.tool`：工具执行前后；
+- `before.compaction`：上下文压缩检查前；
+- `before.continue`：工具结果、问题回答或输出续写即将进入下一步前；
+- `before.terminal`：本轮完成、失败、取消或超时结算前。
+
+Loop Hook 返回的 `runtimeMessages` 只存在于当前运行时上下文，不写入 Session
+canonical history；`modelPrompt` 和 `toolRequest` 是当前边界的受控补丁。Hook
+失败会记录 `plugin_loop_hook_failed` 诊断并隔离，不阻断主 Loop。Plugin 不能通过
+这个端口注册工具、执行工具、直接创建子 Agent 或直接修改 Session 历史。
+
+宿主可以通过 `automaticLoopPluginIDs` 配置哪些 Plugin 在第一次进入 Loop 时自动
+激活。自动激活仍然按 Session 隔离，并且只对宿主明确配置的 Plugin 绕过交互式激活
+审批；普通 Plugin 的自然语言或显式激活权限不受影响。
+
+## 8. 相关入口
+
+- [自定义 Plugin 开发指南](plugin-custom-development.md)
+- [需求编排 Plugin](requirement-orchestration.md)
+- [Plugin Runtime OpenSpec（归档）](../../openspec/changes/archive/2026-11-25-plugin-runtime/)
+- [Plugin Runtime OpenSpec](../../openspec/changes/plugin-runtime/)
 - [Plugin Application Fixture](../../packages/nexum-application/test/crm-plugin.test.ts)
 - [Plugin Server API 测试](../../packages/nexum-server/test/plugin-api.test.ts)
 - [Nexum HTTP API](../../apis/nexum.md)

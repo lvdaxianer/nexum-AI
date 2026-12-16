@@ -5,7 +5,28 @@
  * @date 2026-11-25
  */
 
-import type { ModelToolDefinition, NexumPluginHookEvent, ToolPort } from "@nexum/core"
+import type {
+  ModelMessage,
+  ModelToolDefinition,
+  NexumLoopHookInput,
+  NexumLoopHookPhase,
+  NexumLoopHookResult,
+  NexumModelUsage,
+  NexumPluginHookEvent,
+  ToolPort,
+} from "@nexum/core"
+
+const LOOP_HOOK_PHASES: readonly NexumLoopHookPhase[] = [
+  "prompt.received",
+  "prompt.prepared",
+  "before.model",
+  "after.model",
+  "before.tool",
+  "after.tool",
+  "before.compaction",
+  "before.continue",
+  "before.terminal",
+]
 
 /** Plugin 入口收到的 Session 作用域上下文。 */
 export interface NexumPluginMountContext {
@@ -13,6 +34,27 @@ export interface NexumPluginMountContext {
   readonly pluginID: string
   readonly source: "explicit" | "automatic"
   readonly extensionContext: Record<string, unknown>
+  readonly services: NexumPluginServices
+}
+
+/** Plugin 可使用的受限模型请求输入。 */
+export interface NexumPluginModelInput {
+  readonly purpose: string
+  readonly messages: readonly ModelMessage[]
+  readonly signal?: AbortSignal
+}
+
+/** 宿主向 Plugin 注入的无工具模型能力。 */
+export interface NexumPluginModelPort {
+  readonly complete: (input: NexumPluginModelInput) => Promise<{
+    readonly text: string
+    readonly usage?: NexumModelUsage
+  }>
+}
+
+/** Plugin 可以使用的宿主服务集合。 */
+export interface NexumPluginServices {
+  readonly model: NexumPluginModelPort
 }
 
 /** Plugin 在当前 Session 注册的 Hook。 */
@@ -20,6 +62,14 @@ export interface NexumPluginHook {
   readonly id: string
   readonly events: readonly string[]
   readonly handle: (event: NexumPluginHookEvent) => Promise<void> | void
+}
+
+/** Plugin 在 Coding Loop 生命周期边界注册的可变 Hook。 */
+export interface NexumPluginLoopHook {
+  readonly id: string
+  readonly priority?: number
+  readonly phases: readonly NexumLoopHookPhase[]
+  readonly handle: (input: NexumLoopHookInput) => Promise<NexumLoopHookResult | undefined>
 }
 
 /** Plugin Function 对宿主暴露的模型定义和执行端口。 */
@@ -33,6 +83,7 @@ export interface NexumPluginMount {
   readonly capabilities: readonly string[]
   readonly tools?: readonly NexumPluginTool[]
   readonly hooks?: readonly NexumPluginHook[]
+  readonly loopHooks?: readonly NexumPluginLoopHook[]
   readonly unmount: () => Promise<void>
 }
 
@@ -66,7 +117,28 @@ export function normalizeNexumPluginMount(mount: unknown): NexumPluginMount {
     capabilities: [...mount.capabilities],
     tools: normalizeTools(mount.tools),
     hooks: normalizeHooks(mount.hooks),
+    loopHooks: normalizeLoopHooks(mount.loopHooks),
     unmount: async () => void (await unmount()),
+  }
+}
+
+/** 校验 Plugin 注册的 Loop Hook 集合。 */
+function normalizeLoopHooks(input: unknown): readonly NexumPluginLoopHook[] {
+  if (input === undefined) return []
+  if (!Array.isArray(input)) throw new Error("Plugin Loop Hook 集合无效")
+  return input.map((hook) => normalizeLoopHook(hook))
+}
+
+/** 校验单个 Plugin Loop Hook。 */
+function normalizeLoopHook(input: unknown): NexumPluginLoopHook {
+  if (!isRecord(input) || typeof input.id !== "string" || !input.id.trim() || !isStringArray(input.phases) || input.phases.length === 0 || !input.phases.every((phase) => LOOP_HOOK_PHASES.includes(phase as NexumLoopHookPhase)) || typeof input.handle !== "function") {
+    throw new Error("Plugin Loop Hook 定义无效")
+  }
+  return {
+    id: input.id,
+    ...(typeof input.priority === "number" ? { priority: input.priority } : {}),
+    phases: [...input.phases] as readonly NexumLoopHookPhase[],
+    handle: input.handle as unknown as NexumPluginLoopHook["handle"],
   }
 }
 

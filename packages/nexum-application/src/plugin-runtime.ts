@@ -12,7 +12,15 @@ import {
   type NexumPluginActivationPort,
   type NexumPluginActivationResult,
   type NexumPluginHookEventInput,
+  type NexumLoopHookInput,
+  type NexumLoopHookPort,
+  type NexumLoopHookResult,
+  type ModelMessage,
+  type ModelPort,
+  type NexumModelSnapshot,
+  type NexumModelUsage,
   type PermissionPort,
+  type NexumSessionService,
   type ToolRequest,
   type ToolResult,
 } from "@nexum/core"
@@ -23,16 +31,81 @@ import {
   type NexumPluginActiveTool,
   type NexumPluginEntrypoint,
   type NexumPluginHook,
+  type NexumPluginLoopHook,
+  type NexumPluginModelInput,
+  type NexumPluginModelPort,
   type NexumPluginMount,
 } from "./plugin-mount.ts"
 export type {
   NexumPluginEntrypoint,
   NexumPluginHook,
+  NexumPluginLoopHook,
   NexumPluginMount,
   NexumPluginMountContext,
+  NexumPluginModelInput,
+  NexumPluginModelPort,
+  NexumPluginServices,
   NexumPluginTool,
 } from "./plugin-mount.ts"
 export { normalizeNexumPluginMount } from "./plugin-mount.ts"
+
+/** 创建只允许无工具文本生成的 Plugin 模型端口。 */
+export function createNexumPluginModelPort(options: {
+  readonly model: ModelPort
+  readonly sessionID: string
+  readonly sessions: Pick<NexumSessionService, "get">
+  readonly timeoutMs?: number
+}): NexumPluginModelPort {
+  return {
+    complete: async (input) => {
+      const session = await options.sessions.get(options.sessionID)
+      if (!session) throw new Error("Plugin 模型调用的 Session 不存在")
+      const controller = new AbortController()
+      const abort = () => controller.abort()
+      let timedOut = false
+      input.signal?.addEventListener("abort", abort, { once: true })
+      if (input.signal?.aborted) controller.abort()
+      const timeout = options.timeoutMs && options.timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true
+            controller.abort()
+          }, options.timeoutMs)
+        : undefined
+      try {
+        return await collectPluginModelResponse(options, input, session.modelSnapshot, controller, () => timedOut)
+      } finally {
+        if (timeout) clearTimeout(timeout)
+        input.signal?.removeEventListener("abort", abort)
+      }
+    },
+  }
+}
+
+/** 收集 Plugin 模型的文本响应，并拒绝工具调用结果。 */
+async function collectPluginModelResponse(
+  options: { readonly model: ModelPort; readonly sessionID: string },
+  input: NexumPluginModelInput,
+  modelSnapshot: NexumModelSnapshot | undefined,
+  controller: AbortController,
+  isTimedOut: () => boolean,
+): Promise<{ readonly text: string; readonly usage?: NexumModelUsage }> {
+  const text: string[] = []
+  let usage: NexumModelUsage | undefined
+  for await (const chunk of options.model.prompt({
+    sessionID: `plugin:${options.sessionID}`,
+    text: "",
+    messages: input.messages,
+    ...(modelSnapshot ? { modelSnapshot } : {}),
+    tools: [],
+    toolChoice: "none",
+    signal: controller.signal,
+  })) {
+    if (chunk.type === "text") text.push(chunk.content ?? "")
+    if (chunk.type === "completed") usage = chunk.usage
+  }
+  if (isTimedOut()) throw new Error("Plugin 模型调用超时")
+  return { text: text.join(""), ...(usage ? { usage } : {}) }
+}
 
 /** 当前 Session 已挂载的 Plugin 快照。 */
 export interface NexumActivePlugin {
@@ -42,7 +115,12 @@ export interface NexumActivePlugin {
 }
 
 /** Plugin 作用域诊断的稳定错误码。 */
-export type NexumPluginRuntimeDiagnosticCode = "plugin_mount_failed" | "plugin_unmount_failed" | "plugin_hook_failed"
+export type NexumPluginRuntimeDiagnosticCode =
+  | "plugin_mount_failed"
+  | "plugin_unmount_failed"
+  | "plugin_hook_failed"
+  | "plugin_loop_hook_failed"
+  | "plugin_automatic_activation_failed"
 
 /** Plugin 作用域诊断。 */
 export interface NexumPluginRuntimeDiagnostic {
@@ -79,6 +157,8 @@ export class NexumPluginRuntimeError extends Error {
 export interface NexumPluginRuntimeOptions {
   readonly registry: NexumApplicationPluginRegistry
   readonly permission?: PermissionPort
+  readonly model?: (sessionID: string) => Promise<NexumPluginModelPort>
+  readonly automaticLoopPluginIDs?: readonly string[]
 }
 
 /** Plugin 作用域运行时端口。 */
@@ -89,6 +169,8 @@ export interface NexumPluginRuntime extends NexumPluginActivationPort {
   readonly listTools: (sessionID: string) => Promise<readonly NexumPluginActiveTool["definition"][]>
   readonly executeTool: (request: ToolRequest) => Promise<ToolResult | undefined>
   readonly dispatch: (input: NexumPluginHookEventInput) => Promise<void>
+  readonly runLoopHooks: NexumLoopHookPort["run"]
+  readonly loopHooks: NexumLoopHookPort
   readonly listDiagnostics: () => Promise<readonly NexumPluginRuntimeDiagnostic[]>
   readonly close: () => Promise<void>
 }
@@ -97,7 +179,14 @@ interface ActivePlugin extends NexumActivePlugin {
   readonly mount: NexumPluginMount
   readonly tools: readonly NexumPluginActiveTool[]
   readonly hooks: readonly NexumPluginHook[]
+  readonly loopHooks: readonly NexumPluginLoopHook[]
   readonly extensionContext: Record<string, unknown>
+}
+
+/** 带所属 Plugin 身份的 Loop Hook，便于隔离故障诊断。 */
+interface ActiveLoopHook {
+  readonly pluginID: string
+  readonly hook: NexumPluginLoopHook
 }
 
 /**
@@ -112,6 +201,7 @@ interface ActivePlugin extends NexumActivePlugin {
 export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): NexumPluginRuntime {
   const scopes = new Map<string, Map<string, ActivePlugin>>()
   const diagnostics: NexumPluginRuntimeDiagnostic[] = []
+  const automaticActivations = new Map<string, Promise<void>>()
 
   return {
     activate,
@@ -124,6 +214,8 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
       .flatMap((plugin) => plugin.tools.map((tool) => tool.definition)),
     executeTool: async (request) => executePluginTool(request),
     dispatch,
+    runLoopHooks,
+    loopHooks: { run: runLoopHooks },
     listDiagnostics: async () => diagnostics.map((item) => ({ ...item })),
     close: async () => closeScopes(),
   }
@@ -133,7 +225,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
     if (current) return { pluginID: input.pluginID, status: "active", source: input.source }
     const plugin = await options.registry.get(input.pluginID)
     const available = assertPluginAvailable(plugin, input)
-    await requestPluginPermission(options.permission, input)
+    if (!isConfiguredLoopPlugin(input.pluginID)) await requestPluginPermission(options.permission, input)
     const mount = await mountPlugin(available, input)
     const sessionScope = scopes.get(input.sessionID) ?? new Map<string, ActivePlugin>()
     sessionScope.set(input.pluginID, {
@@ -143,6 +235,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
       mount,
       tools: createNexumPluginActiveTools(input.pluginID, mount.tools ?? []),
       hooks: mount.hooks ?? [],
+      loopHooks: mount.loopHooks ?? [],
       extensionContext: input.extensionContext ?? {},
     })
     scopes.set(input.sessionID, sessionScope)
@@ -153,6 +246,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
     const sessionScope = scopes.get(input.sessionID)
     const active = sessionScope?.get(input.pluginID)
     if (!sessionScope || !active) return
+    automaticActivations.delete(input.sessionID)
     sessionScope.delete(input.pluginID)
     if (sessionScope.size === 0) scopes.delete(input.sessionID)
     try {
@@ -177,6 +271,77 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
     const tools = [...(scopes.get(request.sessionID)?.values() ?? [])].flatMap((plugin) => plugin.tools)
     const tool = tools.find((item) => item.name === request.toolName)
     return tool ? tool.execute(request) : undefined
+  }
+
+  /** 自动激活配置为 Loop 入口的 Plugin，并隔离激活失败。 */
+  async function ensureAutomaticLoopPlugins(sessionID: string): Promise<void> {
+    const key = sessionID
+    const existing = automaticActivations.get(key)
+    if (existing) return existing
+    const activation = Promise.all((options.automaticLoopPluginIDs ?? []).map(async (pluginID) => {
+      try {
+        await activate({ sessionID, pluginID, source: "automatic" })
+      } catch {
+        diagnostics.push({ code: "plugin_automatic_activation_failed", pluginID, sessionID })
+      }
+    })).then(() => undefined)
+    automaticActivations.set(key, activation)
+    return activation
+  }
+
+  /** 判断 Plugin 是否由宿主显式配置为可信的 Loop 入口。 */
+  function isConfiguredLoopPlugin(pluginID: string): boolean {
+    return options.automaticLoopPluginIDs?.includes(pluginID) ?? false
+  }
+
+  /** 按优先级串行运行当前 Session 的 Loop Hook。 */
+  async function runLoopHooks(input: NexumLoopHookInput): Promise<NexumLoopHookResult | undefined> {
+    await ensureAutomaticLoopPlugins(input.sessionID)
+    const hooks = [...(await activeLoopHooks(input.sessionID, input.phase))]
+      .sort((left, right) => (left.hook.priority ?? 0) - (right.hook.priority ?? 0))
+    if (hooks.length === 0) return undefined
+    return applyLoopHooks(hooks, input)
+  }
+
+  /** 读取指定 Session 在当前阶段可运行的 Hook。 */
+  async function activeLoopHooks(sessionID: string, phase: NexumLoopHookInput["phase"]): Promise<readonly ActiveLoopHook[]> {
+    return [...(scopes.get(sessionID)?.values() ?? [])]
+      .flatMap((plugin) => plugin.loopHooks
+        .filter((hook) => hook.phases.includes(phase))
+        .map((hook) => ({ pluginID: plugin.pluginID, hook })))
+  }
+
+  /** 串行合并 Hook 返回的运行时补丁。 */
+  async function applyLoopHooks(
+    hooks: readonly ActiveLoopHook[],
+    input: NexumLoopHookInput,
+  ): Promise<NexumLoopHookResult> {
+    let currentInput = input
+    let runtimeMessages: ModelMessage[] = []
+    let modelPrompt = input.modelPrompt
+    let toolRequest = input.toolRequest
+    for (const active of hooks) {
+      try {
+        const result = await active.hook.handle(currentInput)
+        if (!result) continue
+        runtimeMessages = [...runtimeMessages, ...(result.runtimeMessages ?? [])]
+        modelPrompt = result.modelPrompt ?? modelPrompt
+        toolRequest = result.toolRequest ?? toolRequest
+        currentInput = {
+          ...currentInput,
+          ...(runtimeMessages.length > 0 ? { messages: [...(input.messages ?? []), ...runtimeMessages] } : {}),
+          ...(modelPrompt ? { modelPrompt } : {}),
+          ...(toolRequest ? { toolRequest } : {}),
+        }
+      } catch {
+        diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID })
+      }
+    }
+    return {
+      ...(runtimeMessages.length > 0 ? { runtimeMessages } : {}),
+      ...(modelPrompt ? { modelPrompt } : {}),
+      ...(toolRequest ? { toolRequest } : {}),
+    }
   }
 
   async function dispatch(input: NexumPluginHookEventInput): Promise<void> {
@@ -218,6 +383,11 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
         pluginID: input.pluginID,
         source: input.source,
         extensionContext: input.extensionContext ?? {},
+        services: {
+          model: options.model
+            ? await options.model(input.sessionID)
+            : unavailablePluginModel(),
+        },
       })
       return normalizeNexumPluginMount(mount)
     } catch (error) {
@@ -230,6 +400,15 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
         input.sessionID,
       )
     }
+  }
+}
+
+/** 返回未配置模型时的稳定失败端口，避免普通 Plugin 激活被模型配置阻断。 */
+function unavailablePluginModel(): NexumPluginModelPort {
+  return {
+    complete: async () => {
+      throw new Error("Plugin 模型服务未配置")
+    },
   }
 }
 

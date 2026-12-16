@@ -217,6 +217,7 @@ function isUnsafeAddress(address: string): boolean {
 function isUnsafeIPv4(address: string): boolean {
   const parts = address.split(".").map(Number)
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
-  const [first, second] = parts
+  const first = parts[0] ?? -1
+  const second = parts[1] ?? -1
   return first === 0 || first === 10 || first === 127 || (first === 100 && second >= 64 && second <= 127) || (first === 169 && second === 254) || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168) || first >= 224
 }

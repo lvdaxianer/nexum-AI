@@ -441,7 +441,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       }
       parentCloseReasons.delete(current.childSessionID)
     }))
-    orchestratingParents.delete(parentSessionID)
+    await refreshOrchestration(parentSessionID)
   }
 
   async function publishLifecycle(type: string, entry: NexumSubagentEntry, context: NexumExecutionContext): Promise<void> {
@@ -564,12 +564,14 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     await deliverSettlement(settled).catch(() => undefined)
     await publishResultReady(settled, context)
     if (settled.mode === "one_shot") {
-      await closeSubagent({ parentSessionID: settled.parentSessionID, childSessionID: settled.childSessionID })
+      await closeSubagent({ parentSessionID: settled.parentSessionID, childSessionID: settled.childSessionID }).catch(() => undefined)
       const closed = await options.store.get(settled.childSessionID)
+      await refreshOrchestration(settled.parentSessionID)
       resolveResultWaiters(closed?.result ?? result)
       return closed ?? settled
     }
     resolveResultWaiters(result)
+    await refreshOrchestration(settled.parentSessionID)
     return settled
   }
 
@@ -836,6 +838,33 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     })
   }
 
+  async function isOrchestrating(parentSessionID: string): Promise<boolean> {
+    if (orchestratingParents.has(parentSessionID)) return true
+    const entries = await options.store.list(parentSessionID)
+    const active = entries.some((entry) => entry.status === "starting" || entry.status === "running")
+    if (active) orchestratingParents.add(parentSessionID)
+    return active
+  }
+
+  async function waitForChildren(parentSessionID: string): Promise<void> {
+    while ((await options.store.list(parentSessionID)).some((entry) => entry.status === "starting" || entry.status === "running")) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 250))
+    }
+    orchestratingParents.delete(parentSessionID)
+  }
+
+  async function refreshOrchestration(parentSessionID: string): Promise<void> {
+    const active = (await options.store.list(parentSessionID)).some(
+      (entry) => entry.status === "starting" || entry.status === "running",
+    )
+    const parent = await options.runner.sessions.get(parentSessionID)
+    if (active || parent?.status === "running") {
+      orchestratingParents.add(parentSessionID)
+      return
+    }
+    orchestratingParents.delete(parentSessionID)
+  }
+
   function resolveResultWaiters(result: NexumSubagentResult): void {
     const waiters = resultWaiters.get(result.childSessionID)
     if (!waiters) return
@@ -850,13 +879,11 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     beginRun: (parentSessionID) => {
       parentAdmissionEpochs.set(parentSessionID, (parentAdmissionEpochs.get(parentSessionID) ?? 0) + 1)
       closedParentReasons.delete(parentSessionID)
+      orchestratingParents.delete(parentSessionID)
     },
     list: (parentSessionID) => options.store.list(parentSessionID),
-    isOrchestrating: async (parentSessionID) => {
-      if (orchestratingParents.has(parentSessionID)) return true
-      const entries = await options.store.list(parentSessionID)
-      return entries.some((entry) => entry.status === "starting" || entry.status === "running")
-    },
+    isOrchestrating,
+    waitForChildren,
     get: (childSessionID) => options.store.get(childSessionID),
     async cancel(childSessionID) {
       const entry = await options.store.get(childSessionID)

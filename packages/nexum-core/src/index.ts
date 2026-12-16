@@ -77,6 +77,13 @@ import { normalizeNexumToolRequest } from "./tools.js"
 import { NexumSkillInvocationError } from "./skill-invocation.js"
 import type { NexumSkillActivationTools, NexumSkillInvocationPort, NexumSkillReference } from "./skill-invocation.js"
 import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
+import type { NexumLoopHookInput, NexumLoopHookPort, NexumLoopHookResult } from "./loop-hook.js"
+export type {
+  NexumLoopHookInput,
+  NexumLoopHookPhase,
+  NexumLoopHookPort,
+  NexumLoopHookResult,
+} from "./loop-hook.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
@@ -907,6 +914,8 @@ export interface NexumCodingLoopOptions {
   readonly events: EventSink
   readonly messageStore: MessageStore
   readonly promptPreparer?: NexumPromptPreparer
+  /** 可选的 Loop 生命周期扩展端口；扩展结果只影响当前运行时上下文。 */
+  readonly loopHooks?: NexumLoopHookPort
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
   readonly executionStore?: NexumExecutionStore
   readonly tools?: readonly ModelToolDefinition[]
@@ -1039,6 +1048,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let runEstimatedPromptTokens = 0
     let latestContextEstimate: NexumContextTokenEstimate | undefined
     let modelMessages: ModelMessage[] = []
+    let loopRuntimeMessages: ModelMessage[] = []
     let prompt: ModelPrompt = { sessionID: input.sessionID, text: "", messages: [] }
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
@@ -1075,6 +1085,30 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         ...event,
         sequence,
       })
+    }
+    const runLoopHook = async (hookInput: NexumLoopHookInput): Promise<NexumLoopHookResult | undefined> => {
+      try {
+        return await options.loopHooks?.run(hookInput)
+      } catch {
+        await publish("loop-hook.failed", { phase: hookInput.phase })
+        return undefined
+      }
+    }
+    const applyLoopHookResult = (result: NexumLoopHookResult | undefined): void => {
+      if (!result?.runtimeMessages || result.runtimeMessages.length === 0) return
+      loopRuntimeMessages = [...loopRuntimeMessages, ...result.runtimeMessages]
+    }
+    const beforeTerminal = async (reason: NexumCodingLoopTerminalReason): Promise<void> => {
+      const result = await runLoopHook({
+        phase: "before.terminal",
+        sessionID: input.sessionID,
+        runID,
+        executionID,
+        messages: modelMessages,
+        signal: runState.controller.signal,
+      })
+      applyLoopHookResult(result)
+      await options.beforeTerminal?.({ sessionID: input.sessionID, reason })
     }
     const publishSettled = async (
       result: "completed" | "failed" | "cancelled" | "timeout",
@@ -1274,8 +1308,11 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       for (const message of skillSystemMessages) {
         if (message.role === "system" && message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
+      for (const message of loopRuntimeMessages) {
+        if (message.role === "system" && message.sourceID) temporarySourceIDs.add(message.sourceID)
+      }
       const withTemporarySystemMessages = insertSystemMessages(
-        [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...skillSystemMessages],
+        [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...skillSystemMessages, ...loopRuntimeMessages],
         history,
       )
       return restoreProjectContext(
@@ -1285,6 +1322,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         publish,
         temporarySourceIDs,
       )
+    }
+    const refreshLoopHookRuntime = async (result: NexumLoopHookResult | undefined): Promise<void> => {
+      applyLoopHookResult(result)
+      if (result?.runtimeMessages?.length) modelMessages = await injectTemporaryContext(canonicalHistory)
     }
 
       // 用户输入先进入 canonical 历史并立即落盘，避免后续临时注入污染历史。
@@ -1305,7 +1346,28 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         })
       }
       skillSystemMessages = skillPrompt.systemMessages
+      const received = await runLoopHook({
+        phase: "prompt.received",
+        sessionID: input.sessionID,
+        runID,
+        executionID,
+        text: promptText,
+        messages: canonicalHistory,
+        signal: runState.controller.signal,
+      })
+      applyLoopHookResult(received)
       modelMessages = await injectTemporaryContext(canonicalHistory)
+      const prepared = await runLoopHook({
+        phase: "prompt.prepared",
+        sessionID: input.sessionID,
+        runID,
+        executionID,
+        text: promptText,
+        messages: modelMessages,
+        signal: runState.controller.signal,
+      })
+      applyLoopHookResult(prepared)
+      if (prepared?.runtimeMessages?.length) modelMessages = await injectTemporaryContext(canonicalHistory)
       const resolveToolDefinitions = async (): Promise<void> => {
         const requestedCatalog = input.toolCatalog
         const definitions = options.toolCatalog
@@ -1354,6 +1416,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               : {}),
         })
         prompt = createStepPrompt()
+        const beforeCompaction = await runLoopHook({
+          phase: "before.compaction",
+          sessionID: input.sessionID,
+          runID,
+          executionID,
+          reason: "before-context-compaction",
+          messages: modelMessages,
+          modelPrompt: prompt,
+          signal: runState.controller.signal,
+        })
+        await refreshLoopHookRuntime(beforeCompaction)
+        if (beforeCompaction?.runtimeMessages?.length) prompt = createStepPrompt()
         const compaction = await compactMessagesIfNeeded(prompt, options, publish)
         if (compaction.compacted) {
           // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
@@ -1363,6 +1437,22 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           await resolveToolDefinitions()
           prompt = createStepPrompt()
         }
+        const beforeModel = await runLoopHook({
+          phase: "before.model",
+          sessionID: input.sessionID,
+          runID,
+          executionID,
+          text: prompt.text,
+          messages: modelMessages,
+          modelPrompt: prompt,
+          signal: runState.controller.signal,
+        })
+        applyLoopHookResult(beforeModel)
+        if (beforeModel?.runtimeMessages?.length) {
+          modelMessages = await injectTemporaryContext(canonicalHistory)
+          prompt = { ...prompt, messages: modelMessages }
+        }
+        if (beforeModel?.modelPrompt) prompt = beforeModel.modelPrompt
         let continued = false
         let assistantText = ""
         let assistantReasoning: string | undefined
@@ -1415,6 +1505,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   runPromptTokens += chunk.usage.promptTokens ?? 0
                   runCompletionTokens += chunk.usage.completionTokens ?? 0
                 }
+                const afterModel = await runLoopHook({
+                  phase: "after.model",
+                  sessionID: input.sessionID,
+                  runID,
+                  executionID,
+                  messages: modelMessages,
+                  modelPrompt: prompt,
+                  modelChunk: chunk,
+                  signal: runState.controller.signal,
+                })
+                applyLoopHookResult(afterModel)
                 if (chunk.finishReason === "length" && !finalizing && outputContinuations < maxOutputContinuations) {
                   outputContinuations += 1
                   const outputContinuationPrompt = await loadNexumPromptResource(
@@ -1430,12 +1531,23 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     messages: modelMessages,
                     ...(toolDefinitions ? { tools: toolDefinitions, toolChoice: "auto" as const } : {}),
                   }
+                  const beforeContinue = await runLoopHook({
+                    phase: "before.continue",
+                    sessionID: input.sessionID,
+                    runID,
+                    executionID,
+                    reason: "output-continuation",
+                    messages: modelMessages,
+                    modelPrompt: prompt,
+                    signal: runState.controller.signal,
+                  })
+                  await refreshLoopHookRuntime(beforeContinue)
                   continued = true
                   break
                 }
                 appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
                 await persist()
-                await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "completed" })
+                await beforeTerminal("completed")
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -1445,7 +1557,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               if (finalizing) {
                 appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
                 await persist()
-                await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "completed" })
+                await beforeTerminal("completed")
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -1476,6 +1588,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   messages: modelMessages,
                   ...(toolDefinitions ? { tools: toolDefinitions, toolChoice: "auto" as const } : {}),
                 }
+                const beforeContinue = await runLoopHook({
+                  phase: "before.continue",
+                  sessionID: input.sessionID,
+                  runID,
+                  executionID,
+                  reason: "question-result",
+                  messages: modelMessages,
+                  modelPrompt: prompt,
+                  signal: runState.controller.signal,
+                })
+                  await refreshLoopHookRuntime(beforeContinue)
                 continued = true
                 break
               }
@@ -1491,7 +1614,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               ])
               const toolResults: ToolResult[] = []
               for (const toolCall of toolCalls) {
-                const request = makeToolRequest(input.sessionID, toolCall, runState.controller.signal)
+                const originalRequest = makeToolRequest(input.sessionID, toolCall, runState.controller.signal)
+                const beforeTool = await runLoopHook({
+                  phase: "before.tool",
+                  sessionID: input.sessionID,
+                  runID,
+                  executionID,
+                  messages: modelMessages,
+                  toolRequest: originalRequest,
+                  signal: runState.controller.signal,
+                })
+                applyLoopHookResult(beforeTool)
+                const request = beforeTool?.toolRequest ?? originalRequest
                 const toolCallID = toolCall.id
                 await publish("tool.request", {
                   toolCallID,
@@ -1608,6 +1742,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 }
                 const toolResult = { ...result, toolCallID }
                 toolResults.push(toolResult)
+                const afterTool = await runLoopHook({
+                  phase: "after.tool",
+                  sessionID: input.sessionID,
+                  runID,
+                  executionID,
+                  messages: modelMessages,
+                  toolRequest: request,
+                  toolResult,
+                  signal: runState.controller.signal,
+                })
+                applyLoopHookResult(afterTool)
                 await publish("tool.result", {
                   toolCallID,
                   ok: result.ok,
@@ -1634,6 +1779,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 messages: modelMessages,
                   ...(toolDefinitions ? { tools: toolDefinitions, toolChoice: "auto" as const } : {}),
               }
+              const beforeContinue = await runLoopHook({
+                phase: "before.continue",
+                sessionID: input.sessionID,
+                runID,
+                executionID,
+                reason: "tool-results",
+                messages: modelMessages,
+                modelPrompt: prompt,
+                signal: runState.controller.signal,
+              })
+              await refreshLoopHookRuntime(beforeContinue)
               continued = true
               break
             }
@@ -1662,7 +1818,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (continued) continue
         appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
         await persist()
-        await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "completed" })
+        await beforeTerminal("completed")
         await publishTerminalEvents("session.completed", undefined, "completed")
         const completed = await options.sessions.setStatus(input.sessionID, "completed")
         await settleExecution(executionID, "completed")
@@ -1681,7 +1837,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         const failureData = contextualLifecycle
           ? { failureCode, failureFingerprint: createFailureFingerprint(failureCode, "cancelled") }
           : undefined
-        await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "cancelled" })
+        await beforeTerminal("cancelled")
         await publishTerminalEvents("session.cancelled", failureData, "cancelled")
         const cancelled =
           current?.status === "cancelled" ? current : await options.sessions.setStatus(input.sessionID, "cancelled")
@@ -1697,7 +1853,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               failureFingerprint: createFailureFingerprint(failureCode, "timeout"),
             }
           : { message: safeErrorMessage(error) }
-        await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "timeout" })
+        await beforeTerminal("timeout")
         await publishTerminalEvents("session.failed", failureData, "timeout")
         await options.sessions.setStatus(input.sessionID, "failed")
         await settleExecution(executionID, "failed", "timeout")
@@ -1720,6 +1876,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               : {}),
           }
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "failed" })
+      await beforeTerminal("failed")
       await publishTerminalEvents("session.failed", failureData, "failed")
       await options.sessions.setStatus(input.sessionID, "failed")
       await settleExecution(executionID, "failed")

@@ -1,0 +1,55 @@
+/**
+ * Coding Loop 生命周期 Hook 的协议中立端口。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-15
+ */
+
+import type {
+  ModelChunk,
+  ModelMessage,
+  ModelPrompt,
+  ToolRequest,
+  ToolResult,
+} from "./index.js"
+
+/** Coding Loop 可以暴露给扩展的安全生命周期边界。 */
+export type NexumLoopHookPhase =
+  | "prompt.received"
+  | "prompt.prepared"
+  | "before.model"
+  | "after.model"
+  | "before.tool"
+  | "after.tool"
+  | "before.compaction"
+  | "before.continue"
+  | "before.terminal"
+
+/** Loop Hook 收到的当前生命周期快照。 */
+export interface NexumLoopHookInput {
+  readonly phase: NexumLoopHookPhase
+  readonly sessionID: string
+  readonly runID?: string
+  readonly executionID?: string
+  /** 当前阶段的触发原因，例如 compaction、tool-result 或 output-continuation。 */
+  readonly reason?: string
+  readonly text?: string
+  readonly messages?: readonly ModelMessage[]
+  readonly modelPrompt?: ModelPrompt
+  readonly modelChunk?: ModelChunk
+  readonly toolRequest?: ToolRequest
+  readonly toolResult?: ToolResult
+  readonly signal?: AbortSignal
+}
+
+/** Loop Hook 可以返回的非持久化运行时补丁。 */
+export interface NexumLoopHookResult {
+  readonly runtimeMessages?: readonly ModelMessage[]
+  readonly modelPrompt?: ModelPrompt
+  readonly toolRequest?: ToolRequest
+}
+
+/** Coding Loop 使用的生命周期 Hook 端口。 */
+export interface NexumLoopHookPort {
+  readonly run: (input: NexumLoopHookInput) => Promise<NexumLoopHookResult | undefined>
+}
