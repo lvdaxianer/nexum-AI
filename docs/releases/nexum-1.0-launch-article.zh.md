@@ -1,8 +1,5 @@
 # Nexum 1.0「Hermes」：把 Agent Runtime 做成可拆的端口，而不是又一个成品
 
-> 原文发布于 GitHub：https://github.com/lvdaxianer/nexum-ai
-> 安装：`npm install nexum-ai`（运行时需要 Bun >= 1.4.4，MIT 协议）
-
 先说清楚谁不适合：想要一个装完就用的 AI 编程工具，直接选 Claude Code、OpenCode 或 Codex，Nexum 不会比它们更省事。Nexum 是给另一类场景准备的：你想把 Agent 能力嵌进自己的产品——内部助手、运维工作台、业务系统里的聊天入口——同时前端、数据库、模型端点都自己说了算。
 
 如果你正被这类问题折磨——"换个模型要改代码重新部署"、"任务跑到一半挂了 token 全白花"、"成品工具的 UI 拆不出来样式改不动"——可以往下看看我们做的这套东西。
@@ -23,13 +20,13 @@
 
 ## 差异化在哪：六个有名字的概念
 
-市场上 Agent 框架很多，卖点大多是"工具多、模型多"。我们把差异化做成了六个可以指认的运行时语义，每个都有名字、有机制、不是形容词。
+市场上 Agent 框架很多，卖点大多是"工具多、模型多"。这次我们把差异化收敛成六个概念，每个都有名字、有对应的机制。
 
 ### 1. 基于 Skill 的 Function Calling 懒加载
 
 Skill 在 frontmatter 里声明自己需要哪些工具。一个 Session 解析出自己的工具目录之前，宿主 Provider 一直保持懒加载；模型永远看不到用不到的工具。
 
-别的框架比的是"接了 75 家模型"，我们比的是"模型的 Function Calling 目录什么时候才生成"。工具进不了模型的上下文，就不占 token、不产生误调用。
+别的框架比的是"接了 75 家模型"，我们比的是"模型的 Function Calling 目录什么时候才生成"。工具进不了模型的上下文，也就不占这份 token。
 
 ### 2. 一等 Plugin 扩展包
 
@@ -45,7 +42,7 @@ Prompt 准入先于执行落盘。崩溃、断连、重新部署之后，Session
 
 ### 4. 协议级权限强制
 
-危险工具调用在协议层暂停，等一个结构化的人工决策再恢复。安全检查住在 Core 里，不靠 prompt 劝模型向善，也不靠"希望它别乱来"。
+危险工具调用在协议层暂停，等一个结构化的人工决策再恢复。安全检查住在 Core 里，不靠 prompt 劝模型向善。
 
 ![权限审批](https://raw.githubusercontent.com/lvdaxianer/nexum-ai/v1.0.0/docs/assets/readme/zh-permission.png)
 
@@ -70,7 +67,7 @@ Prompt 准入先于执行落盘。崩溃、断连、重新部署之后，Session
 
 ![Skill 注册表](https://raw.githubusercontent.com/lvdaxianer/nexum-ai/v1.0.0/docs/assets/readme/zh-skills.png)
 
-## 12 小时压测：数据比形容词诚实
+## 12 小时压测结果
 
 发布前跑了一轮 12 小时长任务稳定性验证：一个持久 Session、Goal Mode 开启、挂需求文档，40–50 个并发客户端混合长任务负载。
 
