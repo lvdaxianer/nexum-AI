@@ -891,6 +891,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     return stats
   })
+  // 连续回合的统计相同时只在首个回合头显示药丸：长任务逐步骤执行时
+  // 「N 工具 · 0 失败」不会每步重复一遍。
+  const visibleTurnStats = createMemo(() => {
+    const visible = new Map<string, { tools: number; failed: number; waiting: number }>()
+    let lastKey = ""
+    for (const item of orderedChatItems()) {
+      if (!agentTurnStarts().has(item.id)) continue
+      const stats = turnStatsByRun().get(item.runID ?? item.id)
+      if (!stats) continue
+      const key = `${stats.tools}/${stats.failed}/${stats.waiting}`
+      if (key !== lastKey) visible.set(item.id, stats)
+      lastKey = key
+    }
+    return visible
+  })
   // 时间线尾部的实时状态：最后一个仍处活动态的 Agent 条目（无则 undefined）。
   // 时间线尾部的实时状态（思考条目 kind 为 status，由 liveTailFromItems 识别）。
   const liveTailItem = createMemo(() => liveTailFromItems(orderedChatItems()))
@@ -2315,7 +2330,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   const head = streakFollowerHead()
                   return head !== undefined && !expandedStreakIDs().has(head)
                 }
-                return <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={turnStatsByRun().get(row.item().runID ?? row.item().id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} />
+                return <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} />
               }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
