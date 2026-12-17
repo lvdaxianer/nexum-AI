@@ -21,7 +21,7 @@
 
 ### Requirement: Modular subpath exports
 
-公共 `nexum-ai` 包 MUST 为已支持的模块提供稳定 subpath exports，并且每个 subpath MUST 指向编译后的 JavaScript 和对应 TypeScript 声明；可嵌入聊天 UI 还 MUST 提供 `chat-surface` 配套 CSS subpath，且不得发布完整工作台 `surfaces` subpath。
+公共 `nexum-ai` 包 MUST 为已支持的模块提供稳定 subpath exports，并且每个 subpath MUST 指向编译后的 JavaScript 和对应 TypeScript 声明；需求编排 Plugin MUST 作为 `nexum-ai/requirement-orchestration` 随主包发布；可嵌入聊天 UI 还 MUST 提供 `chat-surface` 配套 CSS subpath，且不得发布完整工作台 `surfaces` subpath。
 
 #### Scenario: Import a runtime module
 
@@ -32,6 +32,11 @@
 
 - **WHEN** 用户从 `nexum-ai/persistence/memory`、`nexum-ai/persistence/file` 或 `nexum-ai/persistence/sqlite` 导入适配器
 - **THEN** 对应实现、类型和运行时外部依赖均可从同一个 `nexum-ai` 包安装结果中解析
+
+#### Scenario: Import the requirement orchestration plugin
+
+- **WHEN** 用户从 `nexum-ai/requirement-orchestration` 导入需求编排 Plugin 的公开工厂
+- **THEN** 运行时解析到 tarball 内的编译 JavaScript，类型解析到对应的 `.d.ts`，不要求安装或访问任何 `@nexum/*` workspace 包
 
 #### Scenario: Import the embeddable surfaces module
 
