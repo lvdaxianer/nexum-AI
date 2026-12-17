@@ -12,7 +12,7 @@
 Plugin 是与独立 Skill 平级的顶层扩展包。它可以在一个包里组合 Skill、Function、Workflow、Hook 和 Loop Hook，但用户只通过顶层 `@<plugin-id>` 激活整个包；内部能力不注册为独立的 `@` 目标。Hook 遵循 `nexum.plugin-hook.v1`，用于产品自定义扩展；Loop Hook 用于宿主 Coding Loop 的受控运行时扩展；Nexum 不实现 token 统计、计费或固定业务维度。
 
 Plugin 可以由业务方通过本地 Manifest 自定义，也可以由 Nexum 作为官方内置能力发布。
-当前需求编排 Plugin 属于后者，位于 `@nexum/builtin-plugins/requirement-orchestration`，
+当前需求编排 Plugin 属于后者，通过 `nexum-ai/requirement-orchestration` 随主包发布，
 与业务方自定义 Plugin 的发现和版本管理路径不同。
 
 ## 1. 最小 CRM Plugin

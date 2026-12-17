@@ -28,6 +28,10 @@ export const publicEntries = {
   "./server": { source: "packages/nexum-server/src/index.ts", output: "server" },
   "./surface-adapter": { source: "packages/nexum-surface-adapter/src/index.ts", output: "surface-adapter" },
   "./chat-surface": { source: "packages/nexum-chat-surface/src/index.ts", output: "chat-surface" },
+  "./requirement-orchestration": {
+    source: "packages/nexum-builtin-plugins/src/requirement-orchestration/index.ts",
+    output: "requirement-orchestration",
+  },
   "./cli": { source: "packages/nexum-cli/src/main.ts", output: "cli" },
 } as const
 

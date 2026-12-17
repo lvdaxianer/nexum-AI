@@ -24,7 +24,7 @@ Nexum 官方内置 Plugin 集合。当前提供需求编排 Plugin，并通过 s
 
 ```ts
 import { createNexumPluginRegistry, createEmbeddedRuntime } from "@nexum/application"
-import { createRequirementOrchestrationPluginSource } from "@nexum/builtin-plugins/requirement-orchestration"
+import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
 
 const pluginRegistry = createNexumPluginRegistry({
   source: createRequirementOrchestrationPluginSource(),
@@ -70,10 +70,10 @@ bun run dev
 忘记显式调用 `subagent_collect`，也不会把仍在执行的委派伪装成已完成任务。子代理
 结果随后通过 Runtime settlement 回到父 Session，供下一次继续执行或汇总使用。
 
-## Subpath
+## Public subpath
 
 ```text
-@nexum/builtin-plugins/requirement-orchestration
-@nexum/builtin-plugins/requirement-orchestration/schema
-@nexum/builtin-plugins/requirement-orchestration/types
+nexum-ai/requirement-orchestration
 ```
+
+`@nexum/builtin-plugins/*` 仅是仓库内的 workspace 实现路径，不是用户需要单独安装的公共包。

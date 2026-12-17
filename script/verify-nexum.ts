@@ -173,6 +173,8 @@ async function verifyConsumer(tarball: string) {
       await import("${releasePackageName}/client")
       await import("${releasePackageName}/server")
       await import("${releasePackageName}/surface-adapter")
+      const requirementOrchestration = await import("${releasePackageName}/requirement-orchestration")
+      requirementOrchestration.createRequirementOrchestrationPluginSource()
       await import("${releasePackageName}/cli")
     `,
   )
@@ -181,7 +183,7 @@ async function verifyConsumer(tarball: string) {
 
   await Bun.write(
     join(consumer, "types.ts"),
-    `/// <reference types="bun" />\nimport { createEmbeddedRuntime } from "${releasePackageName}/application"\nimport { Nexum } from "${releasePackageName}/client"\nimport { createMemoryPersistence } from "${releasePackageName}/persistence/memory"\nimport { ChatSurface } from "${releasePackageName}/chat-surface"\nimport type { ChatSurfaceProps } from "${releasePackageName}/chat-surface"\nvoid createEmbeddedRuntime\nvoid Nexum\nvoid createMemoryPersistence\nvoid ChatSurface\nconst chatProps: ChatSurfaceProps = { sessionID: "session-1", theme: "light" }\nvoid chatProps\n`,
+    `/// <reference types="bun" />\nimport { createEmbeddedRuntime } from "${releasePackageName}/application"\nimport { Nexum } from "${releasePackageName}/client"\nimport { createMemoryPersistence } from "${releasePackageName}/persistence/memory"\nimport { ChatSurface } from "${releasePackageName}/chat-surface"\nimport type { ChatSurfaceProps } from "${releasePackageName}/chat-surface"\nimport { createRequirementOrchestrationPluginSource } from "${releasePackageName}/requirement-orchestration"\nvoid createEmbeddedRuntime\nvoid Nexum\nvoid createMemoryPersistence\nvoid ChatSurface\nvoid createRequirementOrchestrationPluginSource\nconst chatProps: ChatSurfaceProps = { sessionID: "session-1", theme: "light" }\nvoid chatProps\n`,
   )
   const typecheck = Bun.spawnSync(
     ["bunx", "--bun", "tsc", "--noEmit", "--module", "NodeNext", "--moduleResolution", "NodeNext", "--target", "ES2022", "types.ts"],
