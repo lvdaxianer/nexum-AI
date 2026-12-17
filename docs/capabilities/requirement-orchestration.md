@@ -13,7 +13,7 @@ SubAgent，也不接管 Coding Loop。它通过宿主提供的无工具模型生
 
 ```ts
 import { createNexumPluginRegistry, createEmbeddedRuntime } from "@nexum/application"
-import { createRequirementOrchestrationPluginSource } from "@nexum/builtin-plugins/requirement-orchestration"
+import { createRequirementOrchestrationPluginSource } from "nexum-ai/requirement-orchestration"
 
 const pluginRegistry = createNexumPluginRegistry({
   source: createRequirementOrchestrationPluginSource(),

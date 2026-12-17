@@ -11,7 +11,7 @@ Nexum 当前有两类 Plugin，加载方式和维护责任不同：
 | 类型 | 适用场景 | 加载方式 | 维护方 |
 | --- | --- | --- | --- |
 | 自定义 Plugin | 业务系统、企业内部工具、第三方产品能力 | `plugin.json` + 本地 Plugin 根目录扫描 | 产品或业务团队 |
-| 官方内置 Plugin | Nexum 自带的通用能力，例如需求编排 | `@nexum/builtin-plugins/*` subpath + 进程内来源 | Nexum 项目 |
+| 官方内置 Plugin | Nexum 自带的通用能力，例如需求编排 | `nexum-ai/requirement-orchestration` subpath + 进程内来源 | Nexum 项目 |
 
 当前的需求编排 Plugin 属于官方内置 Plugin。它位于
 `packages/nexum-builtin-plugins/src/requirement-orchestration`，通过
