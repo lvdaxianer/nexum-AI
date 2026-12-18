@@ -168,6 +168,121 @@ test("does not inject context for a simple requirement", async () => {
   })).resolves.toBeUndefined()
 })
 
+test("skips orchestration for short low-risk prompts", async () => {
+  let calls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: {
+      async *stream() {
+        yield { type: "completed" }
+      },
+      complete: async () => {
+        calls += 1
+        return { text: JSON.stringify(result) }
+      },
+    } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await expect(mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "那你能干啥呢",
+  })).resolves.toBeUndefined()
+  expect(calls).toBe(0)
+})
+
+test("counts Unicode code points for the short-prompt threshold", async () => {
+  let calls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: {
+      async *stream() {
+        yield { type: "completed" }
+      },
+      complete: async () => {
+        calls += 1
+        return { text: JSON.stringify(result) }
+      },
+    } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "😀😀😀😀😀😀",
+  })
+
+  expect(calls).toBe(0)
+})
+
+test("orchestrates prompts at the twelve-character boundary", async () => {
+  let calls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: {
+      async *stream() {
+        yield { type: "completed" }
+      },
+      complete: async () => {
+        calls += 1
+        return { text: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }
+      },
+    } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "123456789012",
+  })
+
+  expect(calls).toBe(1)
+})
+
+test("orchestrates short prompts with complexity or risk signals", async () => {
+  let calls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: {
+      async *stream() {
+        yield { type: "completed" }
+      },
+      complete: async () => {
+        calls += 1
+        return { text: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }
+      },
+    } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    text: "删除数据库",
+  })
+
+  expect(calls).toBe(1)
+})
+
 test("rejects invalid output so the host can isolate the hook", async () => {
   const module = await requirementOrchestrationPlugin.load()
   const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
@@ -188,7 +303,7 @@ test("rejects invalid output so the host can isolate the hook", async () => {
   await expect(mount.loopHooks[0]!.handle({
     phase: "prompt.received",
     sessionID: "session-1",
-    text: "简单任务",
+    text: "请实现一个跨模块的复杂需求",
   })).rejects.toThrow("需求编排模型返回的 JSON 无效")
 })
 
@@ -208,7 +323,7 @@ test("fails open through the host runtime when orchestration output is invalid",
   await expect(runtime.runLoopHooks({
     phase: "prompt.received",
     sessionID: "session-1",
-    text: "一个复杂需求",
+    text: "实现一个复杂跨模块需求",
   })).resolves.toEqual({})
   await expect(runtime.listDiagnostics()).resolves.toMatchObject([
     { code: "plugin_loop_hook_failed", pluginID: "requirement-orchestration", sessionID: "session-1" },

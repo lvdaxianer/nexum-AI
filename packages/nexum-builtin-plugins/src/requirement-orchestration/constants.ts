@@ -13,6 +13,26 @@ export const REQUIREMENT_ORCHESTRATION_SOURCE_ID = "runtime:plugin:requirement-o
 export const REQUIREMENT_ORCHESTRATION_PURPOSE = "requirement-orchestration"
 
 /**
+ * 需求编排短提示词快速通道的字符阈值。
+ */
+export const REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD = 12
+
+/**
+ * 会覆盖短提示词快速通道的复杂度或风险信号。
+ */
+export const REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS = [
+  "删除",
+  "迁移",
+  "部署",
+  "重构",
+  "实现",
+  "多模块",
+  "并行",
+  "权限",
+  "数据库",
+] as const
+
+/**
  * 需求编排模型的系统提示词。
  */
 export const REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT = `你是需求编排分析器，不负责执行任务，也不直接创建子代理。
