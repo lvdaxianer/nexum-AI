@@ -9,12 +9,14 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { superviseWorkbench } from "./dev-workbench"
 import { resolveCompactionThreshold } from "./compaction-config"
+import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort } from "./dev-config"
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
 import { createNexumTestWebOptions } from "./web-config"
 
 const dataDirectory = process.env.NEXUM_TEST_DATA_DIR ?? resolve(import.meta.dir, "../.nexum-test")
 const workbenchDirectory = resolve(import.meta.dir, "..")
 const skillRoot = process.env.NEXUM_TEST_SKILL_ROOT ?? homedir()
+const API_PORT = resolveTestWorkbenchApiPort(process.env.NEXUM_TEST_API_PORT)
 const UI_PORT = 11111
 const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`]
 // Workbench 允许复杂需求长时间停留在模型或工具调用中。Core 的默认值专门
@@ -57,7 +59,7 @@ const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXU
   ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
   : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
 const server = await startNexumServer({
-  port: 4097,
+  port: API_PORT,
   runtime,
   corsOrigins: UI_ORIGINS,
 })
@@ -79,7 +81,7 @@ await superviseWorkbench({
   spawn: () => {
     workbench = Bun.spawn(["bun", "run", "dev:ui", "--", "--host", "127.0.0.1", "--port", String(UI_PORT)], {
       cwd: workbenchDirectory,
-      env: process.env,
+      env: createTestWorkbenchUiEnvironment(API_PORT, process.env),
       stdin: "inherit",
       stdout: "inherit",
       stderr: "inherit",

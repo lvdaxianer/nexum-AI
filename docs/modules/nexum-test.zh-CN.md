@@ -16,7 +16,7 @@
 
 ## Workbench 接入
 
-开发入口 [`src/dev.ts`](../../packages/nexum-test/src/dev.ts) 启动 `@nexum/server`，再拉起同一包内的 Vite Workbench；Workbench 通过 `@nexum/chat-surface` 组合右侧聊天区。默认数据目录为 `packages/nexum-test/.nexum-test/`，也可用 `NEXUM_TEST_DATA_DIR` 覆盖。
+开发入口 [`src/dev.ts`](../../packages/nexum-test/src/dev.ts) 启动 `@nexum/server`，再拉起同一包内的 Vite Workbench；Workbench 通过 `@nexum/chat-surface` 组合右侧聊天区。默认 API 端口为 `4097`，也可通过 `NEXUM_TEST_API_PORT` 配置；后端与 Vite UI 会自动使用同一个端点。默认数据目录为 `packages/nexum-test/.nexum-test/`，也可用 `NEXUM_TEST_DATA_DIR` 覆盖。
 
 ```sh
 bun run --cwd packages/nexum-test dev

@@ -26,6 +26,9 @@ The workbench verifies Session creation/recovery, model and directory
 configuration, Prompt, text/tool/Permission/Question/Skill/Context events,
 terminal states, and recovery after refresh or restart.
 
+The default local API port is `4097`. Set `NEXUM_TEST_API_PORT` to use another
+port; the backend Server and Vite UI are configured with the same endpoint.
+
 ## Persistence check
 
 The persistent POC reopens the same data directory after closing Server and
