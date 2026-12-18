@@ -621,13 +621,58 @@ function LiveMarkdownView(props: { readonly content: string; readonly class?: st
     const parts = splitMarkdownBlocks(content)
     return { settled: parts.slice(0, -1).map(renderBlock), tail: parts.at(-1) ?? "" }
   }
+  const [target, setTarget] = createSignal(props.content)
+  // 上游 SSE 常按突发批次到达，直接渲染会出现一卡一卡的块状更新；这里按实际帧
+  // 间隔匀速揭示目标文本（约 40 字/秒，积压略加速封顶 240），流停顿超过 0.9s 才追平，
+  // 呈现缓慢连续的打字机效果；追平后停止调度，无空转开销。
+  const [shown, setShown] = createSignal(props.content)
   const [view, setView] = createSignal(toView(props.content))
+  let lastArrivalAt = Date.now()
+  let lastFrameAt = 0
+  let carry = 0
+  let frameID: number | undefined
+  const reveal = () => {
+    frameID = undefined
+    const full = target()
+    const current = shown()
+    if (current === full) return
+    const now = Date.now()
+    const idle = now - lastArrivalAt
+    const remaining = full.length - current.length
+    if (idle > 900 || remaining < 0) {
+      carry = 0
+      lastFrameAt = now
+      setShown(full)
+      return
+    }
+    carry += Math.min(240, 40 + remaining / 8) * Math.min(0.25, (now - lastFrameAt) / 1000)
+    lastFrameAt = now
+    const advance = Math.floor(carry)
+    if (advance < 1) {
+      frameID = globalThis.requestAnimationFrame(reveal)
+      return
+    }
+    carry -= advance
+    setShown(full.slice(0, current.length + Math.min(remaining, advance)))
+    frameID = globalThis.requestAnimationFrame(reveal)
+  }
   const batch = createFrameBatch<string>((contents) => {
     const latest = contents.at(-1)
-    if (latest !== undefined) setView(toView(latest))
+    if (latest === undefined) return
+    setTarget(latest)
+    lastArrivalAt = Date.now()
+    if (typeof globalThis.requestAnimationFrame !== "function") setShown(latest)
+    else if (frameID === undefined && latest !== shown()) {
+      lastFrameAt = Date.now()
+      frameID = globalThis.requestAnimationFrame(reveal)
+    }
   })
   createEffect(() => { batch.push(props.content) })
-  onCleanup(() => batch.clear())
+  createEffect(() => { setView(toView(shown())) })
+  onCleanup(() => {
+    batch.clear()
+    if (frameID !== undefined && typeof globalThis.cancelAnimationFrame === "function") globalThis.cancelAnimationFrame(frameID)
+  })
   return <div class={props.class}>
     <For each={view().settled}>{(html) => <div class="nexum-chat-markdown-block" innerHTML={html} />}</For>
     <div class="nexum-chat-markdown-live-tail">{view().tail}</div>
