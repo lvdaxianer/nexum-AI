@@ -50,6 +50,13 @@ NEXUM_TEST_MCP_SCENARIO=error bun run dev
 NEXUM_TEST_MCP_SCENARIO=needs-auth bun run dev
 ```
 
+如需使用其他本地 API 端口，设置 `NEXUM_TEST_API_PORT` 即可；后端和 Vite
+UI 会使用同一个端口：
+
+```bash
+NEXUM_TEST_API_PORT=4099 bun run dev
+```
+
 支持的场景是 `normal`、`slow`、`flaky`、`error` 和 `needs-auth`；未识别的值安全回退为 `normal`。测试代码可使用 `createTestMcpFixture()` 注入进程内 Connector，或使用 `startTestMcpStdio()`、`startTestMcpHttp()` 验证真实协议。HTTP fixture 只监听本机随机端口，所有真实传输都必须在测试结束时调用返回的 `close()`；stdio 客户端关闭后会回收子进程。
 
 ## 滚动条样式约定

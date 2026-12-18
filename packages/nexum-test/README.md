@@ -27,6 +27,13 @@ NEXUM_TEST_MCP_SCENARIO=error bun run dev
 NEXUM_TEST_MCP_SCENARIO=needs-auth bun run dev
 ```
 
+To run the Workbench on a different local API port, set
+`NEXUM_TEST_API_PORT`. The backend and the Vite UI use the same value:
+
+```bash
+NEXUM_TEST_API_PORT=4099 bun run dev
+```
+
 ## Related documentation
 
 - [Nexum documentation hub](../../docs/README.md)
