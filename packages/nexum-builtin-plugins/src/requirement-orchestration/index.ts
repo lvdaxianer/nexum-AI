@@ -7,7 +7,9 @@ import type {
 import { createNexumInProcessPluginSource } from "@nexum/application"
 import type { NexumLoopHookInput, NexumPluginManifest } from "@nexum/core"
 import {
+  REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS,
   REQUIREMENT_ORCHESTRATION_PURPOSE,
+  REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD,
   REQUIREMENT_ORCHESTRATION_SOURCE_ID,
   REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT,
 } from "./constants.ts"
@@ -66,7 +68,11 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
       priority: 0,
       phases: ["prompt.received" as const],
       handle: async (input) => {
-        if (input.phase !== "prompt.received" || !input.text?.trim()) return undefined
+        const text = input.text?.trim()
+        if (input.phase !== "prompt.received" || !text) return undefined
+        const isShortPrompt = Array.from(text).length < REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD
+        const hasComplexitySignal = REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS.some((signal) => text.includes(signal))
+        if (isShortPrompt && !hasComplexitySignal) return undefined
         const result = await analyzeRequirement(context, input)
         return createRuntimePatch(result)
       },
