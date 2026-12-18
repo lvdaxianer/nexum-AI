@@ -1,0 +1,12 @@
+import { chromium } from "playwright"
+const browser = await chromium.launch({ headless: true, executablePath: `${process.env.HOME}/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell` })
+const wide = await browser.newPage({ viewport: { width: 1080, height: 460 } })
+await wide.goto("file:///tmp/nexum-cover/cover-wide-en.html")
+await wide.waitForTimeout(400)
+await wide.screenshot({ path: "/Users/lvdaxianer/Downloads/cover-en-1080x460.png" })
+const square = await browser.newPage({ viewport: { width: 500, height: 500 } })
+await square.goto("file:///tmp/nexum-cover/cover-square-en.html")
+await square.waitForTimeout(400)
+await square.screenshot({ path: "/Users/lvdaxianer/Downloads/cover-en-500x500.png" })
+await browser.close()
+process.exit(0)

@@ -1,0 +1,69 @@
+server:
+  port: ${WORKOS_API_PORT:8080}
+  shutdown: graceful
+  # 压测/容量：连接数与线程池按 CPU 与数据库连接池匹配，避免 Tomcat 线程数远超数据库连接造成排队
+  tomcat:
+    threads:
+      max: ${WORKOS_TOMCAT_THREADS:200}
+      min-spare: ${WORKOS_TOMCAT_MIN_SPARE:20}
+    max-connections: ${WORKOS_TOMCAT_MAX_CONNECTIONS:4096}
+    accept-count: ${WORKOS_TOMCAT_ACCEPT_COUNT:200}
+    connection-timeout: 20s
+
+spring:
+  application:
+    name: nexum-workos-api
+  datasource:
+    url: ${WORKOS_DB_URL:jdbc:postgresql://localhost:5432/workos}
+    username: ${WORKOS_DB_USER:workos}
+    password: ${WORKOS_DB_PASSWORD:workos}
+    hikari:
+      maximum-pool-size: ${WORKOS_DB_POOL:20}
+      minimum-idle: ${WORKOS_DB_POOL_MIN:5}
+      # 获取连接超时短于网关超时，快速失败并暴露瓶颈
+      connection-timeout: ${WORKOS_DB_CONNECTION_TIMEOUT:3000}
+      max-lifetime: ${WORKOS_DB_MAX_LIFETIME:1800000}
+      keepalive-time: ${WORKOS_DB_KEEPALIVE:120000}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          # 批量写入走 JDBC 批处理，减少往返次数
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+workos:
+  auth:
+    jwt-secret: ${WORKOS_JWT_SECRET:change-me-in-production-please-use-32-bytes}
+    access-token-minutes: ${WORKOS_TOKEN_MINUTES:120}
+    max-failed-logins: ${WORKOS_MAX_FAILED_LOGINS:5}
+    lock-minutes: ${WORKOS_LOCK_MINUTES:15}
+    # 会话最近活跃时间的刷新间隔（秒），越大写库越少、活跃时间精度越低
+    session-touch-seconds: ${WORKOS_SESSION_TOUCH_SECONDS:60}
+  features:
+    allow-self-registration: ${WORKOS_ALLOW_SELF_REGISTRATION:true}
+  perf:
+    # 分页总数短 TTL 缓存（毫秒），0 表示关闭
+    count-cache-ttl-ms: ${WORKOS_COUNT_CACHE_TTL_MS:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%X{traceId:-}] %logger{36} - %msg%n"

@@ -1,0 +1,31 @@
+server:
+  port: 0
+
+spring:
+  datasource:
+    url: ${WORKOS_TEST_DB_URL:jdbc:postgresql://localhost:35432/workos_test}
+    username: ${WORKOS_TEST_DB_USER:workos}
+    password: ${WORKOS_TEST_DB_PASSWORD:workos}
+    hikari:
+      maximum-pool-size: 6
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    clean-disabled: false
+
+workos:
+  auth:
+    jwt-secret: test-secret-key-for-integration-tests-32bytes
+    access-token-minutes: 120
+    session-touch-seconds: 1
+    max-failed-logins: 5
+    lock-minutes: 15
+  features:
+    allow-self-registration: true
+
+logging:
+  level:
+    root: warn
+    com.nexum.workos: info
