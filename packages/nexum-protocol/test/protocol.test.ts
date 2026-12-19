@@ -3,7 +3,9 @@ import type {
   NexumModelCatalog,
   NexumModelRole,
   NexumPublicModelRef,
+  NexumRunModelSnapshot,
   NexumSessionModelBindings,
+  NexumSessionModelChangedEventData,
   NexumSessionModelUpdateInput,
 } from "../src/index.ts"
 import type { NexumTaskTimingSummary } from "../src/index.ts"
@@ -39,6 +41,60 @@ test("models the two selectable model roles without credentials", () => {
   expect(bindings.multimodal?.modelID).toBe("vision-model")
   expect(update).toEqual({ multimodal: null })
   expect(JSON.stringify(ref)).not.toContain("credential")
+})
+
+test("serializes dual-model session changes and frozen run snapshots safely", () => {
+  const previous: NexumSessionModelBindings = {
+    llm: {
+      modelID: "chat-model",
+      kind: "llm",
+      capabilities: ["text", "streaming"],
+      configDigest: "sha256:chat-old",
+    },
+  }
+  const current: NexumSessionModelBindings = {
+    llm: {
+      modelID: "chat-model-v2",
+      kind: "llm",
+      capabilities: ["text", "streaming"],
+      configDigest: "sha256:chat-new",
+    },
+    multimodal: {
+      modelID: "vision-model",
+      kind: "multimodal",
+      capabilities: ["text", "vision", "streaming"],
+      inputModalities: ["text", "image"],
+      outputModalities: ["text"],
+      configDigest: "sha256:vision",
+    },
+  }
+  const changed: NexumSessionModelChangedEventData = {
+    previous,
+    current,
+    changedRoles: ["llm", "multimodal"],
+    previousModelID: "chat-model",
+    modelID: "chat-model-v2",
+  }
+  const run: NexumRunModelSnapshot = current
+  const started: NexumEvent<"run.started"> = {
+    eventID: "event_started_001",
+    runID: "run_001",
+    type: "run.started",
+    sessionID: "session_001",
+    sequence: 1,
+    occurredAt: "2026-12-13T00:00:00.000Z",
+    data: { modelBindings: run },
+  }
+  const error: NexumModelSelectionErrorData = {
+    errorCode: "NEXUM_SESSION_MODEL_UPDATE_CONFLICT",
+    role: "llm",
+    modelID: "chat-model-v2",
+  }
+
+  expect(changed.current.multimodal?.modelID).toBe("vision-model")
+  expect(started.data?.modelBindings?.llm.configDigest).toBe("sha256:chat-new")
+  expect(error.errorCode).toBe("NEXUM_SESSION_MODEL_UPDATE_CONFLICT")
+  expect(JSON.stringify(changed)).not.toContain("credential")
 })
 
 test("models task timing as a safe nested lifecycle summary", () => {
@@ -79,6 +135,7 @@ import type {
   NexumMessage,
   NexumModelAttemptEventData,
   NexumModelRetryEventData,
+  NexumModelSelectionErrorData,
   NexumPermissionPolicyList,
   NexumPermissionPolicyRule,
   NexumReasoningEventData,

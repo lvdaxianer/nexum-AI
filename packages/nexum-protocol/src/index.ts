@@ -18,6 +18,8 @@ export const NEXUM_EVENT_GAP = "NEXUM_EVENT_GAP" as const
 export const NEXUM_INTERACTION_RECOVERY_REQUIRED = "NEXUM_INTERACTION_RECOVERY_REQUIRED" as const
 export const NEXUM_INTERACTION_EXPIRED = "NEXUM_INTERACTION_EXPIRED" as const
 export const NEXUM_MODEL_SNAPSHOT_UNAVAILABLE = "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE" as const
+export const NEXUM_MODEL_CONFIGURATION_INVALID = "NEXUM_MODEL_CONFIGURATION_INVALID" as const
+export const NEXUM_SESSION_MODEL_UPDATE_CONFLICT = "NEXUM_SESSION_MODEL_UPDATE_CONFLICT" as const
 export const NEXUM_SUBAGENT_NOT_FOUND = "NEXUM_SUBAGENT_NOT_FOUND" as const
 export const NEXUM_SUBAGENT_PARENT_MISMATCH = "NEXUM_SUBAGENT_PARENT_MISMATCH" as const
 export const NEXUM_SUBAGENT_BUSY = "NEXUM_SUBAGENT_BUSY" as const
@@ -41,6 +43,8 @@ export const NEXUM_ERROR_CODES = [
   NEXUM_INTERACTION_RECOVERY_REQUIRED,
   NEXUM_INTERACTION_EXPIRED,
   NEXUM_MODEL_SNAPSHOT_UNAVAILABLE,
+  NEXUM_MODEL_CONFIGURATION_INVALID,
+  NEXUM_SESSION_MODEL_UPDATE_CONFLICT,
   NEXUM_SUBAGENT_NOT_FOUND,
   NEXUM_SUBAGENT_PARENT_MISMATCH,
   NEXUM_SUBAGENT_BUSY,
@@ -185,6 +189,8 @@ export type NexumModelErrorCode =
 export type NexumModelAttemptEventData = {
   readonly attempt: number
   readonly maxRetries: number
+  readonly role?: NexumModelRole
+  readonly model?: NexumPublicModelRef
 }
 
 export type NexumModelRetryEventData = {
@@ -193,6 +199,8 @@ export type NexumModelRetryEventData = {
   readonly delayMs: number
   readonly errorCode?: NexumModelErrorCode
   readonly willRetry: true
+  readonly role?: NexumModelRole
+  readonly model?: NexumPublicModelRef
 }
 
 export type NexumTaskTimingSummary = {
@@ -205,6 +213,8 @@ export type NexumTaskTimingSummary = {
 
 export type NexumRunStartedEventData = {
   readonly task?: NexumTaskTimingSummary
+  /** 本次 Run admission 时冻结的双模型快照；旧事件可省略。 */
+  readonly modelBindings?: NexumRunModelSnapshot
 }
 
 export type NexumRunSettledEventData = {
@@ -216,6 +226,8 @@ export type NexumRunSettledEventData = {
   readonly eventCount?: number
   readonly terminalState?: string
   readonly task?: NexumTaskTimingSummary
+  /** 本次 Run 终结时使用的冻结双模型快照；旧事件可省略。 */
+  readonly modelBindings?: NexumRunModelSnapshot
 }
 
 export const NEXUM_SUBAGENT_MODES = ["continuable", "one_shot"] as const
@@ -375,6 +387,15 @@ export type NexumSessionNameUpdatedEventData = {
   readonly updatedAt: string
 }
 
+/** Session 双模型绑定变化事件；旧客户端仍可读取兼容的单模型字段。 */
+export type NexumSessionModelChangedEventData = {
+  readonly previous: NexumSessionModelBindings
+  readonly current: NexumSessionModelBindings
+  readonly changedRoles: readonly NexumModelRole[]
+  readonly previousModelID?: string
+  readonly modelID?: string
+}
+
 export type NexumRunTerminalEventData = {
   readonly failureCode?: string
   readonly failureFingerprint?: string
@@ -404,6 +425,8 @@ export type NexumRunUsageEventData = {
   readonly estimatedPromptTokens?: number
   /** Provider promptTokens 减去本地 estimatedPromptTokens 的安全数值差异。 */
   readonly promptTokenDelta?: number
+  /** 本次 Run admission 时冻结的双模型快照；旧事件可省略。 */
+  readonly modelBindings?: NexumRunModelSnapshot
 }
 
 export type NexumPluginStatus = "registered" | "activating" | "active" | "failed" | "disabled"
@@ -475,6 +498,7 @@ export type NexumPluginLifecycleEventData = {
 
 export type NexumEventDataByType = {
   "session.name.updated": NexumSessionNameUpdatedEventData
+  "session.model.changed": NexumSessionModelChangedEventData
   "skill.updated": NexumSkillRegistryUpdateEventData
   "plugin.updated": NexumPluginLifecycleEventData
   "plugin.activated": NexumPluginLifecycleEventData
@@ -526,6 +550,15 @@ export type NexumErrorPayload = {
     readonly protocolVersion: typeof NEXUM_PROTOCOL_VERSION
     readonly traceId: string
   }
+}
+
+export type NexumModelSelectionErrorData = {
+  readonly errorCode:
+    | typeof NEXUM_MODEL_CONFIGURATION_INVALID
+    | typeof NEXUM_SESSION_MODEL_UPDATE_CONFLICT
+    | typeof NEXUM_MODEL_SNAPSHOT_UNAVAILABLE
+  readonly role?: NexumModelRole
+  readonly modelID?: string
 }
 
 export type NexumCapabilities = {
@@ -597,6 +630,8 @@ export type NexumModelDefinition = {
   readonly maxOutputTokens?: number
   readonly credentialConfigured: boolean
   readonly credentialRef?: string
+  /** 同一模型可同时属于两个独立选择池。 */
+  readonly roles?: readonly NexumModelRole[]
 }
 
 export type NexumModelSnapshot = {
@@ -622,6 +657,11 @@ export type NexumModelCatalog = {
 }
 
 export type NexumSessionModelBindings = {
+  readonly llm: NexumModelSnapshot
+  readonly multimodal?: NexumModelSnapshot
+}
+
+export type NexumRunModelSnapshot = {
   readonly llm: NexumModelSnapshot
   readonly multimodal?: NexumModelSnapshot
 }
@@ -679,6 +719,7 @@ export type NexumModelDefinitionInput = {
   readonly maxOutputTokens?: number
   readonly credential?: string
   readonly credentialRef?: string
+  readonly roles?: readonly NexumModelRole[]
 }
 
 export type NexumModelRegistry = {
@@ -709,6 +750,8 @@ export type NexumProviderModel = {
   readonly contextWindow?: number
   readonly maxOutputTokens?: number
   readonly pricing?: NexumModelPricing
+  /** 同一模型可同时属于两个独立选择池。 */
+  readonly roles?: readonly NexumModelRole[]
 }
 
 export type NexumProvider = {
@@ -722,6 +765,7 @@ export type NexumProvider = {
 export type NexumProviderCatalog = {
   readonly providers: readonly NexumProvider[]
   readonly generatedAt: string
+  readonly modelPools?: NexumModelCatalog
 }
 
 export type NexumRolePrompt = {
@@ -756,6 +800,7 @@ export type NexumSessionCreateInput = {
   readonly mode?: NexumAgentMode
   readonly sessionPrompt?: string | null
   readonly modelSnapshot?: NexumModelSnapshot
+  readonly modelBindings?: NexumSessionModelBindings
   readonly extensionContext?: NexumSessionExtensionContext
   readonly sessionSkills?: readonly NexumSessionSkillSourceInput[]
 }
@@ -786,6 +831,7 @@ export type NexumSession = {
   readonly promptProfile?: NexumPromptProfile
   readonly sessionPrompt?: string
   readonly modelSnapshot?: NexumModelSnapshot
+  readonly modelBindings?: NexumSessionModelBindings
   readonly extensionContext?: NexumSessionExtensionContext
 }
 

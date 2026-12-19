@@ -35,6 +35,7 @@ test("publishes compatible model kinds and preserves existing capabilities", () 
     protocol: "chat-completions",
     modelID: "vision-model",
     kind: "multimodal",
+    roles: ["llm", "multimodal"],
     modelType: "multimodal-generation",
     inputModalities: ["text", "image"],
     outputModalities: ["text"],
@@ -43,6 +44,7 @@ test("publishes compatible model kinds and preserves existing capabilities", () 
 
   expect(llmModel.kind).toBe("llm")
   expect(multimodalModel.kind).toBe("multimodal")
+  expect(multimodalModel.roles).toEqual(["llm", "multimodal"])
   expect(multimodalModel.capabilities).toContain("vision")
 })
 
@@ -94,6 +96,8 @@ test("publishes stable multimodal protocol error codes", () => {
     "NEXUM_INTERACTION_RECOVERY_REQUIRED",
     "NEXUM_INTERACTION_EXPIRED",
     "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE",
+    "NEXUM_MODEL_CONFIGURATION_INVALID",
+    "NEXUM_SESSION_MODEL_UPDATE_CONFLICT",
     "NEXUM_SUBAGENT_NOT_FOUND",
     "NEXUM_SUBAGENT_PARENT_MISMATCH",
     "NEXUM_SUBAGENT_BUSY",

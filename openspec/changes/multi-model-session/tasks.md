@@ -3,7 +3,7 @@
 ## 1. Protocol contract
 
 - [x] 1.1 在 `packages/nexum-protocol` 定义 `NexumModelRole`、双模型目录、Session model bindings、局部更新输入和安全 public model ref；验证 Protocol contract tests 覆盖必选 LLM、可选 multimodal、同一模型双角色和无凭据字段。
-- [ ] 1.2 扩展 Session、Run lifecycle、model catalog 和错误事件类型，保持旧 `modelSnapshot`/单模型事件字段的兼容读取；验证协议类型检查和事件序列化测试通过。
+- [x] 1.2 扩展 Session、Run lifecycle、model catalog 和错误事件类型，保持旧 `modelSnapshot`/单模型事件字段的兼容读取；验证协议类型检查和事件序列化测试通过。
 
 ## 2. Core model runtime
 
