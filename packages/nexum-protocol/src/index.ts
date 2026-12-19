@@ -614,6 +614,30 @@ export type NexumModelSnapshot = {
   readonly configDigest: string
 }
 
+export type NexumModelRole = "llm" | "multimodal"
+
+export type NexumModelCatalog = {
+  readonly llm: readonly NexumModelDefinition[]
+  readonly multimodal: readonly NexumModelDefinition[]
+}
+
+export type NexumSessionModelBindings = {
+  readonly llm: NexumModelSnapshot
+  readonly multimodal?: NexumModelSnapshot
+}
+
+export type NexumSessionModelUpdateInput = {
+  readonly llm?: string
+  readonly multimodal?: string | null
+}
+
+export type NexumPublicModelRef = {
+  readonly role: NexumModelRole
+  readonly modelID: string
+  readonly kind: NexumModelKind
+  readonly configDigest: string
+}
+
 export type NexumIdempotencyOperation = "prompt" | "continue" | "fork"
 
 export type NexumIdempotencyStatus = "pending" | "accepted" | "completed" | "failed" | "cancelled" | "expired"

@@ -1,5 +1,45 @@
 import { expect, test } from "bun:test"
+import type {
+  NexumModelCatalog,
+  NexumModelRole,
+  NexumPublicModelRef,
+  NexumSessionModelBindings,
+  NexumSessionModelUpdateInput,
+} from "../src/index.ts"
 import type { NexumTaskTimingSummary } from "../src/index.ts"
+
+test("models the two selectable model roles without credentials", () => {
+  const role: NexumModelRole = "multimodal"
+  const catalog: NexumModelCatalog = { llm: [], multimodal: [] }
+  const bindings: NexumSessionModelBindings = {
+    llm: {
+      modelID: "chat-model",
+      kind: "llm",
+      capabilities: ["text", "streaming"],
+      configDigest: "sha256:chat",
+    },
+    multimodal: {
+      modelID: "vision-model",
+      kind: "multimodal",
+      capabilities: ["text", "vision", "streaming"],
+      inputModalities: ["text", "image"],
+      outputModalities: ["text"],
+      configDigest: "sha256:vision",
+    },
+  }
+  const update: NexumSessionModelUpdateInput = { multimodal: null }
+  const ref: NexumPublicModelRef = {
+    role,
+    modelID: "vision-model",
+    kind: "multimodal",
+    configDigest: "sha256:vision",
+  }
+
+  expect(catalog).toEqual({ llm: [], multimodal: [] })
+  expect(bindings.multimodal?.modelID).toBe("vision-model")
+  expect(update).toEqual({ multimodal: null })
+  expect(JSON.stringify(ref)).not.toContain("credential")
+})
 
 test("models task timing as a safe nested lifecycle summary", () => {
   const task: NexumTaskTimingSummary = {
