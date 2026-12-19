@@ -173,7 +173,7 @@ supported: create a new Session after changing the global locale.
 POST /api/nexum/session
 Content-Type: application/json
 
-{ "directory": "/workspace/demo", "name": "My Agent", "mode": "plan", "sessionPrompt": "只输出结论，并使用简洁的项目符号。", "sessionSkills": [{ "name": "review", "path": "/workspace/skills/review" }, { "name": "global-review" }] }
+{ "directory": "/workspace/demo", "name": "My Agent", "mode": "plan", "goalMode": true, "sessionPrompt": "只输出结论，并使用简洁的项目符号。", "sessionSkills": [{ "name": "review", "path": "/workspace/skills/review" }, { "name": "global-review" }] }
 ```
 
 `directory` is an absolute path on the Server host. The response contains the
@@ -181,6 +181,9 @@ stable `session.id`; use it for every later operation. `mode` is optional and
 defaults to `build`. `sessionPrompt` is optional, is scoped to this Session,
 and may contain up to 32,000 characters. It is injected after the global role
 prompt for model calls and is not written to canonical message history.
+`goalMode` is optional, must be a boolean, defaults to `false`, and is persisted
+with the new Session. It is equivalent to creating the Session and then
+enabling Goal mode before the first run.
 
 For embedded Application callers, configure `defaultAgentMode` when creating
 the Runtime. A `mode` supplied in this Protocol request overrides that Runtime
@@ -836,6 +839,7 @@ Request body:
 | `directory` | `string` | yes | Absolute working directory on the Server host |
 | `name` | `string` | no | User-facing display label |
 | `mode` | `string` | no | `plan` or `build`; defaults to `build` |
+| `goalMode` | `boolean` | no | Enable Goal mode for the new Session; defaults to `false` |
 | `sessionPrompt` | `string \| null` | no | Session-specific model guidance; `null` or a blank string leaves it unset |
 
 The response contains the newly created stable `session.id`. With File or

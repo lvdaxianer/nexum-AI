@@ -16,6 +16,7 @@ const session = await client.experimental.nexum.session.create({
   directory: "/workspace/demo",
   name: "My Agent",
   mode: "plan",
+  goalMode: true,
 })
 
 await client.experimental.nexum.session.prompt({
@@ -34,7 +35,7 @@ under `/api/nexum`.
 
 | Method | Required input | Result | Use |
 | --- | --- | --- | --- |
-| `create(input)` | `directory`; optional `name`, `mode` | `NexumSession` | Create a Session with Plan/Build mode |
+| `create(input)` | `directory`; optional `name`, `mode`, `goalMode` | `NexumSession` | Create a Session with Plan/Build mode and optional Goal mode |
 | `list()` | none | `NexumSession[]` | Load the top-level Session picker; child Sessions are omitted |
 | `fork(input)` | `sessionID`; optional `name`, `idempotencyKey` | `NexumSession` | Clone metadata and canonical history into a new Session |
 | `state(input)` | `sessionID` | `NexumSessionState` | Restore status, pending interactions, and `lastSequence` |
@@ -139,6 +140,7 @@ const created = await client.experimental.nexum.session.create({
   directory: "/workspace/demo",
   name: "Project assistant",
   mode: "plan",
+  goalMode: true,
 })
 ```
 

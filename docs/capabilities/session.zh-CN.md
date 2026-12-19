@@ -21,6 +21,7 @@ Session 元数据的公共形状如下：
 | `directory` | `string`                                              | 规范化后的绝对工作目录           |
 | `status`    | `idle \| running \| completed \| failed \| cancelled` | 当前生命周期状态                 |
 | `mode`      | `plan \| build`                                      | Agent 模式；缺省为 `build`       |
+| `goalMode`  | `boolean`                                             | 是否开启目标模式；缺省为 `false` |
 | `createdAt` | `string`                                              | ISO 时间                         |
 | `updatedAt` | `string`                                              | 最近一次元数据或状态变更时间     |
 
@@ -38,6 +39,7 @@ const session = await client.experimental.nexum.session.create({
   directory: "/workspace/demo",
   name: "demo",
   mode: "plan",
+  goalMode: true,
 })
 
 await client.experimental.nexum.session.prompt({
@@ -62,7 +64,7 @@ for await (const event of client.experimental.nexum.session.events({
 
 | 方法                     | 参数                                                   | 返回值                      | 用途                                              |
 | ------------------------ | ------------------------------------------------------ | --------------------------- | ------------------------------------------------- |
-| `create(input)`          | `directory` 必填；`name`、`mode` 可选                  | `NexumSession`              | 创建一个绑定工作目录和 Agent 模式的会话            |
+| `create(input)`          | `directory` 必填；`name`、`mode`、`goalMode` 可选       | `NexumSession`              | 创建一个绑定工作目录、Agent 模式和可选目标模式的会话 |
 | `list()`                 | 无                                                     | `NexumSession[]`            | 查询当前 Runtime 的顶级会话列表，子 Session 不重复展示 |
 | `fork(input)`            | `sessionID` 必填；`name`、`idempotencyKey` 可选       | `NexumSession`              | 复制元数据和 canonical 历史，创建新的 Session      |
 | `state(input)`           | `sessionID` 必填                                       | `NexumSessionState`         | 查询状态、待处理权限/反问和事件游标               |
@@ -104,6 +106,7 @@ canonical history，元数据也不包含 Skill 原文、可执行函数、连�
 | `directory`     | Agent 可以工作的绝对目录    | 宿主应用选择的项目目录                                     |
 | `name`          | 给用户看的会话名称          | 应用标题或项目名称，可后续修改                             |
 | `mode`          | Agent 的 Plan / Build 行为边界 | `plan` 只允许读取和写入 `.nexum/plans/`；`build` 保留完整执行能力 |
+| `goalMode`      | 是否开启目标模式            | 创建时传 `true` 直接开启；省略时为 `false`                 |
 | `text`          | 用户本次要 Agent 完成的任务 | 输入框、任务队列或业务请求                                 |
 | `before`        | 历史分页的结束位置          | 上一次 `messages()` 返回的分页游标                         |
 | `limit`         | 一次读取的历史条数          | 页面按需设置，服务端有最大值                               |
@@ -128,7 +131,7 @@ Session 创建时由 Server 固定当前模型配置快照；Runtime 默认模�
 ### Session 和 Prompt 的关系
 
 ```text
-create({ directory, name, mode })
+create({ directory, name, mode, goalMode })
           ↓
       session.id
           ↓
