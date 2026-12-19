@@ -17,6 +17,7 @@ import {
   calculateNexumExecutionElapsedMs,
   isNexumExecutionSettledStatus,
 } from "@nexum/persistence/internal/execution-store"
+import { normalizeNexumSessionRecord } from "@nexum/persistence/internal/session-store"
 
 interface PayloadRow {
   readonly payload: unknown
@@ -33,7 +34,7 @@ export function createPostgresSessionStore(database: PostgresDatabase): SessionS
   return {
     get: async (sessionID) => {
       const session = await getPayload<SessionRecord>(database, "nexum_session", "id", sessionID)
-      return session ? normalizeSession(session) : undefined
+      return session ? normalizeNexumSessionRecord(session) : undefined
     },
     list: () => listSessions(database),
     save: (session) => saveSession(database, session),
@@ -132,12 +133,12 @@ function escapeLiteral(value: string): string {
 async function listSessions(database: PostgresDatabase): Promise<readonly SessionRecord[]> {
   const rows = await database.query((sql) => sql`select payload from nexum_session order by updated_at desc, id limit ${MAX_RECORD_ROWS + 1}`)
   if (rows.length > MAX_RECORD_ROWS) throw new NexumPostgresPersistenceError("record_limit", "PostgreSQL Session record limit exceeded")
-  return (rows as unknown as PayloadRow[]).map((row) => normalizeSession(parsePayload<SessionRecord>(row.payload)))
+  return (rows as unknown as PayloadRow[]).map((row) => normalizeNexumSessionRecord(parsePayload<SessionRecord>(row.payload)))
 }
 
 /** 保存 Session，并以数据库唯一键保证重复写入幂等。 */
 async function saveSession(database: PostgresDatabase, session: SessionRecord): Promise<void> {
-  const payload = serializeJson(normalizeSession(session))
+  const payload = serializeJson(normalizeNexumSessionRecord(session))
   await database.query((sql) => sql`insert into nexum_session (id, payload, updated_at) values (${session.sessionID}, ${payload}::jsonb, ${session.updatedAt}) on conflict (id) do update set payload = excluded.payload, updated_at = excluded.updated_at`)
 }
 
@@ -242,11 +243,6 @@ async function settleExecution(
 async function upsertExecution(sql: PostgresTransaction, record: NexumExecutionRecord): Promise<void> {
   const payload = serializeJson(record)
   await sql`insert into nexum_execution (execution_id, session_id, status, attempt, payload, updated_at) values (${record.executionID}, ${record.sessionID}, ${record.status}, ${record.attempt}, ${payload}::jsonb, ${record.updatedAt}) on conflict (execution_id) do update set session_id = excluded.session_id, status = excluded.status, attempt = excluded.attempt, payload = excluded.payload, updated_at = excluded.updated_at`
-}
-
-/** 将 Session 兼容字段归一化为当前 Runtime 读取形态。 */
-function normalizeSession(session: SessionRecord): SessionRecord {
-  return session.mode === "plan" ? session : { ...session, mode: "build" }
 }
 
 /** 对 Interaction 的展示字段执行与 SQLite 相同的敏感信息脱敏。 */

@@ -104,6 +104,29 @@ test("normalizes legacy model snapshots and atomically updates dual-model bindin
   })
 })
 
+test("serializes concurrent partial model updates as complete binding versions", async () => {
+  const directory = await makeDirectory()
+  const service = createNexumSessionService()
+  const session = await service.create({ directory, modelBindings: {
+    llm: { modelID: "initial-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:initial-llm" },
+    multimodal: { modelID: "initial-vision", kind: "multimodal", capabilities: ["text", "vision"], configDigest: "sha256:initial-vision" },
+  } })
+  const [llmUpdate, multimodalUpdate] = await Promise.all([
+    service.updateModelBindings?.(session.sessionID, { llm: { modelID: "next-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:next-llm" } }),
+    service.updateModelBindings?.(session.sessionID, { multimodal: { modelID: "next-vision", kind: "multimodal", capabilities: ["text", "vision"], configDigest: "sha256:next-vision" } }),
+  ])
+
+  expect(llmUpdate?.modelBindings).toEqual({
+    llm: { modelID: "next-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:next-llm" },
+    multimodal: { modelID: "initial-vision", kind: "multimodal", capabilities: ["text", "vision"], configDigest: "sha256:initial-vision" },
+  })
+  expect(multimodalUpdate?.modelBindings).toEqual({
+    llm: { modelID: "next-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:next-llm" },
+    multimodal: { modelID: "next-vision", kind: "multimodal", capabilities: ["text", "vision"], configDigest: "sha256:next-vision" },
+  })
+  expect(JSON.stringify(await service.get(session.sessionID))).not.toContain("credential")
+})
+
 test("persists goal mode per Session and keeps it disabled by default", async () => {
   const directory = await makeDirectory()
   const service = createNexumSessionService()

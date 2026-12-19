@@ -19,8 +19,8 @@
 
 ## 4. Persistence compatibility
 
-- [ ] 4.1 更新 Memory/File/SQLite/Postgres Session 与 Execution 记录的双绑定 round-trip 和旧字段 normalizer；验证各适配器 package tests 覆盖旧 `modelSnapshot`、双绑定、清除 multimodal 和重启恢复。
-- [ ] 4.2 检查持久化读写的原子边界与并发保护，确保模型切换不会写入半套绑定；验证并发 Session update tests 保留一个完整的成功版本且无凭据泄漏。
+- [x] 4.1 更新 Memory/File/SQLite/Postgres Session 与 Execution 记录的双绑定 round-trip 和旧字段 normalizer；验证各适配器 package tests 覆盖旧 `modelSnapshot`、双绑定、清除 multimodal 和重启恢复。
+- [x] 4.2 检查持久化读写的原子边界与并发保护，确保模型切换不会写入半套绑定；验证并发 Session update tests 保留一个完整的成功版本且无凭据泄漏。
 
 ## 5. Server API and documentation
 

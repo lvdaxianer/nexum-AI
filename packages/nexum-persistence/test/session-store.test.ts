@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createFileSessionStore } from "../src/session-store.ts"
+import { createFileSessionStore, createInMemorySessionStore } from "../src/session-store.ts"
 
 const temporaryDirectories: string[] = []
 
@@ -128,4 +128,45 @@ test("does not restore a deleted session in a fresh file store", async () => {
   const reopened = createFileSessionStore({ filePath })
   expect(await reopened.get("session_delete")).toBeUndefined()
   expect(await reopened.get("session_keep")).toEqual(sessions[1])
+})
+
+test("round-trips dual model bindings and migrates the legacy LLM snapshot", async () => {
+  const llm = {
+    modelID: "llm-model",
+    kind: "llm" as const,
+    capabilities: ["text", "streaming"] as const,
+    configDigest: "sha256:llm",
+  }
+  const multimodal = {
+    modelID: "vision-model",
+    kind: "multimodal" as const,
+    inputModalities: ["text", "image"] as const,
+    capabilities: ["text", "vision", "streaming"] as const,
+    configDigest: "sha256:vision",
+  }
+  const record = {
+    sessionID: "session_models",
+    name: "models",
+    directory: "/workspace/models",
+    status: "idle" as const,
+    modelBindings: { llm, multimodal },
+    createdAt: "2026-11-21T00:00:00.000Z",
+    updatedAt: "2026-11-21T00:00:00.000Z",
+  }
+  const memory = createInMemorySessionStore()
+  await memory.save(record)
+  expect(await memory.get(record.sessionID)).toMatchObject({ modelBindings: record.modelBindings, modelSnapshot: llm })
+
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-model-store-"))
+  temporaryDirectories.push(root)
+  const filePath = join(root, "sessions.json")
+  const file = createFileSessionStore({ filePath })
+  await file.save(record)
+  const reopened = createFileSessionStore({ filePath })
+  expect(await reopened.get(record.sessionID)).toMatchObject({ modelBindings: record.modelBindings, modelSnapshot: llm })
+
+  await Bun.write(filePath, JSON.stringify({ version: 0, sessions: [{ ...record, modelBindings: undefined, modelSnapshot: llm }] }))
+  const migrated = await createFileSessionStore({ filePath }).get(record.sessionID)
+  expect(migrated).toMatchObject({ modelBindings: { llm }, modelSnapshot: llm })
+  expect(migrated?.modelBindings?.multimodal).toBeUndefined()
 })

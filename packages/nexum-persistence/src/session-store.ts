@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { basename, dirname } from "node:path"
-import { requireNexumLocale, type NexumAgentMode, type NexumPromptProfile, type NexumSessionExtensionContext, type SessionRecord, type SessionStore } from "@nexum/core"
+import { requireNexumLocale, type NexumAgentMode, type NexumModelSnapshot, type NexumPromptProfile, type NexumSessionExtensionContext, type SessionRecord, type SessionStore } from "@nexum/core"
 
 const sessionStatuses = new Set<SessionRecord["status"]>(["idle", "running", "completed", "failed", "cancelled"])
 
@@ -27,13 +27,13 @@ export function createInMemorySessionStore(): SessionStore {
   return {
     async get(sessionID: string) {
       const session = sessions.get(sessionID)
-      return session ? normalizeSessionRecord(session) : undefined
+      return session ? normalizeNexumSessionRecord(session) : undefined
     },
     async list() {
-      return sortSessions(Array.from(sessions.values(), normalizeSessionRecord))
+      return sortSessions(Array.from(sessions.values(), normalizeNexumSessionRecord))
     },
     async save(session: SessionRecord) {
-      sessions.set(session.sessionID, normalizeSessionRecord(session))
+      sessions.set(session.sessionID, normalizeNexumSessionRecord(session))
     },
     async delete(sessionID: string) {
       sessions.delete(sessionID)
@@ -54,15 +54,15 @@ export function createFileSessionStore(options: FileSessionStoreOptions) {
   return {
     async get(sessionID: string) {
       const session = (await load()).get(sessionID)
-      return session ? normalizeSessionRecord(session) : undefined
+      return session ? normalizeNexumSessionRecord(session) : undefined
     },
     async list() {
-      return sortSessions(Array.from((await load()).values(), normalizeSessionRecord))
+      return sortSessions(Array.from((await load()).values(), normalizeNexumSessionRecord))
     },
     async save(session: SessionRecord) {
       const operation = writeQueue.then(async () => {
         const next = new Map(await load())
-        next.set(session.sessionID, normalizeSessionRecord(session))
+        next.set(session.sessionID, normalizeNexumSessionRecord(session))
         await persistSessions(options.filePath, next)
         loaded = Promise.resolve(next)
       })
@@ -127,7 +127,9 @@ function migrateSession(value: unknown, fallbackTime: string): SessionRecord {
   const sessionPrompt = typeof value.sessionPrompt === "string" && value.sessionPrompt.trim() ? value.sessionPrompt : undefined
   const extensionContext = isRecord(value.extensionContext) ? value.extensionContext as NexumSessionExtensionContext : undefined
   const promptProfile = migratePromptProfile(value.promptProfile)
-  return {
+  const modelSnapshot = migrateModelSnapshot(value.modelSnapshot)
+  const modelBindings = migrateModelBindings(value.modelBindings, modelSnapshot)
+  return normalizeNexumSessionRecord({
     sessionID: value.sessionID,
     name,
     directory,
@@ -136,9 +138,10 @@ function migrateSession(value: unknown, fallbackTime: string): SessionRecord {
     ...(sessionPrompt ? { sessionPrompt } : {}),
     ...(extensionContext ? { extensionContext } : {}),
     ...(promptProfile ? { promptProfile } : {}),
+    ...(modelBindings ? { modelBindings, modelSnapshot: modelBindings.llm } : {}),
     createdAt,
     updatedAt,
-  }
+  })
 }
 
 function migratePromptProfile(value: unknown): NexumPromptProfile | undefined {
@@ -156,9 +159,69 @@ function migratePromptProfile(value: unknown): NexumPromptProfile | undefined {
   }
 }
 
-function normalizeSessionRecord(session: SessionRecord): SessionRecord {
+export function normalizeNexumSessionRecord(session: SessionRecord): SessionRecord {
   const mode = session.mode === "plan" ? "plan" : "build"
-  return session.mode === mode ? { ...session } : { ...session, mode }
+  const modelBindings = session.modelBindings ?? (session.modelSnapshot ? { llm: session.modelSnapshot } : undefined)
+  if (!modelBindings) return session.mode === mode ? { ...session } : { ...session, mode }
+  return {
+    ...session,
+    mode,
+    modelBindings: cloneModelBindings(modelBindings),
+    modelSnapshot: cloneModelSnapshot(modelBindings.llm),
+  }
+}
+
+function migrateModelBindings(value: unknown, legacySnapshot: NexumModelSnapshot | undefined): SessionRecord["modelBindings"] {
+  if (!isRecord(value)) return legacySnapshot ? { llm: legacySnapshot } : undefined
+  const llm = migrateModelSnapshot(value.llm)
+  if (!llm) return legacySnapshot ? { llm: legacySnapshot } : undefined
+  const multimodal = migrateModelSnapshot(value.multimodal)
+  return { llm, ...(multimodal ? { multimodal } : {}) }
+}
+
+function migrateModelSnapshot(value: unknown): NexumModelSnapshot | undefined {
+  if (!isRecord(value) || typeof value.modelID !== "string" || typeof value.kind !== "string" || typeof value.configDigest !== "string") return undefined
+  if (value.kind !== "llm" && value.kind !== "multimodal") return undefined
+  if (!Array.isArray(value.capabilities) || value.capabilities.some((item) => typeof item !== "string")) return undefined
+  const inputModalities = readModelValues(value.inputModalities, ["text", "image", "audio", "file"])
+  const outputModalities = readModelValues(value.outputModalities, ["text", "image", "audio", "file"])
+  const modelType = value.modelType === "text-generation" || value.modelType === "multimodal-generation" ? value.modelType : undefined
+  return {
+    modelID: value.modelID,
+    ...(typeof value.adapterID === "string" ? { adapterID: value.adapterID } : {}),
+    ...(typeof value.presetID === "string" ? { presetID: value.presetID } : {}),
+    ...(typeof value.protocol === "string" ? { protocol: value.protocol } : {}),
+    kind: value.kind,
+    ...(modelType ? { modelType } : {}),
+    ...(inputModalities ? { inputModalities } : {}),
+    ...(outputModalities ? { outputModalities } : {}),
+    capabilities: value.capabilities as NexumModelSnapshot["capabilities"],
+    ...(typeof value.contextWindow === "number" ? { contextWindow: value.contextWindow } : {}),
+    ...(typeof value.maxOutputTokens === "number" ? { maxOutputTokens: value.maxOutputTokens } : {}),
+    configDigest: value.configDigest,
+  }
+}
+
+function readModelValues<T extends string>(value: unknown, allowed: readonly T[]): readonly T[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || !allowed.includes(item as T))) return undefined
+  return value as readonly T[]
+}
+
+function cloneModelBindings(bindings: NonNullable<SessionRecord["modelBindings"]>): NonNullable<SessionRecord["modelBindings"]> {
+  return {
+    llm: cloneModelSnapshot(bindings.llm),
+    ...(bindings.multimodal ? { multimodal: cloneModelSnapshot(bindings.multimodal) } : {}),
+  }
+}
+
+function cloneModelSnapshot(snapshot: NexumModelSnapshot): NexumModelSnapshot {
+  return {
+    ...snapshot,
+    ...(snapshot.inputModalities ? { inputModalities: [...snapshot.inputModalities] } : {}),
+    ...(snapshot.outputModalities ? { outputModalities: [...snapshot.outputModalities] } : {}),
+    capabilities: [...snapshot.capabilities],
+  }
 }
 
 function sortSessions(sessions: SessionRecord[]): SessionRecord[] {

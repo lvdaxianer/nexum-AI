@@ -35,6 +35,27 @@ test("persists runtime records across database reopen", async () => {
     status: "idle" as const,
     mode: "plan" as const,
     sessionPrompt: "SQLite 提示词",
+    modelBindings: {
+      llm: {
+        modelID: "sqlite-llm",
+        kind: "llm" as const,
+        capabilities: ["text", "streaming"] as const,
+        configDigest: "sha256:sqlite-llm",
+      },
+      multimodal: {
+        modelID: "sqlite-vision",
+        kind: "multimodal" as const,
+        inputModalities: ["text", "image"] as const,
+        capabilities: ["text", "vision", "streaming"] as const,
+        configDigest: "sha256:sqlite-vision",
+      },
+    },
+    modelSnapshot: {
+      modelID: "sqlite-llm",
+      kind: "llm" as const,
+      capabilities: ["text", "streaming"] as const,
+      configDigest: "sha256:sqlite-llm",
+    },
     promptProfile: {
       version: "1" as const,
       locale: "en-US" as const,

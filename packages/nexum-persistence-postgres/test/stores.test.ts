@@ -31,6 +31,11 @@ describe("PostgreSQL core stores", () => {
       directory: "/tmp/nexum-postgres-store-test",
       status: "idle",
       mode: "build",
+      modelBindings: {
+        llm: { modelID: "postgres-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:postgres-llm" },
+        multimodal: { modelID: "postgres-vision", kind: "multimodal", capabilities: ["text", "vision"], configDigest: "sha256:postgres-vision" },
+      },
+      modelSnapshot: { modelID: "postgres-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:postgres-llm" },
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }

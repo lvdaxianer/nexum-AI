@@ -14,6 +14,10 @@ test("persists recoverable waiting state without terminal timing across file sto
     mode: "prompt",
     maxAttempts: 3,
     taskStartedAt: "2026-01-01T00:00:00.000Z",
+    modelBindings: {
+      llm: { modelID: "llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:llm" },
+      multimodal: { modelID: "vision", kind: "multimodal", capabilities: ["text", "vision"], configDigest: "sha256:vision" },
+    },
   })
   await first.settle("exec_file", "recovery_waiting", "not_continuable")
 
@@ -25,6 +29,10 @@ test("persists recoverable waiting state without terminal timing across file sto
     status: "recovery_waiting",
     errorCode: "not_continuable",
     taskStartedAt: "2026-01-01T00:00:00.000Z",
+    modelBindings: {
+      llm: { modelID: "llm" },
+      multimodal: { modelID: "vision" },
+    },
   })
   expect(await second.get("exec_file")).not.toHaveProperty("taskCompletedAt")
   expect(await second.get("exec_file")).not.toHaveProperty("taskElapsedMs")
@@ -41,7 +49,14 @@ test("persists recoverable waiting state without terminal timing across file sto
 
 test("keeps in-memory execution claims isolated and increments recovery attempts", async () => {
   const store = createInMemoryExecutionStore()
-  await store.claim({ executionID: "exec_memory", sessionID: "session_memory", mode: "prompt", maxAttempts: 3, taskStartedAt: "2026-01-01T00:00:00.000Z" })
+  await store.claim({
+    executionID: "exec_memory",
+    sessionID: "session_memory",
+    mode: "prompt",
+    maxAttempts: 3,
+    taskStartedAt: "2026-01-01T00:00:00.000Z",
+    modelBindings: { llm: { modelID: "memory-llm", kind: "llm", capabilities: ["text"], configDigest: "sha256:memory" } },
+  })
   const waiting = await store.settle("exec_memory", "recovery_waiting", "not_continuable")
   expect(waiting).toMatchObject({ status: "recovery_waiting", taskStartedAt: "2026-01-01T00:00:00.000Z" })
   expect(waiting).not.toHaveProperty("taskCompletedAt")
@@ -49,6 +64,7 @@ test("keeps in-memory execution claims isolated and increments recovery attempts
   const recovered = await store.claim({ executionID: "exec_memory", sessionID: "session_memory", mode: "recovery", maxAttempts: 3 })
 
   expect(recovered).toMatchObject({ attempt: 2, mode: "recovery", status: "running", taskStartedAt: "2026-01-01T00:00:00.000Z" })
+  expect(recovered.modelBindings?.llm.modelID).toBe("memory-llm")
   expect(recovered).not.toHaveProperty("taskCompletedAt")
   expect(recovered).not.toHaveProperty("taskElapsedMs")
   const exhausted = await store.settle("exec_memory", "recovery_exhausted", "attempt_limit")

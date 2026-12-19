@@ -24,7 +24,6 @@ import {
   type NexumIdempotencyClaimResult,
   type NexumIdempotencyRecord,
   type NexumIdempotencyStore,
-  type NexumAgentMode,
   type NexumModelConfigStore,
   type NexumPermissionPolicyEffect,
   type NexumPermissionPolicyRule,
@@ -65,28 +64,24 @@ import {
 } from "@nexum/persistence/internal/model-config"
 import type { NexumModelConfigState } from "@nexum/persistence/internal/model-config"
 import { deleteRecord, readRecord, readRecords, writeRecord } from "./records.ts"
+import { normalizeNexumSessionRecord } from "@nexum/persistence/internal/session-store"
 
 export function createSqliteSessionStore(database: Database): SessionStore {
   return {
     async get(sessionID) {
       const session = readRecord<SessionRecord>(database, "session", sessionID)
-      return session ? normalizeSessionRecord(session) : undefined
+      return session ? normalizeNexumSessionRecord(session) : undefined
     },
     async list() {
-      return readRecords<SessionRecord>(database, "session").map(normalizeSessionRecord).sort(sortSessions)
+      return readRecords<SessionRecord>(database, "session").map(normalizeNexumSessionRecord).sort(sortSessions)
     },
     async save(session) {
-      writeRecord(database, "session", session.sessionID, normalizeSessionRecord(session))
+      writeRecord(database, "session", session.sessionID, normalizeNexumSessionRecord(session))
     },
     async delete(sessionID) {
       deleteRecord(database, "session", sessionID)
     },
   }
-}
-
-function normalizeSessionRecord(session: SessionRecord): SessionRecord {
-  const mode: NexumAgentMode = session.mode === "plan" ? "plan" : "build"
-  return session.mode === mode ? { ...session } : { ...session, mode }
 }
 
 export function createSqliteExecutionStore(database: Database): NexumExecutionStore {
