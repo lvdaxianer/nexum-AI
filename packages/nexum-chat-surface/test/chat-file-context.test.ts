@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { CHAT_FILE_MAX_BYTES, CHAT_TABLE_MAX_BYTES, buildChatMessageInput, composeChatPrompt, validateChatFile } from "../src/chat-surface.tsx"
+import { CHAT_FILE_MAX_BYTES, CHAT_TABLE_MAX_BYTES, buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "../src/chat-surface.tsx"
 
 test("接受大小写不敏感的 Markdown 和纯文本文件", () => {
   expect(validateChatFile({ name: "README.MD", size: 120 })).toBeUndefined()
@@ -44,4 +44,18 @@ test("composer wires image paste into the existing attachment path without preve
   expect(source).toContain("if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return")
   expect(source).toContain("setAttachmentFile(file)")
   expect(source).toContain('setFileError(messageFrom(error, copy("attachmentReadFailed")))')
+})
+
+test("renders clickable image thumbnails in the composer and sent user bubbles with a lightbox", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+  const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
+
+  expect(imageDataUrl({ mime: "image/png", base64: "AQID" })).toBe("data:image/png;base64,AQID")
+  expect(source).toContain('class="nexum-chat-file-thumb"')
+  expect(source).toContain("attachmentImageUrl: imageDataUrl(attachmentImage)")
+  expect(source).toContain('class="nexum-chat-user-image"')
+  expect(source).toContain('class="nexum-chat-image-modal"')
+  expect(source).toContain("if (previewImage())")
+  expect(styles).toContain(".nexum-chat-user-image img")
+  expect(styles).toContain(".nexum-chat-image-dialog-img")
 })

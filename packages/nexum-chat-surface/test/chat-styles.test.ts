@@ -15,6 +15,41 @@ describe("ChatSurface execution-row presentation", () => {
     expect(chatSurfaceStyles).toMatch(/\.nexum-chat-model-popover\s*\{[^}]*position:\s*absolute;/s)
   })
 
+  test("keeps the model popover opaque, height-bounded, and dismissible", () => {
+    expect(chatSurfaceSource).toContain('class="nexum-chat-model-popover-body"')
+    expect(chatSurfaceSource).toContain("data-model-picker")
+    expect(chatSurfaceSource).toContain('target.closest("[data-model-picker]")')
+    expect(chatSurfaceSource).toContain("if (modelPickerOpen())")
+    const popoverRule = chatSurfaceStyles.match(/\.nexum-chat-model-popover\s*\{([^}]*)\}/s)?.[1] ?? ""
+    expect(popoverRule).toContain("background: var(--nexum-chat-bubble-agent-bg);")
+    expect(popoverRule).toContain("max-height: var(--nexum-chat-model-popover-max-height, min(400px, calc(100dvh - 140px)));")
+    expect(popoverRule).toContain("overflow: hidden;")
+    expect(chatSurfaceStyles).toMatch(/\.nexum-chat-model-popover-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s)
+    expect(chatSurfaceStyles).toContain(".nexum-chat-model-popover-body::-webkit-scrollbar-track")
+    expect(chatSurfaceSource).toContain('class="nexum-chat-model-trigger-chevron"')
+    expect(chatSurfaceSource).toContain('<svg viewBox="0 0 12 12"')
+    expect(chatSurfaceSource).not.toContain('aria-hidden="true">⌄</span>')
+  })
+
+  test("offers model search and filtered lists when the catalog grows", () => {
+    expect(chatSurfaceSource).toContain('class="nexum-chat-model-search-input"')
+    expect(chatSurfaceSource).toContain('placeholder={copy("searchModels")}')
+    expect(chatSurfaceSource).toContain("<For each={filteredLLMModels()}>")
+    expect(chatSurfaceSource).toContain("<For each={filteredMultimodalModels()}>")
+    expect(chatSurfaceSource).toContain('copy("noMatchingModels")')
+    expect(chatSurfaceSource).toContain('class="nexum-chat-model-scroll-fade"')
+    expect(chatSurfaceStyles).toContain(".nexum-chat-model-search-input:focus")
+    expect(chatSurfaceStyles).toContain(".nexum-chat-model-scroll-fade")
+  })
+
+  test("shows a persistent copy action below completed assistant answers", () => {
+    expect(chatSurfaceSource).toContain('class="nexum-chat-item-footer"')
+    expect(chatSurfaceSource).toContain('props.item.status !== "streaming"')
+    expect(chatSurfaceSource).toContain('"is-copied": copied()')
+    expect(chatSurfaceStyles).toContain(".nexum-chat-item-footer .nexum-chat-copy-button")
+    expect(chatSurfaceStyles).not.toContain("article.nexum-chat-item > .nexum-chat-copy-button")
+  })
+
   test("exposes host footer extras in the bottom-right status row", () => {
     expect(chatSurfaceSource).toContain("readonly footerExtras?: JSX.Element")
     expect(chatSurfaceSource).toContain("props.footerExtras")

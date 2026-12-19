@@ -103,6 +103,7 @@ export type ChatItem = {
   readonly elapsedMs?: number
   readonly skillIDs?: readonly string[]
   readonly attachmentName?: string
+  readonly attachmentImageUrl?: string
   readonly status: ChatStatus
   readonly localTime: string
   readonly eventType?: string
@@ -413,6 +414,14 @@ export function composeChatPrompt(text: string, file: ChatFileContext): string {
   ].join("\n")
 }
 
+export function imageDataUrl(image: { readonly mime: string; readonly base64: string }) {
+  return `data:${image.mime};base64,${image.base64}`
+}
+
+function imageAttachmentPreview(file: AttachmentContext) {
+  return file.kind === "image" ? { src: imageDataUrl(file), name: file.name } : undefined
+}
+
 export function buildChatMessageInput(input: { readonly text: string; readonly attachment?: AttachmentContext }) {
   const attachment = input.attachment
   if (!attachment) return { text: input.text }
@@ -542,13 +551,19 @@ function MessageCopyButton(props: { readonly text: string; readonly locale?: str
     <button
       type="button"
       class="nexum-chat-copy-button"
+      classList={{ "is-copied": copied() }}
       title={label()}
       aria-label={label()}
       aria-live="polite"
       onClick={() => void copyText()}
     >
-      <span aria-hidden="true">{copied() ? "✓" : "⧉"}</span>
-      <Show when={copied()}><small>{label()}</small></Show>
+      <Show
+        when={copied()}
+        fallback={<svg viewBox="0 0 14 14" width="13" height="13" fill="none" aria-hidden="true"><rect x="4.5" y="4.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.2" /><path d="M9.5 4.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v5A1.5 1.5 0 0 0 3 9.5h1.5" stroke="currentColor" stroke-width="1.2" /></svg>}
+      >
+        <svg viewBox="0 0 14 14" width="13" height="13" fill="none" aria-hidden="true"><path d="m2.5 7.2 3 3 6-6.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </Show>
+      <Show when={copied()} fallback={<small>{chatSurfaceText(props.locale, "copyAction")}</small>}><small>{label()}</small></Show>
     </button>
   )
 }
@@ -728,6 +743,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [selectedLLM, setSelectedLLM] = createSignal("")
   const [selectedMultimodal, setSelectedMultimodal] = createSignal<string | undefined>()
   const [modelPickerOpen, setModelPickerOpen] = createSignal(false)
+  const [modelQuery, setModelQuery] = createSignal("")
+  const [modelHasMoreBelow, setModelHasMoreBelow] = createSignal(false)
   const [modelBusy, setModelBusy] = createSignal(false)
   const [modelError, setModelError] = createSignal("")
   const [taskTiming, setTaskTiming] = createSignal<ChatTaskTiming | undefined>()
@@ -818,6 +835,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [subagentTranscriptLoading, setSubagentTranscriptLoading] = createSignal("")
   const [subagentTranscriptErrors, setSubagentTranscriptErrors] = createSignal<Record<string, string>>({})
   const [attachment, setAttachment] = createSignal<AttachmentContext | undefined>()
+  const [previewImage, setPreviewImage] = createSignal<{ readonly src: string; readonly name: string }>()
   const [attachmentFile, setAttachmentFile] = createSignal<File | undefined>()
   const [fileBusy, setFileBusy] = createSignal(false)
   const [fileError, setFileError] = createSignal("")
@@ -835,6 +853,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
   let composerTextarea: HTMLTextAreaElement | undefined
   let streamController: AbortController | undefined
   let sessionPromptTextarea: HTMLTextAreaElement | undefined
+  let modelPickerElement: HTMLDivElement | undefined
+  let modelPopoverBody: HTMLDivElement | undefined
   let lifecycle = 0
   let promptSequence = 0
   let skillLoadSequence = 0
@@ -1552,6 +1572,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   function handleSurfaceClick(event: MouseEvent) {
     const target = event.target
+    if (modelPickerOpen() && target instanceof Element && !target.closest("[data-model-picker]")) setModelPickerOpen(false)
     if (!sessionPromptOpen() || sessionPromptBusy()) return
     if (target instanceof Element && !target.closest("[data-session-prompt-editor]")) handleSessionPromptEscape()
   }
@@ -1589,11 +1610,48 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const modelLabel = (modelID: string, models: NexumModelCatalog["llm"]) => models.find((model) => model.id === modelID)?.model ?? modelID
   const selectedLLMLabel = () => modelLabel(selectedLLM(), modelPools()?.llm ?? []) || props.model || adapterModel() || copy("modelUnavailable")
   const selectedMultimodalLabel = () => selectedMultimodal() ? modelLabel(selectedMultimodal()!, modelPools()?.multimodal ?? []) : ""
+  const normalizedModelQuery = createMemo(() => modelQuery().trim().toLowerCase())
+  const showModelSearch = createMemo(() => (modelPools()?.llm.length ?? 0) + (modelPools()?.multimodal.length ?? 0) > 6)
+  const matchesModelQuery = (model: { readonly id: string; readonly model: string }) => {
+    const query = normalizedModelQuery()
+    return !query || model.id.toLowerCase().includes(query) || model.model.toLowerCase().includes(query)
+  }
+  const filteredLLMModels = createMemo(() => (modelPools()?.llm ?? []).filter(matchesModelQuery))
+  const filteredMultimodalModels = createMemo(() => (modelPools()?.multimodal ?? []).filter(matchesModelQuery))
+  const showMultimodalNone = createMemo(() => !normalizedModelQuery() || copy("multimodalNone").toLowerCase().includes(normalizedModelQuery()))
+  const noModelMatches = createMemo(() => Boolean(normalizedModelQuery()) && filteredLLMModels().length === 0 && filteredMultimodalModels().length === 0 && !showMultimodalNone())
   const effectiveMode = (): ChatAgentMode => props.mode ?? agentMode()
   const modeBusyNow = () => props.modeBusy ?? internalModeBusy()
   const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)
   const goalModeControlDisabled = () => !props.sessionID || busy() || inputLocked() || goalModeBusy() || Boolean(props.composerDisabledHint)
   const modelControlDisabled = () => !props.sessionID || busy() || inputLocked() || modelBusy() || Boolean(props.composerDisabledHint)
+
+  function toggleModelPicker() {
+    if (!modelPickerOpen() && modelPickerElement) {
+      const available = Math.floor(modelPickerElement.getBoundingClientRect().top - 20)
+      const maxHeight = Math.max(200, Math.min(400, available))
+      modelPickerElement.style.setProperty("--nexum-chat-model-popover-max-height", `${maxHeight}px`)
+      setModelQuery("")
+      requestAnimationFrame(() => {
+        if (!modelPickerOpen() || !modelPickerElement) return
+        modelPickerElement.querySelector<HTMLInputElement>(".nexum-chat-model-search-input")?.focus()
+        modelPickerElement.querySelector<HTMLElement>('.nexum-chat-model-option[aria-checked="true"]')?.scrollIntoView({ block: "nearest" })
+        updateModelScrollHint()
+      })
+    }
+    setModelPickerOpen((open) => !open)
+  }
+
+  function updateModelScrollHint() {
+    const body = modelPopoverBody
+    setModelHasMoreBelow(Boolean(body && body.scrollTop + body.clientHeight < body.scrollHeight - 4))
+  }
+
+  createEffect(() => {
+    filteredLLMModels()
+    filteredMultimodalModels()
+    if (modelPickerOpen()) requestAnimationFrame(updateModelScrollHint)
+  })
 
   async function handleModelChange(role: "llm" | "multimodal", modelID: string) {
     if (!adapter.updateSessionModels || !props.sessionID || modelControlDisabled()) return
@@ -1965,6 +2023,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const message = buildChatMessageInput({ text, attachment: attachment() })
     const attachmentName = attachment()?.name
     const previousAttachment = attachment()
+    const attachmentImage = previousAttachment?.kind === "image" ? previousAttachment : undefined
     if (!id || !text || busy() || fileBusy() || historyLoading() || inputLocked() || props.composerDisabledHint) return
     setBusy(true)
     setFollowTail(true)
@@ -1972,7 +2031,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const sentAt = Date.now()
     setChatItems((current) => [
       ...current,
-      { ...userChatItem(message.text, `user:${Date.now()}:${promptSequence++}`, formatLocalTime(), selectedSkills, attachmentName), at: sentAt },
+      { ...userChatItem(message.text, `user:${Date.now()}:${promptSequence++}`, formatLocalTime(), selectedSkills, attachmentName, attachmentImage), at: sentAt },
       { ...thinkingChatItem(thinkingID, locale()), at: sentAt },
     ])
     setStatus("running")
@@ -2284,8 +2343,16 @@ export function ChatSurface(props: ChatSurfaceProps) {
       onClick={handleSurfaceClick}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
+        if (previewImage()) {
+          setPreviewImage(undefined)
+          return
+        }
         if (subagentLiveTarget()) {
           closeSubagentTranscript()
+          return
+        }
+        if (modelPickerOpen()) {
+          setModelPickerOpen(false)
           return
         }
         handleSessionPromptEscape()
@@ -2426,7 +2493,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   const head = streakFollowerHead()
                   return head !== undefined && !expandedStreakIDs().has(head)
                 }
-                return <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} />
+                return <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
               }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
@@ -2478,8 +2545,15 @@ export function ChatSurface(props: ChatSurfaceProps) {
                 </Show>
                 <Show when={!fileBusy() && attachment()}>
                   {(file) => (
-                    <span class="nexum-chat-file-chip">
-                      <span class="nexum-chat-file-icon" aria-hidden="true">{file().kind === "image" ? "🖼️" : "📄"}</span>
+                    <span class="nexum-chat-file-chip" classList={{ "has-image": file().kind === "image" }}>
+                      <Show when={imageAttachmentPreview(file())}>
+                        {(preview) => (
+                          <button type="button" class="nexum-chat-file-open" aria-label={`${copy("previewImage")}: ${preview().name}`} title={copy("previewImage")} onClick={() => setPreviewImage(preview())}>
+                            <img class="nexum-chat-file-thumb" src={preview().src} alt={preview().name} />
+                          </button>
+                        )}
+                      </Show>
+                      <Show when={file().kind !== "image"}><span class="nexum-chat-file-icon" aria-hidden="true">📄</span></Show>
                       <span class="nexum-chat-file-name" title={file().name}>{file().name}</span>
                       <button type="button" class="nexum-chat-file-remove" aria-label={copy("removeAttachment")} title={copy("removeAttachment")} onClick={clearFileContext} disabled={busy() || inputLocked()}>✕</button>
                     </span>
@@ -2499,27 +2573,30 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   {props.model ?? adapterModel()}
                 </span>
               </Show>}>
-                <div class="nexum-chat-model-picker">
+                <div class="nexum-chat-model-picker" data-model-picker ref={(element) => (modelPickerElement = element)}>
                   <button
                     type="button"
                     class="nexum-chat-model-trigger"
                     classList={{ "is-open": modelPickerOpen() }}
                     aria-haspopup="dialog"
                     aria-expanded={modelPickerOpen()}
+                    aria-controls="nexum-chat-model-popover"
                     aria-label={copy("modelPickerTitle")}
                     title={copy("modelPickerTitle")}
                     disabled={modelControlDisabled()}
-                    onClick={() => setModelPickerOpen((open) => !open)}
+                    onClick={toggleModelPicker}
                   >
                     <span class="nexum-chat-model-trigger-icon" aria-hidden="true">◈</span>
                     <span class="nexum-chat-model-trigger-label">{selectedLLMLabel()}</span>
-                    <span class="nexum-chat-model-trigger-chevron" aria-hidden="true">⌄</span>
+                    <span class="nexum-chat-model-trigger-chevron" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none"><path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </span>
                   </button>
                   <Show when={selectedMultimodal()}>
                     {(model) => <span class="nexum-chat-model-vision" title={`${copy("imageParser")}: ${selectedMultimodalLabel() || model()}`} aria-label={`${copy("imageParser")}: ${selectedMultimodalLabel() || model()}`}><span aria-hidden="true">✦</span>{selectedMultimodalLabel() || model()}</span>}
                   </Show>
                   <Show when={modelPickerOpen()}>
-                    <div class="nexum-chat-model-popover" role="dialog" aria-label={copy("modelPickerTitle")}>
+                    <div id="nexum-chat-model-popover" class="nexum-chat-model-popover" role="dialog" aria-label={copy("modelPickerTitle")}>
                       <div class="nexum-chat-model-popover-head">
                         <div>
                           <strong>{copy("modelPickerTitle")}</strong>
@@ -2527,34 +2604,56 @@ export function ChatSurface(props: ChatSurfaceProps) {
                         </div>
                         <button type="button" class="nexum-chat-model-popover-close" aria-label={copy("closeModelPicker")} onClick={() => setModelPickerOpen(false)}>✕</button>
                       </div>
-                      <div class="nexum-chat-model-section">
-                        <div class="nexum-chat-model-section-label"><span>{copy("taskModel")}</span><small>{copy("requiredModel")}</small></div>
-                        <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("taskModel")}>
-                          <For each={modelPools()?.llm ?? []}>{(model) => (
-                            <button type="button" role="radio" aria-checked={selectedLLM() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedLLM() === model.id }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("llm", model.id)}>
-                              <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
-                              <Show when={selectedLLM() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
-                            </button>
-                          )}</For>
-                        </div>
-                      </div>
-                      <Show when={(modelPools()?.multimodal.length ?? 0) > 0}>
-                        <div class="nexum-chat-model-section">
-                          <div class="nexum-chat-model-section-label"><span>{copy("imageParser")}</span><small>{copy("optionalModel")}</small></div>
-                          <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("imageParser")}>
-                            <button type="button" role="radio" aria-checked={!selectedMultimodal()} class="nexum-chat-model-option" classList={{ "is-active": !selectedMultimodal() }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", "")}>
-                              <span class="nexum-chat-model-option-copy"><strong>{copy("multimodalNone")}</strong><small>{copy("noImageParser")}</small></span>
-                              <Show when={!selectedMultimodal()}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
-                            </button>
-                            <For each={modelPools()?.multimodal ?? []}>{(model) => (
-                              <button type="button" role="radio" aria-checked={selectedMultimodal() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedMultimodal() === model.id }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", model.id)}>
-                                <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
-                                <Show when={selectedMultimodal() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
-                              </button>
-                            )}</For>
-                          </div>
+                      <Show when={showModelSearch()}>
+                        <div class="nexum-chat-model-search">
+                          <input
+                            type="search"
+                            class="nexum-chat-model-search-input"
+                            value={modelQuery()}
+                            placeholder={copy("searchModels")}
+                            aria-label={copy("searchModels")}
+                            onInput={(event) => setModelQuery(event.currentTarget.value)}
+                          />
                         </div>
                       </Show>
+                      <div class="nexum-chat-model-popover-body-wrap">
+                        <div class="nexum-chat-model-popover-body" ref={(element) => (modelPopoverBody = element)} onScroll={updateModelScrollHint}>
+                          <Show when={filteredLLMModels().length > 0}>
+                            <div class="nexum-chat-model-section">
+                              <div class="nexum-chat-model-section-label"><span>{copy("taskModel")}</span><small>{copy("requiredModel")}</small></div>
+                              <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("taskModel")}>
+                                <For each={filteredLLMModels()}>{(model) => (
+                                  <button type="button" role="radio" aria-checked={selectedLLM() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedLLM() === model.id }} title={`${model.model} · ${model.id} · ${model.modelType}`} disabled={modelControlDisabled()} onClick={() => void handleModelChange("llm", model.id)}>
+                                    <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
+                                    <Show when={selectedLLM() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
+                                  </button>
+                                )}</For>
+                              </div>
+                            </div>
+                          </Show>
+                          <Show when={(modelPools()?.multimodal.length ?? 0) > 0 && (filteredMultimodalModels().length > 0 || showMultimodalNone())}>
+                            <div class="nexum-chat-model-section">
+                              <div class="nexum-chat-model-section-label"><span>{copy("imageParser")}</span><small>{copy("optionalModel")}</small></div>
+                              <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("imageParser")}>
+                                <Show when={showMultimodalNone()}>
+                                  <button type="button" role="radio" aria-checked={!selectedMultimodal()} class="nexum-chat-model-option" classList={{ "is-active": !selectedMultimodal() }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", "")}>
+                                    <span class="nexum-chat-model-option-copy"><strong>{copy("multimodalNone")}</strong><small>{copy("noImageParser")}</small></span>
+                                    <Show when={!selectedMultimodal()}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
+                                  </button>
+                                </Show>
+                                <For each={filteredMultimodalModels()}>{(model) => (
+                                  <button type="button" role="radio" aria-checked={selectedMultimodal() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedMultimodal() === model.id }} title={`${model.model} · ${model.id} · ${model.modelType}`} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", model.id)}>
+                                    <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
+                                    <Show when={selectedMultimodal() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
+                                  </button>
+                                )}</For>
+                              </div>
+                            </div>
+                          </Show>
+                          <Show when={noModelMatches()}><div class="nexum-chat-model-empty">{copy("noMatchingModels")}</div></Show>
+                        </div>
+                        <Show when={modelHasMoreBelow()}><div class="nexum-chat-model-scroll-fade" aria-hidden="true" /></Show>
+                      </div>
                       <Show when={modelBusy()}><div class="nexum-chat-model-status" aria-live="polite">{copy("modelSwitching")}</div></Show>
                       <Show when={modelError()}><div class="nexum-chat-model-error" role="alert">{modelError()}</div></Show>
                     </div>
@@ -2724,6 +2823,19 @@ export function ChatSurface(props: ChatSurfaceProps) {
         onClose={closeSubagentTranscript}
         onPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)}
       />
+      <Show when={previewImage()}>
+        {(image) => (
+          <div class="nexum-chat-image-modal" role="presentation" onClick={() => setPreviewImage(undefined)}>
+            <section class="nexum-chat-image-dialog" role="dialog" aria-modal="true" aria-label={image().name} onClick={(event) => event.stopPropagation()}>
+              <header class="nexum-chat-image-dialog-head">
+                <span title={image().name}>{image().name}</span>
+                <button type="button" class="nexum-chat-subagent-transcript-close" aria-label={copy("close")} onClick={() => setPreviewImage(undefined)}>✕</button>
+              </header>
+              <img class="nexum-chat-image-dialog-img" src={image().src} alt={image().name} />
+            </section>
+          </div>
+        )}
+      </Show>
       </div>
     </section>
   )
@@ -2938,13 +3050,21 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
   </Show>
 }
 
-function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
   return <Switch>
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
         <div class="nexum-chat-user-bubble">
           <MarkdownView content={props.item.content ?? ""} />
-          <Show when={props.item.attachmentName}>
+          <Show when={props.item.attachmentImageUrl}>
+            {(src) => (
+              <button type="button" class="nexum-chat-user-image" aria-label={`${chatSurfaceText(props.locale, "previewImage")}: ${props.item.attachmentName ?? ""}`} title={props.item.attachmentName} onClick={() => props.onPreviewImage?.({ src: src(), name: props.item.attachmentName ?? "" })}>
+                <img src={src()} alt={props.item.attachmentName ?? ""} loading="lazy" />
+                <span>{props.item.attachmentName}</span>
+              </button>
+            )}
+          </Show>
+          <Show when={!props.item.attachmentImageUrl && props.item.attachmentName}>
             <div class="nexum-chat-user-attachment" aria-label={chatSurfaceText(props.locale, "attachedFile", { name: props.item.attachmentName ?? "" })}>
               <span aria-hidden="true">📄</span> {chatSurfaceText(props.locale, "attachedFileLabel", { name: props.item.attachmentName ?? "" })}
             </div>
@@ -2963,9 +3083,6 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
         classList={{ "is-new": props.isNew, "is-turn-start": props.turnStart !== false }}
         style={props.item.kind === "subagent" && (props.item.subagentDepth ?? 1) > 1 ? { "margin-left": `${((props.item.subagentDepth ?? 1) - 1) * 18}px` } : undefined}
       >
-        <Show when={props.item.kind === "assistant" && (props.item.content ?? "").trim().length > 0}>
-          <MessageCopyButton text={props.item.content ?? ""} locale={props.locale} />
-        </Show>
         <Show when={props.turnStart !== false && !props.transcript && (props.turnStats?.tools ?? 0) > 0}>
           <div class="nexum-chat-turn-head">
             <span class="nexum-chat-turn-rule" aria-hidden="true" />
@@ -2982,6 +3099,11 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
             <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} reasoningStreakCount={props.reasoningStreakCount} reasoningHidden={props.reasoningHidden} onToggleStreak={props.onToggleStreak} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
           </div>
         </div>
+        <Show when={props.item.kind === "assistant" && (props.item.content ?? "").trim().length > 0 && props.item.status !== "streaming" && props.item.status !== "running"}>
+          <div class="nexum-chat-item-footer">
+            <MessageCopyButton text={props.item.content ?? ""} locale={props.locale} />
+          </div>
+        </Show>
       </article>
     </Match>
     <Match when={props.item.kind === "status"}>
@@ -3815,7 +3937,7 @@ export function orderChatItems(items: readonly ChatItem[]): ChatItem[] {
   return [...items].sort((a, b) => (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER))
 }
 
-function userChatItem(content: string, id: string, localTime: string, skills: readonly NexumSkillReference[] = [], attachmentName?: string): ChatItem {
+function userChatItem(content: string, id: string, localTime: string, skills: readonly NexumSkillReference[] = [], attachmentName?: string, attachmentImage?: { readonly name: string; readonly mime: string; readonly base64: string }): ChatItem {
   const display = parseChatPrompt(content)
   return {
     id,
@@ -3824,6 +3946,7 @@ function userChatItem(content: string, id: string, localTime: string, skills: re
     content: display.text,
     sourceContent: content,
     ...((display.fileName ?? attachmentName) ? { attachmentName: display.fileName ?? attachmentName } : {}),
+    ...(attachmentImage ? { attachmentImageUrl: imageDataUrl(attachmentImage) } : {}),
     skillIDs: skills.map((skill) => skill.id),
     status: "completed",
     localTime,
