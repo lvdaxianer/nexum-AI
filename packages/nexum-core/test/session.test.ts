@@ -7,6 +7,10 @@ import { createLocalDirectoryValidator } from "../../nexum-integrations/src/inde
 import { createInMemoryExecutionStore } from "../../nexum-persistence/src/execution-store.ts"
 import { createInMemorySessionStore } from "../../nexum-persistence/src/session-store.ts"
 import { createNexumLocaleStore, createNexumPromptProfile } from "../src/language.ts"
+import type {
+  NexumModelSnapshot,
+  SessionRecord,
+} from "../src/index.ts"
 
 const temporaryDirectories: string[] = []
 
@@ -56,6 +60,48 @@ test("copies model snapshot modality arrays at the Session boundary", async () =
   inputModalities.push("audio")
   expect(session.modelSnapshot?.inputModalities).toEqual(["text", "image"])
   expect(session.modelSnapshot?.outputModalities).toEqual(["text"])
+})
+
+test("normalizes legacy model snapshots and atomically updates dual-model bindings", async () => {
+  const directory = await makeDirectory()
+  const service = createNexumSessionService()
+  const llm: NexumModelSnapshot = {
+    modelID: "chat-model",
+    kind: "llm",
+    capabilities: ["text", "streaming"],
+    configDigest: "sha256:chat",
+  }
+  const multimodal: NexumModelSnapshot = {
+    modelID: "vision-model",
+    kind: "multimodal",
+    capabilities: ["text", "vision", "streaming"],
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    configDigest: "sha256:vision",
+  }
+  const session = await service.create({ directory, modelBindings: { llm, multimodal } })
+
+  const cleared = await service.updateModelBindings?.(session.sessionID, { multimodal: null })
+  expect(cleared?.modelBindings).toEqual({ llm })
+  expect(cleared?.modelSnapshot).toEqual(llm)
+
+  await service.setStatus(session.sessionID, "running")
+  await expect(service.updateModelBindings?.(session.sessionID, { llm: multimodal })).rejects.toMatchObject({ code: "session_busy" })
+  expect(await service.get(session.sessionID)).toMatchObject({ modelBindings: { llm }, status: "running" })
+
+  const legacy: SessionRecord = {
+    ...session,
+    sessionID: "legacy-model-session",
+    modelBindings: undefined,
+    modelSnapshot: llm,
+  }
+  const legacyStore = createInMemorySessionStore()
+  await legacyStore.save(legacy)
+  const legacyService = createNexumSessionService({ store: legacyStore })
+  expect(await legacyService.get(legacy.sessionID)).toMatchObject({
+    modelSnapshot: llm,
+    modelBindings: { llm },
+  })
 })
 
 test("persists goal mode per Session and keeps it disabled by default", async () => {

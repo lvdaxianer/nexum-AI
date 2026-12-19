@@ -378,9 +378,23 @@ export interface SessionRecord {
   readonly sessionPrompt?: string
   /** 创建时捕获的模型配置快照，不包含凭据。 */
   readonly modelSnapshot?: NexumModelSnapshot
+  /** 当前 Session 选择的双模型绑定；旧记录可能只有 modelSnapshot。 */
+  readonly modelBindings?: NexumSessionModelBindings
   readonly extensionContext?: NexumSessionExtensionContext
   readonly createdAt: string
   readonly updatedAt: string
+}
+
+/** Session 持久化的必选 LLM 与可选多模态模型绑定。 */
+export interface NexumSessionModelBindings {
+  readonly llm: NexumModelSnapshot
+  readonly multimodal?: NexumModelSnapshot
+}
+
+/** Session 模型绑定的局部更新输入；multimodal 为 null 时清除辅助模型。 */
+export interface NexumSessionModelUpdateInput {
+  readonly llm?: NexumModelSnapshot
+  readonly multimodal?: NexumModelSnapshot | null
 }
 
 /** Session 存储端口。 */
@@ -475,6 +489,7 @@ export interface NexumSessionCreateInput {
   readonly promptProfile?: NexumPromptProfile
   readonly sessionPrompt?: string | null
   readonly modelSnapshot?: NexumModelSnapshot
+  readonly modelBindings?: NexumSessionModelBindings
   readonly extensionContext?: NexumSessionExtensionContext
   readonly sessionSkills?: readonly NexumSessionSkillSourceInput[]
 }
@@ -497,6 +512,7 @@ export interface NexumSessionService {
   readonly get: (sessionID: string) => Promise<SessionRecord | undefined>
   readonly update: (sessionID: string, input: NexumSessionUpdateInput) => Promise<SessionRecord>
   readonly updateGeneratedName?: (sessionID: string, name: string) => Promise<SessionRecord | undefined>
+  readonly updateModelBindings?: (sessionID: string, input: NexumSessionModelUpdateInput) => Promise<SessionRecord>
   readonly setModelSnapshot?: (sessionID: string, modelSnapshot: NexumModelSnapshot) => Promise<SessionRecord>
   readonly setMode: (sessionID: string, mode: NexumAgentMode) => Promise<SessionRecord>
   readonly setGoalMode: (sessionID: string, enabled: boolean) => Promise<SessionRecord>
@@ -594,6 +610,28 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
     return current
   }
 
+  const updateModelBindings = (sessionID: string, input: NexumSessionModelUpdateInput): Promise<SessionRecord> => enqueueSessionOperation(sessionID, async () => {
+    const current = await store.get(sessionID)
+    if (!current) throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
+    if (current.status === "running") throw new NexumSessionError("session_busy", "Session 当前正在运行，不能切换模型", sessionID)
+    const normalized = normalizeSessionModelBindings(current)
+    const llm = input.llm ?? normalized.modelBindings?.llm
+    if (!llm) throw new NexumSessionError("invalid_update", "Session 必须选择 LLM 模型", sessionID)
+    const multimodal = "multimodal" in input ? input.multimodal ?? undefined : normalized.modelBindings?.multimodal
+    const modelBindings = {
+      llm: cloneNexumModelSnapshot(llm),
+      ...(multimodal ? { multimodal: cloneNexumModelSnapshot(multimodal) } : {}),
+    }
+    const next = {
+      ...current,
+      modelBindings,
+      modelSnapshot: cloneNexumModelSnapshot(modelBindings.llm),
+      updatedAt: nextSessionTimestamp(current.updatedAt),
+    }
+    await store.save(next)
+    return next
+  })
+
   return {
     async create(input) {
       const trimmedDirectory = input.directory.trim()
@@ -607,6 +645,11 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
       const profile = input.promptProfile
         ?? (options.localeStore ? createNexumPromptProfile(await options.localeStore.get()) : defaultPromptProfile)
       const promptProfile: NexumPromptProfile = { ...profile }
+      const modelBindings = input.modelBindings
+        ? cloneNexumSessionModelBindings(input.modelBindings)
+        : input.modelSnapshot
+          ? { llm: cloneNexumModelSnapshot(input.modelSnapshot) }
+          : undefined
       const timestamp = new Date().toISOString()
       const session: SessionRecord = {
         sessionID: input.sessionID ?? crypto.randomUUID(),
@@ -618,14 +661,10 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
         goalMode: input.goalMode === true,
         promptProfile,
         ...(sessionPrompt ? { sessionPrompt } : {}),
-        ...(input.modelSnapshot
+        ...(modelBindings
           ? {
-              modelSnapshot: {
-                ...input.modelSnapshot,
-                capabilities: [...input.modelSnapshot.capabilities],
-                ...(input.modelSnapshot.inputModalities ? { inputModalities: [...input.modelSnapshot.inputModalities] } : {}),
-                ...(input.modelSnapshot.outputModalities ? { outputModalities: [...input.modelSnapshot.outputModalities] } : {}),
-              },
+              modelBindings,
+              modelSnapshot: cloneNexumModelSnapshot(modelBindings.llm),
             }
           : {}),
         ...(input.extensionContext ? { extensionContext: input.extensionContext } : {}),
@@ -682,24 +721,9 @@ export function createNexumSessionService(options: NexumSessionServiceOptions): 
         return next
       })
     },
+    updateModelBindings,
     setModelSnapshot(sessionID, modelSnapshot) {
-      return enqueueSessionOperation(sessionID, async () => {
-        const current = await store.get(sessionID)
-        if (!current) throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
-        if (current.status === "running") throw new NexumSessionError("session_busy", "Session 当前正在运行，不能切换模型", sessionID)
-        const next = {
-          ...current,
-          modelSnapshot: {
-            ...modelSnapshot,
-            capabilities: [...modelSnapshot.capabilities],
-            ...(modelSnapshot.inputModalities ? { inputModalities: [...modelSnapshot.inputModalities] } : {}),
-            ...(modelSnapshot.outputModalities ? { outputModalities: [...modelSnapshot.outputModalities] } : {}),
-          },
-          updatedAt: nextSessionTimestamp(current.updatedAt),
-        }
-        await store.save(next)
-        return next
-      })
+      return updateModelBindings(sessionID, { llm: modelSnapshot })
     },
     setMode(sessionID, mode) {
       return enqueueSessionOperation(sessionID, async () => {
@@ -867,6 +891,32 @@ function withSessionPrompt(session: SessionRecord, sessionPrompt: string | undef
   return withoutPrompt
 }
 
+function normalizeSessionModelBindings(session: SessionRecord): SessionRecord {
+  const modelBindings = session.modelBindings ?? (session.modelSnapshot ? { llm: session.modelSnapshot } : undefined)
+  if (!modelBindings) return session
+  return {
+    ...session,
+    modelBindings: cloneNexumSessionModelBindings(modelBindings),
+    modelSnapshot: cloneNexumModelSnapshot(modelBindings.llm),
+  }
+}
+
+function cloneNexumSessionModelBindings(bindings: NexumSessionModelBindings): NexumSessionModelBindings {
+  return {
+    llm: cloneNexumModelSnapshot(bindings.llm),
+    ...(bindings.multimodal ? { multimodal: cloneNexumModelSnapshot(bindings.multimodal) } : {}),
+  }
+}
+
+function cloneNexumModelSnapshot(snapshot: NexumModelSnapshot): NexumModelSnapshot {
+  return {
+    ...snapshot,
+    capabilities: [...snapshot.capabilities],
+    ...(snapshot.inputModalities ? { inputModalities: [...snapshot.inputModalities] } : {}),
+    ...(snapshot.outputModalities ? { outputModalities: [...snapshot.outputModalities] } : {}),
+  }
+}
+
 function requireAgentMode(mode: string): NexumAgentMode {
   if (mode !== "plan" && mode !== "build") {
     throw new NexumSessionError("invalid_mode", "Agent 模式必须是 plan 或 build")
@@ -875,11 +925,12 @@ function requireAgentMode(mode: string): NexumAgentMode {
 }
 
 function withDefaultSessionFields(session: SessionRecord, legacyPromptProfile: NexumPromptProfile): SessionRecord {
-  const mode = session.mode === "plan" ? "plan" : "build"
-  const goalMode = session.goalMode === true
-  const promptProfile = session.promptProfile ?? { ...legacyPromptProfile }
-  if (session.mode === mode && session.goalMode === goalMode && session.promptProfile === promptProfile) return session
-  return { ...session, mode, goalMode, promptProfile }
+  const normalized = normalizeSessionModelBindings(session)
+  const mode = normalized.mode === "plan" ? "plan" : "build"
+  const goalMode = normalized.goalMode === true
+  const promptProfile = normalized.promptProfile ?? { ...legacyPromptProfile }
+  if (normalized.mode === mode && normalized.goalMode === goalMode && normalized.promptProfile === promptProfile) return normalized
+  return { ...normalized, mode, goalMode, promptProfile }
 }
 
 function nextSessionTimestamp(previous: string): string {
