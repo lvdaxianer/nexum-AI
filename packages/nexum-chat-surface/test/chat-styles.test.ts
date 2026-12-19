@@ -4,6 +4,17 @@ const chatSurfaceSource = await Bun.file(new URL("../src/chat-surface.tsx", impo
 const chatSurfaceStyles = await Bun.file(new URL("../src/styles.css", import.meta.url)).text()
 
 describe("ChatSurface execution-row presentation", () => {
+  test("renders one model trigger with required task and optional image model choices", () => {
+    expect(chatSurfaceSource).toContain('class="nexum-chat-model-trigger"')
+    expect(chatSurfaceSource).toContain('aria-haspopup="dialog"')
+    expect(chatSurfaceSource).toContain('class="nexum-chat-model-popover"')
+    expect(chatSurfaceSource).toContain('role="radiogroup" aria-label={copy("taskModel")}')
+    expect(chatSurfaceSource).toContain('role="radiogroup" aria-label={copy("imageParser")}')
+    expect(chatSurfaceSource).toContain('onClick={() => void handleModelChange("multimodal", "")}')
+    expect(chatSurfaceStyles).toMatch(/\.nexum-chat-model-trigger\s*\{[^}]*border-radius:\s*999px;/s)
+    expect(chatSurfaceStyles).toMatch(/\.nexum-chat-model-popover\s*\{[^}]*position:\s*absolute;/s)
+  })
+
   test("exposes host footer extras in the bottom-right status row", () => {
     expect(chatSurfaceSource).toContain("readonly footerExtras?: JSX.Element")
     expect(chatSurfaceSource).toContain("props.footerExtras")

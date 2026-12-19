@@ -727,6 +727,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [modelPools, setModelPools] = createSignal<NexumModelCatalog | undefined>()
   const [selectedLLM, setSelectedLLM] = createSignal("")
   const [selectedMultimodal, setSelectedMultimodal] = createSignal<string | undefined>()
+  const [modelPickerOpen, setModelPickerOpen] = createSignal(false)
   const [modelBusy, setModelBusy] = createSignal(false)
   const [modelError, setModelError] = createSignal("")
   const [taskTiming, setTaskTiming] = createSignal<ChatTaskTiming | undefined>()
@@ -1595,6 +1596,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (!adapter.updateSessionModels || !props.sessionID || modelControlDisabled()) return
     const previousLLM = selectedLLM()
     const previousMultimodal = selectedMultimodal()
+    if ((role === "llm" && modelID === previousLLM) || (role === "multimodal" && (modelID || undefined) === previousMultimodal)) return
     if (role === "llm") setSelectedLLM(modelID)
     if (role === "multimodal") setSelectedMultimodal(modelID || undefined)
     setModelBusy(true)
@@ -1717,6 +1719,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setGoalModeError("")
     setSelectedLLM("")
     setSelectedMultimodal(undefined)
+    setModelPickerOpen(false)
     setModelBusy(false)
     setModelError("")
     setTaskTiming(undefined)
@@ -2487,32 +2490,73 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </Show>
             <Show when={activeSkillIDs().length > 0}><div class="nexum-chat-active-skills"><span>{copy("attached")}</span><For each={activeSkillIDs()}>{(id) => <span class="nexum-chat-chip skill-chip">@{id}<button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeSkill")} ${id}`} title={copy("removeSkill")} disabled={busy() || inputLocked()} onClick={() => removeActiveSkill(id)}>✕</button></span>}</For></div></Show>
             <div class="nexum-chat-composer-top">
-              <Show when={supportsModelPoolControl()}>
-                <div class="nexum-chat-model-pools" aria-label={copy("modelPools")}>
-                  <label class="nexum-chat-model-select">
-                    <span>{copy("llmModel")}</span>
-                    <select value={selectedLLM()} disabled={modelControlDisabled()} onChange={(event) => void handleModelChange("llm", event.currentTarget.value)}>
-                      <For each={modelPools()?.llm ?? []}>{(model) => <option value={model.id}>{model.id}</option>}</For>
-                    </select>
-                  </label>
-                  <Show when={(modelPools()?.multimodal.length ?? 0) > 0}>
-                    <label class="nexum-chat-model-select">
-                      <span>{copy("multimodalModel")}</span>
-                      <select value={selectedMultimodal() ?? ""} disabled={modelControlDisabled()} onChange={(event) => void handleModelChange("multimodal", event.currentTarget.value)}>
-                        <option value="">{copy("multimodalNone")}</option>
-                        <For each={modelPools()?.multimodal ?? []}>{(model) => <option value={model.id}>{model.id}</option>}</For>
-                      </select>
-                    </label>
-                  </Show>
-                  <Show when={modelBusy()}><span class="nexum-chat-model-status">{copy("modelSwitching")}</span></Show>
-                  <Show when={modelError()}><small class="nexum-chat-model-error" role="alert">{modelError()}</small></Show>
-                </div>
-              </Show>
-              <Show when={props.model ?? adapterModel()}>
+              <Show when={supportsModelPoolControl()} fallback={<Show when={props.model ?? adapterModel()}>
                 <span class="nexum-chat-model" title={copy("currentModel", { value: props.model ?? adapterModel() ?? "" })}>
                   <span aria-hidden="true">◈</span>
                   {props.model ?? adapterModel()}
                 </span>
+              </Show>}>
+                <div class="nexum-chat-model-picker">
+                  <button
+                    type="button"
+                    class="nexum-chat-model-trigger"
+                    classList={{ "is-open": modelPickerOpen() }}
+                    aria-haspopup="dialog"
+                    aria-expanded={modelPickerOpen()}
+                    aria-label={copy("modelPickerTitle")}
+                    title={copy("modelPickerTitle")}
+                    disabled={modelControlDisabled()}
+                    onClick={() => setModelPickerOpen((open) => !open)}
+                  >
+                    <span class="nexum-chat-model-trigger-icon" aria-hidden="true">◈</span>
+                    <span class="nexum-chat-model-trigger-label">{selectedLLM() || props.model || adapterModel() || copy("modelUnavailable")}</span>
+                    <span class="nexum-chat-model-trigger-chevron" aria-hidden="true">⌄</span>
+                  </button>
+                  <Show when={selectedMultimodal()}>
+                    {(model) => <span class="nexum-chat-model-vision" title={`${copy("imageParser")}: ${model()}`} aria-label={`${copy("imageParser")}: ${model()}`}><span aria-hidden="true">✦</span>{model()}</span>}
+                  </Show>
+                  <Show when={modelPickerOpen()}>
+                    <div class="nexum-chat-model-popover" role="dialog" aria-label={copy("modelPickerTitle")}>
+                      <div class="nexum-chat-model-popover-head">
+                        <div>
+                          <strong>{copy("modelPickerTitle")}</strong>
+                          <small>{copy("modelSwitchNextRun")}</small>
+                        </div>
+                        <button type="button" class="nexum-chat-model-popover-close" aria-label={copy("closeModelPicker")} onClick={() => setModelPickerOpen(false)}>✕</button>
+                      </div>
+                      <div class="nexum-chat-model-section">
+                        <div class="nexum-chat-model-section-label"><span>{copy("taskModel")}</span><small>{copy("requiredModel")}</small></div>
+                        <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("taskModel")}>
+                          <For each={modelPools()?.llm ?? []}>{(model) => (
+                            <button type="button" role="radio" aria-checked={selectedLLM() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedLLM() === model.id }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("llm", model.id)}>
+                              <span class="nexum-chat-model-option-copy"><strong>{model.id}</strong><small>{model.modelType}</small></span>
+                              <Show when={selectedLLM() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
+                            </button>
+                          )}</For>
+                        </div>
+                      </div>
+                      <Show when={(modelPools()?.multimodal.length ?? 0) > 0}>
+                        <div class="nexum-chat-model-section">
+                          <div class="nexum-chat-model-section-label"><span>{copy("imageParser")}</span><small>{copy("optionalModel")}</small></div>
+                          <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("imageParser")}>
+                            <button type="button" role="radio" aria-checked={!selectedMultimodal()} class="nexum-chat-model-option" classList={{ "is-active": !selectedMultimodal() }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", "")}>
+                              <span class="nexum-chat-model-option-copy"><strong>{copy("multimodalNone")}</strong><small>{copy("noImageParser")}</small></span>
+                              <Show when={!selectedMultimodal()}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
+                            </button>
+                            <For each={modelPools()?.multimodal ?? []}>{(model) => (
+                              <button type="button" role="radio" aria-checked={selectedMultimodal() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedMultimodal() === model.id }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", model.id)}>
+                                <span class="nexum-chat-model-option-copy"><strong>{model.id}</strong><small>{model.modelType}</small></span>
+                                <Show when={selectedMultimodal() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
+                              </button>
+                            )}</For>
+                          </div>
+                        </div>
+                      </Show>
+                      <Show when={modelBusy()}><div class="nexum-chat-model-status" aria-live="polite">{copy("modelSwitching")}</div></Show>
+                      <Show when={modelError()}><div class="nexum-chat-model-error" role="alert">{modelError()}</div></Show>
+                    </div>
+                  </Show>
+                </div>
               </Show>
               <Show when={props.composerExtras}>
                 <span class="nexum-chat-composer-extras">{props.composerExtras}</span>
