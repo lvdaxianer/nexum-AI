@@ -8,8 +8,11 @@
 import {
   createSqliteRuntime,
   NexumPluginRuntimeError,
+  createNexumApplicationModelSnapshot,
   type NexumApplicationPluginRegistry,
   type NexumDefaultRuntime,
+  type NexumApplicationModelCatalog,
+  type NexumApplicationModelCatalogInput,
   type NexumMcpRuntime,
   type NexumPersistence,
   type NexumPluginRuntime,
@@ -163,7 +166,7 @@ const NEXUM_CAPABILITIES = [
     id: "session",
     version: "1",
     status: "enabled",
-    operations: ["create", "list", "get", "update", "update_mode", "update_goal_mode", "update_model", "delete", "fork", "continue", "recovery"],
+    operations: ["create", "list", "get", "update", "update_mode", "update_goal_mode", "update_model", "update_models", "delete", "fork", "continue", "recovery"],
   },
   { id: "context", version: "1", status: "enabled", operations: ["load", "compact"] },
   {
@@ -265,6 +268,7 @@ export interface NexumServerOptions {
   readonly modelProbe?: NexumModelProbePort
   readonly providerCatalog?: NexumProviderCatalogPort
   readonly modelConfigStore?: NexumModelConfigStore
+  readonly modelPools?: NexumApplicationModelCatalogInput
   readonly modelProtocolRegistry?: NexumModelProtocolRegistry
   readonly modelAdapterRegistry?: NexumModelAdapterRegistry
   readonly rolePromptStore?: NexumRolePromptStore
@@ -324,6 +328,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.sessionService ? { sessions: options.sessionService } : {}),
       ...(options.sessionStore ? { sessionStore: options.sessionStore } : {}),
       ...(options.modelConfigStore ? { modelConfig: options.modelConfigStore } : {}),
+      ...(options.modelPools ? { modelPools: options.modelPools } : {}),
       ...(options.modelProtocolRegistry ? { modelProtocolRegistry: options.modelProtocolRegistry } : {}),
       ...(options.modelAdapterRegistry ? { modelAdapterRegistry: options.modelAdapterRegistry } : {}),
       ...(options.rolePromptStore ? { rolePrompt: options.rolePromptStore } : {}),
@@ -421,6 +426,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   runtime.executionStore,
                   runtime.persistence.idempotencyStore,
                   runtime.modelSnapshotPort,
+                  runtime.modelPools,
                   permissionBroker,
                   questionPort,
                   modelConfigStore,
@@ -564,6 +570,7 @@ async function handleRequest(
   executionStore?: NexumExecutionStore,
   idempotencyStore?: NexumIdempotencyStore,
   modelSnapshotPort?: NexumModelSnapshotPort,
+  modelPools?: NexumApplicationModelCatalog,
   permissionBroker?: NexumPermissionBroker,
   questionPort?: NexumQuestionPort,
   modelConfigStore?: NexumModelConfigStore,
@@ -700,7 +707,7 @@ async function handleRequest(
     if (request.method !== "POST") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     }
-    return createSessionRequest(request, createSession, modelSnapshotPort, traceId)
+    return createSessionRequest(request, createSession, modelPools ? undefined : modelSnapshotPort, traceId)
   }
 
   const subagentPermissionReplyMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/subagents/([^/]+)/permissions/([^/]+)/reply$`))
@@ -804,6 +811,20 @@ async function handleRequest(
       decodeURIComponent(sessionModelMatch[1]!),
       sessionService,
       modelSnapshotPort,
+      modelPools,
+      eventHub,
+      traceId,
+    )
+  }
+  const sessionModelsMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/models$/)
+  if (sessionModelsMatch) {
+    if (request.method !== "PATCH") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 PATCH 请求", traceId)
+    return updateSessionModels(
+      request,
+      decodeURIComponent(sessionModelsMatch[1]!),
+      sessionService,
+      modelSnapshotPort,
+      modelPools,
       eventHub,
       traceId,
     )
@@ -852,7 +873,7 @@ async function handleRequest(
     if (request.method !== "GET") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
     }
-    return getProviderCatalog(providerCatalog, traceId)
+    return getProviderCatalog(providerCatalog, modelPools, traceId)
   }
 
   if (url.pathname === "/api/nexum/role-prompt") {
@@ -2268,21 +2289,29 @@ function toPublicSession(session: SessionRecord) {
     ...(session.sessionPrompt ? { sessionPrompt: session.sessionPrompt } : {}),
     ...(session.extensionContext ? { extensionContext: session.extensionContext } : {}),
     ...(session.promptProfile ? { promptProfile: toPublicPromptProfile(session.promptProfile) } : {}),
-    ...(session.modelSnapshot ? {
-      modelSnapshot: {
-        modelID: session.modelSnapshot.modelID,
-        ...(session.modelSnapshot.adapterID !== undefined ? { adapterID: session.modelSnapshot.adapterID } : {}),
-        ...(session.modelSnapshot.presetID !== undefined ? { presetID: session.modelSnapshot.presetID } : {}),
-        protocol: session.modelSnapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
-        kind: session.modelSnapshot.kind,
-        ...(session.modelSnapshot.modelType !== undefined ? { modelType: session.modelSnapshot.modelType } : {}),
-        ...(session.modelSnapshot.inputModalities !== undefined ? { inputModalities: [...session.modelSnapshot.inputModalities] } : {}),
-        ...(session.modelSnapshot.outputModalities !== undefined ? { outputModalities: [...session.modelSnapshot.outputModalities] } : {}),
-        capabilities: [...session.modelSnapshot.capabilities],
-        configDigest: session.modelSnapshot.configDigest,
+    ...(session.modelSnapshot ? { modelSnapshot: toPublicModelSnapshot(session.modelSnapshot) } : {}),
+    ...(session.modelBindings ? {
+      modelBindings: {
+        llm: toPublicModelSnapshot(session.modelBindings.llm),
+        ...(session.modelBindings.multimodal ? { multimodal: toPublicModelSnapshot(session.modelBindings.multimodal) } : {}),
       },
     } : {}),
   } as const
+}
+
+function toPublicModelSnapshot(snapshot: NonNullable<SessionRecord["modelSnapshot"]>) {
+  return {
+    modelID: snapshot.modelID,
+    ...(snapshot.adapterID !== undefined ? { adapterID: snapshot.adapterID } : {}),
+    ...(snapshot.presetID !== undefined ? { presetID: snapshot.presetID } : {}),
+    protocol: snapshot.protocol ?? NEXUM_DEFAULT_MODEL_PROTOCOL,
+    kind: snapshot.kind,
+    ...(snapshot.modelType !== undefined ? { modelType: snapshot.modelType } : {}),
+    ...(snapshot.inputModalities !== undefined ? { inputModalities: [...snapshot.inputModalities] } : {}),
+    ...(snapshot.outputModalities !== undefined ? { outputModalities: [...snapshot.outputModalities] } : {}),
+    capabilities: [...snapshot.capabilities],
+    configDigest: snapshot.configDigest,
+  }
 }
 
 /** 将 Core 子代理目录项降为 caller-safe 的 Protocol DTO。 */
@@ -4363,10 +4392,11 @@ async function updateSessionModel(
   sessionID: string,
   sessionService: NexumSessionService,
   modelSnapshotPort: NexumModelSnapshotPort | undefined,
+  modelPools: NexumApplicationModelCatalog | undefined,
   eventHub: NexumEventHub,
   traceId: string,
 ): Promise<Response> {
-  if (!modelSnapshotPort || !sessionService.setModelSnapshot) {
+  if ((!modelSnapshotPort && !modelPools) || !sessionService.setModelSnapshot) {
     return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "Session 模型快照能力尚未配置", traceId)
   }
   const payload = await readJsonRequest(request)
@@ -4376,7 +4406,7 @@ async function updateSessionModel(
   try {
     const current = await sessionService.get(sessionID)
     if (!current) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
-    const snapshot = await modelSnapshotPort.capture(payload.modelID)
+    const snapshot = await captureRoleSnapshot("llm", payload.modelID, modelSnapshotPort, modelPools)
     if (!snapshot) return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "请求的模型配置不可用", traceId)
     const session = await sessionService.setModelSnapshot(sessionID, snapshot)
     const sequence = eventHub.nextSequence ? await eventHub.nextSequence(sessionID) : eventHub.lastSequence(sessionID) + 1
@@ -4386,7 +4416,14 @@ async function updateSessionModel(
       sessionID,
       sequence,
       occurredAt: new Date().toISOString(),
-      data: { previousModelID: current.modelSnapshot?.modelID, modelID: snapshot.modelID, configDigest: snapshot.configDigest },
+      data: {
+        previous: current.modelBindings ?? (current.modelSnapshot ? { llm: current.modelSnapshot } : { llm: snapshot }),
+        current: session.modelBindings ?? { llm: snapshot },
+        changedRoles: ["llm"],
+        previousModelID: current.modelSnapshot?.modelID,
+        modelID: snapshot.modelID,
+        configDigest: snapshot.configDigest,
+      },
     })
     return jsonResponse({ data: toPublicSession(session) }, traceId)
   } catch (error) {
@@ -4398,6 +4435,101 @@ async function updateSessionModel(
     }
     return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "请求的模型配置不可用", traceId)
   }
+}
+
+/** 局部更新 Session 的 LLM/多模态模型绑定，并保持一次完整版本提交。 */
+async function updateSessionModels(
+  request: Request,
+  sessionID: string,
+  sessionService: NexumSessionService,
+  modelSnapshotPort: NexumModelSnapshotPort | undefined,
+  modelPools: NexumApplicationModelCatalog | undefined,
+  eventHub: NexumEventHub,
+  traceId: string,
+): Promise<Response> {
+  if (!sessionService.updateModelBindings) return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "Session 模型绑定能力尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  if (!isRecord(payload) || !hasModelUpdate(payload)) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "至少需要提供 llm 或 multimodal 模型选择", traceId)
+  }
+  if (
+    (payload.llm !== undefined && (typeof payload.llm !== "string" || !payload.llm.trim()))
+    || (payload.multimodal !== undefined && payload.multimodal !== null && (typeof payload.multimodal !== "string" || !payload.multimodal.trim()))
+  ) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "llm 和 multimodal 必须是模型 ID，multimodal 也可以为 null", traceId)
+  }
+  try {
+    const current = await sessionService.get(sessionID)
+    if (!current) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+    const llmID = typeof payload.llm === "string" ? payload.llm : undefined
+    const multimodalID = typeof payload.multimodal === "string" ? payload.multimodal : undefined
+    const llm = llmID === undefined ? undefined : await captureRoleSnapshot("llm", llmID, modelSnapshotPort, modelPools)
+    const multimodal = multimodalID === undefined ? undefined : await captureRoleSnapshot("multimodal", multimodalID, modelSnapshotPort, modelPools)
+    if (payload.llm !== undefined && !llm) return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "请求的 LLM 模型不可用", traceId)
+    if (payload.multimodal !== undefined && payload.multimodal !== null && !multimodal) {
+      return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "请求的多模态模型不可用", traceId)
+    }
+    const session = await sessionService.updateModelBindings(sessionID, {
+      ...(llm ? { llm } : {}),
+      ...(payload.multimodal !== undefined ? { multimodal: multimodal ?? null } : {}),
+    })
+    const previous = current.modelBindings ?? (current.modelSnapshot ? { llm: current.modelSnapshot } : undefined)
+    const currentBindings = session.modelBindings ?? (session.modelSnapshot ? { llm: session.modelSnapshot } : undefined)
+    if (!previous || !currentBindings) return errorResponse(500, "NEXUM_SESSION_MODEL_UPDATE_FAILED", "Session 模型绑定更新失败", traceId)
+    const changedRoles = [
+      ...(previous.llm.modelID !== currentBindings.llm.modelID ? ["llm" as const] : []),
+      ...(previous.multimodal?.modelID !== currentBindings.multimodal?.modelID ? ["multimodal" as const] : []),
+    ]
+    const sequence = eventHub.nextSequence ? await eventHub.nextSequence(sessionID) : eventHub.lastSequence(sessionID) + 1
+    await eventHub.publish({
+      eventID: randomUUID(),
+      type: "session.model.changed",
+      sessionID,
+      sequence,
+      occurredAt: new Date().toISOString(),
+      data: {
+        previous,
+        current: currentBindings,
+        changedRoles,
+        previousModelID: previous.llm.modelID,
+        modelID: currentBindings.llm.modelID,
+      },
+    })
+    return jsonResponse({ data: toPublicSession(session) }, traceId)
+  } catch (error) {
+    if (error instanceof NexumSessionError && error.code === "session_not_found") {
+      return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+    }
+    if (error instanceof NexumSessionError && error.code === "session_busy") {
+      return errorResponse(409, "NEXUM_SESSION_RUN_CONFLICT", "Session 当前正在运行，不能切换模型", traceId)
+    }
+    if (error instanceof NexumSessionError && error.code === "invalid_update") {
+      return errorResponse(400, "NEXUM_INVALID_REQUEST", "Session 必须保留一个 LLM 模型", traceId)
+    }
+    return errorResponse(503, "NEXUM_MODEL_SNAPSHOT_UNAVAILABLE", "请求的模型配置不可用", traceId)
+  }
+}
+
+function hasModelUpdate(payload: Record<string, unknown>): boolean {
+  return payload.llm !== undefined || payload.multimodal !== undefined
+}
+
+async function captureRoleSnapshot(
+  role: "llm" | "multimodal",
+  modelID: string,
+  modelSnapshotPort: NexumModelSnapshotPort | undefined,
+  modelPools: NexumApplicationModelCatalog | undefined,
+) {
+  const snapshot = modelPools
+    ? (() => {
+        const model = modelPools[role].find((candidate) => candidate.modelID === modelID)
+        return model ? createNexumApplicationModelSnapshot(model) : undefined
+      })()
+    : await modelSnapshotPort?.capture(modelID)
+  if (!snapshot) return undefined
+  if (role === "llm" && (!snapshot.capabilities.includes("text") || !snapshot.outputModalities?.includes("text"))) return undefined
+  if (role === "multimodal" && (!snapshot.capabilities.includes("vision") || !snapshot.inputModalities?.includes("image"))) return undefined
+  return snapshot
 }
 
 /** Session Fork 处理所需的运行时依赖。 */
@@ -4847,19 +4979,19 @@ function isModelModalities(value: unknown): value is readonly NexumModelInputMod
 }
 
 /** 返回只含白名单字段的 Provider/model 目录；适配器失败不影响模型 Prompt。 */
-async function getProviderCatalog(providerCatalog: NexumProviderCatalogPort | undefined, traceId: string): Promise<Response> {
+async function getProviderCatalog(providerCatalog: NexumProviderCatalogPort | undefined, modelPools: NexumApplicationModelCatalog | undefined, traceId: string): Promise<Response> {
   if (!providerCatalog) {
-    return jsonResponse({ data: unavailableProviderCatalog() }, traceId)
+    return jsonResponse({ data: unavailableProviderCatalog(modelPools) }, traceId)
   }
   try {
     const catalog = await providerCatalog.list()
-    return jsonResponse({ data: publicProviderCatalog(catalog) }, traceId)
+    return jsonResponse({ data: publicProviderCatalog(catalog, modelPools) }, traceId)
   } catch {
-    return jsonResponse({ data: unavailableProviderCatalog() }, traceId)
+    return jsonResponse({ data: unavailableProviderCatalog(modelPools) }, traceId)
   }
 }
 
-function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogPort["list"]>>) {
+function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogPort["list"]>>, modelPools?: NexumApplicationModelCatalog) {
   const capabilities = new Set(["text", "reasoning", "tool_calling", "vision", "streaming"])
   return {
     providers: catalog.providers.map((provider) => ({
@@ -4892,6 +5024,26 @@ function publicProviderCatalog(catalog: Awaited<ReturnType<NexumProviderCatalogP
       ...(provider.errorCode === "unavailable" ? { errorCode: "unavailable" as const } : {}),
     })),
     generatedAt: typeof catalog.generatedAt === "string" ? catalog.generatedAt.slice(0, 64) : new Date().toISOString(),
+    ...(modelPools ? { modelPools: publicModelPools(modelPools) } : {}),
+  }
+}
+
+function publicModelPools(modelPools: NexumApplicationModelCatalog) {
+  const roles = new Map<string, Set<"llm" | "multimodal">>()
+  for (const role of ["llm", "multimodal"] as const) {
+    for (const model of modelPools[role]) {
+      const current = roles.get(model.modelID) ?? new Set<"llm" | "multimodal">()
+      current.add(role)
+      roles.set(model.modelID, current)
+    }
+  }
+  const toDefinition = (definition: NexumModelDefinition) => ({
+    ...publicModelDefinition(definition),
+    roles: [...(roles.get(definition.id) ?? [])],
+  })
+  return {
+    llm: modelPools.llm.map((model) => toDefinition(model.definition)),
+    multimodal: modelPools.multimodal.map((model) => toDefinition(model.definition)),
   }
 }
 
@@ -4911,7 +5063,7 @@ function publicModelPricing(pricing: NonNullable<Awaited<ReturnType<NexumProvide
   }
 }
 
-function unavailableProviderCatalog() {
+function unavailableProviderCatalog(modelPools?: NexumApplicationModelCatalog) {
   return {
     providers: [
       {
@@ -4923,6 +5075,7 @@ function unavailableProviderCatalog() {
       },
     ],
     generatedAt: new Date().toISOString(),
+    ...(modelPools ? { modelPools: publicModelPools(modelPools) } : {}),
   }
 }
 

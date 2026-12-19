@@ -34,6 +34,7 @@ import {
   type NexumSessionModeInput,
   type NexumSessionGoalModeInput,
   type NexumSessionModelInput,
+  type NexumSessionModelUpdateInput,
   type NexumSessionDeleteResult,
   type NexumExecutionRecovery,
   type NexumSessionForkInput,
@@ -80,6 +81,7 @@ import {
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
 export type { NexumAgentMode, NexumLocale, NexumPromptProfile } from "@nexum/protocol"
+export type { NexumModelCatalog } from "@nexum/protocol"
 
 export type {
   JsonObject,
@@ -118,6 +120,7 @@ export type {
   NexumSessionModeInput,
   NexumSessionGoalModeInput,
   NexumSessionModelInput,
+  NexumSessionModelUpdateInput,
   NexumSessionDeleteResult,
   NexumSessionForkInput,
   NexumExecutionRecovery,
@@ -272,6 +275,14 @@ export const Nexum = {
             method: "PUT",
             body: JSON.stringify({ modelID: input.modelID }),
           }),
+        models: (input: { readonly sessionID: string } & NexumSessionModelUpdateInput) =>
+          request<NexumSession>(`/session/${encodeURIComponent(input.sessionID)}/models`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              ...(input.llm !== undefined ? { llm: input.llm } : {}),
+              ...(input.multimodal !== undefined ? { multimodal: input.multimodal } : {}),
+            }),
+          }),
       },
       experimental: {
         nexum: {
@@ -378,6 +389,14 @@ export const Nexum = {
               request<NexumSession>(`/session/${encodeURIComponent(input.sessionID)}/model`, {
                 method: "PUT",
                 body: JSON.stringify({ modelID: input.modelID }),
+              }),
+            models: (input: { readonly sessionID: string } & NexumSessionModelUpdateInput) =>
+              request<NexumSession>(`/session/${encodeURIComponent(input.sessionID)}/models`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                  ...(input.llm !== undefined ? { llm: input.llm } : {}),
+                  ...(input.multimodal !== undefined ? { multimodal: input.multimodal } : {}),
+                }),
               }),
             delete: (input: { readonly sessionID: string }) =>
               request<NexumSessionDeleteResult>(`/session/${encodeURIComponent(input.sessionID)}`, { method: "DELETE" }),

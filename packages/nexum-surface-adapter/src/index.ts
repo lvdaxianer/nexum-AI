@@ -1,6 +1,8 @@
 import { Nexum, NexumClientError, type NexumClientOptions, type NexumFetch, type NexumResponse } from "@nexum/client"
 import type {
   NexumEvent,
+  NexumModelCatalog,
+  NexumSessionModelUpdateInput,
   NexumEventOptions,
   NexumImageAttachment,
   NexumPermission,
@@ -45,6 +47,8 @@ export const CHAT_PROTOCOL_METHODS = [
   "cancelRun",
   "continueRun",
   "updateSessionPrompt",
+  "loadModelPools",
+  "updateSessionModels",
   "listSubagents",
   "getSubagent",
   "startSubagent",
@@ -181,6 +185,10 @@ export interface ChatProtocolAdapter {
   applyPermissionMode?(input: { readonly sessionID: ChatSessionID; readonly mode: ChatPermissionMode }): Promise<void>
   /** 读取当前全局模型名；提供后输入栏默认显示模型 chip，宿主可经 props.model 覆盖。 */
   loadModel?(): Promise<string | undefined>
+  /** 读取两个独立模型池；输入栏可据此渲染 LLM 和多模态两个 chip。 */
+  loadModelPools?(): Promise<NexumModelCatalog | undefined>
+  /** 更新当前 Session 的模型绑定；成功后下一次运行使用新选择。 */
+  updateSessionModels?(input: { readonly sessionID: ChatSessionID } & NexumSessionModelUpdateInput): Promise<NexumSession>
   /** 读取当前父 Session 的子代理目录。 */
   listSubagents?(parentSessionID: ChatSessionID): Promise<readonly ChatSubagentCatalogItem[]>
   /** 读取一个子代理的安全详情。 */
@@ -285,6 +293,8 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
       const config = await readData(client.experimental.nexum.model.get())
       return config?.model ?? undefined
     },
+    loadModelPools: async () => (await readData(client.experimental.nexum.model.catalog())).modelPools,
+    updateSessionModels: (input) => readData(client.experimental.nexum.session.models(input)),
     listSubagents: async (parentSessionID) => {
       const result = await readData(client.experimental.nexum.subagent.list({ parentSessionID }))
       return result.subagents
@@ -400,9 +410,11 @@ async function* subscribeEvents(client: NexumClient, input: ChatEventSubscriptio
 
 export type {
   NexumEvent,
+  NexumModelCatalog,
   NexumPermission,
   NexumQuestion,
   NexumSession,
+  NexumSessionModelUpdateInput,
   NexumSessionMessages,
   NexumSkillMention,
   NexumSkillReference,

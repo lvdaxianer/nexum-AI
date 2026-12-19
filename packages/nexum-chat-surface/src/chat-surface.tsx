@@ -13,6 +13,7 @@ import type {
   ChatSubagentPermission,
   ChatSubagentResult,
   NexumEvent,
+  NexumModelCatalog,
   NexumPermission,
   NexumQuestion,
   NexumSession,
@@ -723,6 +724,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [goalModeBusy, setGoalModeBusy] = createSignal(false)
   const [goalModeError, setGoalModeError] = createSignal("")
   const [adapterModel, setAdapterModel] = createSignal<string | undefined>(undefined)
+  const [modelPools, setModelPools] = createSignal<NexumModelCatalog | undefined>()
+  const [selectedLLM, setSelectedLLM] = createSignal("")
+  const [selectedMultimodal, setSelectedMultimodal] = createSignal<string | undefined>()
+  const [modelBusy, setModelBusy] = createSignal(false)
+  const [modelError, setModelError] = createSignal("")
   const [taskTiming, setTaskTiming] = createSignal<ChatTaskTiming | undefined>()
   const [taskClock, setTaskClock] = createSignal(Date.now())
   let taskTimingSequence = 0
@@ -763,6 +769,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
     void adapter.loadModel().then((model) => {
       if (model) setAdapterModel(model)
     }).catch(() => undefined)
+  })
+  createEffect(() => {
+    if (!adapter.loadModelPools) return
+    void adapter.loadModelPools().then(setModelPools).catch(() => undefined)
   })
   /** @ 建议列表的高亮项（↑↓ 移动）与 Esc 关闭标记（输入变化时重置）。 */
   const [activeSuggestion, setActiveSuggestion] = createSignal(0)
@@ -1503,6 +1513,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setQuestions([...state.pendingQuestions])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
+    setSelectedLLM(state.session.modelBindings?.llm.modelID ?? "")
+    setSelectedMultimodal(state.session.modelBindings?.multimodal?.modelID)
+    setModelError("")
     setGoalModeError("")
     setTaskTiming(taskTimingFromSummary(taskSummaryFromUnknown(state.task), (state.recoveryRequired?.length ?? 0) > 0))
     taskTimingSequence = state.lastSequence
@@ -1571,10 +1584,38 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const supportsModeControl = () => Boolean(props.onModeChange || adapter.setMode)
   const supportsGoalModeControl = () => Boolean(adapter.setGoalMode)
   const supportsPermissionControl = () => Boolean(adapter.loadPermissionMode && adapter.applyPermissionMode)
+  const supportsModelPoolControl = () => Boolean(modelPools() && adapter.updateSessionModels)
   const effectiveMode = (): ChatAgentMode => props.mode ?? agentMode()
   const modeBusyNow = () => props.modeBusy ?? internalModeBusy()
   const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)
   const goalModeControlDisabled = () => !props.sessionID || busy() || inputLocked() || goalModeBusy() || Boolean(props.composerDisabledHint)
+  const modelControlDisabled = () => !props.sessionID || busy() || inputLocked() || modelBusy() || Boolean(props.composerDisabledHint)
+
+  async function handleModelChange(role: "llm" | "multimodal", modelID: string) {
+    if (!adapter.updateSessionModels || !props.sessionID || modelControlDisabled()) return
+    const previousLLM = selectedLLM()
+    const previousMultimodal = selectedMultimodal()
+    if (role === "llm") setSelectedLLM(modelID)
+    if (role === "multimodal") setSelectedMultimodal(modelID || undefined)
+    setModelBusy(true)
+    setModelError("")
+    try {
+      const session = await adapter.updateSessionModels({
+        sessionID: props.sessionID,
+        ...(role === "llm" ? { llm: modelID } : {}),
+        ...(role === "multimodal" ? { multimodal: modelID || null } : {}),
+      })
+      setSelectedLLM(session.modelBindings?.llm.modelID ?? modelID)
+      setSelectedMultimodal(session.modelBindings?.multimodal?.modelID)
+      setNotice(copy("modelSwitchNextRun"))
+    } catch (error) {
+      setSelectedLLM(previousLLM)
+      setSelectedMultimodal(previousMultimodal)
+      setModelError(messageFrom(error, copy("modelSwitchFailed")))
+    } finally {
+      setModelBusy(false)
+    }
+  }
 
   async function handleModeChange(mode: ChatAgentMode) {
     if (props.onModeChange) {
@@ -1674,6 +1715,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setGoalMode(false)
     setGoalModeBusy(false)
     setGoalModeError("")
+    setSelectedLLM("")
+    setSelectedMultimodal(undefined)
+    setModelBusy(false)
+    setModelError("")
     setTaskTiming(undefined)
     taskTimingSequence = 0
     setTaskClock(Date.now())
@@ -2442,6 +2487,27 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </Show>
             <Show when={activeSkillIDs().length > 0}><div class="nexum-chat-active-skills"><span>{copy("attached")}</span><For each={activeSkillIDs()}>{(id) => <span class="nexum-chat-chip skill-chip">@{id}<button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeSkill")} ${id}`} title={copy("removeSkill")} disabled={busy() || inputLocked()} onClick={() => removeActiveSkill(id)}>✕</button></span>}</For></div></Show>
             <div class="nexum-chat-composer-top">
+              <Show when={supportsModelPoolControl()}>
+                <div class="nexum-chat-model-pools" aria-label={copy("modelPools")}>
+                  <label class="nexum-chat-model-select">
+                    <span>{copy("llmModel")}</span>
+                    <select value={selectedLLM()} disabled={modelControlDisabled()} onChange={(event) => void handleModelChange("llm", event.currentTarget.value)}>
+                      <For each={modelPools()?.llm ?? []}>{(model) => <option value={model.id}>{model.id}</option>}</For>
+                    </select>
+                  </label>
+                  <Show when={(modelPools()?.multimodal.length ?? 0) > 0}>
+                    <label class="nexum-chat-model-select">
+                      <span>{copy("multimodalModel")}</span>
+                      <select value={selectedMultimodal() ?? ""} disabled={modelControlDisabled()} onChange={(event) => void handleModelChange("multimodal", event.currentTarget.value)}>
+                        <option value="">{copy("multimodalNone")}</option>
+                        <For each={modelPools()?.multimodal ?? []}>{(model) => <option value={model.id}>{model.id}</option>}</For>
+                      </select>
+                    </label>
+                  </Show>
+                  <Show when={modelBusy()}><span class="nexum-chat-model-status">{copy("modelSwitching")}</span></Show>
+                  <Show when={modelError()}><small class="nexum-chat-model-error" role="alert">{modelError()}</small></Show>
+                </div>
+              </Show>
               <Show when={props.model ?? adapterModel()}>
                 <span class="nexum-chat-model" title={copy("currentModel", { value: props.model ?? adapterModel() ?? "" })}>
                   <span aria-hidden="true">◈</span>

@@ -47,6 +47,27 @@ test("queries the provider catalog through the model client namespace", async ()
   expect(requests[0]?.method).toBe("GET")
 })
 
+test("updates both Session model bindings through the model-pools endpoint", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({
+        data: { id: "session_001", modelBindings: { llm: { modelID: "llm-two" } } },
+        meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_models" },
+      })
+    },
+  })
+
+  await client.experimental.nexum.session.models({ sessionID: "session_001", llm: "llm-two", multimodal: null })
+
+  expect(requests[0]?.url).toBe("http://nexum.test/api/nexum/session/session_001/models")
+  expect(requests[0]?.method).toBe("PATCH")
+  expect(await requests[0]?.json()).toEqual({ llm: "llm-two", multimodal: null })
+})
+
 test("sends protocol-neutral model adapter metadata without exposing credentials in the client type", async () => {
   const requests: Request[] = []
   const client = Nexum.make({

@@ -2531,6 +2531,48 @@ article.nexum-chat-item > .nexum-chat-copy-button {
   text-overflow: ellipsis;
 }
 
+.nexum-chat-model-pools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nexum-chat-model-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid var(--nexum-chat-border);
+  border-radius: 999px;
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+  background: var(--nexum-chat-surface);
+}
+
+.nexum-chat-model-select select {
+  max-width: 150px;
+  border: 0;
+  outline: 0;
+  color: var(--nexum-chat-text);
+  background: transparent;
+  font: inherit;
+}
+
+.nexum-chat-model-select select:disabled {
+  opacity: 0.65;
+}
+
+.nexum-chat-model-status,
+.nexum-chat-model-error {
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+}
+
+.nexum-chat-model-error {
+  color: var(--nexum-chat-warning);
+}
+
 .nexum-chat-composer-extras {
   flex: 0 0 auto;
   display: inline-flex;

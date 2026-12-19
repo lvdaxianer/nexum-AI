@@ -48,6 +48,7 @@ as ordered SSE frames.
 | --- | --- | --- | --- |
 | `GET` / `PUT` | `/api/nexum/model` | model configuration for `PUT` | Read or save model settings |
 | `POST` | `/api/nexum/model/probe` | probe request | Check model capabilities |
+| `GET` | `/api/nexum/providers` | none | Read provider catalog and, when configured, the two model pools |
 | `GET` / `PUT` | `/api/experimental/nexum/models` | model definition for `PUT` | List or upsert typed `llm`/`multimodal` model definitions |
 | `PUT` | `/api/experimental/nexum/models/{id}/default` | no body | Select the default task model |
 | `GET` / `PUT` / `DELETE` | `/api/nexum/role-prompt` | `{ "prompt": "..." }` for `PUT` | Read, update, or reset the Runtime role prompt |
@@ -56,6 +57,24 @@ The role prompt is configured separately from a Session's optional
 `sessionPrompt` and from each user's `session.prompt({ text })` message.
 Do not send credentials back to the browser; use the backend's credential
 reference/configuration boundary.
+
+When Application model pools are configured, `GET /api/nexum/providers` includes
+`data.modelPools.llm` and `data.modelPools.multimodal`. `llm` is always the
+required answer/tool model pool. `multimodal` may be empty and is only used for
+image interpretation. A model may appear in both pools and each public model
+definition contains capability metadata plus `credentialConfigured`, but never
+the credential value.
+
+```json
+{
+  "data": {
+    "modelPools": {
+      "llm": [{ "id": "llm-one", "kind": "llm", "capabilities": ["text"], "roles": ["llm"] }],
+      "multimodal": [{ "id": "vision-one", "kind": "multimodal", "capabilities": ["text", "vision"], "roles": ["llm", "multimodal"] }]
+    }
+  }
+}
+```
 
 ## Global language and Prompt Profile
 
@@ -147,6 +166,8 @@ supported: create a new Session after changing the global locale.
 | `GET` | `/api/nexum/session` | List top-level Sessions |
 | `POST` | `/api/nexum/session` | Create a Session |
 | `PUT` | `/api/nexum/session/{sessionID}` | Rename/update a Session |
+| `PATCH` | `/api/nexum/session/{sessionID}/models` | Update the LLM and optional multimodal bindings |
+| `PUT` | `/api/nexum/session/{sessionID}/model` | Legacy alias that updates only the LLM binding |
 | `PUT` | `/api/nexum/session/{sessionID}/mode` | Switch between Plan and Build Agent modes |
 | `PUT` | `/api/nexum/session/{sessionID}/goal-mode` | Enable or disable automatic approval of ask-only permissions |
 | `DELETE` | `/api/nexum/session/{sessionID}` | Delete Session history and runtime records |
@@ -185,6 +206,68 @@ prompt for model calls and is not written to canonical message history.
 For embedded Application callers, configure `defaultAgentMode` when creating
 the Runtime. A `mode` supplied in this Protocol request overrides that Runtime
 default; HTTP callers that omit both values still receive a Build Session.
+
+### Session model bindings
+
+The Session response includes `modelBindings` when model selection is enabled.
+The `llm` binding is required; `multimodal` is optional and can be cleared with
+`null`. Bindings are persisted, so listing or reopening the Session returns the
+last successful selection. A running Session rejects changes; an active Run
+keeps its frozen snapshots and uses the selection that existed at admission.
+
+```http
+PATCH /api/nexum/session/<SESSION_ID>/models
+Content-Type: application/json
+
+{ "llm": "llm-two", "multimodal": "vision-one" }
+```
+
+The body must contain at least one field. `llm` and a non-null `multimodal` are
+model IDs from the corresponding public pool. Sending `{ "multimodal": null }`
+removes only the optional multimodal binding. The operation is atomic and is
+idempotent when the same bindings are submitted again; no idempotency key is
+used. On success the response is the updated Session and the Session event
+stream receives `session.model.changed` with `previous`, `current`, and
+`changedRoles` safe snapshots. The response and event never contain credentials.
+
+```json
+{
+  "data": {
+    "id": "session_01",
+    "status": "idle",
+    "modelBindings": {
+      "llm": { "modelID": "llm-two", "kind": "llm", "capabilities": ["text"], "configDigest": "sha256:..." },
+      "multimodal": { "modelID": "vision-one", "kind": "multimodal", "capabilities": ["text", "vision"], "configDigest": "sha256:..." }
+    }
+  }
+}
+```
+
+The legacy alias remains available for older clients:
+
+```bash
+curl --request PUT 'http://127.0.0.1:4097/api/nexum/session/<SESSION_ID>/model' \
+  --header 'Content-Type: application/json' \
+  --data '{"modelID":"llm-two"}'
+```
+
+It changes only `modelBindings.llm` and preserves any existing multimodal
+binding. Both endpoints require the same authentication as the rest of the
+Nexum API and return `x-trace-id`.
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `200` | none | Binding update committed; render the returned Session as the new selection. |
+| `400` | `NEXUM_INVALID_REQUEST` | Body is empty, an ID is malformed, or clearing the value would leave no LLM; keep the previous selection. |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Session does not exist; refresh the Session list. |
+| `409` | `NEXUM_SESSION_RUN_CONFLICT` | Session is running; keep the pending chip selection separate and retry after a terminal state. |
+| `503` | `NEXUM_MODEL_SNAPSHOT_UNAVAILABLE` | Requested model is not currently available or model binding support is not configured; retain the previous selection. |
+
+No cookies are used. Clients should load the provider catalog and Session
+resource before rendering the two independent chips near the composer. The LLM
+chip is always shown when the pool is available; the multimodal chip is shown
+only when the pool is non-empty, and a successful change should be labelled as
+effective on the next Run.
 
 ### Switch Agent mode
 

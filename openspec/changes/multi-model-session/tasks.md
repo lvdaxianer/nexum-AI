@@ -24,18 +24,18 @@
 
 ## 5. Server API and documentation
 
-- [ ] 5.1 在 `packages/nexum-server` 实现模型目录角色信息、Session `modelBindings` 响应和 `PATCH /api/nexum/session/{sessionID}/models`；验证 Server tests 覆盖局部更新、完整校验、409 running、stable errors、旧 alias 和事件 payload。
-- [ ] 5.2 保留 `PUT /api/nexum/session/{sessionID}/model` 兼容 alias，并同步 capabilities、错误映射和旧客户端响应字段；验证兼容 API tests 证明只更新 LLM 且不改变 multimodal。
-- [ ] 5.3 更新 `apis/nexum.md` 的模型目录和 Session 模型更新端点，补充请求/响应/错误/鉴权/幂等/示例字段；验证文档覆盖所有受影响 public routes 且 curl 示例与实现一致。
+- [x] 5.1 在 `packages/nexum-server` 实现模型目录角色信息、Session `modelBindings` 响应和 `PATCH /api/nexum/session/{sessionID}/models`；验证 Server tests 覆盖局部更新、完整校验、409 running、stable errors、旧 alias 和事件 payload。
+- [x] 5.2 保留 `PUT /api/nexum/session/{sessionID}/model` 兼容 alias，并同步 capabilities、错误映射和旧客户端响应字段；验证兼容 API tests 证明只更新 LLM 且不改变 multimodal。
+- [x] 5.3 更新 `apis/nexum.md` 的模型目录和 Session 模型更新端点，补充请求/响应/错误/鉴权/幂等/示例字段；验证文档覆盖所有受影响 public routes 且 curl 示例与实现一致。
 
 ## 6. Client and Surface
 
-- [ ] 6.1 从协议变更重新生成或同步 `packages/nexum-client`，暴露双模型目录、Session bindings 和模型更新 API；验证 client typecheck 与 API contract tests 通过，禁止手改生成产物（若仓库无生成脚本则记录证据并按现有源码模式更新）。
-- [ ] 6.2 在 `packages/nexum-surface-adapter` 增加输入框附近的两个独立模型 chip，分别加载和切换 LLM/多模态模型，成功后显示“下次运行生效”；验证 Surface tests 覆盖回显、pending 禁止重复、失败保留旧选择和无多模态空状态。
+- [x] 6.1 从协议变更重新生成或同步 `packages/nexum-client`，暴露双模型目录、Session bindings 和模型更新 API；验证 client typecheck 与 API contract tests 通过，禁止手改生成产物（若仓库无生成脚本则记录证据并按现有源码模式更新）。
+- [x] 6.2 在 `packages/nexum-surface-adapter` 增加输入框附近的两个独立模型 chip，分别加载和切换 LLM/多模态模型，成功后显示“下次运行生效”；验证 Surface tests 覆盖回显、pending 禁止重复、失败保留旧选择和无多模态空状态。
 
 ## 7. Integration verification
 
-- [ ] 7.1 运行受影响 package 的 focused tests、`bun run check`、`openspec validate multi-model-session --strict` 和项目文档校验；验证 full diff 的 Protocol/Core/Application/Server/Client 依赖方向、旧 API 兼容和无敏感字段。
+- [x] 7.1 运行受影响 package 的 focused tests、`bun run check`、`openspec validate multi-model-session --strict` 和项目文档校验；验证 full diff 的 Protocol/Core/Application/Server/Client 依赖方向、旧 API 兼容和无敏感字段。
 
 ## Workflow follow-up
 

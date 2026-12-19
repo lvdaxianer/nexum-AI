@@ -121,6 +121,30 @@ test("default adapter switches Session Goal mode through the stable endpoint", a
   expect(await requests[0]?.json()).toEqual({ enabled: true })
 })
 
+test("default adapter exposes independent LLM and multimodal model controls", async () => {
+  const requests: Request[] = []
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      if (request.url.endsWith("/providers")) {
+        return Response.json({ data: { providers: [], generatedAt: "2026-12-01T00:00:00.000Z", modelPools: { llm: [], multimodal: [] } }, meta: { protocolVersion: "nexum.runtime.v1", traceId } })
+      }
+      return Response.json({ data: { id: "session_001" }, meta: { protocolVersion: "nexum.runtime.v1", traceId } })
+    },
+  })
+
+  await expect(adapter.loadModelPools?.()).resolves.toEqual({ llm: [], multimodal: [] })
+  await adapter.updateSessionModels?.({ sessionID: "session_001", llm: "llm-two", multimodal: null })
+
+  expect(requests.map((request) => [request.method, new URL(request.url).pathname])).toEqual([
+    ["GET", "/api/nexum/providers"],
+    ["PATCH", "/api/nexum/session/session_001/models"],
+  ])
+  expect(await requests[1]?.json()).toEqual({ llm: "llm-two", multimodal: null })
+})
+
 test("default adapter forwards the optional gap recovery callback", async () => {
   const requests: Request[] = []
   let calls = 0
