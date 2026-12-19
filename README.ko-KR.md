@@ -116,6 +116,18 @@ Pi, OpenCode, Claude Code는 바로 설치해 사용하는 terminal-first coding
 
 `npm install nexum-ai`로 패키지를 설치한 뒤 Runtime을 조합하거나 Web 애플리케이션에 `ChatSurface`를 임베드하세요. 설치, 모델 설정, 권한, prompt, 서브에이전트와 구성 예시는 **[Quick Start Guide](QUICKSTART.md)**를 참고하세요.
 
+### Goal Mode로 Session 생성하기
+
+Session 생성 시 `goalMode: true`를 전달하면 Goal mode가 즉시 활성화됩니다.
+필드를 생략하면 기본값은 `false`입니다.
+
+```ts
+const session = await client.experimental.nexum.session.create({
+  directory: "/workspace/demo",
+  goalMode: true,
+})
+```
+
 ## Nexum이 해결하는 문제
 
 Agent 애플리케이션에는 서로 다른 속도로 변하는 여러 관심사가 있습니다.

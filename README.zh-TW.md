@@ -116,6 +116,17 @@ Pi、OpenCode 和 Claude Code 都是安裝後即可使用的 terminal-first codi
 
 使用 `npm install nexum-ai` 安裝發布套件，接著組合 Runtime 或在 Web 應用程式中嵌入 `ChatSurface`。安裝、模型設定、權限、prompt、子代理與組合範例請參閱**[快速入門指南](QUICKSTART.md)**。
 
+### 建立 Session 時開啟 Goal Mode
+
+建立 Session 時傳入 `goalMode: true` 即可立即開啟 Goal mode；省略此欄位時預設為 `false`：
+
+```ts
+const session = await client.experimental.nexum.session.create({
+  directory: "/workspace/demo",
+  goalMode: true,
+})
+```
+
 ## Nexum 解決什麼問題
 
 一個 Agent 應用程式通常包含變化速度不同的幾類關注點：

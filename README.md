@@ -180,6 +180,18 @@ Runtime or embed `ChatSurface` in your application. For installation, model
 configuration, permissions, prompts, subagents, and composition examples, see
 the **[Quick Start Guide](QUICKSTART.md)**.
 
+### Create a Session with Goal Mode
+
+Pass `goalMode: true` when creating a Session to enable Goal mode immediately;
+omitting the field keeps the default `false`:
+
+```ts
+const session = await client.experimental.nexum.session.create({
+  directory: "/workspace/demo",
+  goalMode: true,
+})
+```
+
 ## What problem does Nexum solve?
 
 An Agent application normally contains several concerns that change at

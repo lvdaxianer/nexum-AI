@@ -135,6 +135,17 @@ Pi、OpenCode 和 Claude Code 都是开箱即用的终端优先编码 Agent；Ne
 
 执行 `npm install nexum-ai` 安装发布包，即可在进程中组合 Runtime 或在 Web 应用中嵌入 `ChatSurface`。安装配置、模型注册表、权限、提示词、子代理和组合案例，请阅读 **[快速入门指南](QUICKSTART.zh-CN.md)**。
 
+### 创建时开启目标模式
+
+创建 Session 时传入 `goalMode: true`，即可在创建后直接开启目标模式；省略该字段时默认为 `false`：
+
+```ts
+const session = await client.experimental.nexum.session.create({
+  directory: "/workspace/demo",
+  goalMode: true,
+})
+```
+
 ## Nexum 解决什么问题
 
 一个 Agent 应用通常同时包含几类变化速度不同的内容：

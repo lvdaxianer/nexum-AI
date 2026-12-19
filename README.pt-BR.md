@@ -116,6 +116,18 @@ Pi, OpenCode e Claude Code são coding Agents terminal-first que você instala e
 
 Instale o pacote publicado com `npm install nexum-ai`, componha um Runtime ou incorpore `ChatSurface` na sua aplicação. Para instalação, configuração de modelos, permissões, prompts, subagentes e exemplos de composição, consulte o **[Guia de início rápido](QUICKSTART.md)**.
 
+### Criar uma Session com Goal Mode
+
+Passe `goalMode: true` ao criar uma Session para ativar o Goal mode imediatamente;
+se o campo for omitido, o valor padrão será `false`:
+
+```ts
+const session = await client.experimental.nexum.session.create({
+  directory: "/workspace/demo",
+  goalMode: true,
+})
+```
+
 ## Qual problema o Nexum resolve?
 
 Uma aplicação de Agent normalmente contém preocupações que mudam em velocidades diferentes:
