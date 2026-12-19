@@ -7,6 +7,7 @@ import type {
   NexumSessionModelBindings,
   NexumSessionModelChangedEventData,
   NexumSessionModelUpdateInput,
+  NexumSessionCreateInput,
 } from "../src/index.ts"
 import type { NexumTaskTimingSummary } from "../src/index.ts"
 
@@ -304,6 +305,10 @@ test("exposes locale and prompt profile metadata without the runtime prompt", ()
 })
 
 test("exposes the optional session prompt without exposing the runtime prompt", () => {
+  const createInput: NexumSessionCreateInput = {
+    directory: "/workspace/demo",
+    goalMode: true,
+  }
   const session: NexumSession = {
     id: "session_001",
     name: "示例会话",
@@ -317,6 +322,7 @@ test("exposes the optional session prompt without exposing the runtime prompt", 
   }
 
   expect(session.sessionPrompt).toBe("只输出结论")
+  expect(createInput.goalMode).toBe(true)
   expect(session).not.toHaveProperty("systemPrompt")
 })
 

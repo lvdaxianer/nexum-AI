@@ -27,6 +27,7 @@
 - [x] 5.1 在 `packages/nexum-server` 实现模型目录角色信息、Session `modelBindings` 响应和 `PATCH /api/nexum/session/{sessionID}/models`；验证 Server tests 覆盖局部更新、完整校验、409 running、stable errors、旧 alias 和事件 payload。
 - [x] 5.2 保留 `PUT /api/nexum/session/{sessionID}/model` 兼容 alias，并同步 capabilities、错误映射和旧客户端响应字段；验证兼容 API tests 证明只更新 LLM 且不改变 multimodal。
 - [x] 5.3 更新 `apis/nexum.md` 的模型目录和 Session 模型更新端点，补充请求/响应/错误/鉴权/幂等/示例字段；验证文档覆盖所有受影响 public routes 且 curl 示例与实现一致。
+- [x] 5.4 扩展 `POST /api/nexum/session` 接受可选 `goalMode` 布尔值，创建时持久化并回显；验证 `true` 生效、非布尔值返回 400，且 Protocol/Server 文档同步。
 
 ## 6. Client and Surface
 

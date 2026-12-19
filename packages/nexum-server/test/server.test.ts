@@ -222,6 +222,31 @@ test("creates a session through the independent nexum service", async () => {
   expect(body.data.id).toMatch(/^[0-9a-f-]{36}$/)
 })
 
+test("accepts goalMode when creating a session through the public API", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-server-session-goal-mode-"))
+  temporaryDirectories.push(directory)
+  const server = await startNexumServer({ port: 0 })
+  servers.push(server)
+
+  const response = await fetch(new URL("/api/nexum/session", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory, goalMode: true }),
+  })
+  const body = (await response.json()) as { data: { goalMode: boolean } }
+
+  expect(response.status).toBe(200)
+  expect(body.data.goalMode).toBe(true)
+
+  const invalid = await fetch(new URL("/api/nexum/session", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory, goalMode: "true" }),
+  })
+
+  expect(invalid.status).toBe(400)
+})
+
 test("lists sessions for page-level recovery", async () => {
   const firstDirectory = await mkdtemp(join(tmpdir(), "nexum-server-list-first-"))
   const secondDirectory = await mkdtemp(join(tmpdir(), "nexum-server-list-second-"))

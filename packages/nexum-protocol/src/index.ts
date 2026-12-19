@@ -798,6 +798,7 @@ export type NexumSessionCreateInput = {
   readonly directory: string
   readonly name?: string
   readonly mode?: NexumAgentMode
+  readonly goalMode?: boolean
   readonly sessionPrompt?: string | null
   readonly modelSnapshot?: NexumModelSnapshot
   readonly modelBindings?: NexumSessionModelBindings

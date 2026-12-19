@@ -258,18 +258,20 @@ Session 的 `sessionPrompt` 只作用于当前 Session；用户通过 prompt 接
 | `directory`     | string            | 是   | 非空绝对工作目录；由当前 Runtime 的目录校验器确认存在且可读写 |
 | `name`          | string            | 否   | 展示名称；省略时使用目录名                                    |
 | `mode`          | `plan` \| `build` | 否   | Agent 模式；省略时为 `build`                                 |
+| `goalMode`      | boolean           | 否   | 是否创建后直接开启目标模式；省略时为 `false`                 |
 | `sessionPrompt` | string \| null    | 否   | Session 级模型提示词，最多 32,000 个字符                      |
 
 成功 `200` 返回新 Session，初始 `status` 为 `idle`；未设置提示词时省略
-`sessionPrompt`。`null` 或空白字符串按未设置处理。参数类型错误或提示词超长
-返回 `400 NEXUM_INVALID_REQUEST`；目录校验失败返回 `400 NEXUM_INVALID_DIRECTORY`；
+`sessionPrompt`。`null` 或空白字符串按未设置处理。`goalMode` 会持久化到新
+Session，后续也可以通过 Goal mode 接口更新。参数类型错误或提示词超长返回
+`400 NEXUM_INVALID_REQUEST`；目录校验失败返回 `400 NEXUM_INVALID_DIRECTORY`；
 Store 失败返回 `500 NEXUM_SESSION_CREATE_FAILED`。
 
 ```bash
 curl --request POST 'http://127.0.0.1:4097/api/nexum/session' \
   --header 'Content-Type: application/json' \
   --header 'X-Trace-Id: trace_create_001' \
-  --data '{"directory":"/absolute/project","name":"project","sessionPrompt":"只输出结论"}'
+  --data '{"directory":"/absolute/project","name":"project","goalMode":true,"sessionPrompt":"只输出结论"}'
 ```
 
 ### Resource：`PUT` / `DELETE /api/nexum/session/{sessionID}`

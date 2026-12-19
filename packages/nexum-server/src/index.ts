@@ -4223,11 +4223,12 @@ async function createSessionRequest(
     payload.directory.trim() === "" ||
     (payload.name !== undefined && typeof payload.name !== "string") ||
     (payload.mode !== undefined && payload.mode !== "plan" && payload.mode !== "build") ||
+    (payload.goalMode !== undefined && typeof payload.goalMode !== "boolean") ||
     (payload.sessionPrompt !== undefined && !isSessionPromptInput(payload.sessionPrompt)) ||
     (payload.extensionContext !== undefined && !isRecord(payload.extensionContext)) ||
     (payload.sessionSkills !== undefined && parseSessionSkillSources(payload.sessionSkills) === undefined)
   ) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "directory 必须是非空字符串，mode 必须是 plan 或 build，sessionPrompt 必须是字符串或 null，extensionContext 必须是对象，sessionSkills 必须是有效数组且 path 必须是绝对路径", traceId)
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "directory 必须是非空字符串，mode 必须是 plan 或 build，goalMode 必须是布尔值，sessionPrompt 必须是字符串或 null，extensionContext 必须是对象，sessionSkills 必须是有效数组且 path 必须是绝对路径", traceId)
   }
 
   try {
@@ -4235,6 +4236,7 @@ async function createSessionRequest(
       directory: payload.directory,
       ...(payload.name !== undefined ? { name: payload.name } : {}),
       ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
+      ...(payload.goalMode !== undefined ? { goalMode: payload.goalMode } : {}),
       ...(payload.sessionPrompt !== undefined ? { sessionPrompt: payload.sessionPrompt } : {}),
       ...(payload.extensionContext !== undefined ? { extensionContext: payload.extensionContext } : {}),
       ...(payload.sessionSkills !== undefined ? { sessionSkills: parseSessionSkillSources(payload.sessionSkills)! } : {}),
