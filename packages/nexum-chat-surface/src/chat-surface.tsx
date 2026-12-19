@@ -1514,7 +1514,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setQuestions([...state.pendingQuestions])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
-    setSelectedLLM(state.session.modelBindings?.llm.modelID ?? "")
+    setSelectedLLM(state.session.modelBindings?.llm.modelID ?? state.session.modelSnapshot?.modelID ?? props.model ?? "")
     setSelectedMultimodal(state.session.modelBindings?.multimodal?.modelID)
     setModelError("")
     setGoalModeError("")
@@ -1586,6 +1586,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const supportsGoalModeControl = () => Boolean(adapter.setGoalMode)
   const supportsPermissionControl = () => Boolean(adapter.loadPermissionMode && adapter.applyPermissionMode)
   const supportsModelPoolControl = () => Boolean(modelPools() && adapter.updateSessionModels)
+  const modelLabel = (modelID: string, models: NexumModelCatalog["llm"]) => models.find((model) => model.id === modelID)?.model ?? modelID
+  const selectedLLMLabel = () => modelLabel(selectedLLM(), modelPools()?.llm ?? []) || props.model || adapterModel() || copy("modelUnavailable")
+  const selectedMultimodalLabel = () => selectedMultimodal() ? modelLabel(selectedMultimodal()!, modelPools()?.multimodal ?? []) : ""
   const effectiveMode = (): ChatAgentMode => props.mode ?? agentMode()
   const modeBusyNow = () => props.modeBusy ?? internalModeBusy()
   const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)
@@ -2509,11 +2512,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
                     onClick={() => setModelPickerOpen((open) => !open)}
                   >
                     <span class="nexum-chat-model-trigger-icon" aria-hidden="true">◈</span>
-                    <span class="nexum-chat-model-trigger-label">{selectedLLM() || props.model || adapterModel() || copy("modelUnavailable")}</span>
+                    <span class="nexum-chat-model-trigger-label">{selectedLLMLabel()}</span>
                     <span class="nexum-chat-model-trigger-chevron" aria-hidden="true">⌄</span>
                   </button>
                   <Show when={selectedMultimodal()}>
-                    {(model) => <span class="nexum-chat-model-vision" title={`${copy("imageParser")}: ${model()}`} aria-label={`${copy("imageParser")}: ${model()}`}><span aria-hidden="true">✦</span>{model()}</span>}
+                    {(model) => <span class="nexum-chat-model-vision" title={`${copy("imageParser")}: ${selectedMultimodalLabel() || model()}`} aria-label={`${copy("imageParser")}: ${selectedMultimodalLabel() || model()}`}><span aria-hidden="true">✦</span>{selectedMultimodalLabel() || model()}</span>}
                   </Show>
                   <Show when={modelPickerOpen()}>
                     <div class="nexum-chat-model-popover" role="dialog" aria-label={copy("modelPickerTitle")}>
@@ -2529,7 +2532,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                         <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("taskModel")}>
                           <For each={modelPools()?.llm ?? []}>{(model) => (
                             <button type="button" role="radio" aria-checked={selectedLLM() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedLLM() === model.id }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("llm", model.id)}>
-                              <span class="nexum-chat-model-option-copy"><strong>{model.id}</strong><small>{model.modelType}</small></span>
+                              <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
                               <Show when={selectedLLM() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
                             </button>
                           )}</For>
@@ -2545,7 +2548,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                             </button>
                             <For each={modelPools()?.multimodal ?? []}>{(model) => (
                               <button type="button" role="radio" aria-checked={selectedMultimodal() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedMultimodal() === model.id }} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", model.id)}>
-                                <span class="nexum-chat-model-option-copy"><strong>{model.id}</strong><small>{model.modelType}</small></span>
+                                <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
                                 <Show when={selectedMultimodal() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
                               </button>
                             )}</For>

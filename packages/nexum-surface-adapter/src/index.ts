@@ -293,7 +293,17 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
       const config = await readData(client.experimental.nexum.model.get())
       return config?.model ?? undefined
     },
-    loadModelPools: async () => (await readData(client.experimental.nexum.model.catalog())).modelPools,
+    loadModelPools: async () => {
+      const catalog = (await readData(client.experimental.nexum.model.catalog())).modelPools
+      if (catalog) return catalog
+      const definitions = (await readData(client.experimental.nexum.models.list())).models
+      const llm = definitions.filter((definition) => definition.kind === "llm")
+      if (llm.length === 0) return undefined
+      return {
+        llm,
+        multimodal: definitions.filter((definition) => definition.kind === "multimodal"),
+      } satisfies NexumModelCatalog
+    },
     updateSessionModels: (input) => readData(client.experimental.nexum.session.models(input)),
     listSubagents: async (parentSessionID) => {
       const result = await readData(client.experimental.nexum.subagent.list({ parentSessionID }))

@@ -145,6 +145,44 @@ test("default adapter exposes independent LLM and multimodal model controls", as
   expect(await requests[1]?.json()).toEqual({ llm: "llm-two", multimodal: null })
 })
 
+test("default adapter derives model pools from the legacy model registry", async () => {
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      if (request.url.endsWith("/providers")) {
+        return Response.json({ data: { providers: [], generatedAt: "2026-12-01T00:00:00.000Z" }, meta: { protocolVersion: "nexum.runtime.v1", traceId } })
+      }
+      return Response.json({
+        data: {
+          models: [
+            {
+              id: "default",
+              adapterID: "default",
+              presetID: "default",
+              kind: "llm",
+              modelType: "text-generation",
+              inputModalities: ["text"],
+              outputModalities: ["text"],
+              capabilities: ["text", "streaming"],
+              protocol: "chat-completions",
+              baseUrl: "https://example.test/v1",
+              model: "deepseek-v4-pro",
+              credentialConfigured: true,
+            },
+          ],
+        },
+        meta: { protocolVersion: "nexum.runtime.v1", traceId },
+      })
+    },
+  })
+
+  await expect(adapter.loadModelPools?.()).resolves.toMatchObject({
+    llm: [{ id: "default", model: "deepseek-v4-pro" }],
+    multimodal: [],
+  })
+})
+
 test("default adapter forwards the optional gap recovery callback", async () => {
   const requests: Request[] = []
   let calls = 0
