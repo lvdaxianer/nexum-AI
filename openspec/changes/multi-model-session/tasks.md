@@ -14,7 +14,7 @@
 
 ## 3. Application model pools
 
-- [ ] 3.1 在 `packages/nexum-application` 增加 `llm`/`multimodal` 模型池和默认选择配置，校验池非空、ID 唯一、角色能力和默认值；验证 Application tests 覆盖启动校验和同一 binding 双角色。
+- [x] 3.1 在 `packages/nexum-application` 增加 `llm`/`multimodal` 模型池和默认选择配置，校验池非空、ID 唯一、角色能力和默认值；验证 Application tests 覆盖启动校验和同一 binding 双角色。
 - [ ] 3.2 用 Application 模型池实现 Core runtime resolver，按安全 snapshot 创建具体 ModelPort，并移除附件解释器的全局动态扫描；验证 integration tests 证明指定 snapshot、adapter/protocol 和 credential 隔离均生效。
 
 ## 4. Persistence compatibility

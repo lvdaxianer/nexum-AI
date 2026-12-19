@@ -89,6 +89,8 @@ import { createNexumConfiguredAttachmentInterpreter, createNexumConfiguredCoding
 import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
+import { createNexumApplicationModelCatalog } from "./model-pools.ts"
+import type { NexumApplicationModelCatalog, NexumApplicationModelCatalogInput } from "./model-pools.ts"
 import {
   createNexumSessionSkillInvocationPort,
   createNexumSessionSkillRuntime,
@@ -186,6 +188,14 @@ export { createNexumConfiguredAttachmentInterpreter } from "./configured-loop.ts
 export { createNexumSessionTitleGenerator } from "./session-title.ts"
 export { createNexumSubagentRuntime } from "./subagent-runtime.ts"
 export type { NexumSubagentRuntimeOptions } from "./subagent-runtime.ts"
+export { createNexumApplicationModelCatalog, NexumApplicationModelPoolError } from "./model-pools.ts"
+export type {
+  NexumApplicationModel,
+  NexumApplicationModelCatalog,
+  NexumApplicationModelCatalogInput,
+  NexumApplicationModelPoolErrorCode,
+  NexumApplicationModelRole,
+} from "./model-pools.ts"
 export { createNexumEventHub, NexumEventStoreError } from "@nexum/persistence"
 export type { NexumEventHub, NexumEventHubOptions, NexumEventSubscriptionOptions } from "@nexum/persistence"
 
@@ -214,6 +224,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly compactionThreshold?: number
   readonly compactionKeepRecent?: number
   readonly modelConfig?: NexumModelConfigStore
+  readonly modelPools?: NexumApplicationModelCatalogInput
   readonly modelProtocolRegistry?: NexumModelProtocolRegistry
   readonly modelAdapterRegistry?: NexumModelAdapterRegistry
   readonly modelSnapshotPort?: NexumModelSnapshotPort
@@ -282,6 +293,7 @@ export interface NexumMcpRuntime {
 
 export interface NexumDefaultRuntime extends NexumRuntime {
   readonly modelConfig: NexumModelConfigStore
+  readonly modelPools?: NexumApplicationModelCatalog
   readonly sessionTitleGenerator: NexumSessionTitleGenerator
   readonly rolePrompt: NexumRolePromptStore
   readonly sessionService: NexumSessionService
@@ -354,6 +366,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       }
     : rawSessions
   const modelConfig = options.modelConfig ?? persistence.modelConfig
+  const modelPools = options.modelPools ? createNexumApplicationModelCatalog(options.modelPools) : undefined
   const modelProtocolRegistry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
   const modelAdapterRegistry = options.modelAdapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: modelProtocolRegistry })
   const modelSnapshotPort = options.modelSnapshotPort ?? createNexumModelSnapshotPort(modelConfig, modelAdapterRegistry)
@@ -647,6 +660,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   }
   return Object.assign(runtime, {
     modelConfig,
+    ...(modelPools ? { modelPools } : {}),
     sessionTitleGenerator,
     rolePrompt,
     sessionService,
