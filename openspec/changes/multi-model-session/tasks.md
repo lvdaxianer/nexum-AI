@@ -7,7 +7,7 @@
 
 ## 2. Core model runtime
 
-- [ ] 2.1 在 `packages/nexum-core` 增加角色感知的模型解析抽象，并将 Coding Loop 的模型入口迁移到按 Run snapshot 解析；验证 Core typecheck 和 resolver unit tests 通过。
+- [x] 2.1 在 `packages/nexum-core` 增加角色感知的模型解析抽象，并将 Coding Loop 的模型入口迁移到按 Run snapshot 解析；验证 Core typecheck 和 resolver unit tests 通过。
 - [ ] 2.2 将 Session Service 的单模型状态升级为双模型绑定，支持空闲/终态原子局部更新、运行中冲突、历史兼容和安全复制；验证 Session tests 覆盖最后一次选择回显、失败不变和旧记录迁移。
 - [ ] 2.3 让 Run admission、execution record、Recovery 和 lifecycle event 使用冻结的双模型快照；验证 run lifecycle tests 证明切换不影响活动 Run，Recovery 不读取新默认模型。
 - [ ] 2.4 让附件解释路径使用 Run 选中的 multimodal snapshot，缺少时按 LLM 能力决定直传或返回 `NEXUM_MULTIMODAL_UNSUPPORTED`；验证 attachment tests 覆盖三条路由且无全局随机 fallback。

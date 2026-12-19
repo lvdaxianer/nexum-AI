@@ -9,6 +9,8 @@ import {
   type ModelMessage,
   type ModelPort,
   type NexumExecutionStore,
+  type NexumModelRuntimePort,
+  type NexumModelSnapshot,
   type PermissionPort,
   type ToolRequest,
   type ToolPort,
@@ -24,6 +26,53 @@ const temporaryDirectories: string[] = []
 
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
+
+test("resolves the Session model snapshot through the role-aware runtime port", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-model-runtime-"))
+  temporaryDirectories.push(directory)
+  const snapshot: NexumModelSnapshot = {
+    modelID: "session-model",
+    kind: "llm",
+    capabilities: ["text", "streaming"],
+    configDigest: "sha256:session-model",
+  }
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory, modelSnapshot: snapshot })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const selectedModel: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "completed" }
+    },
+  }
+  const fallbackModel: ModelPort = {
+    async *prompt() {
+      throw new Error("fallback model must not be called")
+    },
+  }
+  const requests: Array<Parameters<NexumModelRuntimePort["resolve"]>[0]> = []
+  const modelRuntime: NexumModelRuntimePort = {
+    async resolve(input) {
+      requests.push(input)
+      return selectedModel
+    },
+  }
+  const loop = createNexumCodingLoop({
+    model: fallbackModel,
+    modelRuntime,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "使用 Session 模型" })
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toEqual({ role: "llm", snapshot })
+  expect(prompts).toHaveLength(1)
+  expect(prompts[0]?.modelSnapshot).toEqual(snapshot)
 })
 
 test("injects the one-product context into every model call without naming a concrete provider", async () => {

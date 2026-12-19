@@ -133,6 +133,8 @@ import { NexumAttachmentInterpretationError } from "./attachment-interpreter.js"
 import { NexumModelResolutionError } from "./model-resolver.js"
 import type { NexumModelSnapshot, NexumModelSnapshotPort } from "./model-snapshot.js"
 export type { NexumModelSnapshot, NexumModelSnapshotPort } from "./model-snapshot.js"
+import type { NexumModelRuntimePort } from "./model-runtime.js"
+export type { NexumModelRuntimePort, NexumModelRuntimeRequest, NexumModelRuntimeRole } from "./model-runtime.js"
 export type {
   NexumInteractionRecoveryPort,
   NexumInteractionRecoveryRecord,
@@ -921,6 +923,8 @@ export interface NexumPromptPreparer {
 /** Coding Loop 的可替换运行依赖。 */
 export interface NexumCodingLoopOptions {
   readonly model: ModelPort
+  /** Session 存在安全模型快照时，按角色解析本次 Run 的具体模型。 */
+  readonly modelRuntime?: NexumModelRuntimePort
   readonly tool: ToolPort
   readonly permission: PermissionPort
   readonly sessions: NexumSessionService
@@ -1053,6 +1057,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const execute = async (input: NexumCodingLoopExecutionInput, runState: ActiveRun) => {
     const executionID = runState.executionID
     const startedAt = Date.now()
+    let runModel = options.model
     let eventCount = 0
     const runID = executionID
     let settled = false
@@ -1140,7 +1145,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     }
     /** 结算前回报本轮模型用量与上下文估算体量；遥测失败不影响结算。 */
     const publishRunUsage = async () => {
-      const contextEstimate = latestContextEstimate ?? resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
+      const contextEstimate = latestContextEstimate ?? resolveNexumContextTokenEstimator(runModel.estimateContextTokens)(prompt)
       await publish("run.usage", {
         modelCalls: runModelCalls,
         ...(runPromptTokens > 0 ? { promptTokens: runPromptTokens } : {}),
@@ -1208,6 +1213,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (!resolved.available) {
           throw new NexumModelResolutionError("model_unavailable", "Session 固定的模型配置当前不可用")
         }
+      }
+      if (session.modelSnapshot && options.modelRuntime) {
+        runModel = await options.modelRuntime.resolve({ role: "llm", snapshot: session.modelSnapshot })
       }
       const agentMode = session.mode === "plan" ? "plan" : "build"
       let toolDefinitions: readonly ModelToolDefinition[] | undefined
@@ -1443,7 +1451,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         })
         await refreshLoopHookRuntime(beforeCompaction)
         if (beforeCompaction?.runtimeMessages?.length) prompt = createStepPrompt()
-        const compaction = await compactMessagesIfNeeded(prompt, options, publish)
+        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel)
         if (compaction.compacted) {
           // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
           canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
@@ -1476,19 +1484,19 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         let modelFinished = false
         let requestPrompt = createModelRequestPrompt(prompt, options)
         while (!modelFinished) {
-          latestContextEstimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(requestPrompt)
+          latestContextEstimate = resolveNexumContextTokenEstimator(runModel.estimateContextTokens)(requestPrompt)
           runEstimatedPromptTokens += latestContextEstimate.inputTokens
           const stopThinkingHeartbeat = await startThinkingHeartbeat(publish, options.thinkingHeartbeatMs)
           try {
             for await (const chunk of promptWithRetry(
-              options.model,
+              runModel,
               () => requestPrompt,
               runState,
               options,
               publish,
               async (error) => {
                 if (retryCompacted || !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent)) return
-                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true)
+                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel)
                 if (!recovered.compacted) return
                 retryCompacted = true
                 canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
@@ -1812,7 +1820,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           } catch (error) {
             if (!isContextOverflowError(error) || overflowCompacted || !options.contextCompaction) throw error
             overflowCompacted = true
-            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true)
+            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel)
             if (!recovered.compacted) throw error
             canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
             await persist()
@@ -2579,20 +2587,21 @@ async function compactMessagesIfNeeded(
   options: NexumCodingLoopOptions,
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
   force = false,
+  model = options.model,
 ): Promise<{ messages: ModelMessage[]; compacted: boolean }> {
   const compaction = options.contextCompaction
-  const threshold = normalizeCompactionThreshold(options, prompt.modelSnapshot)
+  const threshold = normalizeCompactionThreshold(options, prompt.modelSnapshot, model)
   if (!compaction || (!force && threshold === undefined)) return { messages: [...(prompt.messages ?? [])], compacted: false }
   // 产品上下文是每次模型调用临时注入的公共上下文，不应改变压缩阈值或被摘要持久化。
   const messages = prompt.messages ?? []
   const compactableMessages = messages.filter(
     (message) => message.role !== "system" || message.sourceID !== NEXUM_PRODUCT_CONTEXT_SOURCE_ID,
   )
-  const estimate = resolveNexumContextTokenEstimator(options.model.estimateContextTokens)(prompt)
+  const estimate = resolveNexumContextTokenEstimator(model.estimateContextTokens)(prompt)
   if (!force && threshold !== undefined && estimate.inputTokens < threshold) {
     return { messages: [...messages], compacted: false }
   }
-  if (!force && threshold !== undefined && hasFreshCompactionSummary(compactableMessages, prompt, threshold, options.model.estimateContextTokens)) {
+  if (!force && threshold !== undefined && hasFreshCompactionSummary(compactableMessages, prompt, threshold, model.estimateContextTokens)) {
     return { messages: [...messages], compacted: false }
   }
   await publish("context.compaction.started", {
@@ -2631,13 +2640,13 @@ function hasFreshCompactionSummary(
  * @author lvdaxianer@yeah.net
  * @date 2026-12-14
  */
-function normalizeCompactionThreshold(options: NexumCodingLoopOptions, modelSnapshot?: NexumModelSnapshot): number | undefined {
+function normalizeCompactionThreshold(options: NexumCodingLoopOptions, modelSnapshot?: NexumModelSnapshot, model = options.model): number | undefined {
   if (options.compactionThreshold !== undefined) {
     return resolveNexumCompactionThreshold({ explicitThreshold: options.compactionThreshold })
   }
   const modelThreshold = resolveNexumCompactionThreshold({
-    contextWindow: options.model.contextWindow ?? modelSnapshot?.contextWindow,
-    maxOutputTokens: options.model.maxOutputTokens ?? modelSnapshot?.maxOutputTokens,
+    contextWindow: model.contextWindow ?? modelSnapshot?.contextWindow,
+    maxOutputTokens: model.maxOutputTokens ?? modelSnapshot?.maxOutputTokens,
   })
   const requestBudget = normalizeRequestContextBudget(options.requestContextBudget)
   if (modelThreshold === undefined) return requestBudget
