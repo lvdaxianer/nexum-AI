@@ -459,6 +459,144 @@ test("passes only normalized text and attachment summaries to the main model", a
   expect(JSON.stringify(history)).not.toContain("AQIDBA==")
 })
 
+test("routes attachments through the selected multimodal snapshot before the LLM", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-selected-vision-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const llmSnapshot: NexumModelSnapshot = {
+    modelID: "chat-model",
+    kind: "llm",
+    capabilities: ["text", "streaming"],
+    configDigest: "sha256:chat",
+  }
+  const multimodalSnapshot: NexumModelSnapshot = {
+    modelID: "vision-model",
+    kind: "multimodal",
+    capabilities: ["text", "vision", "streaming"],
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    configDigest: "sha256:vision",
+  }
+  const session = await sessions.create({ directory, modelBindings: { llm: llmSnapshot, multimodal: multimodalSnapshot } })
+  const resolvedRoles: string[] = []
+  const mainPrompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() { throw new Error("fallback model must not be called") },
+    },
+    modelRuntime: {
+      async resolve(input) {
+        resolvedRoles.push(input.role)
+        if (input.role === "multimodal") {
+          return {
+            async *prompt() {
+              yield { type: "text", content: "图片里有一块屏幕" }
+              yield { type: "completed" }
+            },
+          }
+        }
+        return {
+          async *prompt(input) {
+            mainPrompts.push(input)
+            yield { type: "completed" }
+          },
+        }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  await loop.run({
+    sessionID: session.sessionID,
+    text: "请描述图片",
+    attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }],
+  })
+
+  expect(resolvedRoles).toEqual(["multimodal", "llm"])
+  expect(mainPrompts[0]?.attachments).toBeUndefined()
+  expect(mainPrompts[0]?.text).toContain("图片里有一块屏幕")
+})
+
+test("passes an image directly to the selected LLM when no multimodal binding exists", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-direct-vision-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const snapshot: NexumModelSnapshot = {
+    modelID: "vision-llm",
+    kind: "llm",
+    capabilities: ["text", "vision", "streaming"],
+    inputModalities: ["text", "image"],
+    outputModalities: ["text"],
+    configDigest: "sha256:vision-llm",
+  }
+  const session = await sessions.create({ directory, modelBindings: { llm: snapshot } })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() { throw new Error("fallback model must not be called") },
+    },
+    modelRuntime: {
+      async resolve() {
+        return {
+          async *prompt(input) {
+            prompts.push(input)
+            yield { type: "completed" }
+          },
+        }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+  const attachment = { name: "screen.png", mime: "image/png" as const, base64: "AQIDBA==" }
+
+  await loop.run({ sessionID: session.sessionID, text: "请直接看图", attachments: [attachment] })
+
+  expect(prompts[0]?.attachments).toEqual([attachment])
+})
+
+test("rejects an image when neither selected binding supports it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-unsupported-vision-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({
+    directory,
+    modelBindings: {
+      llm: { modelID: "text-model", kind: "llm", capabilities: ["text", "streaming"], configDigest: "sha256:text" },
+    },
+  })
+  let modelCalls = 0
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        modelCalls += 1
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  const started = loop.start!({
+    sessionID: session.sessionID,
+    text: "请描述图片",
+    attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }],
+  })
+  if (!started.accepted) throw new Error("expected admission to be accepted")
+  await expect(started.admission).rejects.toMatchObject({ code: "multimodal_unsupported" })
+  await started.promise.catch(() => undefined)
+
+  expect(modelCalls).toBe(0)
+  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
+})
+
 test("sanitizes legacy raw image history before the next model request", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-legacy-image-"))
   temporaryDirectories.push(directory)

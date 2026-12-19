@@ -126,9 +126,7 @@ export {
 import { createNexumPromptProfile } from "./language.js"
 import type { NexumLocaleStore, NexumPromptProfile } from "./language.js"
 import type { NexumHostRisk } from "./host.js"
-import type {
-  NexumAttachmentInterpreter,
-} from "./attachment-interpreter.js"
+import { createNexumAttachmentInterpreter, type NexumAttachmentInterpreter } from "./attachment-interpreter.js"
 import { NexumAttachmentInterpretationError } from "./attachment-interpreter.js"
 import { NexumModelResolutionError } from "./model-resolver.js"
 import type { NexumModelSnapshot, NexumModelSnapshotPort } from "./model-snapshot.js"
@@ -969,6 +967,7 @@ export interface NexumCodingLoopInput extends NexumExecutionContext {
 export interface NexumPreparedPrompt extends NexumExecutionContext {
   readonly text: string
   readonly skills?: readonly NexumSkillReference[]
+  readonly attachments?: readonly ModelImageAttachment[]
   readonly attachmentSummaries?: readonly NexumAttachmentSummary[]
   readonly toolCatalog?: NexumToolCatalog
 }
@@ -1476,6 +1475,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         sessionID: input.sessionID,
         text: promptText,
         messages: modelMessages,
+        ...("attachments" in input && input.attachments ? { attachments: input.attachments } : {}),
         ...(runModelSnapshot ? { modelSnapshot: runModelSnapshot } : {}),
         ...(toolDefinitions ? { tools: toolDefinitions } : {}),
       }
@@ -2028,12 +2028,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     if (!requiresPreparation) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
     const admissionResult = (async () => {
       try {
-        const preparedInput = "mode" in input
-          ? input
+        const preparedInput: NexumPreparedPrompt | undefined = "mode" in input
+          ? undefined
           : await prepareCodingLoopInput(input, options, runState.controller.signal)
         const executionInput: NexumCodingLoopExecutionInput = "mode" in input
           ? input
-          : { ...input, ...preparedInput, executionID }
+          : mergePreparedCodingLoopInput(input, preparedInput, executionID)
         if (!sessionAdmission) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
         const session = await sessionAdmission
         const taskStartedAt = "mode" in input && input.mode === "recovery" ? undefined : new Date().toISOString()
@@ -2174,6 +2174,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   }
 }
 
+function mergePreparedCodingLoopInput(
+  input: NexumCodingLoopStartInput,
+  preparedInput: NexumPreparedPrompt | undefined,
+  executionID: string,
+): NexumCodingLoopExecutionInput {
+  if ("mode" in input) return input
+  if (!preparedInput) throw new Error("Prompt 准备结果缺失")
+  const { attachments: _attachments, ...withoutAttachments } = input
+  return { ...withoutAttachments, ...preparedInput, executionID }
+}
+
 interface ActiveRun {
   readonly executionID: string
   readonly controller: AbortController
@@ -2201,11 +2212,30 @@ async function prepareCodingLoopInput(
   try {
     // promptPreparer 负责完整输入时，Core 只信任它返回的规范化结构。
     if (options.promptPreparer) return await options.promptPreparer.prepare(input)
-    return await prepareWithAttachmentInterpreter(input, options.attachmentInterpreter, signal)
+    const preparation = await resolveAttachmentPreparation(input, options)
+    return await prepareWithAttachmentInterpreter(input, preparation.interpreter, signal, preparation.allowDirectAttachments)
   } catch (error) {
     if (error instanceof NexumAttachmentInterpretationError || error instanceof NexumModelResolutionError) throw error
     throw new NexumAttachmentInterpretationError("attachment_interpretation_failed", "附件解析失败")
   }
+}
+
+async function resolveAttachmentPreparation(
+  input: NexumCodingLoopInput,
+  options: NexumCodingLoopOptions,
+): Promise<{ readonly interpreter?: NexumAttachmentInterpreter; readonly allowDirectAttachments?: boolean }> {
+  if (!input.attachments || input.attachments.length === 0) return { interpreter: options.attachmentInterpreter }
+  const session = await options.sessions.get(input.sessionID)
+  const bindings = session ? normalizeSessionModelBindings(session).modelBindings : undefined
+  if (!bindings) return { interpreter: options.attachmentInterpreter }
+  if (bindings.multimodal) {
+    if (!options.modelRuntime) throw new NexumModelResolutionError("model_unavailable", "Session 选中的多模态模型当前不可解析")
+    const model = await options.modelRuntime.resolve({ role: "multimodal", snapshot: bindings.multimodal })
+    return { interpreter: createNexumAttachmentInterpreter({ model }) }
+  }
+  const supportsImage = bindings.llm.inputModalities?.includes("image") || bindings.llm.capabilities.includes("vision")
+  if (supportsImage) return { allowDirectAttachments: true }
+  throw new NexumModelResolutionError("multimodal_unsupported", "当前选中的模型不支持图片附件")
 }
 
 /**
@@ -2219,6 +2249,7 @@ async function prepareWithAttachmentInterpreter(
   input: NexumCodingLoopInput,
   interpreter: NexumAttachmentInterpreter | undefined,
   signal?: AbortSignal,
+  allowDirectAttachments = false,
 ): Promise<NexumPreparedPrompt> {
   // 没有附件时保留原有文本流程，不要求额外的解释端口。
   if (!input.attachments || input.attachments.length === 0) {
@@ -2226,6 +2257,13 @@ async function prepareWithAttachmentInterpreter(
   }
   // 有原始附件但没有解释器时必须拒绝，不能把 Base64 传给主模型。
   if (!interpreter) {
+    if (allowDirectAttachments) {
+      return {
+        text: input.text,
+        attachments: input.attachments,
+        ...(input.skills ? { skills: input.skills } : {}),
+      }
+    }
     throw new NexumAttachmentInterpretationError("attachment_interpretation_failed", "未配置附件解释器")
   }
   const interpretation = await interpreter.interpret({
