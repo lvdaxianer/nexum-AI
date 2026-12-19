@@ -607,7 +607,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
   const attachmentInterpreter = options.attachmentInterpreter ?? (modelPools
     ? undefined
-    : createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry))
+    : createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry, sessions))
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })
   const providerCatalog = options.providerCatalog ?? createNexumOfficialProviderCatalog({ config: modelConfig })
   const loop = options.codingLoop ??

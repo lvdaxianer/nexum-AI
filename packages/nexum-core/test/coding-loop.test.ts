@@ -520,6 +520,56 @@ test("routes attachments through the selected multimodal snapshot before the LLM
   expect(mainPrompts[0]?.text).toContain("图片里有一块屏幕")
 })
 
+test("uses the configured attachment interpreter for a selected multimodal binding without modelRuntime", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-legacy-selected-vision-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({
+    directory,
+    modelBindings: {
+      llm: { modelID: "chat-model", kind: "llm", capabilities: ["text", "streaming"], configDigest: "sha256:chat" },
+      multimodal: {
+        modelID: "vision-model",
+        kind: "multimodal",
+        capabilities: ["text", "vision", "streaming"],
+        inputModalities: ["text", "image"],
+        outputModalities: ["text"],
+        configDigest: "sha256:vision",
+      },
+    },
+  })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt(input) {
+        prompts.push(input)
+        yield { type: "completed" }
+      },
+    },
+    attachmentInterpreter: {
+      async interpret(input) {
+        return {
+          text: "图片解析结果",
+          attachmentSummaries: input.attachments.map((attachment) => ({ name: attachment.name, mime: attachment.mime, kind: "image" as const, status: "parsed" as const })),
+        }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  await loop.run({
+    sessionID: session.sessionID,
+    text: "请描述图片",
+    attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }],
+  })
+
+  expect(prompts[0]?.attachments).toBeUndefined()
+  expect(prompts[0]?.text).toContain("图片解析结果")
+})
+
 test("passes an image directly to the selected LLM when no multimodal binding exists", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-direct-vision-"))
   temporaryDirectories.push(directory)

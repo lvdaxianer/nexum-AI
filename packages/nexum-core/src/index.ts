@@ -2229,7 +2229,10 @@ async function resolveAttachmentPreparation(
   const bindings = session ? normalizeSessionModelBindings(session).modelBindings : undefined
   if (!bindings) return { interpreter: options.attachmentInterpreter }
   if (bindings.multimodal) {
-    if (!options.modelRuntime) throw new NexumModelResolutionError("model_unavailable", "Session 选中的多模态模型当前不可解析")
+    if (!options.modelRuntime) {
+      if (options.attachmentInterpreter) return { interpreter: options.attachmentInterpreter }
+      throw new NexumModelResolutionError("model_unavailable", "Session 选中的多模态模型当前不可解析")
+    }
     const model = await options.modelRuntime.resolve({ role: "multimodal", snapshot: bindings.multimodal })
     return { interpreter: createNexumAttachmentInterpreter({ model }) }
   }
