@@ -187,12 +187,24 @@ async function claimExecution(database: PostgresDatabase, input: Parameters<Nexu
       createdAt: timestamp,
       updatedAt: timestamp,
       ...(input.taskStartedAt ? { taskStartedAt: input.taskStartedAt } : {}),
+      ...(input.modelBindings ? { modelBindings: input.modelBindings } : {}),
     }
     const initialPayload = serializeJson(initial)
     const [row] = await sql<ExecutionRow[]>`insert into nexum_execution (execution_id, session_id, status, attempt, payload, updated_at) values (${input.executionID}, ${input.sessionID}, 'running', 1, ${initialPayload}::jsonb, ${timestamp}) on conflict (execution_id) do update set session_id = excluded.session_id, status = excluded.status, attempt = nexum_execution.attempt + 1, updated_at = excluded.updated_at returning payload, attempt`
     if (!row) throw new NexumPostgresPersistenceError("query_failed", "PostgreSQL execution claim returned no record")
     const current = parsePayload<NexumExecutionRecord>(row.payload)
-    const record: NexumExecutionRecord = { ...current, sessionID: input.sessionID, mode: input.mode, status: "running", attempt: row.attempt, maxAttempts: input.maxAttempts, recoverable: true, updatedAt: timestamp, errorCode: undefined }
+    const record: NexumExecutionRecord = {
+      ...current,
+      sessionID: input.sessionID,
+      mode: input.mode,
+      status: "running",
+      attempt: row.attempt,
+      maxAttempts: input.maxAttempts,
+      recoverable: true,
+      updatedAt: timestamp,
+      errorCode: undefined,
+      ...(input.modelBindings ? { modelBindings: input.modelBindings } : {}),
+    }
     await upsertExecution(sql, record)
     return record
   })

@@ -88,6 +88,7 @@ function createExecutionStore(options: {
               recoverable: true,
               updatedAt: timestamp,
               errorCode: undefined,
+              ...(input.modelBindings ? { modelBindings: input.modelBindings } : {}),
             }
           : {
               executionID: input.executionID || randomUUID(),
@@ -100,6 +101,7 @@ function createExecutionStore(options: {
               createdAt: timestamp,
               updatedAt: timestamp,
               ...(input.taskStartedAt ? { taskStartedAt: input.taskStartedAt } : {}),
+              ...(input.modelBindings ? { modelBindings: input.modelBindings } : {}),
             }
         records.set(record.executionID, record)
         await options.write(records)

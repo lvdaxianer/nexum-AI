@@ -3,8 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  type EventSink,
   type ModelPort,
   type NexumExecutionStore,
+  type NexumModelRuntimePort,
+  type NexumModelSnapshot,
   type ModelMessage,
 } from "../src/index.ts"
 import { createInMemoryExecutionStore } from "../../nexum-persistence/src/execution-store.ts"
@@ -34,6 +37,7 @@ function loopDependencies(
   messageStore: ReturnType<typeof createInMemoryMessageStore>,
   executionStore: NexumExecutionStore,
   model: ModelPort,
+  options: Record<string, unknown> = {},
 ) {
   return createNexumCodingLoop({
     model,
@@ -44,6 +48,7 @@ function loopDependencies(
     messageStore,
     executionStore,
     maxModelRetries: 0,
+    ...options,
   })
 }
 
@@ -65,6 +70,67 @@ test("recovers a stale running execution without duplicating the canonical user 
   expect(prompts).toHaveLength(1)
   expect(prompts[0]?.filter((message) => message.role === "user")).toEqual([{ role: "user", content: "继续处理" }])
   expect((await executionStore.list())[0]).toMatchObject({ executionID, attempt: 2, status: "completed" })
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("recovery resolves the frozen execution model instead of the current Session selection", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-execution-model-snapshot-"))
+  const sessions = createNexumSessionService()
+  const currentSnapshot: NexumModelSnapshot = {
+    modelID: "current-model",
+    kind: "llm",
+    capabilities: ["text", "streaming"],
+    configDigest: "sha256:current",
+  }
+  const frozenSnapshot: NexumModelSnapshot = {
+    modelID: "frozen-model",
+    kind: "llm",
+    capabilities: ["text", "streaming"],
+    configDigest: "sha256:frozen",
+  }
+  const session = await sessions.create({ directory, modelBindings: { llm: currentSnapshot } })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [{ role: "user", content: "恢复固定模型" }])
+  const executionStore = createInMemoryExecutionStore()
+  const executionID = "exec_frozen_model"
+  await executionStore.claim({
+    executionID,
+    sessionID: session.sessionID,
+    mode: "prompt",
+    maxAttempts: 3,
+    modelBindings: { llm: frozenSnapshot },
+  })
+  const requests: Array<Parameters<NexumModelRuntimePort["resolve"]>[0]> = []
+  const events: Array<{ type: string; data?: Record<string, unknown> }> = []
+  const eventSink: EventSink = {
+    async publish(event) {
+      events.push({ type: event.type, data: event.data })
+    },
+  }
+  const loop = loopDependencies(sessions, messageStore, executionStore, modelThatCompletes(), {
+    events: eventSink,
+    modelRuntime: {
+      async resolve(input) {
+        requests.push(input)
+        return modelThatCompletes()
+      },
+    } satisfies NexumModelRuntimePort,
+  })
+
+  await loop.recover!()
+  await waitFor(async () => (await sessions.get(session.sessionID))?.status === "completed")
+
+  expect(requests).toEqual([{ role: "llm", snapshot: frozenSnapshot }])
+  expect(await executionStore.get(executionID)).toMatchObject({
+    modelBindings: { llm: frozenSnapshot },
+    status: "completed",
+  })
+  expect(events.find((event) => event.type === "run.usage")?.data).toMatchObject({
+    modelBindings: { llm: frozenSnapshot },
+  })
+  expect(events.find((event) => event.type === "run.settled")?.data).toMatchObject({
+    modelBindings: { llm: frozenSnapshot },
+  })
   await rm(directory, { recursive: true, force: true })
 })
 

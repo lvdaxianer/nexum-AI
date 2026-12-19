@@ -113,6 +113,7 @@ export function createSqliteExecutionStore(database: Database): NexumExecutionSt
             recoverable: true,
             updatedAt: timestamp,
             errorCode: undefined,
+            ...(input.modelBindings ? { modelBindings: input.modelBindings } : {}),
           }
         : {
             executionID: input.executionID,
@@ -125,6 +126,7 @@ export function createSqliteExecutionStore(database: Database): NexumExecutionSt
             createdAt: timestamp,
             updatedAt: timestamp,
             ...(input.taskStartedAt ? { taskStartedAt: input.taskStartedAt } : {}),
+            ...(input.modelBindings ? { modelBindings: input.modelBindings } : {}),
           }
       writeRecord(database, "execution", record.executionID, record)
       return record

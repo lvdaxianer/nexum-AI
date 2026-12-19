@@ -397,6 +397,9 @@ export interface NexumSessionModelUpdateInput {
   readonly multimodal?: NexumModelSnapshot | null
 }
 
+/** 一次 Run admission 时冻结的双模型快照。 */
+export type NexumRunModelSnapshot = NexumSessionModelBindings
+
 /** Session 存储端口。 */
 export interface SessionStore {
   readonly list: () => Promise<readonly SessionRecord[]>
@@ -428,6 +431,8 @@ export interface NexumExecutionRecord {
   readonly taskCompletedAt?: string
   /** 从 taskStartedAt 到 taskCompletedAt 的非负毫秒数；旧记录可能缺失。 */
   readonly taskElapsedMs?: number
+  /** Run admission 时冻结的模型绑定；旧 Execution 记录可能缺失。 */
+  readonly modelBindings?: NexumRunModelSnapshot
   readonly errorCode?: "not_continuable" | "attempt_limit" | "session_not_found" | "timeout"
 }
 
@@ -442,6 +447,8 @@ export interface NexumExecutionStore {
     readonly maxAttempts: number
     /** 仅由 Core admission 提供；恢复 claim 会沿用已持久化的旧值。 */
     readonly taskStartedAt?: string
+    /** 首次 admission 写入；Recovery claim 沿用已有 Execution 快照。 */
+    readonly modelBindings?: NexumRunModelSnapshot
   }) => Promise<NexumExecutionRecord>
   readonly settle: (
     executionID: string,
@@ -1041,12 +1048,12 @@ export interface NexumCodingLoop {
 }
 
 type NexumCodingLoopExecutionInput =
-  | (NexumPreparedPrompt & { readonly sessionID: string; readonly executionID?: string })
-  | (NexumExecutionContext & Pick<NexumCodingLoopInput, "toolCatalog"> & { readonly sessionID: string; readonly mode: "continue" | "recovery"; readonly executionID: string })
+  | (NexumPreparedPrompt & { readonly sessionID: string; readonly executionID?: string; readonly modelBindings?: NexumRunModelSnapshot })
+  | (NexumExecutionContext & Pick<NexumCodingLoopInput, "toolCatalog"> & { readonly sessionID: string; readonly mode: "continue" | "recovery"; readonly executionID: string; readonly modelBindings?: NexumRunModelSnapshot })
 
 type NexumCodingLoopStartInput =
   | (NexumCodingLoopInput & { readonly executionID?: string })
-  | { readonly sessionID: string; readonly mode: "continue" | "recovery"; readonly executionID: string }
+  | { readonly sessionID: string; readonly mode: "continue" | "recovery"; readonly executionID: string; readonly modelBindings?: NexumRunModelSnapshot }
 
 /** 用于在 HTTP admission 与异步执行之间保持同一 Session 的运行占用。 */
 export type NexumCodingLoopStart =
@@ -1109,6 +1116,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     const executionID = runState.executionID
     const startedAt = Date.now()
     let runModel = options.model
+    let runModelBindings: NexumRunModelSnapshot | undefined
     let eventCount = 0
     const runID = executionID
     let settled = false
@@ -1190,6 +1198,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       await publishRunUsage().catch(() => undefined)
       await publish("run.settled", {
         result,
+        ...(runModelBindings ? { modelBindings: runModelBindings } : {}),
         ...(contextualLifecycle && data?.failureCode ? { failureCode: data.failureCode } : {}),
         ...(contextualLifecycle && data?.failureFingerprint ? { failureFingerprint: data.failureFingerprint } : {}),
       })
@@ -1199,6 +1208,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       const contextEstimate = latestContextEstimate ?? resolveNexumContextTokenEstimator(runModel.estimateContextTokens)(prompt)
       await publish("run.usage", {
         modelCalls: runModelCalls,
+        ...(runModelBindings ? { modelBindings: runModelBindings } : {}),
         ...(runPromptTokens > 0 ? { promptTokens: runPromptTokens } : {}),
         ...(runCompletionTokens > 0 ? { completionTokens: runCompletionTokens } : {}),
         ...(contextEstimate
@@ -1255,18 +1265,21 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
         throw new NexumSessionError("session_not_found", "Session 不存在", input.sessionID)
       }
+      const normalizedSession = normalizeSessionModelBindings(session)
+      runModelBindings = ("modelBindings" in input ? input.modelBindings : undefined) ?? normalizedSession.modelBindings
+      const runModelSnapshot = runModelBindings?.llm
       if (contextualLifecycle) {
         await publish("session.started")
-        await publish("run.started")
+        await publish("run.started", runModelBindings ? { modelBindings: runModelBindings } : undefined)
       }
-      if (session.modelSnapshot && options.modelSnapshotPort) {
-        const resolved = await options.modelSnapshotPort.resolve(session.modelSnapshot)
+      if (runModelSnapshot && options.modelSnapshotPort) {
+        const resolved = await options.modelSnapshotPort.resolve(runModelSnapshot)
         if (!resolved.available) {
           throw new NexumModelResolutionError("model_unavailable", "Session 固定的模型配置当前不可用")
         }
       }
-      if (session.modelSnapshot && options.modelRuntime) {
-        runModel = await options.modelRuntime.resolve({ role: "llm", snapshot: session.modelSnapshot })
+      if (runModelSnapshot && options.modelRuntime) {
+        runModel = await options.modelRuntime.resolve({ role: "llm", snapshot: runModelSnapshot })
       }
       const agentMode = session.mode === "plan" ? "plan" : "build"
       let toolDefinitions: readonly ModelToolDefinition[] | undefined
@@ -1463,7 +1476,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         sessionID: input.sessionID,
         text: promptText,
         messages: modelMessages,
-        ...(session.modelSnapshot ? { modelSnapshot: session.modelSnapshot } : {}),
+        ...(runModelSnapshot ? { modelSnapshot: runModelSnapshot } : {}),
         ...(toolDefinitions ? { tools: toolDefinitions } : {}),
       }
       let step = 0
@@ -2024,12 +2037,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (!sessionAdmission) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
         const session = await sessionAdmission
         const taskStartedAt = "mode" in input && input.mode === "recovery" ? undefined : new Date().toISOString()
+        const modelBindings = executionInput.modelBindings ?? normalizeSessionModelBindings(session).modelBindings
         await options.executionStore?.claim({
           executionID,
           sessionID: input.sessionID,
           mode: "mode" in input ? input.mode : "prompt",
           maxAttempts: maxRecoveryAttempts,
           ...(taskStartedAt ? { taskStartedAt } : {}),
+          ...(modelBindings ? { modelBindings: cloneNexumSessionModelBindings(modelBindings) } : {}),
         })
         return { session, input: executionInput }
       } catch (error) {
@@ -2144,7 +2159,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (!(await canContinue(record.sessionID))) {
         return options.executionStore!.settle(record.executionID, "recovery_waiting", "not_continuable")
       }
-      const started = start({ sessionID: record.sessionID, mode: "recovery", executionID: record.executionID })
+      const started = start({
+        sessionID: record.sessionID,
+        mode: "recovery",
+        executionID: record.executionID,
+        ...(record.modelBindings ? { modelBindings: record.modelBindings } : {}),
+      })
       if (!started.accepted) return record
       void started.promise.catch(() => undefined)
       return (await options.executionStore!.get(record.executionID)) ?? record
