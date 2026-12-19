@@ -1609,7 +1609,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const supportsModelPoolControl = () => Boolean(modelPools() && adapter.updateSessionModels)
   const modelLabel = (modelID: string, models: NexumModelCatalog["llm"]) => models.find((model) => model.id === modelID)?.model ?? modelID
   const selectedLLMLabel = () => modelLabel(selectedLLM(), modelPools()?.llm ?? []) || props.model || adapterModel() || copy("modelUnavailable")
-  const selectedMultimodalLabel = () => selectedMultimodal() ? modelLabel(selectedMultimodal()!, modelPools()?.multimodal ?? []) : ""
   const normalizedModelQuery = createMemo(() => modelQuery().trim().toLowerCase())
   const showModelSearch = createMemo(() => (modelPools()?.llm.length ?? 0) + (modelPools()?.multimodal.length ?? 0) > 6)
   const matchesModelQuery = (model: { readonly id: string; readonly model: string }) => {
@@ -2592,9 +2591,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
                       <svg viewBox="0 0 12 12" width="12" height="12" fill="none"><path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
                     </span>
                   </button>
-                  <Show when={selectedMultimodal()}>
-                    {(model) => <span class="nexum-chat-model-vision" title={`${copy("imageParser")}: ${selectedMultimodalLabel() || model()}`} aria-label={`${copy("imageParser")}: ${selectedMultimodalLabel() || model()}`}><span aria-hidden="true">✦</span>{selectedMultimodalLabel() || model()}</span>}
-                  </Show>
                   <Show when={modelPickerOpen()}>
                     <div id="nexum-chat-model-popover" class="nexum-chat-model-popover" role="dialog" aria-label={copy("modelPickerTitle")}>
                       <div class="nexum-chat-model-popover-head">
@@ -2624,7 +2620,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                               <div class="nexum-chat-model-options" role="radiogroup" aria-label={copy("taskModel")}>
                                 <For each={filteredLLMModels()}>{(model) => (
                                   <button type="button" role="radio" aria-checked={selectedLLM() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedLLM() === model.id }} title={`${model.model} · ${model.id} · ${model.modelType}`} disabled={modelControlDisabled()} onClick={() => void handleModelChange("llm", model.id)}>
-                                    <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
+                                    <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong></span>
                                     <Show when={selectedLLM() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
                                   </button>
                                 )}</For>
@@ -2643,7 +2639,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                                 </Show>
                                 <For each={filteredMultimodalModels()}>{(model) => (
                                   <button type="button" role="radio" aria-checked={selectedMultimodal() === model.id} class="nexum-chat-model-option" classList={{ "is-active": selectedMultimodal() === model.id }} title={`${model.model} · ${model.id} · ${model.modelType}`} disabled={modelControlDisabled()} onClick={() => void handleModelChange("multimodal", model.id)}>
-                                    <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong><small>{model.id} · {model.modelType}</small></span>
+                                    <span class="nexum-chat-model-option-copy"><strong>{model.model}</strong></span>
                                     <Show when={selectedMultimodal() === model.id}><span class="nexum-chat-model-option-check" aria-hidden="true">✓</span></Show>
                                   </button>
                                 )}</For>
@@ -2703,6 +2699,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                       </button>
                     </Show>
                   </div>
+                </div>
                   <Show when={permissionOpen()}>
                     <div class="nexum-chat-policy-pop" role="dialog" aria-label={copy("policyDialog")}>
                       <div class="nexum-chat-policy-head">
@@ -2739,7 +2736,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
                       </Show>
                     </div>
                   </Show>
-                </div>
               </Show>
             </div>
             <div class="nexum-chat-composer-entry">

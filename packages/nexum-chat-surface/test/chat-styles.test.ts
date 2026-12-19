@@ -11,6 +11,8 @@ describe("ChatSurface execution-row presentation", () => {
     expect(chatSurfaceSource).toContain('role="radiogroup" aria-label={copy("taskModel")}')
     expect(chatSurfaceSource).toContain('role="radiogroup" aria-label={copy("imageParser")}')
     expect(chatSurfaceSource).toContain('onClick={() => void handleModelChange("multimodal", "")}')
+    expect(chatSurfaceSource).not.toContain("nexum-chat-model-vision")
+    expect(chatSurfaceStyles).not.toContain(".nexum-chat-model-vision")
     expect(chatSurfaceStyles).toMatch(/\.nexum-chat-model-trigger\s*\{[^}]*border-radius:\s*999px;/s)
     expect(chatSurfaceStyles).toMatch(/\.nexum-chat-model-popover\s*\{[^}]*position:\s*absolute;/s)
   })
