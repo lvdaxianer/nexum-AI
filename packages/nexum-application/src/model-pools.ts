@@ -1,6 +1,7 @@
 /** Application 层的双模型池目录与启动校验。 */
 
-import type { ModelPort, NexumModelDefinition } from "@nexum/core"
+import { NexumModelResolutionError } from "@nexum/core"
+import type { ModelPort, NexumModelDefinition, NexumModelRuntimePort, NexumModelSnapshot } from "@nexum/core"
 
 export type NexumApplicationModelRole = "llm" | "multimodal"
 
@@ -60,6 +61,53 @@ export function createNexumApplicationModelCatalog(input: NexumApplicationModelC
   }
 }
 
+export function createNexumApplicationModelRuntime(catalog: NexumApplicationModelCatalog): NexumModelRuntimePort {
+  return {
+    async resolve(input) {
+      const model = catalog[input.role].find((candidate) => candidate.modelID === input.snapshot.modelID)
+      if (!model || !matchesSnapshot(model.definition, input.snapshot)) {
+        throw new NexumModelResolutionError("model_unavailable", `Session 选中的 ${input.role} 模型当前不可用：${input.snapshot.modelID}`)
+      }
+      return model.createModelPort()
+    },
+  }
+}
+
+export function createNexumApplicationModelSnapshot(model: NexumApplicationModel): NexumModelSnapshot {
+  return {
+    modelID: model.definition.id,
+    adapterID: model.definition.adapterID,
+    presetID: model.definition.presetID,
+    protocol: model.definition.protocol,
+    kind: model.definition.kind,
+    modelType: model.definition.modelType,
+    inputModalities: [...model.definition.inputModalities],
+    outputModalities: [...model.definition.outputModalities],
+    capabilities: [...model.definition.capabilities],
+    ...(model.definition.contextWindow !== undefined ? { contextWindow: model.definition.contextWindow } : {}),
+    ...(model.definition.maxOutputTokens !== undefined ? { maxOutputTokens: model.definition.maxOutputTokens } : {}),
+    configDigest: createNexumApplicationModelDigest(model.definition),
+  }
+}
+
+export function createNexumApplicationModelDigest(definition: NexumModelDefinition): string {
+  return `sha256:${new Bun.CryptoHasher("sha256").update(JSON.stringify({
+    id: definition.id,
+    adapterID: definition.adapterID,
+    presetID: definition.presetID,
+    protocol: definition.protocol,
+    kind: definition.kind,
+    modelType: definition.modelType,
+    inputModalities: [...definition.inputModalities].sort(),
+    outputModalities: [...definition.outputModalities].sort(),
+    capabilities: [...definition.capabilities].sort(),
+    baseUrl: definition.baseUrl,
+    model: definition.model,
+    contextWindow: definition.contextWindow,
+    maxOutputTokens: definition.maxOutputTokens,
+  })).digest("hex")}`
+}
+
 function validatePool(role: NexumApplicationModelRole, models: readonly NexumApplicationModel[]): void {
   const ids = new Set<string>()
   for (const model of models) {
@@ -86,4 +134,25 @@ function validateDefault(role: NexumApplicationModelRole, models: readonly Nexum
   if (!models.some((model) => model.modelID === modelID)) {
     throw new NexumApplicationModelPoolError("default_model_not_found", `${role} 默认模型不存在：${modelID}`)
   }
+}
+
+function matchesSnapshot(definition: NexumModelDefinition, snapshot: NexumModelSnapshot): boolean {
+  return snapshot.modelID === definition.id
+    && (snapshot.adapterID === undefined || snapshot.adapterID === definition.adapterID)
+    && (snapshot.presetID === undefined || snapshot.presetID === definition.presetID)
+    && (snapshot.protocol === undefined || snapshot.protocol === definition.protocol)
+    && snapshot.kind === definition.kind
+    && (snapshot.modelType === undefined || snapshot.modelType === definition.modelType)
+    && (snapshot.inputModalities === undefined || sameValues(snapshot.inputModalities, definition.inputModalities))
+    && (snapshot.outputModalities === undefined || sameValues(snapshot.outputModalities, definition.outputModalities))
+    && sameValues(snapshot.capabilities, definition.capabilities)
+    && snapshot.contextWindow === definition.contextWindow
+    && snapshot.maxOutputTokens === definition.maxOutputTokens
+    && snapshot.configDigest === createNexumApplicationModelDigest(definition)
+}
+
+function sameValues(left: readonly string[], right: readonly string[]): boolean {
+  const sortedLeft = [...left].sort()
+  const sortedRight = [...right].sort()
+  return sortedLeft.length === sortedRight.length && sortedLeft.every((value, index) => value === sortedRight[index])
 }

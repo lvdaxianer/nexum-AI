@@ -89,7 +89,11 @@ import { createNexumConfiguredAttachmentInterpreter, createNexumConfiguredCoding
 import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
-import { createNexumApplicationModelCatalog } from "./model-pools.ts"
+import {
+  createNexumApplicationModelCatalog,
+  createNexumApplicationModelRuntime,
+  createNexumApplicationModelSnapshot,
+} from "./model-pools.ts"
 import type { NexumApplicationModelCatalog, NexumApplicationModelCatalogInput } from "./model-pools.ts"
 import {
   createNexumSessionSkillInvocationPort,
@@ -188,7 +192,13 @@ export { createNexumConfiguredAttachmentInterpreter } from "./configured-loop.ts
 export { createNexumSessionTitleGenerator } from "./session-title.ts"
 export { createNexumSubagentRuntime } from "./subagent-runtime.ts"
 export type { NexumSubagentRuntimeOptions } from "./subagent-runtime.ts"
-export { createNexumApplicationModelCatalog, NexumApplicationModelPoolError } from "./model-pools.ts"
+export {
+  createNexumApplicationModelCatalog,
+  createNexumApplicationModelDigest,
+  createNexumApplicationModelRuntime,
+  createNexumApplicationModelSnapshot,
+  NexumApplicationModelPoolError,
+} from "./model-pools.ts"
 export type {
   NexumApplicationModel,
   NexumApplicationModelCatalog,
@@ -367,6 +377,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     : rawSessions
   const modelConfig = options.modelConfig ?? persistence.modelConfig
   const modelPools = options.modelPools ? createNexumApplicationModelCatalog(options.modelPools) : undefined
+  const modelRuntime = modelPools ? createNexumApplicationModelRuntime(modelPools) : undefined
+  const defaultModelBindings = modelPools ? createDefaultModelBindings(modelPools) : undefined
   const modelProtocolRegistry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
   const modelAdapterRegistry = options.modelAdapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: modelProtocolRegistry })
   const modelSnapshotPort = options.modelSnapshotPort ?? createNexumModelSnapshotPort(modelConfig, modelAdapterRegistry)
@@ -567,7 +579,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     skills: skillInvocation,
     plugins: pluginInvocation,
     rolePrompt,
-    modelSnapshotPort,
+    ...(modelPools ? {} : { modelSnapshotPort }),
+    ...(modelRuntime ? { modelRuntime } : {}),
     ...(options.attachmentInterpreter ? { attachmentInterpreter: options.attachmentInterpreter } : {}),
     modelTimeoutMs: options.modelTimeoutMs,
     runTimeoutMs: options.runTimeoutMs,
@@ -592,13 +605,21 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const model = options.model ?? createNexumConfiguredModelPort({ config: modelConfig, registry: modelProtocolRegistry, adapterRegistry: modelAdapterRegistry })
   runtimeModel = model
   const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
-  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry)
+  const attachmentInterpreter = options.attachmentInterpreter ?? (modelPools
+    ? undefined
+    : createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry))
   const modelProbe = options.modelProbe ?? createNexumModelProbePort({ model })
   const providerCatalog = options.providerCatalog ?? createNexumOfficialProviderCatalog({ config: modelConfig })
   const loop = options.codingLoop ??
     (options.model
-      ? createNexumCodingLoop({ ...loopOptions, model: options.model, attachmentInterpreter })
-      : createNexumConfiguredCodingLoop({ ...loopOptions, modelConfig, modelProtocolRegistry, modelAdapterRegistry }))
+      ? createNexumCodingLoop({ ...loopOptions, model: options.model, ...(attachmentInterpreter ? { attachmentInterpreter } : {}) })
+      : createNexumConfiguredCodingLoop({
+          ...loopOptions,
+          modelConfig,
+          modelProtocolRegistry,
+          modelAdapterRegistry,
+          ...(attachmentInterpreter ? { attachmentInterpreter } : {}),
+        }))
   const mcpReady = options.mcp
     ? options.mcpReady
       ? options.mcpReady.then(() => tools.refresh())
@@ -632,7 +653,11 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const createSession = async (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => {
     if (input.web && !web) throw new NexumWebError("provider_unavailable", "Runtime 未配置 Web 模块")
     const { web: binding, sessionSkills, ...sessionInput } = input
-    const session = await sessionService.create(sessionInput)
+    const hasExplicitModelSelection = sessionInput.modelBindings !== undefined || sessionInput.modelSnapshot !== undefined
+    const session = await sessionService.create({
+      ...sessionInput,
+      ...(!hasExplicitModelSelection && defaultModelBindings ? { modelBindings: defaultModelBindings } : {}),
+    })
     try {
       await (sessionSkills ?? []).reduce(async (pending, skill) => {
         await pending
@@ -703,6 +728,21 @@ function withMcpReady(loop: NexumCodingLoop, ready: Promise<void>): NexumCodingL
       await ready
       return loop.run(input)
     },
+  }
+}
+
+function createDefaultModelBindings(catalog: NexumApplicationModelCatalog) {
+  const llm = catalog.llm.find((model) => model.modelID === catalog.defaults.llm)
+  if (!llm) throw new Error(`LLM 默认模型不存在：${catalog.defaults.llm}`)
+  const multimodal = catalog.defaults.multimodal === undefined
+    ? undefined
+    : catalog.multimodal.find((model) => model.modelID === catalog.defaults.multimodal)
+  if (catalog.defaults.multimodal !== undefined && !multimodal) {
+    throw new Error(`multimodal 默认模型不存在：${catalog.defaults.multimodal}`)
+  }
+  return {
+    llm: createNexumApplicationModelSnapshot(llm),
+    ...(multimodal ? { multimodal: createNexumApplicationModelSnapshot(multimodal) } : {}),
   }
 }
 

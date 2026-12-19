@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test"
 import { createEmbeddedRuntime } from "../src/index.ts"
-import { NexumApplicationModelPoolError, createNexumApplicationModelCatalog } from "../src/model-pools.ts"
+import {
+  NexumApplicationModelPoolError,
+  createNexumApplicationModelCatalog,
+  createNexumApplicationModelRuntime,
+  createNexumApplicationModelSnapshot,
+} from "../src/model-pools.ts"
 import type { ModelPort, NexumModelDefinition } from "@nexum/core"
+
+let selectedModelCalls = 0
 
 const model: NexumModelDefinition = {
   id: "vision-llm",
@@ -24,10 +31,12 @@ const createModelPort = (): ModelPort => ({
   },
 })
 
+const selectedModel = createModelPort()
+
 const binding = {
   modelID: model.id,
   definition: model,
-  createModelPort,
+  createModelPort: () => selectedModel,
 }
 
 test("creates required LLM and optional multimodal pools", () => {
@@ -91,5 +100,66 @@ test("exposes validated pools from the embedded runtime", async () => {
   })
 
   expect(runtime.modelPools?.defaults).toEqual({ llm: model.id, multimodal: model.id })
+  await runtime.close()
+})
+
+test("resolves the selected snapshot from its role pool without exposing credentials", async () => {
+  const catalog = createNexumApplicationModelCatalog({
+    llm: [binding],
+    multimodal: [binding],
+    defaults: { llm: model.id, multimodal: model.id },
+  })
+  const snapshot = createNexumApplicationModelSnapshot(binding)
+  const resolved = await createNexumApplicationModelRuntime(catalog).resolve({
+    role: "llm",
+    snapshot,
+  })
+
+  expect(resolved).toBe(selectedModel)
+  expect(JSON.stringify(snapshot)).not.toContain("credential")
+  await expect(createNexumApplicationModelRuntime(catalog).resolve({
+    role: "llm",
+    snapshot: { ...snapshot, adapterID: "wrong-adapter" },
+  })).rejects.toMatchObject({ code: "model_unavailable" })
+})
+
+test("routes a Run through the selected LLM pool binding", async () => {
+  const selectedModel: ModelPort = {
+    async *prompt() {
+      selectedModelCalls += 1
+      yield { type: "completed" }
+    },
+  }
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt() {
+        throw new Error("fallback model must not be called")
+      },
+    },
+    modelPools: {
+      llm: [{ ...binding, createModelPort: () => selectedModel }],
+      multimodal: [binding],
+      defaults: { llm: model.id, multimodal: model.id },
+    },
+  })
+
+  const session = await runtime.createSession({ directory: "/tmp" })
+  await expect(runtime.prompt({ sessionID: session.sessionID, text: "使用模型池" })).resolves.toMatchObject({ status: "completed" })
+  expect(selectedModelCalls).toBe(1)
+  await runtime.close()
+})
+
+test("creates a default Session binding from the configured model pools", async () => {
+  const runtime = createEmbeddedRuntime({
+    modelPools: {
+      llm: [binding],
+      multimodal: [binding],
+      defaults: { llm: model.id, multimodal: model.id },
+    },
+  })
+
+  const session = await runtime.createSession({ directory: "/tmp" })
+  expect(session.modelBindings?.llm.modelID).toBe(model.id)
+  expect(session.modelBindings?.multimodal?.modelID).toBe(model.id)
   await runtime.close()
 })

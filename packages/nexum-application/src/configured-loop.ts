@@ -28,11 +28,13 @@ export function createNexumConfiguredCodingLoop(
   const registry = options.modelProtocolRegistry ?? createNexumIntegrationProtocolRegistry()
   const adapterRegistry = options.modelAdapterRegistry ?? createNexumIntegrationAdapterRegistry({ protocolRegistry: registry })
   const model = createNexumConfiguredModelPort({ config: options.modelConfig, registry, adapterRegistry })
-  const attachmentInterpreter = options.attachmentInterpreter ?? createNexumConfiguredAttachmentInterpreter(options.modelConfig, registry, adapterRegistry)
+  const attachmentInterpreter = options.attachmentInterpreter ?? (options.modelRuntime
+    ? undefined
+    : createNexumConfiguredAttachmentInterpreter(options.modelConfig, registry, adapterRegistry))
   return createNexumCodingLoop({
     ...options,
     model,
-    attachmentInterpreter,
+    ...(attachmentInterpreter ? { attachmentInterpreter } : {}),
   })
 }
 
