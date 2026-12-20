@@ -23,6 +23,22 @@ export type {
   CodexAppServerStdioTransportOptions,
   CodexAppServerTransport,
 } from "./codex-agent.ts"
+export {
+  createClaudeAgentAdapter,
+  createClaudeStreamJsonStdioTransport,
+  createClaudeStreamJsonStdioTransportFactory,
+} from "./claude-agent.ts"
+export type {
+  ClaudeAgentAdapter,
+  ClaudeAgentAdapterOptions,
+  ClaudeAgentSession,
+  ClaudeAgentStartInput,
+  ClaudeAgentTransport,
+  ClaudeAgentTransportFactory,
+  ClaudeAgentTransportFactoryOptions,
+  ClaudeStreamJsonMessage,
+  ClaudeStreamJsonStdioTransportOptions,
+} from "./claude-agent.ts"
 export { createHttpAgentAdapter } from "./http-agent.ts"
 export type {
   HttpAgentAdapter,
