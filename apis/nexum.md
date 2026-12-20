@@ -1270,6 +1270,7 @@ module.
 | `GET` | `/agents` | List registered Agent descriptors |
 | `POST` | `/agents` | Register an HTTP Agent descriptor |
 | `GET` | `/agents/{id}` | Read one descriptor |
+| `PATCH` | `/agents/{id}` | Enable/disable an Agent or update its roles/capabilities |
 | `GET` | `/agents/{id}/health` | Read the Registry health snapshot |
 
 Registration body:
@@ -1291,6 +1292,12 @@ current Agent Protocol version when omitted. Endpoints may use `http` or
 health endpoint reports the descriptor's current Registry status and a
 `checkedAt` timestamp; it is not a network probe until the HTTP adapter is
 enabled.
+
+Use `PATCH /agents/{id}` with `{ "disabled": true }` or
+`{ "status": "available" }` to change availability. The same request may
+replace the `roles` or `capabilities` arrays as the latest capability snapshot.
+The Registry rejects disabled and unavailable Agents during resolution, so a
+disabled Agent cannot be selected or started.
 
 ### HTTP Agent wire contract
 

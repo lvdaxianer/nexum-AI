@@ -152,10 +152,18 @@ export type AgentRegistrationInput = {
   readonly metadata?: AgentMetadata
 }
 
+/** Agent Registry 可安全变更的运行时状态与能力快照。 */
+export type AgentDescriptorUpdate = {
+  readonly status?: AgentAvailabilityStatus
+  readonly roles?: readonly AgentRole[]
+  readonly capabilities?: readonly AgentCapability[]
+}
+
 /** Agent Registry 当前可观测的健康状态。 */
 export type AgentHealthResponse = {
   readonly id: string
   readonly status: AgentAvailabilityStatus
+  readonly capabilities: readonly AgentCapability[]
   readonly transport?: AgentTransport
   readonly checkedAt: string
   readonly source: "registry"

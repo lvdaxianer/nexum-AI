@@ -50,6 +50,19 @@ test("更新 Agent 状态后目录与解析结果保持一致", () => {
   expect(() => registry.resolve("remote-agent")).toThrow(expect.objectContaining({ code: "disabled_agent" }))
 })
 
+test("更新 Agent 能力快照并禁用后不能解析，重新启用后恢复解析", () => {
+  const codex = adapter("remote-agent")
+  const registry = createNexumAgentRegistry({ adapters: [codex] })
+
+  expect(registry.update("remote-agent", { capabilities: ["text", "plan"] })).toMatchObject({
+    capabilities: ["text", "plan"],
+  })
+  registry.update("remote-agent", { status: "disabled" })
+  expect(() => registry.resolve("remote-agent")).toThrow(expect.objectContaining({ code: "disabled_agent" }))
+  registry.update("remote-agent", { status: "available" })
+  expect(registry.resolve("remote-agent").descriptor.capabilities).toEqual(["text", "plan"])
+})
+
 test("拒绝重复 Agent、协议不匹配和凭证字段泄漏", () => {
   expect(() => createNexumAgentRegistry({ adapters: [adapter("duplicate"), adapter("duplicate")] })).toThrow(
     expect.objectContaining({ code: "duplicate_agent" }),

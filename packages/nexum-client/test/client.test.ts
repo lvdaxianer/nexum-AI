@@ -72,6 +72,28 @@ test("manages external Agent registrations through the experimental client names
   expect(requests[2]?.method).toBe("GET")
 })
 
+test("updates external Agent status and capability snapshots", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({ data: {}, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_agent_update" } })
+    },
+  })
+
+  await client.experimental.nexum.agent.update({ id: "remote-coder", status: "disabled", capabilities: ["text"] })
+  await client.experimental.nexum.agent.enable({ id: "remote-coder" })
+  await client.experimental.nexum.agent.disable({ id: "remote-coder" })
+
+  expect(requests[0]?.url).toBe("http://nexum.test/api/experimental/nexum/agents/remote-coder")
+  expect(requests[0]?.method).toBe("PATCH")
+  expect(await requests[0]?.clone().json()).toEqual({ status: "disabled", capabilities: ["text"] })
+  expect(await requests[1]?.clone().json()).toEqual({ status: "available" })
+  expect(await requests[2]?.clone().json()).toEqual({ status: "disabled" })
+})
+
 test("queries the provider catalog through the model client namespace", async () => {
   const requests: Request[] = []
   const client = Nexum.make({

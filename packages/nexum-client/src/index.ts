@@ -77,6 +77,7 @@ import {
   type NexumSubagentPermissionRequest,
   type NexumSubagentPermissionDecision,
   type AgentDescriptor,
+  type AgentDescriptorUpdate,
   type AgentHealthResponse,
   type AgentRegistrationInput,
 } from "@nexum/protocol"
@@ -291,6 +292,25 @@ export const Nexum = {
               experimentalRequest<AgentDescriptor>("/agents", { method: "POST", body: JSON.stringify(input) }),
             health: (input: { readonly id: string }) =>
               experimentalRequest<AgentHealthResponse>(`/agents/${encodeURIComponent(input.id)}/health`),
+            update: (input: { readonly id: string } & AgentDescriptorUpdate) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                  ...(input.status === undefined ? {} : { status: input.status }),
+                  ...(input.roles === undefined ? {} : { roles: input.roles }),
+                  ...(input.capabilities === undefined ? {} : { capabilities: input.capabilities }),
+                }),
+              }),
+            enable: (input: { readonly id: string }) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: "available" }),
+              }),
+            disable: (input: { readonly id: string }) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: "disabled" }),
+              }),
           },
           model: {
             get: () => request<NexumModelConfig | null>("/model"),

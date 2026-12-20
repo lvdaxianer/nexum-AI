@@ -1139,6 +1139,7 @@ bun run --cwd packages/nexum-test dev
 | `GET` | `/agents` | 查询已注册 Agent 描述 |
 | `POST` | `/agents` | 注册 HTTP Agent 描述 |
 | `GET` | `/agents/{id}` | 查询单个描述 |
+| `PATCH` | `/agents/{id}` | 启用/禁用 Agent 或更新角色、能力 |
 | `GET` | `/agents/{id}/health` | 查询 Registry 健康快照 |
 
 注册请求示例：
@@ -1158,6 +1159,11 @@ bun run --cwd packages/nexum-test dev
 Agent Protocol 版本。endpoint 只能使用 `http` 或 `https`，不能包含用户信息、查询
 参数或片段。健康接口返回 Registry 中的描述状态和 `checkedAt` 时间戳；在 HTTP
 适配器启用前，它不会主动探测远端网络。
+
+使用 `PATCH /agents/{id}` 搭配 `{ "disabled": true }` 或
+`{ "status": "available" }` 改变可用状态；同一个请求可以替换 `roles` 或
+`capabilities` 数组，作为最新能力快照。Registry 在解析阶段拒绝 disabled 和
+unavailable Agent，因此被禁用的 Agent 不能被选择或启动。
 
 ### HTTP Agent 线协议
 
