@@ -20,7 +20,7 @@
 ## 4. 外部 Agent 注册与 HTTP Adapter
 
 - [x] 4.1 增加实验性 Agent 注册/查询/健康检查 API，保存协议、endpoint、角色、能力和 authRef，不保存凭证值；验证对应 `apis/<module>.md`、Server API tests 和 `packages/client` 生成结果。
-- [ ] 4.2 实现 HttpAgentAdapter 的请求 ID、delivery/idempotency key、超时、有限重试、事件流和安全错误映射；验证 mock HTTP Agent 的重复投递、断线恢复和凭证脱敏测试通过。
+- [x] 4.2 实现 HttpAgentAdapter 的请求 ID、delivery/idempotency key、超时、有限重试、事件流和安全错误映射；验证 mock HTTP Agent 的重复投递、断线恢复和凭证脱敏测试通过。
 - [ ] 4.3 支持外部 Agent 注册的启用/禁用和能力快照，并与 Agent Registry 集成；验证禁用 Agent 不可被选择或启动。
 
 ## 5. Codex Adapter
