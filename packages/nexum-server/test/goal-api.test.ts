@@ -49,5 +49,46 @@ test("manages Goal lifecycle independently from goalMode", async () => {
     body: JSON.stringify({ passed: true, summary: "tests pass", evidence: ["bun test"] }),
   })
   expect((await completed.json()) as { data: { status: string } }).toMatchObject({ data: { status: "completed" } })
+  const snapshotResponse = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const snapshot = (await snapshotResponse.json()) as { data: { goals?: readonly { goalID: string; status: string }[] } }
+  expect(snapshot.data.goals).toHaveLength(1)
+  expect(snapshot.data.goals?.[0]).toMatchObject({ goalID: created.data.goalID, status: "completed" })
+  await runtime.close()
+})
+
+test("supports safe Goal pause, resume, replace, and idempotent cancel", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-goal-controls-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({ persistence: createMemoryPersistence() })
+  const session = await runtime.sessionService.create({ directory, goalMode: true })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+  const base = `/api/experimental/nexum/session/${session.sessionID}/goals`
+  const createdResponse = await fetch(new URL(base, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ objective: "initial", successCriteria: ["initial evidence"] }),
+  })
+  const created = (await createdResponse.json()) as { data: { goalID: string } }
+  const resumed = await fetch(new URL(`${base}/${created.data.goalID}/resume`, server.url), { method: "POST", body: "{}" })
+  expect((await resumed.json()) as { data: { status: string } }).toMatchObject({ data: { status: "active" } })
+  const paused = await fetch(new URL(`${base}/${created.data.goalID}/pause`, server.url), { method: "POST" })
+  expect((await paused.json()) as { data: { status: string } }).toMatchObject({ data: { status: "paused" } })
+  const replaced = await fetch(new URL(`${base}/${created.data.goalID}/replace`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ objective: "replaced", successCriteria: ["replacement evidence"] }),
+  })
+  expect((await replaced.json()) as { data: { objective: string; status: string } }).toMatchObject({ data: { objective: "replaced", status: "created" } })
+  const resumedWithIdentity = await fetch(new URL(`${base}/${created.data.goalID}/resume`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ executionID: "goal-execution-001" }),
+  })
+  expect((await resumedWithIdentity.json()) as { data: { executionID: string; status: string } }).toMatchObject({ data: { executionID: "goal-execution-001", status: "active" } })
+  const cancelled = await fetch(new URL(`${base}/${created.data.goalID}/cancel`, server.url), { method: "POST" })
+  expect((await cancelled.json()) as { data: { status: string } }).toMatchObject({ data: { status: "cancelled" } })
+  const cancelledAgain = await fetch(new URL(`${base}/${created.data.goalID}/cancel`, server.url), { method: "POST" })
+  expect((await cancelledAgain.json()) as { data: { status: string } }).toMatchObject({ data: { status: "cancelled" } })
   await runtime.close()
 })

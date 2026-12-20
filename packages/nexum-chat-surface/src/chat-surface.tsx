@@ -13,6 +13,7 @@ import type {
   ChatSubagentPermission,
   ChatSubagentResult,
   NexumEvent,
+  NexumGoal,
   NexumModelCatalog,
   NexumPermission,
   NexumQuestion,
@@ -739,6 +740,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [goalMode, setGoalMode] = createSignal(false)
   const [goalModeBusy, setGoalModeBusy] = createSignal(false)
   const [goalModeError, setGoalModeError] = createSignal("")
+  const [goals, setGoals] = createSignal<readonly NexumGoal[]>([])
+  const [goalBusy, setGoalBusy] = createSignal("")
+  const [goalError, setGoalError] = createSignal("")
+  const [goalCancelConfirm, setGoalCancelConfirm] = createSignal("")
   const [adapterModel, setAdapterModel] = createSignal<string | undefined>(undefined)
   const [modelPools, setModelPools] = createSignal<NexumModelCatalog | undefined>()
   const [selectedLLM, setSelectedLLM] = createSignal("")
@@ -1367,6 +1372,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       if (id !== props.sessionID) return
       setPermissions([...state.pendingPermissions])
       setQuestions([...state.pendingQuestions])
+      setGoals([...(state.goals ?? [])])
     } catch (error) {
       if (id === props.sessionID) setNotice(messageFrom(error, copy("interactionRefreshFailed")))
     }
@@ -1533,6 +1539,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setCanCancel(state.canCancel)
     setPermissions([...state.pendingPermissions])
     setQuestions([...state.pendingQuestions])
+    setGoals([...(state.goals ?? [])])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
     setSelectedLLM(state.session.modelBindings?.llm.modelID ?? state.session.modelSnapshot?.modelID ?? props.model ?? "")
@@ -1716,6 +1723,38 @@ export function ChatSurface(props: ChatSurfaceProps) {
     } finally {
       if (isCurrent(sessionID, currentLifecycle)) setGoalModeBusy(false)
     }
+  }
+
+  async function handleGoalAction(goalID: string, action: "pause" | "resume" | "cancel") {
+    if (!props.sessionID || goalBusy()) return
+    if (action === "pause" && !adapter.pauseGoal) return
+    if (action === "resume" && !adapter.resumeGoal) return
+    if (action === "cancel" && !adapter.cancelGoal) return
+    const sessionID = props.sessionID
+    setGoalBusy(`${goalID}:${action}`)
+    setGoalError("")
+    try {
+      const next = action === "pause"
+        ? await adapter.pauseGoal!({ sessionID, goalID })
+        : action === "resume"
+          ? await adapter.resumeGoal!({ sessionID, goalID })
+          : await adapter.cancelGoal!({ sessionID, goalID })
+      if (sessionID !== props.sessionID) return
+      setGoals((current) => current.map((goal) => goal.goalID === next.goalID ? next : goal))
+      setGoalCancelConfirm("")
+    } catch (error) {
+      if (sessionID === props.sessionID) setGoalError(messageFrom(error, copy("goalActionFailed")))
+    } finally {
+      if (sessionID === props.sessionID) setGoalBusy("")
+    }
+  }
+
+  function confirmCancelGoal(goalID: string) {
+    if (goalCancelConfirm() === goalID) {
+      void handleGoalAction(goalID, "cancel")
+      return
+    }
+    setGoalCancelConfirm(goalID)
   }
 
   /** 读取全局权限模式与逐次放行规则数量；能力缺失时静默跳过。无 Session 时也加载（权限模式是全局的）。 */
@@ -2704,6 +2743,32 @@ export function ChatSurface(props: ChatSurfaceProps) {
               </Show>
             </div>
             <div class="nexum-chat-composer-entry">
+            <Show when={goals().length > 0}>
+              <div class="nexum-chat-goal-panel" aria-label={copy("goalPanel")}>
+                <For each={goals()}>{(goal) => {
+                  const actionBusy = () => goalBusy().startsWith(`${goal.goalID}:`)
+                  const canPause = () => goal.status === "active" || goal.status === "created" || goal.status === "blocked"
+                  const canResume = () => goal.status === "created" || goal.status === "paused" || goal.status === "blocked"
+                  const canCancel = () => !["completed", "failed", "cancelled"].includes(goal.status)
+                  return <div class="nexum-chat-goal-card">
+                    <div class="nexum-chat-goal-card-head"><strong>{goal.objective}</strong><span class={`nexum-chat-goal-status is-${goal.status}`}>{goal.status}</span></div>
+                    <ul class="nexum-chat-goal-criteria"><For each={goal.successCriteria}>{(criterion) => <li>{criterion}</li>}</For></ul>
+                    <Show when={goal.progress}><p class="nexum-chat-goal-progress">{goal.progress}</p></Show>
+                    <Show when={goal.verification}><p class="nexum-chat-goal-verification" role={goal.verification?.status === "failed" ? "alert" : undefined}>{goal.verification?.summary}</p></Show>
+                    <div class="nexum-chat-goal-actions">
+                      <Show when={canPause()}><button type="button" class="nexum-chat-button" disabled={actionBusy()} onClick={() => void handleGoalAction(goal.goalID, "pause")}>{copy("pauseGoal")}</button></Show>
+                      <Show when={canResume()}><button type="button" class="nexum-chat-button" disabled={actionBusy()} onClick={() => void handleGoalAction(goal.goalID, "resume")}>{copy("resumeGoal")}</button></Show>
+                      <Show when={canCancel()}>
+                        <Show when={goalCancelConfirm() === goal.goalID} fallback={<button type="button" class="nexum-chat-button is-danger" disabled={actionBusy()} onClick={() => confirmCancelGoal(goal.goalID)}>{copy("cancelGoal")}</button>}>
+                          <span class="nexum-chat-confirm"><span>{copy("confirmCancelGoal")}</span><button type="button" class="is-danger" disabled={actionBusy()} onClick={() => void handleGoalAction(goal.goalID, "cancel")}>{copy("confirm")}</button><button type="button" disabled={actionBusy()} onClick={() => setGoalCancelConfirm("")}>{copy("back")}</button></span>
+                        </Show>
+                      </Show>
+                    </div>
+                  </div>
+                }}</For>
+                <Show when={goalError()}><p class="nexum-chat-goal-error" role="alert">{goalError()}</p></Show>
+              </div>
+            </Show>
             <Show when={skillSuggestions().length > 0}><div class="nexum-chat-suggestions" role="listbox" aria-label={copy("skillSuggestions")}><For each={skillSuggestions()}>{(skill, index) => <button type="button" role="option" classList={{ "is-active": index() === activeSuggestion() % skillSuggestions().length }} aria-selected={index() === activeSuggestion() % skillSuggestions().length} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}><span class="nexum-chat-suggestion-name">@{skill.id}</span><small class="nexum-chat-suggestion-desc">{copy(skill.namespace === "session" ? "skillScopeSession" : "skillScopeGlobal")} · {skill.description}</small></button>}</For></div></Show>
             <textarea aria-label={copy("codingPrompt")} ref={(element) => { composerTextarea = element; resizeComposerToContent(element) }} rows={3} value={prompt()} onPaste={(event) => void handleComposerPaste(event)} onInput={(event) => { const nextValue = event.currentTarget.value; const nextReferences = rebaseSkillReferences(prompt(), nextValue, selectedSkillReferences()); setSelectedSkillReferences(nextReferences); setActiveSkillIDs(nextReferences.map((skill) => skill.id)); setActiveSuggestion(0); setSuggestionsDismissed(false); setPrompt(nextValue) }} onKeyDown={(event) => {
               const suggestions = skillSuggestions()
