@@ -114,3 +114,34 @@ test("Session 目标通过 prompt admission 接收同一份结构化反馈", asy
   expect(result.delivery.status).toBe("delivered")
   expect(admissions).toEqual(["session-review:feedback-session:8"])
 })
+
+test("Store 只在唯一映射时更新当前行号，stale/ambiguous 保留原始定位", async () => {
+  const store = createNexumAgentReviewFeedbackStore({ taskExists: () => true })
+  await store.create({
+    feedbackID: "feedback-remap",
+    targetTaskID: "task-review",
+    filePath: "src/a.ts",
+    baseRevision: "base-1",
+    headRevision: "head-1",
+    startLine: 2,
+    endLine: 2,
+    side: "head",
+    body: "请修复。",
+  })
+  const active = store.remap({
+    feedbackID: "feedback-remap",
+    oldText: "const a = 1;\nrun();\n",
+    newText: "// moved\nconst a = 1;\nrun();\n",
+    newRevision: "head-2",
+  })
+  expect(active.feedback).toMatchObject({ status: "active", startLine: 3, headRevision: "head-2" })
+
+  const stale = store.remap({
+    feedbackID: "feedback-remap",
+    oldText: "const a = 1;\nrun();\n",
+    newText: "const a = 1;\nreturn;\n",
+    newRevision: "head-3",
+  })
+  expect(stale.feedback).toMatchObject({ status: "stale", startLine: 3, headRevision: "head-2" })
+  expect(stale.mapping.original).toMatchObject({ revision: "head-2", startLine: 3 })
+})

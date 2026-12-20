@@ -102,6 +102,9 @@ export const NEXUM_REVIEW_FEEDBACK_EVENT_TYPES = [
   "review.feedback.status.changed",
 ] as const
 
+/** 行号重映射结果只允许表达可靠匹配、失效或多候选三种状态。 */
+export const NEXUM_REVIEW_FEEDBACK_MAPPING_STATUSES = ["active", "stale", "ambiguous"] as const
+
 /** Agent 事件类型；适配器必须把厂商事件归一化到这些值。 */
 export const NEXUM_AGENT_EVENT_TYPES = [
   "agent.started",
@@ -158,6 +161,7 @@ export type ReviewFeedbackSide = (typeof NEXUM_REVIEW_FEEDBACK_SIDES)[number]
 export type ReviewFeedbackStatus = (typeof NEXUM_REVIEW_FEEDBACK_STATUSES)[number]
 export type ReviewFeedbackDeliveryStatus = (typeof NEXUM_REVIEW_FEEDBACK_DELIVERY_STATUSES)[number]
 export type ReviewFeedbackEventType = (typeof NEXUM_REVIEW_FEEDBACK_EVENT_TYPES)[number]
+export type ReviewFeedbackMappingStatus = (typeof NEXUM_REVIEW_FEEDBACK_MAPPING_STATUSES)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
 
@@ -472,6 +476,23 @@ export type AgentReviewFeedbackEvent = {
   readonly feedbackStatus: ReviewFeedbackStatus
   readonly deliveryStatus: ReviewFeedbackDeliveryStatus
   readonly occurredAt: string
+}
+
+export type AgentReviewFeedbackLocation = {
+  readonly filePath: string
+  readonly revision: string
+  readonly startLine: number
+  readonly endLine: number
+  readonly side: ReviewFeedbackSide
+}
+
+/** 保留原始定位并显式表达新 revision 的映射结果。 */
+export type AgentReviewFeedbackRemap = {
+  readonly feedbackID: string
+  readonly status: ReviewFeedbackMappingStatus
+  readonly original: AgentReviewFeedbackLocation
+  readonly mapped?: AgentReviewFeedbackLocation
+  readonly candidates: readonly AgentReviewFeedbackLocation[]
 }
 
 /** Agent 产生的可引用结果，不要求把大块内容放入事件。 */

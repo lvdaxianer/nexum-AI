@@ -70,10 +70,14 @@ export {
   createNexumAgentReviewFeedbackStore,
   NexumAgentReviewFeedbackError,
 } from "./agent-review-feedback.ts"
+export { remapNexumAgentReviewFeedback } from "./agent-review-remap.ts"
+export type { NexumAgentReviewRemapInput } from "./agent-review-remap.ts"
 export type {
   NexumAgentReviewFeedbackCreateResult,
   NexumAgentReviewFeedbackDeliveryResult,
   NexumAgentReviewFeedbackErrorCode,
+  NexumAgentReviewFeedbackRemapResult,
+  NexumAgentReviewFeedbackRemapInput,
   NexumAgentReviewFeedbackPromptAdmission,
   NexumAgentReviewFeedbackStore,
   NexumAgentReviewFeedbackStoreOptions,
