@@ -24,6 +24,7 @@ import type {
   NexumSubagentStartInput,
   NexumSubagentStore,
   NexumSubagentWorkspace,
+  NexumSubagentWorkspaceControlInput,
   NexumSubagentWorkspaceManager,
   EventSink,
   RuntimeEvent,
@@ -776,6 +777,70 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     return workspace
   }
 
+  async function integrateWorkspace(input: NexumSubagentWorkspaceControlInput): Promise<NexumSubagentEntry> {
+    const entry = await requireChild(input.parentSessionID, input.childSessionID)
+    if (!entry.workspace) throw subagentError("invalid_transition", "子代理没有可集成的 workspace", input.childSessionID)
+    if (!isNexumSubagentTerminalStatus(entry.status)) throw subagentError("invalid_transition", "子代理尚未完成，不能集成 workspace", input.childSessionID)
+    if (entry.workspace.lifecycleStatus === "integrated") return entry
+    if (entry.workspace.cleanupStatus === "cleaned") throw subagentError("invalid_transition", "workspace 已清理，不能再次集成", input.childSessionID)
+    if (!workspaceManager.integrate) throw subagentError("invalid_transition", "workspace provider 不支持集成", input.childSessionID)
+    const result = await workspaceManager.integrate(entry.workspace)
+    const conflicted = result.cleanupStatus === "failed"
+    const workspace = {
+      ...result,
+      lifecycleStatus: conflicted ? "conflicted" as const : "integrated" as const,
+    }
+    const updated: NexumSubagentEntry = { ...entry, workspace, updatedAt: new Date().toISOString() }
+    await options.store.update(entry.childSessionID, updated)
+    await publishWorkspaceEvent(conflicted ? "subagent.workspace.integration.conflicted" : "subagent.workspace.integration.completed", updated, input)
+    return updated
+  }
+
+  async function requestWorkspaceCleanup(input: NexumSubagentWorkspaceControlInput): Promise<NexumSubagentEntry> {
+    const entry = await requireChild(input.parentSessionID, input.childSessionID)
+    if (!entry.workspace) throw subagentError("invalid_transition", "子代理没有可清理的 workspace", input.childSessionID)
+    if (!isNexumSubagentTerminalStatus(entry.status)) throw subagentError("invalid_transition", "子代理尚未结束，不能清理 workspace", input.childSessionID)
+    if (entry.workspace.cleanupStatus === "cleaned") return entry
+    const workspace = await cleanupWorkspace(entry)
+    if (!workspace) return entry
+    const updated: NexumSubagentEntry = {
+      ...entry,
+      workspace: {
+        ...workspace,
+        lifecycleStatus: workspace.cleanupStatus === "cleaned" ? "cleaned" : "failed",
+      },
+      updatedAt: new Date().toISOString(),
+    }
+    await options.store.update(entry.childSessionID, updated)
+    await publishWorkspaceEvent(workspace.cleanupStatus === "cleaned" ? "subagent.workspace.cleanup.completed" : "subagent.workspace.cleanup.failed", updated, input)
+    return updated
+  }
+
+  async function publishWorkspaceEvent(
+    type: string,
+    entry: NexumSubagentEntry,
+    context: NexumExecutionContext,
+  ): Promise<void> {
+    if (!entry.workspace) return
+    await publishEvent({
+      type,
+      sessionID: entry.parentSessionID,
+      requestId: context.requestId,
+      traceId: context.traceId,
+      workflowId: context.workflowId,
+      data: {
+        parentSessionID: entry.parentSessionID,
+        childSessionID: entry.childSessionID,
+        workspaceID: entry.workspace.workspaceID,
+        workspaceStatus: entry.workspace.lifecycleStatus,
+        cleanupStatus: entry.workspace.cleanupStatus,
+        ...(entry.workspace.branch ? { branch: entry.workspace.branch } : {}),
+        ...(entry.workspace.baselineRevision ? { baselineRevision: entry.workspace.baselineRevision } : {}),
+        ...(entry.workspace.cleanupFailureCode ? { failureCode: entry.workspace.cleanupFailureCode } : {}),
+      },
+    })
+  }
+
   function markWorkspaceAwaitingReview(workspace: NexumSubagentWorkspace | undefined): NexumSubagentWorkspace | undefined {
     if (!workspace) return undefined
     return { ...workspace, lifecycleStatus: "awaiting_review" }
@@ -952,6 +1017,8 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       return await finalizeEntry(entry, entry.lastExecutionID ?? randomUUID(), "cancelled", "cancelled", undefined, {})
     },
     close: closeSubagent,
+    integrateWorkspace,
+    cleanupWorkspace: requestWorkspaceCleanup,
     closeChildren,
     flushSettlements,
     async collect(input) {

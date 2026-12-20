@@ -19,6 +19,26 @@ test("does not claim cleanup for an unknown filesystem workspace", async () => {
   }
 })
 
+test("keeps a dirty filesystem workspace when cleanup is requested", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-filesystem-dirty-cleanup-"))
+  try {
+    const sourceDirectory = join(root, "source")
+    const workspaceDirectory = join(root, "workspace")
+    await mkdir(sourceDirectory, { recursive: true })
+    await Bun.write(join(sourceDirectory, "README.md"), "baseline\n")
+    const provider = createNexumFilesystemWorkspaceProvider()
+    await provider.provision({ workspaceID: "filesystem-dirty", sourceDirectory, workspaceDirectory })
+    await Bun.write(join(workspaceDirectory, "README.md"), "unreviewed\n")
+
+    const result = await provider.cleanup({ workspaceID: "filesystem-dirty", workspaceDirectory })
+
+    expect(result).toEqual({ status: "failed", failureCode: "workspace_dirty" })
+    expect(await readFile(join(workspaceDirectory, "README.md"), "utf8")).toBe("unreviewed\n")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("classifies dirty Git source and workspace without deleting ownership", async () => {
   const root = await createRepository()
   const workspaceDirectory = join(root, "workspaces", "workspace-001")
@@ -37,6 +57,10 @@ test("classifies dirty Git source and workspace without deleting ownership", asy
       failureCode: "workspace_dirty",
     })
     expect((await runGit(root, ["worktree", "list", "--porcelain"]))).toContain(workspaceDirectory)
+    expect(await provider.cleanup({ workspaceID: "workspace-001", workspaceDirectory })).toEqual({
+      status: "failed",
+      failureCode: "workspace_dirty",
+    })
   } finally {
     await runGit(root, ["worktree", "remove", "--force", workspaceDirectory]).catch(() => undefined)
     await runGit(root, ["branch", "-D", "nexum/safety-001"]).catch(() => undefined)

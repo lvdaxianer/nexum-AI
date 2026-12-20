@@ -64,6 +64,44 @@ test("keeps a completed workspace awaiting review across recovery", async () => 
   expect((await coordinator.get(receipt.childSessionID))?.workspace?.lifecycleStatus).toBe("awaiting_review")
 })
 
+test("integrates and explicitly cleans a reviewed workspace", async () => {
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent-workspace-controls" })
+  let integrateCount = 0
+  let cleanupCount = 0
+  const manager: NexumSubagentWorkspaceManager = {
+    async create(input) {
+      return {
+        workspaceID: `workspace:${input.childSessionID}`,
+        path: `${input.parentDirectory}/${input.childSessionID}`,
+        reference: "directory",
+        cleanupStatus: "active",
+      }
+    },
+    async integrate(workspace) {
+      integrateCount += 1
+      return { ...workspace, baselineRevision: "integrated", cleanupStatus: "active" }
+    },
+    async cleanup(workspace) {
+      cleanupCount += 1
+      return { ...workspace, cleanupStatus: "cleaned" }
+    },
+  }
+  const coordinator = createCoordinator({ sessions, manager })
+  const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "child", text: "child" })
+  await waitForStatus(coordinator, receipt.childSessionID, "completed")
+
+  const integrated = await coordinator.integrateWorkspace({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })
+  const cleaned = await coordinator.cleanupWorkspace({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })
+  const repeated = await coordinator.cleanupWorkspace({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })
+
+  expect(integrated.workspace).toMatchObject({ lifecycleStatus: "integrated", baselineRevision: "integrated" })
+  expect(cleaned.workspace).toMatchObject({ lifecycleStatus: "cleaned", cleanupStatus: "cleaned" })
+  expect(repeated.workspace).toMatchObject({ lifecycleStatus: "cleaned", cleanupStatus: "cleaned" })
+  expect(integrateCount).toBe(1)
+  expect(cleanupCount).toBe(1)
+})
+
 function createCoordinator(input: {
   readonly sessions: ReturnType<typeof createNexumSessionService>
   readonly manager: NexumSubagentWorkspaceManager
