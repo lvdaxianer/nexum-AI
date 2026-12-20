@@ -3561,6 +3561,31 @@ export type {
 export { createNexumSubagentCoordinator } from "./subagent-coordinator.js"
 export type { NexumSubagentCoordinatorOptions } from "./subagent-coordinator.js"
 export {
+  NEXUM_EXECUTION_ATTEMPT_STATUSES,
+  NEXUM_MISSION_STATUSES,
+  NEXUM_WORKSPACE_BACKENDS,
+  NEXUM_WORKSPACE_CLEANUP_STATUSES,
+  NEXUM_WORKSPACE_STATUSES,
+  NEXUM_WORK_ITEM_KINDS,
+  NEXUM_WORK_ITEM_STATUSES,
+  NexumWorkspaceLifecycleError,
+  transitionNexumWorkspaceStatus,
+} from "./workspace-lifecycle.js"
+export type {
+  NexumExecutionAttempt,
+  NexumExecutionAttemptStatus,
+  NexumMission,
+  NexumMissionStatus,
+  NexumProviderRef,
+  NexumWorkItem,
+  NexumWorkItemKind,
+  NexumWorkItemStatus,
+  NexumWorkspace,
+  NexumWorkspaceBackend,
+  NexumWorkspaceCleanupStatus,
+  NexumWorkspaceStatus,
+} from "./workspace-lifecycle.js"
+export {
   normalizeNexumHostResource,
   type HostPort,
   type HostReadInput,
