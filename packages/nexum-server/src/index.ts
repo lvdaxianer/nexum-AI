@@ -110,9 +110,11 @@ import {
   NEXUM_SUBAGENT_INVALID_TRANSITION,
   type NexumLocaleResponse,
   type NexumPromptProfile,
+  type NexumAttachment,
+  type NexumAttachmentRead,
+  type NexumImageAttachment,
   type NexumAttachmentSummary,
   type NexumMessage,
-  type NexumImageAttachment,
   type NexumSkillRegistryUpdateEventData,
   type NexumSkillReference,
   type NexumSkillUpdateInput,
@@ -509,7 +511,7 @@ function isAllowedOrigin(origin: string, origins: readonly string[]): boolean {
 
 const MAX_JSON_BODY_BYTES = 1_048_576
 const MAX_PROMPT_JSON_BODY_BYTES = 32 * 1024 * 1024
-const MAX_PROMPT_ATTACHMENTS = 4
+const MAX_PROMPT_ATTACHMENTS = 15
 const MAX_PROMPT_ATTACHMENT_BYTES = 20 * 1024 * 1024
 
 /** 在 JSON 解析前限制请求体大小，避免无界 body 占用服务内存。 */
@@ -773,15 +775,20 @@ async function handleRequest(
     return listSessionMessages(url, decodeURIComponent(messagesMatch[1]!), sessionService, eventHub, messageStore, traceId)
   }
 
-  const attachmentMatch = url.pathname.match(/^\/api\/experimental\/nexum\/session\/([^/]+)\/messages\/(\d+)\/attachments\/(\d+)$/)
+  const attachmentMatch = url.pathname.match(/^\/api\/experimental\/nexum\/session\/([^/]+)\/messages\/([^/]+)\/attachments(?:\/([^/]+))?$/)
   if (attachmentMatch) {
     if (request.method !== "GET") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
     }
+    const messageIndex = parseDecimalIndex(attachmentMatch[2]!)
+    const attachmentIndex = parseDecimalIndex(attachmentMatch[3] ?? "0")
+    if (messageIndex === undefined || attachmentIndex === undefined) {
+      return errorResponse(400, "NEXUM_INVALID_REQUEST", "消息和附件索引必须是非负整数", traceId)
+    }
     return getSessionMessageAttachment(
       decodeURIComponent(attachmentMatch[1]!),
-      Number(attachmentMatch[2]),
-      Number(attachmentMatch[3]),
+      messageIndex,
+      attachmentIndex,
       sessionService,
       messageStore,
       traceId,
@@ -2647,17 +2654,29 @@ async function getSessionMessageAttachment(
   if (!(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  if (!Number.isSafeInteger(messageIndex) || !Number.isSafeInteger(attachmentIndex)) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "附件索引必须是非负整数", traceId)
+  if (
+    !Number.isSafeInteger(messageIndex) ||
+    !Number.isSafeInteger(attachmentIndex) ||
+    messageIndex < 0 ||
+    attachmentIndex < 0
+  ) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "消息和附件索引必须是非负整数", traceId)
   }
   const message = (await messageStore.load(sessionID))[messageIndex]
   if (!message) return errorResponse(404, "NEXUM_MESSAGE_NOT_FOUND", "消息不存在", traceId)
   const attachment = message.role === "user" ? message.attachments?.[attachmentIndex] : undefined
-  if (!attachment || !("base64" in attachment)) {
+  const mime = attachment?.mime.toLowerCase()
+  if (!attachment || !("base64" in attachment) || !mime || !isSupportedImageMime(mime)) {
     return errorResponse(404, "NEXUM_ATTACHMENT_NOT_FOUND", "附件内容不存在", traceId)
   }
-  const data: NexumImageAttachment = { name: attachment.name, mime: attachment.mime, base64: attachment.base64 }
+  const data: NexumAttachmentRead = { name: attachment.name, mime, base64: attachment.base64 }
   return jsonResponse({ data }, traceId)
+}
+
+function parseDecimalIndex(value: string): number | undefined {
+  if (!/^[0-9]+$/.test(value)) return undefined
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : undefined
 }
 
 /** 解析消息分页参数，未提供参数时使用调用方给定的默认值。 */
@@ -2730,12 +2749,18 @@ function publicAttachmentSummaries(
   attachments: readonly (ModelImageAttachment | NexumAttachmentSummary)[],
 ): readonly NexumAttachmentSummary[] {
   return attachments.map((attachment) => {
+    const mime = attachment.mime.toLowerCase()
     if ("base64" in attachment) {
-      return { name: attachment.name, mime: attachment.mime, kind: "image", status: "parsed" as const }
+      return {
+        name: attachment.name,
+        mime,
+        kind: isSupportedImageMime(mime) ? "image" : "document",
+        status: "parsed" as const,
+      }
     }
     return {
       name: attachment.name,
-      mime: attachment.mime,
+      mime,
       kind: attachment.kind,
       status: attachment.status,
     }
@@ -2840,7 +2865,7 @@ async function createPrompt(
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "text 必须是非空字符串", traceId)
   }
 
-  const attachments = parseImageAttachments(payload.attachments, traceId)
+  const attachments = parseAttachments(payload.attachments, traceId)
   if (attachments instanceof Response) return attachments
   const skills = parseSkillReferences(payload.text, payload.skills, traceId)
   if (skills instanceof Response) return skills
@@ -3128,38 +3153,52 @@ function sessionNameSource(session: SessionRecord): "default" | "manual" | "gene
   return session.name === basename(session.directory) ? "default" : "manual"
 }
 
-function parseImageAttachments(
+function parseAttachments(
   value: unknown,
   traceId: string,
 ): readonly ModelImageAttachment[] | undefined | Response {
   if (value === undefined) return undefined
   if (!Array.isArray(value) || value.length > MAX_PROMPT_ATTACHMENTS) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", `attachments 最多支持 ${MAX_PROMPT_ATTACHMENTS} 张图片`, traceId)
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", `attachments 最多支持 ${MAX_PROMPT_ATTACHMENTS} 个附件`, traceId)
   }
-  const attachments = value as readonly unknown[]
-  if (!attachments.every(isValidImageAttachment)) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "attachments 只能包含合法的图片附件", traceId)
+  const attachments = value.map(parseAttachment)
+  if (attachments.some((attachment) => attachment === undefined)) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "attachments 包含无效的附件", traceId)
   }
-  const totalBytes = attachments.reduce((sum, attachment) => sum + decodedBase64Bytes(attachment.base64), 0)
+  const validAttachments = attachments.filter((attachment): attachment is NexumAttachment => attachment !== undefined)
+  const totalBytes = validAttachments.reduce((sum, attachment) => sum + decodedBase64Bytes(attachment.base64), 0)
   if (totalBytes > MAX_PROMPT_ATTACHMENT_BYTES) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "图片附件总大小不能超过 20 MB", traceId)
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "附件总大小不能超过 20 MiB", traceId)
   }
-  return attachments as readonly ModelImageAttachment[]
+  return validAttachments
 }
 
-function isValidImageAttachment(value: unknown): value is NexumImageAttachment {
-  if (!isRecord(value)) return false
+function parseAttachment(value: unknown): NexumAttachment | undefined {
+  if (!isRecord(value)) return undefined
   const keys = Object.keys(value).sort()
-  if (keys.join(",") !== "base64,mime,name") return false
-  if (typeof value.name !== "string" || value.name.length === 0 || value.name.length > 255) return false
-  if (value.name.includes("/") || value.name.includes("\\")) return false
-  if (value.mime !== "image/png" && value.mime !== "image/jpeg" && value.mime !== "image/gif" && value.mime !== "image/webp") return false
-  if (typeof value.base64 !== "string" || !isBase64(value.base64)) return false
-  return decodedBase64Bytes(value.base64) <= MAX_PROMPT_ATTACHMENT_BYTES
+  if (keys.join(",") !== "base64,mime,name") return undefined
+  if (typeof value.name !== "string" || value.name.trim() === "" || value.name.length > 255) return undefined
+  if (value.name.includes("/") || value.name.includes("\\")) return undefined
+  if (typeof value.mime !== "string") return undefined
+  const mime = value.mime.toLowerCase()
+  if (!/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(mime)) return undefined
+  if (typeof value.base64 !== "string" || !isBase64(value.base64)) return undefined
+  if (decodedBase64Bytes(value.base64) > MAX_PROMPT_ATTACHMENT_BYTES) return undefined
+  return { name: value.name, mime, base64: value.base64 }
 }
+
+function isSupportedImageMime(mime: string): mime is NexumImageAttachment["mime"] {
+  return mime === "image/png" || mime === "image/jpeg" || mime === "image/gif" || mime === "image/webp"
+}
+
+const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 function isBase64(value: string) {
-  return value.length > 0 && value.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
+  if (value.length === 0 || value.length % 4 !== 0) return false
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false
+  if (value.endsWith("==")) return (BASE64_ALPHABET.indexOf(value.charAt(value.length - 3)) & 0b1111) === 0
+  if (value.endsWith("=")) return (BASE64_ALPHABET.indexOf(value.charAt(value.length - 2)) & 0b11) === 0
+  return true
 }
 
 function decodedBase64Bytes(value: string) {
@@ -3243,6 +3282,9 @@ function parseSkillReference(text: string, value: unknown): NexumSkillReference 
  * @author lvdaxianer@yeah.net
  */
 function promptAdmissionError(error: unknown, traceId: string): Response {
+  if (error instanceof NexumModelResolutionError && error.code === "file_unsupported") {
+    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持通用文件附件", traceId)
+  }
   if (error instanceof NexumModelResolutionError && error.code === "multimodal_unsupported") {
     return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前未配置可用的多模态模型，无法解析图片附件", traceId)
   }
@@ -5423,7 +5465,11 @@ function logRequestFailure(
 ): void {
   const requestLogger = logger ?? createNexumLogger()
   const path = new URL(request.url).pathname
-  const failureCode = error instanceof NexumRunError
+  const expectedCapabilityRejection = error instanceof NexumModelResolutionError &&
+    (error.code === "file_unsupported" || error.code === "multimodal_unsupported")
+  const failureCode = expectedCapabilityRejection
+    ? "NEXUM_MULTIMODAL_UNSUPPORTED"
+    : error instanceof NexumRunError
     ? error.code === "timeout"
       ? "NEXUM_RUN_TIMEOUT"
       : error.code === "cancelled"
@@ -5437,7 +5483,7 @@ function logRequestFailure(
       ? `NEXUM_SESSION_${error.code.toUpperCase()}`
       : "NEXUM_INTERNAL_ERROR"
   const failureFingerprint = `sha256:${createHash("sha256").update(JSON.stringify({ failureCode, method: request.method, path })).digest("hex")}`
-  requestLogger.error("nexum.request_failed", {
+  const fields = {
     requestId,
     traceId,
     method: request.method,
@@ -5445,7 +5491,12 @@ function logRequestFailure(
     failureCode,
     failureFingerprint,
     errorName: error instanceof Error ? error.name : "UnknownError",
-  })
+  }
+  if (expectedCapabilityRejection) {
+    requestLogger.warn("nexum.request_failed", fields)
+    return
+  }
+  requestLogger.error("nexum.request_failed", fields, error)
 }
 
 /**

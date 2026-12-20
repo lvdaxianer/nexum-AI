@@ -16,7 +16,7 @@ export interface NexumModelBinding {
 /**
  * 模型解析失败的稳定错误码。
  */
-export type NexumModelResolutionErrorCode = "model_unavailable" | "multimodal_unsupported"
+export type NexumModelResolutionErrorCode = "model_unavailable" | "multimodal_unsupported" | "file_unsupported"
 
 /**
  * 模型解析失败；错误码可供上层稳定分支。

@@ -897,17 +897,23 @@ export type NexumImageInterpretationResult =
       readonly message: string
     }
 
-export type NexumImageAttachment = {
+export type NexumAttachment = {
   readonly name: string
-  readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+  readonly mime: string
   readonly base64: string
 }
+
+export type NexumImageAttachment = NexumAttachment & {
+  readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+}
+
+export type NexumAttachmentRead = NexumImageAttachment
 
 export type NexumSessionPromptInput = {
   readonly text: string
   readonly idempotencyKey?: string
   readonly skills?: readonly NexumSkillReference[]
-  readonly attachments?: readonly NexumImageAttachment[]
+  readonly attachments?: readonly NexumAttachment[]
   readonly workflowId?: string
   readonly toolCatalog?: NexumWorkflowToolCatalog
 }

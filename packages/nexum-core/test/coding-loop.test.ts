@@ -610,6 +610,52 @@ test("passes an image directly to the selected LLM when no multimodal binding ex
   expect(prompts[0]?.attachments).toEqual([attachment])
 })
 
+test("rejects a generic file before it reaches the model as an image", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-generic-file-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({
+    directory,
+    modelBindings: {
+      llm: {
+        modelID: "vision-llm",
+        kind: "llm",
+        capabilities: ["text", "vision", "streaming"],
+        inputModalities: ["text", "image"],
+        configDigest: "sha256:vision-llm",
+      },
+    },
+  })
+  let modelCalls = 0
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        modelCalls += 1
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  const started = loop.start!({
+    sessionID: session.sessionID,
+    text: "请处理文件",
+    attachments: [{ name: "archive.bin", mime: "application/octet-stream", base64: "AQIDBA==" }],
+  })
+  if (!started.accepted) throw new Error("expected admission to be accepted")
+  await expect(started.admission).rejects.toMatchObject({
+    code: "file_unsupported",
+    message: "当前模型不支持通用文件附件",
+  })
+  await started.promise.catch(() => undefined)
+
+  expect(modelCalls).toBe(0)
+  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
+})
+
 test("rejects an image when neither selected binding supports it", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-unsupported-vision-"))
   temporaryDirectories.push(directory)
@@ -640,7 +686,10 @@ test("rejects an image when neither selected binding supports it", async () => {
     attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }],
   })
   if (!started.accepted) throw new Error("expected admission to be accepted")
-  await expect(started.admission).rejects.toMatchObject({ code: "multimodal_unsupported" })
+  await expect(started.admission).rejects.toMatchObject({
+    code: "multimodal_unsupported",
+    message: "当前选中的模型不支持图片附件",
+  })
   await started.promise.catch(() => undefined)
 
   expect(modelCalls).toBe(0)
