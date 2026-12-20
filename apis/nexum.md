@@ -1299,6 +1299,44 @@ replace the `roles` or `capabilities` arrays as the latest capability snapshot.
 The Registry rejects disabled and unavailable Agents during resolution, so a
 disabled Agent cannot be selected or started.
 
+## Experimental external event intake
+
+`POST /api/experimental/nexum/triggers` accepts a structured webhook delivery
+and passes it to the configured Agent Trigger Intake. The server never creates a
+Session or Task from an event; the configured rule must point to an existing
+Task. `deliveryID` is the idempotency key, so replaying the same delivery
+returns `duplicate: true` and does not enqueue another Inbox message.
+
+```json
+{
+  "deliveryID": "github-delivery-001",
+  "source": "github",
+  "eventType": "pull_request.opened",
+  "actor": "github:alice",
+  "subject": "repo:acme/app#42",
+  "occurredAt": "2026-12-20T00:00:00.000Z",
+  "payload": { "repository": "acme/app", "action": "opened" }
+}
+```
+
+The intake classifies deliveries as actor actions or state changes. Actor
+action rules may filter by `from` and `subject`; state-change rules require a
+`subject` and cannot use `from`. A matching rule writes a `control` message to
+the target Task's Durable Inbox. Automatic continuation is reported in the
+response's `wakeups` array only when the target Agent is explicitly allowlisted
+for `reactive_wakeup`; otherwise the message remains pending for a safe
+boundary consumer.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200` | — | Delivery accepted or safely deduplicated |
+| `400` | `NEXUM_TRIGGER_INVALID_REQUEST` | Invalid delivery shape or event fields |
+| `404` | `NEXUM_TRIGGER_TARGET_NOT_FOUND` | Rule points to a missing Task |
+| `503` | `NEXUM_TRIGGER_INTAKE_NOT_CONFIGURED` | Server has no Trigger Intake port |
+
+The endpoint is experimental and requires the same server authentication as
+other non-public runtime endpoints.
+
 ### HTTP Agent wire contract
 
 `HttpAgentAdapter` sends a `POST` to the registered endpoint with

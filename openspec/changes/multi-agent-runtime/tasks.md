@@ -62,7 +62,7 @@
 
 ## 11. Webhook、状态触发与 reactive wakeup
 
-- [ ] 11.1 增加 webhook/event intake、actor/state change 分类、subject/from 过滤和 delivery ID 幂等；验证重复 delivery 不创建重复 Inbox 或运行，并完成 REST API 文档。
+- [x] 11.1 增加 webhook/event intake、actor/state change 分类、subject/from 过滤和 delivery ID 幂等；验证重复 delivery 不创建重复 Inbox 或运行，并完成 REST API 文档。
 - [x] 11.2 实现 reactive wakeup allowlist 和不可唤醒 Agent 的 pending Inbox 行为；验证支持的 Agent 最多唤醒一次，不支持的 Agent 不自动执行。
 - [x] 11.3 增加触发失败、目标 Session 不存在、规则冲突和恢复重试测试；验证外部事件不会被静默丢弃或创建隐式 Session。
 
