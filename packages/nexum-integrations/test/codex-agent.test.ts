@@ -1,16 +1,20 @@
 import { expect, test } from "bun:test"
-import { createCodexAgentAdapter, createCodexAppServerStdioTransport } from "../src/index.ts"
+import { CodexAgentResumeError, createCodexAgentAdapter, createCodexAppServerStdioTransport } from "../src/index.ts"
 import type { CodexAppServerNotification, CodexAppServerTransport } from "../src/codex-agent.ts"
 
-function transport(notifications: readonly CodexAppServerNotification[]) {
+function transport(notifications: readonly CodexAppServerNotification[], failMethod?: string) {
   const requests: string[] = []
+  const requestParams: Array<{ readonly method: string; readonly params?: Record<string, unknown> }> = []
   const responses: Array<{ readonly id: string | number; readonly result: unknown }> = []
   const value: CodexAppServerTransport = {
-    async request(method) {
+    async request(method, params) {
       requests.push(method)
+      requestParams.push({ method, ...(params ? { params } : {}) })
+      if (method === failMethod) throw new Error("provider session missing")
       if (method === "initialize") return { userAgent: "codex-test" }
       if (method === "thread/start") return { thread: { id: "thread_001" } }
       if (method === "thread/resume") return { thread: { id: "thread_001" } }
+      if (method === "thread/fork") return { thread: { id: "thread_001" } }
       if (method === "turn/start") return { turn: { id: "turn_001" } }
       return {}
     },
@@ -24,7 +28,7 @@ function transport(notifications: readonly CodexAppServerNotification[]) {
       yield* notifications
     },
   }
-  return { value, requests, responses }
+  return { value, requests, requestParams, responses }
 }
 
 const input = {
@@ -72,6 +76,12 @@ test("Codex Adapter 完成 initialize、thread/start、turn/start 并归一化�
     "agent.completed",
   ])
   expect(events[1]).toMatchObject({ taskID: "task_001", dispatchID: "dispatch_001", agentID: "codex-local" })
+  expect(session.binding).toMatchObject({
+    providerSessionID: "thread_001",
+    lastAcceptedInputID: "turn_001",
+    lastSettledTurnID: "turn_001",
+    status: "closed",
+  })
 })
 
 test("Codex Adapter 将 app-server 反向审批请求变成统一 permission 事件并支持回复", async () => {
@@ -114,6 +124,39 @@ test("Codex Adapter 映射 user question 和 turn diff 为统一事件", async (
     data: { artifact: { kind: "diff", taskID: "task_001", mediaType: "text/x-diff" } },
   })
   expect(scripted.responses).toContainEqual({ id: 8, result: { answer: "A" } })
+})
+
+test("Codex Adapter 优先恢复原 thread，并支持按最后 settled turn fork", async () => {
+  const scripted = transport([])
+  const adapter = createCodexAgentAdapter({ transport: scripted.value })
+  const resumed = await adapter.resume({ ...input, providerSessionID: "thread_old" })
+  const forked = await adapter.fork({ ...input, providerSessionID: "thread_old", lastSettledTurnID: "turn_old" })
+
+  expect(resumed.providerSessionID).toBe("thread_001")
+  expect(forked.providerSessionID).toBe("thread_001")
+  expect(scripted.requests).toEqual(["initialize", "initialized", "thread/resume", "thread/fork"])
+  expect(scripted.requestParams.find((item) => item.method === "thread/fork")?.params).toEqual({ threadId: "thread_old", lastTurnId: "turn_old" })
+})
+
+test("Codex Adapter 恢复失败返回稳定 resume_unavailable，而不是伪造新会话", async () => {
+  const scripted = transport([], "thread/resume")
+  const adapter = createCodexAgentAdapter({ transport: scripted.value })
+
+  await expect(adapter.resume({ ...input, providerSessionID: "missing_thread" })).rejects.toBeInstanceOf(CodexAgentResumeError)
+  await expect(adapter.resume({ ...input, providerSessionID: "missing_thread" })).rejects.toMatchObject({ code: "resume_unavailable" })
+})
+
+test("Codex Adapter 用 checkpoint 摘要创建 clean retry，不重复提交原 prompt", async () => {
+  const scripted = transport([], "thread/resume")
+  const adapter = createCodexAgentAdapter({ transport: scripted.value })
+  const recovered = await adapter.recover({
+    ...input,
+    providerSessionID: "missing_thread",
+    checkpointSummary: "checkpoint: 已完成文件检查，继续运行测试",
+  })
+
+  expect(recovered.providerSessionID).toBe("thread_001")
+  expect(scripted.requests).toEqual(["initialize", "initialized", "thread/resume", "thread/start"])
 })
 
 test("stdio transport 使用 JSON-RPC 行协议读写 scripted app-server", async () => {
