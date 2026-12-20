@@ -6,7 +6,7 @@
  */
 
 import type {
-  ModelImageAttachment,
+  ModelInputAttachment,
   ModelMessage,
   ModelPort,
   ModelPrompt,
@@ -24,6 +24,7 @@ import {
   NEXUM_DEFAULT_MODEL_PRESET_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
+  isModelImageAttachment,
 } from "@nexum/core"
 import { estimateSerializedNexumPrompt, prepareNexumPromptForSerialization } from "./model-adapters/context-token-estimator.ts"
 import { isRecord } from "./messages-helpers.ts"
@@ -179,7 +180,8 @@ async function sendMessagesRequest(
       body: JSON.stringify(createMessagesBody(config.model, profile, input)),
       signal: input.signal,
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof NexumModelError) throw error
     throw new NexumModelError("network_error", "模型服务不可达")
   }
 }
@@ -242,8 +244,11 @@ function serializeAssistantContent(message: Extract<ModelMessage, { readonly rol
   return content.length > 0 ? content : [{ type: "text", text: "" }]
 }
 
-function serializeUserContent(text: string, attachments?: readonly ModelImageAttachment[]): string | readonly Record<string, unknown>[] {
+function serializeUserContent(text: string, attachments?: readonly ModelInputAttachment[]): string | readonly Record<string, unknown>[] {
   if (!attachments || attachments.length === 0) return text
+  if (attachments.some((attachment) => !isModelImageAttachment(attachment))) {
+    throw new NexumModelError("multimodal_unsupported", "当前模型不支持通用文件附件")
+  }
   return [{ type: "text", text }, ...attachments.map((attachment) => ({ type: "image", source: { type: "base64", media_type: attachment.mime, data: attachment.base64 } }))]
 }
 

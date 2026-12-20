@@ -10,8 +10,9 @@ Task 1 per-task audit：Protocol、Server、Core admission guard、Client export
 
 ## 2. Core history and model lowering
 
-- [ ] 2.1 将 `packages/nexum-core/src/index.ts`、`packages/nexum-core/src/attachment-interpreter.ts` 和上下文估算改为处理有序图片/通用文件联合，保持 canonical history 的附件摘要与运行时原始内容分离；为 continue、重试和旧消息补充 Core 测试。验证：在 `packages/nexum-core` 运行 `bun test test/attachment-interpreter.test.ts test/model-adapter.test.ts test/coding-loop.test.ts test/context-token-standard.test.ts` 与 `bun typecheck`。
-- [ ] 2.2 在 `packages/nexum-integrations/src/chat-completions.ts`、`packages/nexum-integrations/src/messages.ts` 和 `packages/nexum-integrations/src/model-adapters/responses.ts` 保持多图片按顺序 lowering，并对当前不支持的通用文件返回稳定能力错误；补充多个图片、混合附件和无本地路径泄露测试。验证：在 `packages/nexum-integrations` 运行相关 `bun test` 文件与 `bun typecheck`。
+- [x] 2.1 完成 Core history/model lowering 与 Provider lowering（涵盖原 2.1/2.2）：Core 的 MessageStore 保留受边界限制的原始附件和安全摘要，continue、recovery、tool continuation、retry 均复用同一附件批次；Chat Completions、Messages、Responses 按顺序 lowering 图片，并对通用文件返回稳定 `multimodal_unsupported`。验证：Core 聚焦测试 78/78、Integrations 全量测试 84/84、根目录 `bun run check` 17/17 typecheck、受影响包 typecheck、OpenSpec strict validation 和 `git diff --check` 均通过。
+
+Task 2 per-task audit：代码审查 PASS、OpenSpec 一致性审查 PASS；公共 history 仍只返回安全摘要，Provider 错误映射为 `NEXUM_MULTIMODAL_UNSUPPORTED` 并按能力拒绝记录 WARN。完整 Server 测试为 65 通过、1 个既有 `skill_catalog` 精确断言失败，与本任务 diff 无关。
 
 ## 3. ChatSurface multi-attachment interaction
 

@@ -610,6 +610,176 @@ test("passes an image directly to the selected LLM when no multimodal binding ex
   expect(prompts[0]?.attachments).toEqual([attachment])
 })
 
+test("persists raw runtime attachments with safe summaries for recovery", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-runtime-attachments-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const messageStore = createInMemoryMessageStore()
+  const snapshot: NexumModelSnapshot = {
+    modelID: "vision-model",
+    kind: "llm",
+    inputModalities: ["text", "image"],
+    capabilities: ["text", "vision", "streaming"],
+    configDigest: "sha256:vision-model",
+  }
+  const session = await sessions.create({ directory, modelBindings: { llm: snapshot } })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "completed" }
+    },
+  }
+  const attachments = [
+    { name: "first.png", mime: "image/png", base64: "AQIDBA==" },
+    { name: "second.webp", mime: "image/webp", base64: "BQYHCA==" },
+  ]
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "按顺序看图", attachments })
+
+  const userPrompt = prompts[0]?.messages?.find((message): message is Extract<ModelMessage, { readonly role: "user" }> => message.role === "user")
+  expect(userPrompt?.attachments).toEqual(attachments)
+  expect(userPrompt?.attachmentSummaries).toEqual([
+    { name: "first.png", mime: "image/png", kind: "image", status: "parsed" },
+    { name: "second.webp", mime: "image/webp", kind: "image", status: "parsed" },
+  ])
+  const history = await messageStore.load(session.sessionID)
+  const historyUser = history[0]?.role === "user" ? history[0] : undefined
+  expect(historyUser?.attachments).toEqual(attachments)
+  expect(historyUser?.attachmentSummaries).toEqual([
+    { name: "first.png", mime: "image/png", kind: "image", status: "parsed" },
+    { name: "second.webp", mime: "image/webp", kind: "image", status: "parsed" },
+  ])
+})
+
+test("reuses the same runtime attachment batch across tool continuation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-attachment-retry-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const snapshot: NexumModelSnapshot = {
+    modelID: "vision-model",
+    kind: "llm",
+    inputModalities: ["text", "image"],
+    capabilities: ["text", "vision", "streaming"],
+    configDigest: "sha256:vision-model",
+  }
+  const session = await sessions.create({ directory, modelBindings: { llm: snapshot } })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  let calls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      calls += 1
+      if (calls === 1) {
+        yield { type: "tool-call", toolCallID: "call-attachment", toolName: "read", toolInput: { path: "README.md" } }
+        return
+      }
+      yield { type: "completed" }
+    },
+  }
+  const attachments = [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }]
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "README 内容" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    maxModelRetries: 1,
+    retryDelayMs: 0,
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "先读取再回答", attachments })
+
+  expect(prompts).toHaveLength(2)
+  expect(prompts.every((prompt) => prompt.messages?.find((message) => message.role === "user")?.attachments?.[0]?.base64 === "AQIDBA==")).toBe(true)
+})
+
+test("reuses runtime attachments when a model request is retried", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-attachment-retry-only-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const snapshot: NexumModelSnapshot = {
+    modelID: "vision-model",
+    kind: "llm",
+    inputModalities: ["text", "image"],
+    capabilities: ["text", "vision", "streaming"],
+    configDigest: "sha256:vision-model",
+  }
+  const session = await sessions.create({ directory, modelBindings: { llm: snapshot } })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  let calls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      calls += 1
+      if (calls === 1) throw new NexumModelError("network_error", "暂时不可达")
+      yield { type: "completed" }
+    },
+  }
+  const attachments = [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }]
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    maxModelRetries: 1,
+    retryDelayMs: 0,
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "重试看图", attachments })
+
+  expect(prompts).toHaveLength(2)
+  expect(prompts.map((prompt) => prompt.messages?.find((message) => message.role === "user")?.attachments)).toEqual([attachments, attachments])
+})
+
+test("reuses persisted attachments when a Session continues", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-attachment-continue-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({
+    directory,
+    modelBindings: {
+      llm: {
+        modelID: "vision-model",
+        kind: "llm",
+        inputModalities: ["text", "image"],
+        capabilities: ["text", "vision", "streaming"],
+        configDigest: "sha256:vision-model",
+      },
+    },
+  })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "completed" }
+    },
+  }
+  const attachments = [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }]
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "首次看图", attachments })
+  await loop.continue!(session.sessionID)
+
+  expect(prompts).toHaveLength(2)
+  expect(prompts[1]?.messages?.find((message) => message.role === "user")?.attachments).toEqual(attachments)
+})
+
 test("rejects a generic file before it reaches the model as an image", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-generic-file-"))
   temporaryDirectories.push(directory)
@@ -696,7 +866,7 @@ test("rejects an image when neither selected binding supports it", async () => {
   expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
 })
 
-test("sanitizes legacy raw image history before the next model request", async () => {
+test("preserves legacy raw image history for the next model request", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-legacy-image-"))
   temporaryDirectories.push(directory)
   const sessions = createNexumSessionService()
@@ -726,10 +896,11 @@ test("sanitizes legacy raw image history before the next model request", async (
 
   await loop.run({ sessionID: session.sessionID, text: "继续" })
 
-  expect(JSON.stringify(prompts[0])).not.toContain("AQIDBA==")
+  expect(JSON.stringify(prompts[0])).toContain("AQIDBA==")
   expect(prompts[0]?.messages).toContainEqual({
     role: "user",
     content: "旧图片",
+    attachments: [{ name: "legacy.png", mime: "image/png", base64: "AQIDBA==" }],
     attachmentSummaries: [{ name: "legacy.png", mime: "image/png", kind: "image", status: "failed" }],
   })
 })
@@ -738,7 +909,18 @@ test("runs model text, tool request, tool result, continuation, and completion i
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-"))
   temporaryDirectories.push(directory)
   const sessions = createNexumSessionService()
-  const session = await sessions.create({ directory })
+  const session = await sessions.create({
+    directory,
+    modelBindings: {
+      llm: {
+        modelID: "vision-model",
+        kind: "llm",
+        inputModalities: ["text", "image"],
+        capabilities: ["text", "vision", "streaming"],
+        configDigest: "sha256:vision-model",
+      },
+    },
+  })
   const events: Array<{ type: string; sessionID: string; sequence: number; data?: Record<string, unknown> }> = []
   const prompts: string[] = []
   const permissionRequests: ToolRequest[] = []

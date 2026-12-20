@@ -7,7 +7,7 @@
 
 import type {
   ModelChunk,
-  ModelImageAttachment,
+  ModelInputAttachment,
   ModelMessage,
   ModelPort,
   ModelPrompt,
@@ -25,6 +25,7 @@ import {
   NEXUM_DEFAULT_MODEL_PRESET_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NexumModelError,
+  isModelImageAttachment,
 } from "@nexum/core"
 import { estimateSerializedNexumPrompt, prepareNexumPromptForSerialization } from "./model-adapters/context-token-estimator.ts"
 
@@ -407,8 +408,9 @@ function serializeMessage(message: ModelMessage): Record<string, unknown> {
   }
 }
 
-function serializeUserContent(text: string, attachments?: readonly ModelImageAttachment[]) {
+function serializeUserContent(text: string, attachments?: readonly ModelInputAttachment[]) {
   if (!attachments || attachments.length === 0) return text
+  requireImageAttachments(attachments)
   return [
     { type: "text", text },
     ...attachments.map((attachment) => ({
@@ -416,6 +418,12 @@ function serializeUserContent(text: string, attachments?: readonly ModelImageAtt
       image_url: { url: `data:${attachment.mime};base64,${attachment.base64}` },
     })),
   ]
+}
+
+function requireImageAttachments(attachments: readonly ModelInputAttachment[]): void {
+  if (attachments.some((attachment) => !isModelImageAttachment(attachment))) {
+    throw new NexumModelError("multimodal_unsupported", "当前模型不支持通用文件附件")
+  }
 }
 
 function isEventStream(response: Response): boolean {
