@@ -886,6 +886,32 @@ absolute paths, or credentials. The binding is restored and reconciled before
 later model requests. Explicit `@skill` references remain prompt-scoped, and a
 private Session Skill wins over a same-ID Global Skill.
 
+### Capability manifests and trust
+
+Skill, Plugin, and MCP registrations can expose a common capability manifest at
+the experimental endpoints below. A manifest is caller-visible metadata only;
+its `trust` never replaces the Permission Broker.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/experimental/nexum/capabilities/manifests` | List safe manifests |
+| `POST` | `/api/experimental/nexum/capabilities/manifests` | Register a complete manifest |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/capabilities` | List Session digest pins |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/capabilities/{capabilityID}` | Pin a manifest digest for review/activation |
+
+Required manifest fields are `capabilityID`, `kind`, `name`, `version`,
+`source`, `digest`, `capabilities`, and `declaredPermissions`. Empty fields or
+non-string array entries return `400 NEXUM_INVALID_REQUEST`; credentials,
+secrets, and internal paths are not returned. Trust is one of `builtin`,
+`verified`, `local`, `unknown`, or `blocked`. Unknown, blocked, unavailable, or
+digest-changed capabilities cannot become active silently.
+
+Session state also includes `data.capabilityPins`. If a pinned digest differs
+from the current manifest, the pin becomes `review_required`; if the manifest is
+missing, it becomes `unavailable`. Pin attempts publish a safe
+`capability.activation` event with the capability ID, digest, outcome, and
+stable reason. Tool execution still goes through the normal Permission Broker.
+
 ## Errors and authentication
 
 Use the stable `errorCode` and optional `traceId` in the JSON envelope. Keep
@@ -999,6 +1025,10 @@ must be encoded as path segments.
 | `GET` | `/api/experimental/nexum/mcp/{id}/tools` |
 | `GET` | `/api/experimental/nexum/mcp/{id}/resources` |
 | `GET` | `/api/experimental/nexum/mcp/{id}/prompts` |
+| `GET` | `/api/experimental/nexum/capabilities/manifests` |
+| `POST` | `/api/experimental/nexum/capabilities/manifests` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/capabilities` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/capabilities/{capabilityID}` |
 | `POST` | `/api/experimental/nexum/mcp/{id}/oauth/authorize` |
 | `GET` | `/api/experimental/nexum/mcp/oauth/{attemptID}` |
 | `POST` | `/api/experimental/nexum/mcp/oauth/{attemptID}/complete` |

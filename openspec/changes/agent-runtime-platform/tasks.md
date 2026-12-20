@@ -18,7 +18,7 @@
 
 ## 5. Skill / Plugin / MCP manifest + trust
 
-- [ ] 5.1 统一 Skill、Plugin、MCP 的 manifest、来源 digest、能力声明、trust 状态和 Session version pinning；覆盖 unknown/changed digest/blocked activation/Permission Broker 仍生效的测试，并更新 capability registry 与管理 API 文档。
+- [x] 5.1 统一 Skill、Plugin、MCP 的 manifest、来源 digest、能力声明、trust 状态和 Session version pinning；覆盖 unknown/changed digest/blocked activation/Permission Broker 仍生效的测试，并更新 capability registry 与管理 API 文档。
 
 ## 6. Remote event + interaction protocol
 
