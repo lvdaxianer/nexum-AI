@@ -972,6 +972,7 @@ Errors keep a stable `errorCode`, human-readable `message`, and optional
 | Model and role | `/api/nexum/model`, `/api/nexum/model/probe`, `/api/nexum/role-prompt` | `/api/experimental/nexum/models...` |
 | Session | `/api/nexum/session`, `/api/nexum/session/{sessionID}`, `/api/nexum/session/{sessionID}/mode`, `/api/nexum/session/{sessionID}/skills...` | `messages`, `continue`, `fork` |
 | Run and events | `prompt`, `cancel`, `events` | — |
+| Prompt queue and Goals | `prompts`, `steer`, `prompt/{promptID}/cancel` | `goals...`, `interactions`, event replay |
 | Permission and Question | pending/list/reply/cancel routes | — |
 | Skills | global list/detail/register/refresh/validate/activate/unregister/remove-source; Session list/enable/disable | — |
 | MCP | — | `/api/experimental/nexum/mcp/...` |
@@ -1008,13 +1009,26 @@ must be encoded as path segments.
 | `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `POST` | `/api/nexum/session/{sessionID}/prompt` |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` |
+| `POST` | `/api/nexum/session/{sessionID}/steer` |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` |
 | `GET` | `/api/nexum/session/{sessionID}/events` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/events` |
 | `GET` | `/api/nexum/session/{sessionID}/permission` |
 | `POST` | `/api/nexum/session/{sessionID}/permission/{requestID}/reply` |
 | `GET` | `/api/nexum/session/{sessionID}/question` |
 | `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/reply` |
 | `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/cancel` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/interactions` |
+| `GET`, `POST` | `/api/experimental/nexum/session/{sessionID}/goals` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` |
 | `GET` | `/api/nexum/permission/policy` |
 | `POST` | `/api/nexum/permission/policy` |
 | `PUT` | `/api/nexum/permission/policy/{ruleID}` |

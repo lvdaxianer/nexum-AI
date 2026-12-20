@@ -72,6 +72,14 @@ the cursor is older than retained history, the Server returns `410
 NEXUM_EVENT_CURSOR_EXPIRED`; rebuild the projection from canonical history and
 the current Session state before reconnecting.
 
+The Client also accepts `afterEventID` for a first connection and sends it as
+`Last-Event-ID`. Transport frames such as `transport.connected`, heartbeat,
+and `transport.disconnected` use sequence `0`; they are not business facts and
+must not advance the business cursor or trigger gap recovery. A cursor-expired
+response includes `data.cursor` and authoritative `data.snapshot.state` and
+`data.snapshot.messages` links. Rebuild from that snapshot without resubmitting
+the Prompt or changing the Session terminal state.
+
 ## Projection rules
 
 1. Deduplicate events by `eventID`.

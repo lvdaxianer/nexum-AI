@@ -51,6 +51,11 @@ facts. Transport events such as `transport.connected`, heartbeat, and
 `transport.disconnected` are not business facts and use sequence `0`, so they
 must not advance the business cursor or trigger a gap recovery.
 
+When a cursor is expired, the Server returns `data.cursor` plus authoritative
+`data.snapshot.state` and `data.snapshot.messages` links. Rebuild from that
+snapshot and reconnect without resubmitting the Prompt or changing the
+Session terminal state.
+
 ## Persistence and terminal states
 
 The persistence adapter records the facts required for replay and recovery.
