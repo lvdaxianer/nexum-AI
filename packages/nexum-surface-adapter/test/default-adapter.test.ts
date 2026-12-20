@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { ChatProtocolError, createChatProtocolAdapter } from "../src/index.ts"
+import type { ChatMessageInput, ChatProtocolAdapter } from "../src/index.ts"
 
 const traceId = "trace_chat_surface"
 
@@ -37,6 +38,7 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   await adapter.enableSessionSkill?.({ sessionID: "session_001", skillID: "review" })
   await adapter.disableSessionSkill?.({ sessionID: "session_001", skillID: "review" })
   await adapter.sendMessage({ sessionID: "session_001", text: "看图", skills: [], attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }] })
+  await (adapter as ChatProtocolAdapter & { steerMessage(input: ChatMessageInput): Promise<void> }).steerMessage({ sessionID: "session_001", text: "改为先总结", skills: [], attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }] })
   await adapter.replyPermission({ sessionID: "session_001", requestID: "permission_001", decision: "allow_once" })
   await adapter.replyQuestion({ sessionID: "session_001", requestID: "question_001", answers: [["是"]] })
   await adapter.cancelQuestion({ sessionID: "session_001", requestID: "question_001" })
@@ -61,6 +63,7 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
     ["PUT", "/api/nexum/session/session_001/skills/review"],
     ["DELETE", "/api/nexum/session/session_001/skills/review"],
     ["POST", "/api/nexum/session/session_001/prompt"],
+    ["POST", "/api/nexum/session/session_001/steer"],
     ["POST", "/api/nexum/session/session_001/permission/permission_001/reply"],
     ["POST", "/api/nexum/session/session_001/question/question_001/reply"],
     ["POST", "/api/nexum/session/session_001/question/question_001/cancel"],
@@ -76,8 +79,9 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   expect(new URL(requests[0]!.url).search).toBe("?before=10&limit=20&snapshot=snapshot_001")
   expect(new URL(requests[2]!.url).search).toBe("?afterSequence=7")
   expect(await requests[7]?.json()).toEqual({ text: "看图", skills: [], attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }] })
-  expect(await requests[15]?.json()).toEqual({ kind: "spawn", name: "reviewer", text: "检查代码", mode: "continuable" })
-  expect(await requests[16]?.json()).toEqual({ text: "继续" })
+  expect(await requests[8]?.json()).toEqual({ text: "改为先总结", skills: [], attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }] })
+  expect(await requests[16]?.json()).toEqual({ kind: "spawn", name: "reviewer", text: "检查代码", mode: "continuable" })
+  expect(await requests[17]?.json()).toEqual({ text: "继续" })
 })
 
 test("default adapter keeps stable Nexum error details", async () => {
