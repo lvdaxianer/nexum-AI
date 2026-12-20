@@ -86,6 +86,8 @@ import {
   type RuntimeEvent,
   type NexumSessionTitleGenerator,
   type NexumSubagentCoordinator,
+  type NexumAgentAdapter,
+  type NexumAgentRegistry,
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
@@ -253,6 +255,8 @@ export interface NexumServerOptions {
   readonly interactionStore?: NexumInteractionStore
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
+  readonly agentRegistry?: NexumAgentRegistry
+  readonly agentAdapters?: readonly NexumAgentAdapter[]
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
   readonly permissionBroker?: NexumPermissionBroker
   /**
@@ -343,6 +347,8 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.pluginRuntime ? { pluginRuntime: options.pluginRuntime } : {}),
       ...(options.codingLoop ? { codingLoop: options.codingLoop } : {}),
       ...(options.subagentCoordinator ? { subagentCoordinator: options.subagentCoordinator } : {}),
+      ...(options.agentRegistry ? { agentRegistry: options.agentRegistry } : {}),
+      ...(options.agentAdapters ? { agentAdapters: options.agentAdapters } : {}),
       ...(options.sessionTitleGenerator ? { sessionTitleGenerator: options.sessionTitleGenerator } : {}),
       ...(options.modelTimeoutMs !== undefined ? { modelTimeoutMs: options.modelTimeoutMs } : {}),
       ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),

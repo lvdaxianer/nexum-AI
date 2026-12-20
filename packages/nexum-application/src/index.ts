@@ -8,6 +8,7 @@ import {
   createNexumRuntime,
   createNexumSkillInvocationPort,
   createNexumPluginInvocationPort,
+  createNexumAgentRegistry,
   createMcpRegistry,
   NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
@@ -65,6 +66,8 @@ import {
   type ToolRequest,
   type ToolPort,
   type NexumRuntime,
+  type NexumAgentAdapter,
+  type NexumAgentRegistry,
   type NexumSubagentCoordinator,
   type NexumSubagentEntry,
   type NexumSubagentParentTerminalReason,
@@ -89,6 +92,7 @@ import { createNexumConfiguredAttachmentInterpreter, createNexumConfiguredCoding
 import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
+import { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 export type {
   NexumLocalForkAdapter,
@@ -262,6 +266,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly automaticLoopPluginIDs?: readonly string[]
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
+  readonly agentRegistry?: NexumAgentRegistry
+  readonly agentAdapters?: readonly NexumAgentAdapter[]
   readonly maxSubagentDepth?: number
   readonly maxSubagentConcurrentChildren?: number
   readonly maxSubagentRecoveryAttempts?: number
@@ -314,6 +320,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly modelSnapshotPort: NexumModelSnapshotPort
   readonly modelAdapterRegistry: NexumModelAdapterRegistry
   readonly subagentCoordinator: NexumSubagentCoordinator
+  readonly agentRegistry: NexumAgentRegistry
   readonly subagentRecovery: Promise<readonly NexumSubagentEntry[]>
   readonly web?: NexumWebBindingRegistry
   readonly createSession: (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => Promise<Awaited<ReturnType<NexumSessionService["create"]>>>
@@ -457,6 +464,12 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       if (!forkSessionMetadata) throw new Error("Session Skill/Tool Runtime 尚未初始化")
       await forkSessionMetadata(sourceSessionID, targetSessionID)
     },
+  })
+  const agentRegistry = options.agentRegistry ?? createNexumAgentRegistry({
+    adapters: [
+      createNexumLocalForkAdapter({ coordinator: subagentCoordinator }),
+      ...(options.agentAdapters ?? []),
+    ],
   })
   const sessionSkillRuntime = options.sessionSkillRuntime ?? createNexumSessionSkillRuntime({
     registry: skills,
@@ -683,6 +696,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     bindWeb,
     clearWeb,
     subagentCoordinator,
+    agentRegistry,
     subagentRecovery,
   })
 }
