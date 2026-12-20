@@ -692,6 +692,26 @@ test("pages canonical session messages without exposing credential-shaped values
     new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/2`, server.url),
   )
   expect(missingAttachment.status).toBe(404)
+  const invalidMessageIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/not-a-number/attachments/0`, server.url),
+  )
+  const negativeMessageIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/-1/attachments/0`, server.url),
+  )
+  const invalidAttachmentIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/not-a-number`, server.url),
+  )
+  const negativeAttachmentIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/-1`, server.url),
+  )
+  expect(invalidMessageIndex.status).toBe(400)
+  expect(negativeMessageIndex.status).toBe(400)
+  expect(invalidAttachmentIndex.status).toBe(400)
+  expect(negativeAttachmentIndex.status).toBe(400)
+  expect(await invalidMessageIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(await negativeMessageIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(await invalidAttachmentIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(await negativeAttachmentIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
   expect(firstBody.data.hasMore).toBe(true)
   expect(firstBody.data.nextBefore).toBe(4)
 

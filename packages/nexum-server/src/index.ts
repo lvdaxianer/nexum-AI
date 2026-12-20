@@ -774,7 +774,7 @@ async function handleRequest(
     return listSessionMessages(url, decodeURIComponent(messagesMatch[1]!), sessionService, eventHub, messageStore, traceId)
   }
 
-  const attachmentMatch = url.pathname.match(/^\/api\/experimental\/nexum\/session\/([^/]+)\/messages\/(\d+)\/attachments(?:\/(\d+))?$/)
+  const attachmentMatch = url.pathname.match(/^\/api\/experimental\/nexum\/session\/([^/]+)\/messages\/([^/]+)\/attachments(?:\/([^/]+))?$/)
   if (attachmentMatch) {
     if (request.method !== "GET") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
@@ -2648,8 +2648,13 @@ async function getSessionMessageAttachment(
   if (!(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  if (!Number.isSafeInteger(messageIndex) || !Number.isSafeInteger(attachmentIndex)) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "附件索引必须是非负整数", traceId)
+  if (
+    !Number.isSafeInteger(messageIndex) ||
+    !Number.isSafeInteger(attachmentIndex) ||
+    messageIndex < 0 ||
+    attachmentIndex < 0
+  ) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "消息和附件索引必须是非负整数", traceId)
   }
   const message = (await messageStore.load(sessionID))[messageIndex]
   if (!message) return errorResponse(404, "NEXUM_MESSAGE_NOT_FOUND", "消息不存在", traceId)
