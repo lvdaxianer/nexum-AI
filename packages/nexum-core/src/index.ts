@@ -3140,6 +3140,11 @@ export type {
   NexumAgentRegistryOptions,
 } from "./agent-registry.js"
 export {
+  classifyNexumAgentError,
+  createNexumAgentSession,
+} from "./agent-session.js"
+export type { NexumAgentSession } from "./agent-session.js"
+export {
   normalizeNexumHostResource,
   type HostPort,
   type HostReadInput,
