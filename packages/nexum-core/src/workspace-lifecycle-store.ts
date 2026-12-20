@@ -61,6 +61,7 @@ export class NexumWorkspaceLifecycleStoreError extends Error {
 export interface NexumWorkItemStore {
   readonly create: (input: NexumWorkItemCreateInput) => Promise<NexumWorkItem>
   readonly get: (workItemID: string) => Promise<NexumWorkItem | undefined>
+  readonly getByRequestID: (requestID: string) => Promise<NexumWorkItem | undefined>
   readonly list: () => Promise<readonly NexumWorkItem[]>
   readonly update: (workItemID: string, input: NexumWorkItemUpdateInput) => Promise<NexumWorkItem>
 }
@@ -68,6 +69,7 @@ export interface NexumWorkItemStore {
 export interface NexumMissionStore {
   readonly create: (input: NexumMissionCreateInput) => Promise<NexumMission>
   readonly get: (missionID: string) => Promise<NexumMission | undefined>
+  readonly getByRequestID: (requestID: string) => Promise<NexumMission | undefined>
   readonly list: (workItemID?: string) => Promise<readonly NexumMission[]>
   readonly update: (missionID: string, input: NexumMissionUpdateInput) => Promise<NexumMission>
 }
@@ -75,6 +77,7 @@ export interface NexumMissionStore {
 export interface NexumExecutionAttemptStore {
   readonly create: (input: NexumExecutionAttemptCreateInput) => Promise<NexumExecutionAttempt>
   readonly get: (attemptID: string) => Promise<NexumExecutionAttempt | undefined>
+  readonly getByRequestID: (requestID: string) => Promise<NexumExecutionAttempt | undefined>
   readonly list: (missionID?: string) => Promise<readonly NexumExecutionAttempt[]>
   readonly update: (attemptID: string, input: NexumExecutionAttemptUpdateInput) => Promise<NexumExecutionAttempt>
 }
@@ -82,6 +85,7 @@ export interface NexumExecutionAttemptStore {
 export interface NexumWorkspaceStore {
   readonly create: (input: NexumWorkspaceCreateInput) => Promise<NexumWorkspace>
   readonly get: (workspaceID: string) => Promise<NexumWorkspace | undefined>
+  readonly getByRequestID: (requestID: string) => Promise<NexumWorkspace | undefined>
   readonly list: (attemptID?: string) => Promise<readonly NexumWorkspace[]>
   readonly update: (workspaceID: string, input: NexumWorkspaceUpdateInput) => Promise<NexumWorkspace>
 }
