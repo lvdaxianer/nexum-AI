@@ -1339,6 +1339,8 @@ export type NexumSessionState = {
   readonly queuedPrompts?: readonly NexumPromptQueueItem[]
   /** 当前 Session 的持久化 Goal；旧服务可省略该字段。 */
   readonly goals?: readonly NexumGoal[]
+  /** 当前 Session 的 capability digest pin 状态；旧服务可省略该字段。 */
+  readonly capabilityPins?: readonly NexumSessionCapabilityPin[]
   /** Older clients may omit this field; current Runtime always returns it. */
   readonly recoveryRequired?: readonly NexumInteractionRecovery[]
   readonly task?: NexumTaskTimingSummary
