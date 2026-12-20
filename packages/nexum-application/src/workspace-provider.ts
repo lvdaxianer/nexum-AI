@@ -58,6 +58,56 @@ export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider
   }
 }
 
+export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
+  const records = new Map<string, { readonly sourceDirectory: string; readonly workspaceDirectory: string; readonly branch: string }>()
+  return {
+    backend: "git",
+    async provision(input) {
+      const branch = input.branch ?? `nexum/${input.workspaceID}`
+      const repository = await tryGit(input.sourceDirectory, ["rev-parse", "--show-toplevel"])
+      if (!repository.ok) throw new NexumWorkspaceProviderError("provision_failed", "source directory is not a Git repository")
+      await mkdir(dirname(input.workspaceDirectory), { recursive: true })
+      const result = await tryGit(input.sourceDirectory, ["worktree", "add", "-b", branch, input.workspaceDirectory, "HEAD"])
+      if (!result.ok) throw new NexumWorkspaceProviderError("provision_failed", result.error)
+      records.set(input.workspaceID, {
+        sourceDirectory: input.sourceDirectory,
+        workspaceDirectory: input.workspaceDirectory,
+        branch,
+      })
+      const baselineRevision = await runGit(input.sourceDirectory, ["rev-parse", "HEAD"])
+      return { path: input.workspaceDirectory, baselineRevision, branch }
+    },
+    async integrate(input) {
+      const record = records.get(input.workspaceID)
+      if (!record) throw new NexumWorkspaceProviderError("not_found", `workspace ${input.workspaceID}`)
+      const workspaceStatus = await runGit(record.workspaceDirectory, ["status", "--porcelain"])
+      if (workspaceStatus.trim()) return { status: "conflicted", failureCode: "workspace_dirty" }
+      const sourceStatus = await runGit(record.sourceDirectory, ["status", "--porcelain"])
+      if (sourceStatus.trim()) return { status: "conflicted", failureCode: "source_dirty" }
+      const merge = await tryGit(record.sourceDirectory, ["merge", "--no-ff", "--no-edit", record.branch])
+      if (!merge.ok) {
+        await tryGit(record.sourceDirectory, ["merge", "--abort"])
+        return { status: "conflicted", failureCode: "git_conflict" }
+      }
+      return { status: "integrated", integrationRevision: await runGit(record.sourceDirectory, ["rev-parse", "HEAD"]) }
+    },
+    async cleanup(input) {
+      const record = records.get(input.workspaceID)
+      if (!record) return { status: "cleaned" }
+      const mergedBranches = await runGit(record.sourceDirectory, ["branch", "--merged", "HEAD"])
+      if (!mergedBranches.split("\n").some((line) => line.replace(/^[*+ ]+/, "").trim() === record.branch)) {
+        return { status: "failed", failureCode: "branch_not_merged" }
+      }
+      const removed = await tryGit(record.sourceDirectory, ["worktree", "remove", record.workspaceDirectory])
+      if (!removed.ok) return { status: "failed", failureCode: "worktree_remove_failed" }
+      const deleted = await tryGit(record.sourceDirectory, ["branch", "-d", record.branch])
+      if (!deleted.ok) return { status: "failed", failureCode: "branch_delete_failed" }
+      records.delete(input.workspaceID)
+      return { status: "cleaned" }
+    },
+  }
+}
+
 async function createManifest(rootDirectory: string): Promise<FileManifest> {
   const entries = new Map<string, string>()
   await visit(rootDirectory, rootDirectory, entries)
@@ -119,4 +169,18 @@ async function applyWorkspaceChanges(
 
 function manifestDigest(manifest: FileManifest): string {
   return createHash("sha256").update(JSON.stringify(Array.from(manifest.entries()).sort(([left], [right]) => left.localeCompare(right)))).digest("hex")
+}
+
+async function runGit(directory: string, args: readonly string[]): Promise<string> {
+  const result = await tryGit(directory, args)
+  if (result.ok) return result.output.trim()
+  throw new NexumWorkspaceProviderError("provision_failed", result.error)
+}
+
+async function tryGit(directory: string, args: readonly string[]): Promise<{ readonly ok: true; readonly output: string } | { readonly ok: false; readonly error: string }> {
+  const process = Bun.spawn(["git", "-C", directory, ...args], { stdout: "pipe", stderr: "pipe" })
+  const output = await new Response(process.stdout).text()
+  const error = await new Response(process.stderr).text()
+  if ((await process.exited) === 0) return { ok: true, output }
+  return { ok: false, error: error.trim() || `git command failed: ${args.join(" ")}` }
 }
