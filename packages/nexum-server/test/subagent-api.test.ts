@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
-import type { NexumSubagentCoordinator, NexumSubagentEntry } from "@nexum/core"
+import type { NexumSubagentCoordinator, NexumSubagentEntry, NexumSubagentWorkspace } from "@nexum/core"
 import { createNexumSessionService } from "./test-ports.ts"
+import { createNexumEventHub } from "../src/events.ts"
 import { startNexumServer, type NexumServer } from "../src/index.ts"
 
 const servers: NexumServer[] = []
@@ -14,6 +15,14 @@ test("lists, starts, prompts, and cancels subagents through experimental Protoco
   const parent = await sessions.create({ directory: "/tmp/nexum-server", name: "parent" })
   const otherParent = await sessions.create({ directory: "/tmp/nexum-server", name: "other-parent" })
   const entries = new Map<string, NexumSubagentEntry>()
+  const eventHub = createNexumEventHub()
+  const workspace = {
+    workspaceID: "workspace_001",
+    path: "/tmp/nexum-workspace-001",
+    backend: "filesystem" as const,
+    cleanupStatus: "active" as const,
+    lifecycleStatus: "awaiting_review" as const,
+  } satisfies NexumSubagentWorkspace
   const coordinator: NexumSubagentCoordinator = {
     isOrchestrating: async () => false,
     async list(parentSessionID) {
@@ -43,8 +52,40 @@ test("lists, starts, prompts, and cancels subagents through experimental Protoco
     },
     closeChildren: async () => undefined,
     flushSettlements: async () => undefined,
-    integrateWorkspace: async (input) => entries.get(input.childSessionID)!,
-    cleanupWorkspace: async (input) => entries.get(input.childSessionID)!,
+    async integrateWorkspace(input) {
+      const entry = entries.get(input.childSessionID)!
+      if (entry.workspace?.lifecycleStatus === "integrated") return entry
+      const updated = { ...entry, status: "completed" as const, workspace: { ...workspace, lifecycleStatus: "integrated" as const }, updatedAt: new Date().toISOString() }
+      entries.set(input.childSessionID, updated)
+      await eventHub.append({
+        eventID: "workspace_integration_event",
+        runID: "exec_001",
+        sessionID: input.parentSessionID,
+        type: "subagent.workspace.integration.completed",
+        occurredAt: new Date().toISOString(),
+        ...(input.requestId ? { requestId: input.requestId } : {}),
+        ...(input.traceId ? { traceId: input.traceId } : {}),
+        data: { workspaceID: workspace.workspaceID, workspaceStatus: "integrated" },
+      })
+      return updated
+    },
+    async cleanupWorkspace(input) {
+      const entry = entries.get(input.childSessionID)!
+      if (entry.workspace?.lifecycleStatus === "cleaned") return entry
+      const updated = { ...entry, status: "completed" as const, workspace: { ...workspace, lifecycleStatus: "cleaned" as const, cleanupStatus: "cleaned" as const }, updatedAt: new Date().toISOString() }
+      entries.set(input.childSessionID, updated)
+      await eventHub.append({
+        eventID: "workspace_cleanup_event",
+        runID: "exec_001",
+        sessionID: input.parentSessionID,
+        type: "subagent.workspace.cleanup.completed",
+        occurredAt: new Date().toISOString(),
+        ...(input.requestId ? { requestId: input.requestId } : {}),
+        ...(input.traceId ? { traceId: input.traceId } : {}),
+        data: { workspaceID: workspace.workspaceID, workspaceStatus: "cleaned" },
+      })
+      return updated
+    },
     async close(input) {
       const entry = entries.get(input.childSessionID)!
       if (entry.parentSessionID !== input.parentSessionID) throw new Error("parent mismatch")
@@ -69,7 +110,7 @@ test("lists, starts, prompts, and cancels subagents through experimental Protoco
     replyPermission: async () => "allow_once",
     recover: async () => [],
   }
-  const server = await startNexumServer({ port: 0, sessionService: sessions, subagentCoordinator: coordinator })
+  const server = await startNexumServer({ port: 0, sessionService: sessions, subagentCoordinator: coordinator, eventHub })
   servers.push(server)
   const prefix = `/api/experimental/nexum/session/${parent.sessionID}/subagents`
 
@@ -101,6 +142,46 @@ test("lists, starts, prompts, and cancels subagents through experimental Protoco
   const closedAgain = await fetch(new URL(`${prefix}/child_001/close`, server.url), { method: "POST" })
   expect(closedAgain.status).toBe(200)
   expect(await closedAgain.json()).toMatchObject({ data: { childSessionID: "child_001", status: "closed", idempotent: true } })
+
+  const integrated = await fetch(new URL(`${prefix}/child_001/workspace/integrate`, server.url), {
+    method: "POST",
+    headers: { "x-trace-id": "trace_workspace_integrate", "x-request-id": "request_workspace_integrate" },
+  })
+  expect(integrated.status).toBe(200)
+  expect(integrated.headers.get("x-trace-id")).toBe("trace_workspace_integrate")
+  expect(await integrated.json()).toMatchObject({ data: { workspace: { workspaceID: "workspace_001", lifecycleStatus: "integrated" } } })
+
+  const integratedAgain = await fetch(new URL(`${prefix}/child_001/workspace/integrate`, server.url), { method: "POST" })
+  expect(integratedAgain.status).toBe(200)
+  expect(await integratedAgain.json()).toMatchObject({ data: { workspace: { lifecycleStatus: "integrated" } } })
+
+  const cleaned = await fetch(new URL(`${prefix}/child_001/workspace/cleanup`, server.url), {
+    method: "POST",
+    headers: { "x-trace-id": "trace_workspace_cleanup" },
+  })
+  expect(cleaned.status).toBe(200)
+  expect(await cleaned.json()).toMatchObject({ data: { workspace: { lifecycleStatus: "cleaned", cleanupStatus: "cleaned" } } })
+
+  const lifecycleEvents = await eventHub.replay(parent.sessionID)
+  expect(lifecycleEvents.map((event) => event.type)).toEqual([
+    "subagent.workspace.integration.completed",
+    "subagent.workspace.cleanup.completed",
+  ])
+  expect(lifecycleEvents[0]).toMatchObject({ traceId: "trace_workspace_integrate", requestId: "request_workspace_integrate" })
+  expect(lifecycleEvents[1]).toMatchObject({ traceId: "trace_workspace_cleanup" })
+
+  const stream = await fetch(new URL(`/api/nexum/session/${parent.sessionID}/events`, server.url))
+  const reader = stream.body!.getReader()
+  const decoder = new TextDecoder()
+  let streamed = ""
+  for (let index = 0; index < 5 && !streamed.includes("subagent.workspace.cleanup.completed"); index += 1) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    streamed += decoder.decode(chunk.value)
+  }
+  await reader.cancel()
+  expect(streamed).toContain("subagent.workspace.integration.completed")
+  expect(streamed).toContain("subagent.workspace.cleanup.completed")
 
   const mismatch = await fetch(new URL(`/api/experimental/nexum/session/${otherParent.sessionID}/subagents/child_001/close`, server.url), { method: "POST" })
   expect(mismatch.status).toBe(404)

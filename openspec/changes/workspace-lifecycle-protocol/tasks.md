@@ -27,7 +27,7 @@
 ## 5. Server / Protocol 控制面
 
 - [x] 5.1 增加实验性 WorkItem/Workspace capability、查询与 Todo 创建操作；验证：Server HTTP 测试覆盖输入校验、稳定错误响应和资源查询
-- [ ] 5.2 增加 integration、cleanup 控制操作和 SSE lifecycle 事件；验证：Server 测试确认事件顺序、traceId、状态变化和重复请求幂等
+- [x] 5.2 增加 integration、cleanup 控制操作和 SSE lifecycle 事件；验证：Server 测试确认事件顺序、traceId、状态变化和重复请求幂等
 - [ ] 5.3 更新受影响的 REST API 模块文档及多语言协议说明，并从 `packages/client` 运行 `bun run generate`；验证：生成文件与 API 文档检查通过，禁止直接编辑生成客户端
 
 ## 6. 端到端 Todo 验收
