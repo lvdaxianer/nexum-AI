@@ -625,7 +625,7 @@ test("pages canonical session messages without exposing credential-shaped values
       role: "user",
       content: "最新 Prompt",
       attachments: [
-        { name: "screen.png", mime: "image/png", base64: "AQIDBA==" },
+        { name: "screen.png", mime: "IMAGE/PNG", base64: "AQIDBA==" },
         { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" },
       ],
     },
@@ -702,14 +702,29 @@ test("pages canonical session messages without exposing credential-shaped values
   const negativeAttachmentIndex = await fetch(
     new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/-1`, server.url),
   )
+  const scientificMessageIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6e0/attachments/0`, server.url),
+  )
+  const hexadecimalMessageIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/0x6/attachments/0`, server.url),
+  )
+  const decimalAttachmentIndex = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/0.0`, server.url),
+  )
   expect(invalidMessageIndex.status).toBe(400)
   expect(negativeMessageIndex.status).toBe(400)
   expect(invalidAttachmentIndex.status).toBe(400)
   expect(negativeAttachmentIndex.status).toBe(400)
+  expect(scientificMessageIndex.status).toBe(400)
+  expect(hexadecimalMessageIndex.status).toBe(400)
+  expect(decimalAttachmentIndex.status).toBe(400)
   expect(await invalidMessageIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
   expect(await negativeMessageIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
   expect(await invalidAttachmentIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
   expect(await negativeAttachmentIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(await scientificMessageIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(await hexadecimalMessageIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(await decimalAttachmentIndex.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
   expect(firstBody.data.hasMore).toBe(true)
   expect(firstBody.data.nextBefore).toBe(4)
 
@@ -1136,6 +1151,14 @@ test("validates and forwards bounded image attachments in a prompt", async () =>
   expect(prompts[0]?.requestId).toEqual(expect.any(String))
   expect(prompts[0]?.traceId).toEqual(expect.any(String))
 
+  const uppercase = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "请描述大写 MIME 图片", attachments: [{ ...image, mime: "IMAGE/PNG" }] }),
+  })
+  expect(uppercase.status).toBe(200)
+  expect(prompts[1]?.attachments).toEqual([image])
+
   const mixed = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1145,7 +1168,7 @@ test("validates and forwards bounded image attachments in a prompt", async () =>
     }),
   })
   expect(mixed.status).toBe(200)
-  expect(prompts[1]?.attachments).toEqual([image, { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" }])
+  expect(prompts[2]?.attachments).toEqual([image, { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" }])
 })
 
 test("rejects invalid attachment batches before Coding Loop admission or message persistence", async () => {
@@ -1178,12 +1201,14 @@ test("rejects invalid attachment batches before Coding Loop admission or message
   const tooMany = await post(Array.from({ length: 16 }, (_, index) => ({ name: `${index}.txt`, mime: "text/plain", base64: "AQ==" })))
   const tooLarge = await post([{ name: "large.bin", mime: "application/octet-stream", base64: "A".repeat(4 * 1024 * 1024 * 7) }])
   const malformed = await post([{ name: "bad.bin", mime: "application/octet-stream", base64: "not-base64" }])
+  const nonCanonicalPadding = await post([{ name: "bad.bin", mime: "application/octet-stream", base64: "AB==" }])
   const invalidName = await post([{ name: "../bad.bin", mime: "application/octet-stream", base64: "AQ==" }])
   const invalidMime = await post([{ name: "bad.bin", mime: "not-a-mime", base64: "AQ==" }])
 
   expect(tooMany.status).toBe(400)
   expect(tooLarge.status).toBe(400)
   expect(malformed.status).toBe(400)
+  expect(nonCanonicalPadding.status).toBe(400)
   expect(invalidName.status).toBe(400)
   expect(invalidMime.status).toBe(400)
   expect(prompts).toHaveLength(0)
@@ -2653,7 +2678,10 @@ test("rejects image admission when no configured multimodal model can interpret 
   })
 
   expect(response.status).toBe(422)
-  expect(await response.json()).toMatchObject({ errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED" })
+  expect(await response.json()).toMatchObject({
+    errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
+    message: "当前未配置可用的多模态模型，无法解析图片附件",
+  })
   expect((await runtime.sessionService.get(session.data.id))?.status).toBe("idle")
 
   const genericFileResponse = await fetch(new URL(`/api/nexum/session/${session.data.id}/prompt`, server.url), {

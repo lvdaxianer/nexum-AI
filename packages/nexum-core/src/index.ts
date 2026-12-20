@@ -2223,7 +2223,7 @@ async function prepareCodingLoopInput(
 
 function ensureSupportedAttachmentMimes(attachments: readonly ModelImageAttachment[] | undefined): void {
   if (attachments?.some((attachment) => !isSupportedImageMime(attachment.mime))) {
-    throw new NexumModelResolutionError("multimodal_unsupported", "当前模型不支持通用文件附件")
+    throw new NexumModelResolutionError("file_unsupported", "当前模型不支持通用文件附件")
   }
 }
 

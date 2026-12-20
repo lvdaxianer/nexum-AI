@@ -907,7 +907,7 @@ export type NexumImageAttachment = NexumAttachment & {
   readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 }
 
-export type NexumAttachmentRead = NexumAttachment
+export type NexumAttachmentRead = NexumImageAttachment
 
 export type NexumSessionPromptInput = {
   readonly text: string

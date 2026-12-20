@@ -572,7 +572,11 @@ Each object requires a safe non-empty `name` of at most 255 characters without
 `/` or `\\`, a syntactically valid non-empty MIME type, and canonical Base64 in
 `base64`. Any valid MIME type is accepted at this boundary; there is no
 extension or MIME allowlist. The total decoded raw attachment size is limited
-to 20 MiB, and the multimodal prompt JSON body is limited to 32 MiB.
+to 20 MiB, and the multimodal prompt JSON body is limited to 32 MiB. The
+Server normalizes MIME values to lowercase before forwarding or summarizing
+attachments. The current model path supports image attachments; a generic file
+may pass boundary validation but is rejected during admission with HTTP `422`
+and `NEXUM_MULTIMODAL_UNSUPPORTED`.
 ChatSurface parses Markdown,
 plain text, PDF, and DOCX files in the browser and sends extracted text through
 `text`; PDF embedded images are intentionally not processed in this flow.
@@ -592,7 +596,7 @@ request body fields are:
 | `skills` | array<object> | no | Structured references whose ranges match `text` | Prompt-scoped Skills |
 | `attachments` | array<object> | no | 0-15 items; decoded Base64 total at most 20 MiB | Ordered attachment batch |
 | `attachments[].name` | string | yes when item exists | 1-255 characters; no `/` or `\\` | Safe original filename |
-| `attachments[].mime` | string | yes when item exists | Valid `type/subtype`; no allowlist | Attachment MIME type |
+| `attachments[].mime` | string | yes when item exists | Valid `type/subtype`; no allowlist; normalized to lowercase | Attachment MIME type |
 | `attachments[].base64` | string | yes when item exists | Canonical non-empty Base64 | Raw attachment content |
 
 Unknown top-level attachment fields are rejected. Validation occurs before
@@ -615,9 +619,9 @@ Content-Type: application/json
     "mime": "image/png",
     "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
   }, {
-    "name": "notes.txt",
-    "mime": "text/plain",
-    "base64": "bm90ZXM="
+    "name": "diagram.webp",
+    "mime": "image/webp",
+    "base64": "AQIDBA=="
   }]
 }
 ```
@@ -682,7 +686,7 @@ curl --request POST \
     "text": "请按顺序总结这些附件",
     "attachments": [
       {"name":"architecture.png","mime":"image/png","base64":"AQID"},
-      {"name":"notes.txt","mime":"text/plain","base64":"bm90ZXM="}
+      {"name":"diagram.webp","mime":"image/webp","base64":"AQIDBA=="}
     ]
   }'
 ```
@@ -1140,24 +1144,29 @@ status as a summary, not the Base64 payload or a server path.
 
 ### `GET /api/experimental/nexum/session/{sessionID}/messages/{messageIndex}/attachments[/{attachmentIndex}]`
 
-Read one historical attachment on demand. `attachmentIndex` is an optional path
-parameter and defaults to `0`, preserving the legacy single-image caller. The
-endpoint returns only the selected attachment's name, MIME, and Base64 content;
-the paginated history endpoint never inlines Base64.
+Read one historical image attachment on demand. `attachmentIndex` is an
+optional path parameter and defaults to `0`, preserving the legacy single-image
+caller. Both indexes must be ASCII decimal digits representing non-negative
+safe integers; scientific notation, hexadecimal, decimals, negative values,
+and other non-numeric segments return `400 NEXUM_INVALID_REQUEST`. The endpoint
+returns only the selected image attachment's name, lowercase MIME, and Base64
+content; the paginated history endpoint never inlines Base64. A selected
+non-image attachment is not readable through this image-only route and returns
+`404 NEXUM_ATTACHMENT_NOT_FOUND`.
 
 #### Request
 
 | Item | Contract |
 | --- | --- |
 | Method | `GET` |
-| Path parameters | `sessionID`: Session ID; `messageIndex`: zero-based history index; `attachmentIndex`: optional zero-based attachment index, default `0` |
+| Path parameters | `sessionID`: Session ID; `messageIndex`: zero-based decimal history index; `attachmentIndex`: optional zero-based decimal image index, default `0` |
 | Query parameters | Not applicable |
 | Request body | Not applicable |
 | Request headers | `Accept: application/json` optional; Bearer authentication follows the Server deployment policy |
 | Request cookies | Not applicable |
 
 ```http
-GET /api/experimental/nexum/session/session_01/messages/6/attachments/1
+GET /api/experimental/nexum/session/session_01/messages/6/attachments/0
 Accept: application/json
 ```
 
@@ -1169,9 +1178,9 @@ cookie:
 ```json
 {
   "data": {
-    "name": "notes.txt",
-    "mime": "text/plain",
-    "base64": "bm90ZXM="
+    "name": "screen.png",
+    "mime": "image/png",
+    "base64": "AQIDBA=="
   },
   "meta": {
     "protocolVersion": "nexum.runtime.v1",
@@ -1183,7 +1192,7 @@ cookie:
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `data.name` | string | yes | Original safe filename |
-| `data.mime` | string | yes | Validated MIME type supplied with the attachment |
+| `data.mime` | string | yes | Supported image MIME type, normalized to lowercase |
 | `data.base64` | string | yes | Selected attachment content only, encoded as canonical Base64 |
 
 #### Errors
@@ -1193,7 +1202,7 @@ cookie:
 | `400` | `NEXUM_INVALID_REQUEST` | A path index is not a non-negative safe integer; correct the URL |
 | `404` | `NEXUM_SESSION_NOT_FOUND` | Session does not exist; refresh the Session list |
 | `404` | `NEXUM_MESSAGE_NOT_FOUND` | History message index does not exist; reload history |
-| `404` | `NEXUM_ATTACHMENT_NOT_FOUND` | Attachment index is out of range or the selected message has no readable content |
+| `404` | `NEXUM_ATTACHMENT_NOT_FOUND` | Attachment index is out of range, the selected message has no readable content, or the selected attachment is not an image; do not retry the same index |
 
 Errors use the stable envelope and do not include Base64 from another
 attachment, filesystem paths, credentials, or stack traces.
@@ -1202,7 +1211,7 @@ attachment, filesystem paths, credentials, or stack traces.
 
 ```bash
 curl --request GET \
-  'http://127.0.0.1:4097/api/experimental/nexum/session/session_01/messages/6/attachments/1' \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/session_01/messages/6/attachments/0' \
   --header 'Accept: application/json' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
@@ -1222,9 +1231,9 @@ The response only confirms durable admission. The model result arrives through
 SSE. `text` is the user's current task; the Runtime role prompt is configured
 separately through `/api/nexum/role-prompt`. Image attachments remain in the
 canonical user message and are lowered by the OpenAI integration to data-URL
-`image_url` content. Text attachments use explicit context delimiters so the
-ChatSurface history shows the question and filename without exposing image
-Base64. The task timer starts at server admission and continues while the
+`image_url` content. Non-image files are not lowered by this task and are
+rejected as unsupported during admission. The task timer starts at server
+admission and continues while the
 runtime is running or waiting; a new accepted Prompt gets a new `executionID`
 and timer.
 

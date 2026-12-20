@@ -647,7 +647,7 @@ test("rejects a generic file before it reaches the model as an image", async () 
   })
   if (!started.accepted) throw new Error("expected admission to be accepted")
   await expect(started.admission).rejects.toMatchObject({
-    code: "multimodal_unsupported",
+    code: "file_unsupported",
     message: "当前模型不支持通用文件附件",
   })
   await started.promise.catch(() => undefined)
@@ -686,7 +686,10 @@ test("rejects an image when neither selected binding supports it", async () => {
     attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }],
   })
   if (!started.accepted) throw new Error("expected admission to be accepted")
-  await expect(started.admission).rejects.toMatchObject({ code: "multimodal_unsupported" })
+  await expect(started.admission).rejects.toMatchObject({
+    code: "multimodal_unsupported",
+    message: "当前选中的模型不支持图片附件",
+  })
   await started.promise.catch(() => undefined)
 
   expect(modelCalls).toBe(0)

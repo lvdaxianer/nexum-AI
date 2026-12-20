@@ -94,13 +94,15 @@ test("accepts an ordered mixed attachment batch and keeps legacy image callers a
     kind: attachment.mime.startsWith("image/") ? "image" : "document",
     status: "parsed",
   }))
-  const read: NexumAttachmentRead = attachments[1]!
+  const read: NexumAttachmentRead = legacy
+  // @ts-expect-error 历史附件读取协议只允许图片类型
+  const genericRead: NexumAttachmentRead = attachments[1]!
 
   expect(prompt.attachments).toEqual(attachments)
   expect(legacyPrompt.attachments).toEqual([legacy])
   expect(summaries).toHaveLength(15)
   expect(summaries.map((summary) => summary.name)).toEqual(attachments.map((attachment) => attachment.name))
-  expect(read).toEqual(attachments[1])
+  expect(read).toEqual(legacy)
   expect(JSON.stringify(summaries)).not.toContain("AQID")
 })
 
