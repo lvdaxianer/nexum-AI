@@ -34,6 +34,8 @@ import {
   type NexumSessionContinueInput,
   type NexumSessionModeInput,
   type NexumSessionGoalModeInput,
+  type NexumGoal,
+  type NexumGoalCreateInput,
   type NexumSessionModelInput,
   type NexumSessionModelUpdateInput,
   type NexumSessionDeleteResult,
@@ -78,7 +80,6 @@ import {
   type NexumSubagentCancelResponse,
   type NexumSubagentCloseResponse,
   type NexumSubagentResult,
-  type NexumSubagentWorkspace,
   type NexumSubagentPermissionRequest,
   type NexumSubagentPermissionDecision,
 } from "@nexum/protocol"
@@ -124,6 +125,8 @@ export type {
   NexumSessionContinueInput,
   NexumSessionModeInput,
   NexumSessionGoalModeInput,
+  NexumGoal,
+  NexumGoalCreateInput,
   NexumSessionModelInput,
   NexumSessionModelUpdateInput,
   NexumSessionDeleteResult,
@@ -172,7 +175,6 @@ export type {
   NexumSubagentCancelResponse,
   NexumSubagentCloseResponse,
   NexumSubagentResult,
-  NexumSubagentWorkspace,
   NexumSubagentPermissionRequest,
   NexumSubagentPermissionDecision,
 } from "@nexum/protocol"
@@ -379,6 +381,38 @@ export const Nexum = {
             list: () => request<readonly NexumSession[]>("/session"),
             state: (input: { readonly sessionID: string }) => request<NexumSessionState>(`/session/${encodeURIComponent(input.sessionID)}/state`),
             recovery: (input: { readonly sessionID: string }) => request<readonly NexumExecutionRecovery[]>(`/session/${encodeURIComponent(input.sessionID)}/recovery`),
+            goals: (input: { readonly sessionID: string }) => experimentalRequest<readonly NexumGoal[]>(`/session/${encodeURIComponent(input.sessionID)}/goals`),
+            goal: (input: { readonly sessionID: string; readonly goalID: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}`),
+            createGoal: (input: { readonly sessionID: string } & NexumGoalCreateInput) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals`, {
+                method: "POST",
+                body: JSON.stringify({ objective: input.objective, successCriteria: input.successCriteria }),
+              }),
+            updateGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly progress?: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ ...(input.progress === undefined ? {} : { progress: input.progress }) }),
+              }),
+            pauseGoal: (input: { readonly sessionID: string; readonly goalID: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/pause`, { method: "POST" }),
+            resumeGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly executionID?: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/resume`, {
+                method: "POST",
+                body: JSON.stringify(input.executionID === undefined ? {} : { executionID: input.executionID }),
+              }),
+            replaceGoal: (input: { readonly sessionID: string; readonly goalID: string } & NexumGoalCreateInput) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/replace`, {
+                method: "POST",
+                body: JSON.stringify({ objective: input.objective, successCriteria: input.successCriteria }),
+              }),
+            verifyGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly passed: boolean; readonly summary: string; readonly evidence?: readonly string[] }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/verify`, {
+                method: "POST",
+                body: JSON.stringify({ passed: input.passed, summary: input.summary, ...(input.evidence ? { evidence: input.evidence } : {}) }),
+              }),
+            cancelGoal: (input: { readonly sessionID: string; readonly goalID: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/cancel`, { method: "POST" }),
             journal: (input: { readonly sessionID: string; readonly executionID: string }) =>
               experimentalRequest<NexumExecutionJournal>(
                 `/session/${encodeURIComponent(input.sessionID)}/executions/${encodeURIComponent(input.executionID)}/journal`,

@@ -93,6 +93,8 @@ import {
   type NexumSubagentStore,
   type NexumExecutionRecord,
   type NexumExecutionJournalStore,
+  type NexumGoal,
+  type NexumGoalStore,
   type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
 } from "@nexum/core"
@@ -128,6 +130,7 @@ import {
   type NexumSubagentStartInput,
   type NexumTaskTimingSummary,
   type NexumExecutionJournal,
+  type NexumGoal as NexumProtocolGoal,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -162,6 +165,7 @@ const NEXUM_FEATURES = [
   "mcp",
   "subagent",
   "execution_journal",
+  "goal",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
@@ -169,6 +173,7 @@ const NEXUM_CAPABILITIES = [
   { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
   { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
   { id: "execution_journal", version: "1", status: "enabled", operations: ["replay"] },
+  { id: "goal", version: "1", status: "enabled", operations: ["create", "list", "get", "pause", "resume", "replace", "verify", "cancel"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
   { id: "interaction", version: "1", status: "enabled", operations: ["request", "reply"] },
   {
@@ -559,6 +564,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   sessionTitleGenerator,
                   runtime.executionStore,
                   runtime.executionJournal,
+                  runtime.goalStore,
                   runtime.persistence.idempotencyStore,
                   runtime.modelSnapshotPort,
                   runtime.modelPools,
@@ -704,6 +710,7 @@ async function handleRequest(
   sessionTitleGenerator?: NexumSessionTitleGenerator,
   executionStore?: NexumExecutionStore,
   executionJournal?: NexumExecutionJournalStore,
+  goalStore?: NexumGoalStore,
   idempotencyStore?: NexumIdempotencyStore,
   modelSnapshotPort?: NexumModelSnapshotPort,
   modelPools?: NexumApplicationModelCatalog,
@@ -901,6 +908,19 @@ async function handleRequest(
       decodeURIComponent(journalMatch[2]!),
       sessionService,
       executionJournal,
+      traceId,
+    )
+  }
+
+  const goalMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/goals(?:/([^/]+)(?:/(pause|resume|replace|verify|cancel))?)?$`))
+  if (goalMatch) {
+    return handleGoalRequest(
+      request,
+      decodeURIComponent(goalMatch[1]!),
+      goalMatch[2] ? decodeURIComponent(goalMatch[2]) : undefined,
+      goalMatch[3],
+      sessionService,
+      goalStore,
       traceId,
     )
   }
@@ -4073,6 +4093,75 @@ async function getExecutionJournal(
     ? await executionJournal.list({ sessionID, executionID })
     : []
   return jsonResponse({ data: { executionID, sessionID, entries } satisfies NexumExecutionJournal }, traceId)
+}
+
+async function handleGoalRequest(
+  request: Request,
+  sessionID: string,
+  goalID: string | undefined,
+  operation: string | undefined,
+  sessionService: NexumSessionService,
+  goalStore: NexumGoalStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!goalStore) return errorResponse(503, "NEXUM_GOAL_NOT_CONFIGURED", "Goal Runtime 尚未配置", traceId)
+  if (!goalID && request.method === "GET") return jsonResponse({ data: (await goalStore.list(sessionID)).map(toPublicGoal) }, traceId)
+  if (!goalID && request.method === "POST") {
+    const payload = await readJsonRequest(request)
+    if (!isRecord(payload) || typeof payload.objective !== "string" || !Array.isArray(payload.successCriteria) || payload.successCriteria.some((item) => typeof item !== "string")) {
+      return errorResponse(400, "NEXUM_INVALID_REQUEST", "objective 和 successCriteria 必须有效", traceId)
+    }
+    try {
+      const goal = await goalStore.create({ sessionID, objective: payload.objective.trim(), successCriteria: payload.successCriteria.map((item) => item.trim()).filter(Boolean) })
+      return jsonResponse({ data: toPublicGoal(goal) }, traceId)
+    } catch (error) {
+      return errorResponse(409, "NEXUM_GOAL_CONFLICT", error instanceof Error ? error.message : "Session 已有未完成 Goal", traceId)
+    }
+  }
+  if (!goalID) return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Goal 路径方法不匹配", traceId)
+  const current = await goalStore.get(goalID)
+  if (!current || current.sessionID !== sessionID) return errorResponse(404, "NEXUM_GOAL_NOT_FOUND", "Goal 不存在", traceId)
+  if (!operation && request.method === "GET") return jsonResponse({ data: toPublicGoal(current) }, traceId)
+  if (!operation && request.method === "PATCH") {
+    const payload = await readJsonRequest(request)
+    if (!isRecord(payload) || (payload.progress !== undefined && typeof payload.progress !== "string")) return errorResponse(400, "NEXUM_INVALID_REQUEST", "progress 必须是字符串", traceId)
+    const updated = { ...current, ...(payload.progress === undefined ? {} : { progress: payload.progress }), updatedAt: new Date().toISOString() }
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, updated)) }, traceId)
+  }
+  if (request.method !== "POST" || !operation) return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Goal 操作方法不匹配", traceId)
+  const payload = await readJsonRequest(request)
+  const now = new Date().toISOString()
+  if (operation === "pause") {
+    if (current.status !== "active" && current.status !== "created" && current.status !== "blocked") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能暂停", traceId)
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: "paused", updatedAt: now })) }, traceId)
+  }
+  if (operation === "resume") {
+    if (current.status === "active") return jsonResponse({ data: toPublicGoal(current) }, traceId)
+    if (current.status !== "paused" && current.status !== "created" && current.status !== "blocked") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能恢复", traceId)
+    const executionID = isRecord(payload) && typeof payload.executionID === "string" ? payload.executionID : randomUUID()
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: "active", executionID, startedAt: current.startedAt ?? now, updatedAt: now })) }, traceId)
+  }
+  if (operation === "replace") {
+    if (current.status === "active") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Active Goal 不能直接替换", traceId)
+    if (!isRecord(payload) || typeof payload.objective !== "string" || !Array.isArray(payload.successCriteria) || payload.successCriteria.some((item) => typeof item !== "string")) return errorResponse(400, "NEXUM_INVALID_REQUEST", "objective 和 successCriteria 必须有效", traceId)
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, objective: payload.objective.trim(), successCriteria: payload.successCriteria.map((item) => item.trim()).filter(Boolean), status: "created", progress: undefined, executionID: undefined, verification: undefined, failureCode: undefined, completedAt: undefined, updatedAt: now })) }, traceId)
+  }
+  if (operation === "verify") {
+    if (!isRecord(payload) || typeof payload.passed !== "boolean" || typeof payload.summary !== "string") return errorResponse(400, "NEXUM_INVALID_REQUEST", "passed 和 summary 必须有效", traceId)
+    if (current.status !== "active" && current.status !== "blocked") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能验证", traceId)
+    const verification = { status: payload.passed ? "passed" as const : "failed" as const, summary: payload.summary, ...(Array.isArray(payload.evidence) && payload.evidence.every((item) => typeof item === "string") ? { evidence: payload.evidence } : {}), verifiedAt: now }
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: payload.passed ? "completed" : "blocked", ...(payload.passed ? { completedAt: now } : {}), verification, updatedAt: now })) }, traceId)
+  }
+  if (operation === "cancel") {
+    if (["completed", "failed", "cancelled"].includes(current.status)) return jsonResponse({ data: toPublicGoal(current) }, traceId)
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: "cancelled", completedAt: now, updatedAt: now })) }, traceId)
+  }
+  return errorResponse(404, "NEXUM_GOAL_OPERATION_NOT_FOUND", "Goal 操作不存在", traceId)
+}
+
+function toPublicGoal(goal: NexumGoal): NexumProtocolGoal {
+  return goal
 }
 
 /** 将执行记录映射为恢复端点的 caller-safe 响应。 */
