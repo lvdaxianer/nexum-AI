@@ -3605,6 +3605,17 @@ export type {
   NexumWorkspaceStore,
   NexumWorkspaceUpdateInput,
 } from "./workspace-lifecycle-store.js"
+export { NexumWorkspaceProviderError } from "./workspace-provider.js"
+export type {
+  NexumWorkspaceCleanupInput,
+  NexumWorkspaceCleanupResult,
+  NexumWorkspaceIntegrationInput,
+  NexumWorkspaceIntegrationResult,
+  NexumWorkspaceProvisionInput,
+  NexumWorkspaceProvisionResult,
+  NexumWorkspaceProvider,
+  NexumWorkspaceProviderErrorCode,
+} from "./workspace-provider.js"
 export {
   normalizeNexumHostResource,
   type HostPort,
