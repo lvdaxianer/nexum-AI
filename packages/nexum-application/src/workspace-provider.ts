@@ -1,0 +1,122 @@
+import { createHash } from "node:crypto"
+import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises"
+import { dirname, join, relative } from "node:path"
+import { NexumWorkspaceProviderError, type NexumWorkspaceProvider } from "@nexum/core"
+
+type FileManifest = ReadonlyMap<string, string>
+type FilesystemWorkspaceRecord = {
+  readonly sourceDirectory: string
+  readonly workspaceDirectory: string
+  readonly baseline: FileManifest
+}
+
+export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider {
+  const records = new Map<string, FilesystemWorkspaceRecord>()
+  return {
+    backend: "filesystem",
+    async provision(input) {
+      try {
+        const baseline = await createManifest(input.sourceDirectory)
+        await mkdir(input.workspaceDirectory, { recursive: true })
+        await copyTree(input.sourceDirectory, input.workspaceDirectory)
+        records.set(input.workspaceID, {
+          sourceDirectory: input.sourceDirectory,
+          workspaceDirectory: input.workspaceDirectory,
+          baseline,
+        })
+        return {
+          path: input.workspaceDirectory,
+          baselineRevision: `manifest:${manifestDigest(baseline)}`,
+          ...(input.branch ? { branch: input.branch } : {}),
+        }
+      } catch (error) {
+        if (error instanceof NexumWorkspaceProviderError) throw error
+        throw new NexumWorkspaceProviderError("provision_failed", error instanceof Error ? error.message : "filesystem provision failed")
+      }
+    },
+    async integrate(input) {
+      const record = records.get(input.workspaceID)
+      if (!record) throw new NexumWorkspaceProviderError("not_found", `workspace ${input.workspaceID}`)
+      const source = await createManifest(input.sourceDirectory)
+      const workspace = await createManifest(record.workspaceDirectory)
+      const conflicts = changedPaths(record.baseline, source, workspace).filter(
+        (path) => record.baseline.get(path) !== source.get(path) && record.baseline.get(path) !== workspace.get(path) && source.get(path) !== workspace.get(path),
+      )
+      if (conflicts.length > 0) return { status: "conflicted", failureCode: "workspace_conflict" }
+      await applyWorkspaceChanges(record.baseline, source, workspace, record.workspaceDirectory, input.sourceDirectory)
+      return { status: "integrated", integrationRevision: `manifest:${manifestDigest(await createManifest(input.sourceDirectory))}` }
+    },
+    async cleanup(input) {
+      try {
+        await rm(input.workspaceDirectory, { recursive: true, force: true })
+        records.delete(input.workspaceID)
+        return { status: "cleaned" }
+      } catch (error) {
+        return { status: "failed", failureCode: error instanceof Error ? error.name : "cleanup_failed" }
+      }
+    },
+  }
+}
+
+async function createManifest(rootDirectory: string): Promise<FileManifest> {
+  const entries = new Map<string, string>()
+  await visit(rootDirectory, rootDirectory, entries)
+  return entries
+}
+
+async function visit(rootDirectory: string, directory: string, entries: Map<string, string>): Promise<void> {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.name === ".git" || entry.name === ".nexum") continue
+    const absolutePath = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      await visit(rootDirectory, absolutePath, entries)
+      continue
+    }
+    if (!entry.isFile()) continue
+    const content = await readFile(absolutePath)
+    entries.set(relative(rootDirectory, absolutePath), createHash("sha256").update(content).digest("hex"))
+  }
+}
+
+async function copyTree(sourceDirectory: string, targetDirectory: string): Promise<void> {
+  for (const entry of await readdir(sourceDirectory, { withFileTypes: true })) {
+    if (entry.name === ".git" || entry.name === ".nexum") continue
+    const sourcePath = join(sourceDirectory, entry.name)
+    const targetPath = join(targetDirectory, entry.name)
+    if (entry.isDirectory()) {
+      await mkdir(targetPath, { recursive: true })
+      await copyTree(sourcePath, targetPath)
+      continue
+    }
+    if (entry.isFile()) await cp(sourcePath, targetPath, { force: true })
+  }
+}
+
+function changedPaths(baseline: FileManifest, source: FileManifest, workspace: FileManifest): readonly string[] {
+  return Array.from(new Set([...baseline.keys(), ...source.keys(), ...workspace.keys()]))
+}
+
+async function applyWorkspaceChanges(
+  baseline: FileManifest,
+  source: FileManifest,
+  workspace: FileManifest,
+  workspaceDirectory: string,
+  sourceDirectory: string,
+): Promise<void> {
+  for (const path of changedPaths(baseline, source, workspace)) {
+    const baselineHash = baseline.get(path)
+    const sourceHash = source.get(path)
+    const workspaceHash = workspace.get(path)
+    if (baselineHash === workspaceHash) continue
+    if (workspaceHash) {
+      await mkdir(dirname(join(sourceDirectory, path)), { recursive: true })
+      await cp(join(workspaceDirectory, path), join(sourceDirectory, path), { force: true })
+      continue
+    }
+    if (baselineHash === sourceHash && sourceHash) await rm(join(sourceDirectory, path), { force: true })
+  }
+}
+
+function manifestDigest(manifest: FileManifest): string {
+  return createHash("sha256").update(JSON.stringify(Array.from(manifest.entries()).sort(([left], [right]) => left.localeCompare(right)))).digest("hex")
+}

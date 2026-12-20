@@ -14,7 +14,7 @@
 
 ## 3. Git 与非 Git Workspace Provider
 
-- [ ] 3.1 将现有目录 workspace manager 适配为 filesystem provider，使用 baseline manifest、独立目录和文件级 integration；验证：真实临时目录测试覆盖创建、修改、应用、冲突和幂等清理
+- [x] 3.1 将现有目录 workspace manager 适配为 filesystem provider，使用 baseline manifest、独立目录和文件级 integration；验证：真实临时目录测试覆盖创建、修改、应用、冲突和幂等清理
 - [ ] 3.2 实现 Git provider，使用独立 branch 和真实 `git worktree add`，记录 baseline revision 并支持 integration；验证：真实临时 Git 仓库测试通过 `git worktree list --porcelain` 证明隔离、合并和清理
 - [ ] 3.3 为两个 Provider 增加失败恢复和 cleanup safety；验证：测试覆盖 checkout/复制失败、dirty workspace、重复 cleanup 和未知归属资源保留
 
