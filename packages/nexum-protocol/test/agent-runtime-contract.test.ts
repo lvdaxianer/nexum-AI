@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test"
 import {
+  NEXUM_AGENT_DISPATCH_STRATEGIES,
   NEXUM_AGENT_EVENT_TYPES,
+  NEXUM_AGENT_INBOX_MESSAGE_STATUSES,
+  NEXUM_AGENT_INBOX_MESSAGE_TYPES,
   NEXUM_AGENT_PROTOCOL_VERSION,
+  NEXUM_AGENT_TASK_STATUSES,
 } from "../src/index.ts"
 import type {
   AgentAdapterError,
@@ -116,4 +120,20 @@ test("Artifact 只表达结果引用，错误携带稳定且可重试的分类",
   expect(artifact).not.toHaveProperty("credential")
   expect(error.retryable).toBe(true)
   expect(error.code).toBe("upstream_timeout")
+})
+
+test("exports task coordination states, strategies and inbox message states", () => {
+  expect(NEXUM_AGENT_TASK_STATUSES).toEqual([
+    "pending",
+    "ready",
+    "running",
+    "waiting",
+    "completed",
+    "failed",
+    "blocked",
+    "cancelled",
+  ])
+  expect(NEXUM_AGENT_DISPATCH_STRATEGIES).toEqual(["single", "race", "ensemble"])
+  expect(NEXUM_AGENT_INBOX_MESSAGE_TYPES).toEqual(["ask", "reply", "dependency-ready", "control"])
+  expect(NEXUM_AGENT_INBOX_MESSAGE_STATUSES).toEqual(["pending", "processing", "acked", "failed"])
 })
