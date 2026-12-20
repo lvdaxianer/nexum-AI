@@ -16,7 +16,7 @@ test("Browser event projector 保留 Session/Workspace/Task/Dispatch/trace 关�
     dispatchID: "dispatch_001",
     correlationID: "correlation_001",
     traceId: "trace_001",
-    data: { kind: "screenshot", contentRef: "browser://artifact-001" },
+    data: { kind: "screenshot", artifact: { id: "artifact-001", browserSessionID: "browser-session-001", kind: "screenshot", mediaType: "image/png", contentRef: "browser://artifact-001", createdAt: "2026-12-20T00:00:00.000Z" } },
   }
 
   expect(projectNexumBrowserEvent(event)).toEqual({
@@ -36,7 +36,7 @@ test("Browser event projector 保留 Session/Workspace/Task/Dispatch/trace 关�
       dispatchID: "dispatch_001",
       correlationID: "correlation_001",
       kind: "screenshot",
-      contentRef: "browser://artifact-001",
+      artifact: { id: "artifact-001", browserSessionID: "browser-session-001", kind: "screenshot", mediaType: "image/png", contentRef: "browser://artifact-001", createdAt: "2026-12-20T00:00:00.000Z" },
     },
   })
 })

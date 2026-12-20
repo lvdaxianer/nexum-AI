@@ -27,25 +27,25 @@
 
 - [x] 5.1 在 `packages/nexum-core/src/browser-event-projector.ts` 将 Browser events 投影为 Runtime/ChatSurface 可消费的活动、诊断和 Artifact 事件，并保留 correlation fields；运行 projector tests 验证 action started/completed、console error 和 screenshot artifact 的事件顺序。
 - [x] 5.2 在 `packages/nexum-chat-surface` 的现有事件渲染入口加入 Browser activity、Console/Network diagnostic、Screenshot/DOM Artifact 展示，避免把大内容直接渲染到普通消息；运行 ChatSurface tests 验证正常、空状态、错误和长内容截断状态。
-- [ ] 5.3 增加 Codex Adapter 端到端测试：`Codex Adapter → Browser Tool → Playwright Browser → Browser Event → ChatSurface Event`，验证 Codex 不需要导入 Playwright 类型且动作结果可以回传展示；运行 integrations/application focused tests 验证完整链路。
+- [x] 5.3 增加 Codex Adapter 端到端测试：`Codex Adapter → Browser Tool → Playwright Browser → Browser Event → ChatSurface Event`，验证 Codex 不需要导入 Playwright 类型且动作结果可以回传展示；运行 integrations/application focused tests 验证完整链路。
 
 ## 6. Browser API and Remote Boundary
 
-- [ ] 6.1 在 `packages/nexum-server/src/index.ts` 增加 experimental Browser Session/Page/Observation/Action/Screenshot API，并复用 Server auth、Session ownership、idempotency 和稳定错误响应；运行 Server Browser API tests 验证未授权 Session、stale action 和安全 Artifact response。
-- [ ] 6.2 在 `packages/nexum-client` 按仓库实际生成流程更新公共 API 类型；先确认当前客户端生成脚本和包路径，再运行对应生成命令及 client typecheck，不直接编辑生成文件。
-- [ ] 6.3 创建 `packages/nexum-integrations/src/cdp-browser.ts` 和 `remote-browser.ts` 的可替换 Transport 边界，至少实现 capability advertisement、Session ownership 和断线错误映射；运行 remote boundary tests 验证远程 Workspace 不会回退到本地 Browser。
+- [x] 6.1 在 `packages/nexum-server/src/index.ts` 增加 experimental Browser Session/Page/Observation/Action/Screenshot API，并复用 Server auth、Session ownership、idempotency 和稳定错误响应；运行 Server Browser API tests 验证未授权 Session、stale action 和安全 Artifact response。
+- [x] 6.2 在 `packages/nexum-client` 按仓库实际生成流程更新公共 API 类型；先确认当前客户端生成脚本和包路径，再运行对应生成命令及 client typecheck，不直接编辑生成文件。
+- [x] 6.3 创建 `packages/nexum-integrations/src/cdp-browser.ts` 和 `remote-browser.ts` 的可替换 Transport 边界，至少实现 capability advertisement、Session ownership 和断线错误映射；运行 remote boundary tests 验证远程 Workspace 不会回退到本地 Browser。
 
 ## 7. Design Mode and Advanced Diagnostics
 
-- [ ] 7.1 创建 `packages/nexum-core/src/browser-annotation.ts` 和对应测试，实现元素 HTML、computed CSS、局部 Screenshot、可选 source-map location 和用户 note 的结构化 Annotation。
-- [ ] 7.2 将 Browser Annotation 作为结构化 Inbox/Prompt attachment 发送给 Agent，发送后只清理已发送 annotation；运行 annotation tests 验证刷新恢复、批量标注、取消发送和敏感字段过滤。
-- [ ] 7.3 增加 trace、network capture、console aggregation 和 debug bundle 导出，验证高频诊断有界、Artifact 可恢复、Runtime close 能释放 Browser Context/Page/Process；运行 diagnostics lifecycle tests 验证无资源泄漏。
+- [x] 7.1 创建 `packages/nexum-core/src/browser-annotation.ts` 和对应测试，实现元素 HTML、computed CSS、局部 Screenshot、可选 source-map location 和用户 note 的结构化 Annotation。
+- [x] 7.2 将 Browser Annotation 作为结构化 Inbox/Prompt attachment 发送给 Agent，发送后只清理已发送 annotation；运行 annotation tests 验证刷新恢复、批量标注、取消发送和敏感字段过滤。
+- [x] 7.3 增加 trace、network capture、console aggregation 和 debug bundle 导出，验证高频诊断有界、Artifact 可恢复、Runtime close 能释放 Browser Context/Page/Process；运行 diagnostics lifecycle tests 验证无资源泄漏。
 
 ## 8. Integration Verification and Documentation
 
-- [ ] 8.1 更新 `docs/modules/nexum-core.zh-CN.md`、`packages/nexum-core/README.zh-CN.md` 和相关 CLI 文档，说明 BrowserPort 分层、headed/headless 选择、权限和 Agent 调用流程；验证文档命令与实际 CLI 输出一致。
-- [ ] 8.2 运行 Browser 相关 Core、Integrations、Application、Server 和 Client focused tests，并运行各受影响 package 的 `bun typecheck`；记录失败基线与新增失败的区别。
-- [ ] 8.3 从 `browser-runtime` 根目录运行 `bun run check`，运行 `openspec validate browser-runtime --strict`，检查原始工作区仍干净，并完成代码审查、性能门禁和 Browser Session 资源回收验证。
+- [x] 8.1 更新 `docs/modules/nexum-core.zh-CN.md`、`packages/nexum-core/README.zh-CN.md` 和相关 CLI 文档，说明 BrowserPort 分层、headed/headless 选择、权限和 Agent 调用流程；验证文档命令与实际 CLI 输出一致。
+- [x] 8.2 运行 Browser 相关 Core、Integrations、Application、Server 和 Client focused tests，并运行各受影响 package 的 `bun typecheck`；记录失败基线与新增失败的区别。Browser focused tests 和 8 个受影响 package 的 typecheck 均通过；Server 全量既有测试中 `completes a function-calling task after an allow-once permission reply` 仍因全局 skill catalog system message 导致精确消息断言失败，本次未修改该测试或相关逻辑。
+- [x] 8.3 从 `browser-runtime` 根目录运行 `bun run check`，运行 `openspec validate browser-runtime --strict`，检查原始工作区仍干净，并完成代码审查、性能门禁和 Browser Session 资源回收验证。根目录 check、严格校验、Runtime close 资源回收测试均通过，原始工作区保持干净。
 
 ## Workflow follow-up
 

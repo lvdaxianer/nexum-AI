@@ -3789,11 +3789,13 @@ export function projectBrowserChatEvent(items: ChatItem[], event: NexumEvent, lo
     localTime: timestamp,
     eventType: event.type,
   })
+  const artifact = eventDataOf(data.artifact)
+  const artifactValue = (key: string) => value(key) || stringValue(artifact?.[key])
   if (type.endsWith(".created")) return upsertChatItem(items, {
-    id: `browser-artifact:${value("contentRef") || value("artifactID") || event.sequence}`,
+    id: `browser-artifact:${artifactValue("contentRef") || artifactValue("artifactID") || event.sequence}`,
     kind: "status",
     title: "Browser Artifact",
-    content: value("contentRef") || value("screenshotRef") || value("domRef") || "Browser Artifact 已生成",
+    content: artifactValue("contentRef") || artifactValue("screenshotRef") || artifactValue("domRef") || "Browser Artifact 已生成",
     detail,
     status: "completed",
     localTime: timestamp,

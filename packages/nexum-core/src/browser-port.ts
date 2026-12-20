@@ -21,6 +21,7 @@ export type NexumBrowserCallerContext = {
 
 export type NexumBrowserBackend = {
   readonly descriptor: BrowserBackendDescriptor
+  readonly close?: () => Promise<void>
   readonly createSession: (input: BrowserSessionCreateInput & { readonly sessionID: string }) => Promise<void>
   readonly closeSession: (sessionID: string) => Promise<void>
   readonly createPage: (

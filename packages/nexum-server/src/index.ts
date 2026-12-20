@@ -16,6 +16,8 @@ import {
   type NexumSessionSkillRuntime,
   type NexumSessionSkillState,
   type NexumSessionToolRuntime,
+  type NexumApplicationBrowserRuntime,
+  type NexumApplicationBrowserRuntimeOptions,
 } from "@nexum/application"
 import {
   NexumModelConfigError,
@@ -148,6 +150,7 @@ import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import type { NexumEventHub } from "./events.ts"
 import { createNexumLogger, withNexumLogContext, type NexumLogger } from "./logger.ts"
+import { actBrowserPage, closeBrowserSession, createBrowserPage, createBrowserSession, getBrowserSession, listBrowserArtifacts, listBrowserSessions, observeBrowserPage } from "./browser-api.ts"
 
 const DEFAULT_HOSTNAME = "127.0.0.1"
 const DEFAULT_PORT = 4097
@@ -274,6 +277,7 @@ export interface NexumServerOptions {
   readonly port?: number
   readonly authToken?: string
   readonly runtime?: NexumDefaultRuntime
+  readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionService?: NexumSessionService
   readonly sessionStore?: SessionStore
   readonly messageStore?: MessageStore
@@ -385,6 +389,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.singleToolResultTokenLimit !== undefined ? { singleToolResultTokenLimit: options.singleToolResultTokenLimit } : {}),
       ...(options.runTimeoutMs !== undefined ? { runTimeoutMs: options.runTimeoutMs } : {}),
       ...(options.mcp ? { mcp: options.mcp } : {}),
+      ...(options.browser ? { browser: options.browser } : {}),
       ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),
       ...(options.persistence ? { persistence: options.persistence } : {}),
       ...(options.databasePath ? { databasePath: options.databasePath } : {}),
@@ -425,6 +430,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const mcpOAuth = options.mcpOAuth ?? runtime.mcpOAuth
   const mcpConfigStore = options.mcpConfigStore ?? runtime.mcpConfigStore
   const mcpRuntime = options.mcpRuntime ?? runtime.mcpRuntime
+  const browserRuntime = runtime.browserRuntime
   const publishSkillUpdate = createSkillUpdatePublisher(sessionService, eventHub, logger)
   if (options.sessionStore) await options.sessionStore.list()
   if (runtimeInteractionStore) await runtimeInteractionStore.list()
@@ -479,6 +485,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   agentRegistry,
                   agentTriggerIntake,
                   agentReviewFeedbackStore,
+                  browserRuntime,
                   requestId,
                   traceId,
                   options.sseHeartbeatMs,
@@ -625,6 +632,7 @@ async function handleRequest(
   agentRegistry?: NexumAgentRegistry,
   agentTriggerIntake?: NexumAgentTriggerIntake,
   agentReviewFeedbackStore?: NexumAgentReviewFeedbackStore,
+  browserRuntime?: NexumApplicationBrowserRuntime,
   requestId?: string,
   requestTraceId?: string,
   sseHeartbeatMs?: number,
@@ -658,6 +666,44 @@ async function handleRequest(
       },
       traceId,
     )
+  }
+
+  const browserPageActionMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser/([^/]+)/page/([^/]+)/(observe|action)$`))
+  if (browserPageActionMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    const sessionID = decodeURIComponent(browserPageActionMatch[1]!)
+    const browserSessionID = decodeURIComponent(browserPageActionMatch[2]!)
+    const pageID = decodeURIComponent(browserPageActionMatch[3]!)
+    const operation = browserPageActionMatch[4]
+    if (request.method === "POST" && operation === "observe") return observeBrowserPage(request, sessionID, browserSessionID, pageID, browserRuntime, sessionService, traceId)
+    if (request.method === "POST" && operation === "action") return actBrowserPage(request, sessionID, browserSessionID, pageID, browserRuntime, sessionService, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Browser Page 操作只支持 POST", traceId)
+  }
+
+  const browserPageMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser/([^/]+)/page$`))
+  if (browserPageMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return createBrowserPage(request, decodeURIComponent(browserPageMatch[1]!), decodeURIComponent(browserPageMatch[2]!), browserRuntime, sessionService, traceId)
+  }
+
+  const browserArtifactsMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser/([^/]+)/artifacts$`))
+  if (browserArtifactsMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listBrowserArtifacts(decodeURIComponent(browserArtifactsMatch[1]!), decodeURIComponent(browserArtifactsMatch[2]!), browserRuntime, sessionService, traceId)
+  }
+
+  const browserSessionMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser(?:/([^/]+))?$`))
+  if (browserSessionMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    const sessionID = decodeURIComponent(browserSessionMatch[1]!)
+    const browserSessionID = browserSessionMatch[2] ? decodeURIComponent(browserSessionMatch[2]) : undefined
+    if (!browserSessionID && request.method === "GET") return listBrowserSessions(sessionID, browserRuntime, sessionService, traceId)
+    if (!browserSessionID && request.method === "POST") return createBrowserSession(request, sessionID, browserRuntime, sessionService, traceId)
+    if (browserSessionID && request.method === "GET") return getBrowserSession(sessionID, browserSessionID, browserRuntime, sessionService, traceId)
+    if (browserSessionID && request.method === "DELETE") return closeBrowserSession(sessionID, browserSessionID, browserRuntime, sessionService, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Browser Session 操作方法不匹配", traceId)
   }
 
   if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/mcp`) {

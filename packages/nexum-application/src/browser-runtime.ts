@@ -42,7 +42,7 @@ export function createNexumApplicationBrowserRuntime(options: NexumApplicationBr
     },
     close: async () => {
       await Promise.all(controller.listSessions().filter((session) => session.status !== "closed").map((session) => controller.closeSession(session.id, { callerSessionID: session.ownerSessionID })))
-      await options.backend.closeSession("__nexum_browser_runtime_close__").catch(() => {})
+      await options.backend.close?.()
     },
   }
 }

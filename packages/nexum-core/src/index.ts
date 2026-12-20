@@ -3282,6 +3282,14 @@ export type { NexumBrowserNavigationAction, NexumBrowserPermissionOptions } from
 export { createNexumBrowserSessionState } from "./browser-session.js"
 export type { NexumBrowserSessionState } from "./browser-session.js"
 export { projectNexumBrowserEvent } from "./browser-event-projector.js"
+export { createNexumBrowserAnnotation, toNexumBrowserAnnotationAttachment } from "./browser-annotation.js"
+export type { NexumBrowserAnnotation, NexumBrowserAnnotationInput, NexumBrowserSourceLocation } from "./browser-annotation.js"
+export { createNexumBrowserDebugBundle } from "./browser-debug-bundle.js"
+export type { NexumBrowserDebugBundle } from "./browser-debug-bundle.js"
+export { createNexumBrowserAnnotationQueue } from "./browser-annotation-inbox.js"
+export type { NexumBrowserAnnotationQueue, NexumBrowserAnnotationQueueEntry } from "./browser-annotation-inbox.js"
+export { createNexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
+export type { NexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
 export {
   normalizeNexumHostResource,
   type HostPort,

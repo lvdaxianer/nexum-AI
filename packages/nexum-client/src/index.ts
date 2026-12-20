@@ -80,6 +80,14 @@ import {
   type AgentDescriptorUpdate,
   type AgentHealthResponse,
   type AgentRegistrationInput,
+  type BrowserAction,
+  type BrowserArtifact,
+  type BrowserObservation,
+  type BrowserPage,
+  type BrowserPageCreateInput,
+  type BrowserSession,
+  type BrowserSessionCreateInput,
+  type BrowserObserveInput,
 } from "@nexum/protocol"
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
@@ -168,6 +176,14 @@ export type {
   NexumSubagentResult,
   NexumSubagentPermissionRequest,
   NexumSubagentPermissionDecision,
+  BrowserAction,
+  BrowserArtifact,
+  BrowserObservation,
+  BrowserPage,
+  BrowserPageCreateInput,
+  BrowserSession,
+  BrowserSessionCreateInput,
+  BrowserObserveInput,
 } from "@nexum/protocol"
 export type { NexumMcpTransport, NexumMcpErrorSummary } from "@nexum/protocol"
 
@@ -283,6 +299,24 @@ export const Nexum = {
             get: () => experimentalRequest<NexumLocaleResponse>("/locale"),
             update: (input: NexumLocaleInput) =>
               experimentalRequest<NexumLocaleResponse>("/locale", { method: "PUT", body: JSON.stringify(input) }),
+          },
+          browser: {
+            listSessions: (input: { readonly sessionID: string }) =>
+              experimentalRequest<readonly BrowserSession[]>(`/session/${encodeURIComponent(input.sessionID)}/browser`),
+            createSession: (input: BrowserSessionCreateInput & { readonly sessionID: string }) =>
+              experimentalRequest<BrowserSession>(`/session/${encodeURIComponent(input.sessionID)}/browser`, { method: "POST", body: JSON.stringify(input) }),
+            getSession: (input: { readonly sessionID: string; readonly browserSessionID: string }) =>
+              experimentalRequest<BrowserSession>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}`),
+            closeSession: (input: { readonly sessionID: string; readonly browserSessionID: string }) =>
+              experimentalRequest<{ readonly closed: true; readonly browserSessionID: string }>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}`, { method: "DELETE" }),
+            createPage: (input: { readonly sessionID: string; readonly browserSessionID: string } & BrowserPageCreateInput) =>
+              experimentalRequest<BrowserPage>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/page`, { method: "POST", body: JSON.stringify({ url: input.url, title: input.title }) }),
+            observe: (input: { readonly sessionID: string; readonly browserSessionID: string; readonly pageID: string } & BrowserObserveInput) =>
+              experimentalRequest<BrowserObservation>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/page/${encodeURIComponent(input.pageID)}/observe`, { method: "POST", body: JSON.stringify({ includeDOM: input.includeDOM, includeAccessibility: input.includeAccessibility, includeScreenshot: input.includeScreenshot }) }),
+            act: (input: { readonly sessionID: string; readonly browserSessionID: string; readonly pageID: string } & BrowserAction) =>
+              experimentalRequest<{ readonly actionID: string; readonly pageID: string; readonly status: string }>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/page/${encodeURIComponent(input.pageID)}/action`, { method: "POST", body: JSON.stringify(input) }),
+            artifacts: (input: { readonly sessionID: string; readonly browserSessionID: string }) =>
+              experimentalRequest<readonly BrowserArtifact[]>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/artifacts`),
           },
           agent: {
             list: () => experimentalRequest<readonly AgentDescriptor[]>("/agents"),
