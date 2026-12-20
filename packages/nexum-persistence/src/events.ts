@@ -13,6 +13,7 @@ import type { EventSink, RuntimeEvent, RuntimeEventInput } from "@nexum/core"
 /** 可发布并按 Session 订阅运行事件的事件 Hub。 */
 export interface NexumEventHub extends EventSink {
   readonly subscribe: (sessionID: string, options?: NexumEventSubscriptionOptions) => AsyncIterable<RuntimeEvent>
+  readonly replay: (sessionID: string, options?: NexumEventSubscriptionOptions) => Promise<readonly RuntimeEvent[]>
   readonly lastSequence: (sessionID: string) => number
   readonly oldestSequence?: (sessionID: string) => Promise<number | undefined>
   readonly nextSequence: (sessionID: string) => Promise<number>
@@ -143,6 +144,10 @@ export function createNexumEventHub(options: NexumEventHubOptions = {}): NexumEv
     },
     subscribe(sessionID, subscription) {
       return streamSubscription(sessionID, subscription)
+    },
+    async replay(sessionID, subscription) {
+      await load()
+      return replayHistory(history.get(sessionID) ?? [], subscription)
     },
     lastSequence(sessionID) {
       return history.get(sessionID)?.at(-1)?.sequence ?? 0

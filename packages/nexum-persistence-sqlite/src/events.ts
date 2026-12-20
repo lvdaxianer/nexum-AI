@@ -7,7 +7,9 @@ export interface NexumSqliteEventHub extends EventSink {
     sessionID: string,
     options?: { readonly afterEventID?: string; readonly afterSequence?: number },
   ) => AsyncIterable<RuntimeEvent>
+  readonly replay: (sessionID: string, options?: { readonly afterEventID?: string; readonly afterSequence?: number }) => Promise<readonly RuntimeEvent[]>
   readonly lastSequence: (sessionID: string) => number
+  readonly oldestSequence: (sessionID: string) => Promise<number | undefined>
   readonly nextSequence: (sessionID: string) => Promise<number>
   readonly append: (event: RuntimeEventInput) => Promise<RuntimeEvent>
   readonly delete: (sessionID: string) => Promise<void>
@@ -86,8 +88,14 @@ export function createSqliteEventHub(database: Database): NexumSqliteEventHub {
       persistEvent(event)
     },
     subscribe,
+    async replay(sessionID, options) {
+      return replay(history.get(sessionID) ?? [], options)
+    },
     lastSequence(sessionID) {
       return history.get(sessionID)?.at(-1)?.sequence ?? 0
+    },
+    async oldestSequence(sessionID) {
+      return history.get(sessionID)?.at(0)?.sequence
     },
     async nextSequence(sessionID) {
       const current = Math.max(history.get(sessionID)?.at(-1)?.sequence ?? 0, reservedSequences.get(sessionID) ?? 0)

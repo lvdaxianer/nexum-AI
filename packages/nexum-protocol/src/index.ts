@@ -592,6 +592,7 @@ export type NexumErrorPayload = {
   readonly errorCode: string
   readonly message: string
   readonly traceId: string
+  readonly data?: JsonObject
   readonly meta: {
     readonly protocolVersion: typeof NEXUM_PROTOCOL_VERSION
     readonly traceId: string
@@ -1133,6 +1134,35 @@ export type NexumInteractionRecovery = {
   readonly status: "recovery_required" | "orphaned" | "expired"
   readonly updatedAt: string
 }
+
+/** 跨 Web、CLI、ACP 复用的交互请求快照。 */
+export type NexumInteraction =
+  | {
+      readonly requestID: string
+      readonly sessionID: string
+      readonly kind: "permission"
+      readonly status: "pending" | "recovery_required" | "orphaned"
+      readonly createdAt: string
+      readonly updatedAt: string
+      readonly action: string
+      readonly resource: string
+      readonly reason?: string
+    }
+  | {
+      readonly requestID: string
+      readonly sessionID: string
+      readonly kind: "question"
+      readonly status: "pending" | "recovery_required" | "orphaned"
+      readonly createdAt: string
+      readonly updatedAt: string
+      readonly toolCallID: string
+      readonly questions: readonly {
+        readonly header: string
+        readonly question: string
+        readonly options: readonly { readonly label: string; readonly description: string }[]
+        readonly multiple?: boolean
+      }[]
+    }
 
 export type NexumSkill = {
   readonly id: string
