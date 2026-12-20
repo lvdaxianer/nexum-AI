@@ -6,6 +6,7 @@ import type {
   NexumAgentAdapter,
 } from "@nexum/core"
 import type {
+  AgentBinding,
   AgentEvent,
   AgentEventInput,
   AgentSessionIdentity,
@@ -41,6 +42,7 @@ export interface CodexAgentStartInput extends AgentSessionIdentity {
 
 export interface CodexAgentSession {
   readonly providerSessionID: string
+  readonly binding: AgentBinding
   readonly events: AsyncIterable<AgentEvent>
   readonly resolvePermission: (requestID: string, decision: "allow" | "deny") => Promise<void>
   readonly resolveQuestion: (requestID: string, answer: string) => Promise<void>
@@ -51,6 +53,18 @@ export interface CodexAgentSession {
 export interface CodexAgentAdapter extends NexumAgentAdapter {
   readonly start: (input: CodexAgentStartInput) => Promise<CodexAgentSession>
   readonly resume: (input: CodexAgentStartInput & { readonly providerSessionID: string }) => Promise<CodexAgentSession>
+  readonly fork: (input: CodexAgentStartInput & { readonly providerSessionID: string; readonly lastSettledTurnID?: string }) => Promise<CodexAgentSession>
+  readonly recover: (input: CodexAgentStartInput & { readonly providerSessionID: string; readonly checkpointSummary: string }) => Promise<CodexAgentSession>
+}
+
+export class CodexAgentResumeError extends Error {
+  readonly code = "resume_unavailable" as const
+  readonly retryable = false
+
+  constructor() {
+    super("Codex provider session cannot be resumed")
+    this.name = "CodexAgentResumeError"
+  }
 }
 
 export interface CodexAgentAdapterOptions {
@@ -216,8 +230,37 @@ export function createCodexAgentAdapter(options: CodexAgentAdapterOptions): Code
     },
     async resume(input) {
       await initialize()
-      const response = await options.transport.request("thread/resume", { threadId: input.providerSessionID })
+      try {
+        const response = await options.transport.request("thread/resume", { threadId: input.providerSessionID })
+        return createSession(input, readNestedID(response, "thread"))
+      } catch {
+        throw new CodexAgentResumeError()
+      }
+    },
+    async fork(input) {
+      await initialize()
+      const response = await options.transport.request("thread/fork", {
+        threadId: input.providerSessionID,
+        ...(input.lastSettledTurnID ? { lastTurnId: input.lastSettledTurnID } : {}),
+      })
       return createSession(input, readNestedID(response, "thread"))
+    },
+    async recover(input) {
+      try {
+        return await this.resume(input)
+      } catch (error) {
+        if (!(error instanceof CodexAgentResumeError)) throw error
+        return this.start({
+          taskID: input.taskID,
+          dispatchID: input.dispatchID,
+          agentID: input.agentID,
+          text: input.checkpointSummary,
+          ...(input.workingDirectory ? { workingDirectory: input.workingDirectory } : {}),
+          ...(input.attempt ? { attempt: input.attempt } : {}),
+          ...(input.model ? { model: input.model } : {}),
+          ...(input.correlationID ? { correlationID: input.correlationID } : {}),
+        })
+      }
     },
   }
 
@@ -232,6 +275,9 @@ export function createCodexAgentAdapter(options: CodexAgentAdapterOptions): Code
 
   function createSession(input: CodexAgentStartInput, providerSessionID: string): CodexAgentSession {
     let turnID: string | undefined
+    let bindingStatus: AgentBinding["status"] = "active"
+    let lastAcceptedInputID: string | undefined
+    let lastSettledTurnID: string | undefined
     const pendingPermissions = new Map<string, string | number>()
     const pendingQuestions = new Map<string, string | number>()
     const identity: AgentSessionIdentity = {
@@ -245,6 +291,19 @@ export function createCodexAgentAdapter(options: CodexAgentAdapterOptions): Code
 
     return {
       providerSessionID,
+      get binding() {
+        return {
+          dispatchID: input.dispatchID,
+          taskID: input.taskID,
+          agentID: input.agentID,
+          providerSessionID,
+          status: bindingStatus,
+          ...(lastAcceptedInputID ? { lastAcceptedInputID } : {}),
+          ...(lastSettledTurnID ? { lastSettledTurnID } : {}),
+          checkpoint: { format: "codex.thread.v1", valueRef: `codex://thread/${providerSessionID}` },
+          updatedAt: new Date().toISOString(),
+        }
+      },
       events: {
         [Symbol.asyncIterator]: async function*() {
           const started = session.accept({
@@ -261,12 +320,17 @@ export function createCodexAgentAdapter(options: CodexAgentAdapterOptions): Code
               ...(input.model ? { model: input.model } : {}),
             })
             turnID = readNestedID(response, "turn")
+            lastAcceptedInputID = turnID
             for await (const notification of notificationStream) {
               if (!isForSession(notification, providerSessionID, turnID)) continue
               const inputEvent = toAgentEventInput(notification, pendingPermissions, pendingQuestions, input.taskID)
               if (!inputEvent) continue
               const event = session.accept(inputEvent)
               if (event) yield event
+              if (event?.type === "agent.completed" || event?.type === "agent.failed" || event?.type === "agent.cancelled") {
+                lastSettledTurnID = turnID
+                bindingStatus = event.type === "agent.completed" ? "closed" : event.type === "agent.cancelled" ? "closed" : "unavailable"
+              }
               if (isTerminalEvent(event)) return
             }
           } catch (error) {
@@ -295,6 +359,7 @@ export function createCodexAgentAdapter(options: CodexAgentAdapterOptions): Code
         await options.transport.request("turn/interrupt", { threadId: providerSessionID, turnId: turnID })
       },
       async close() {
+        bindingStatus = "closed"
         await options.transport.close?.()
       },
     }
