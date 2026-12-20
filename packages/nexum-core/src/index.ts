@@ -3149,6 +3149,13 @@ export {
 } from "./agent-event-projector.js"
 export type { NexumAgentEventProjectionContext } from "./agent-event-projector.js"
 export {
+  createNexumAgentEventBuffer,
+} from "./agent-event-buffer.js"
+export type {
+  NexumAgentEventBuffer,
+  NexumAgentEventBufferOptions,
+} from "./agent-event-buffer.js"
+export {
   normalizeNexumHostResource,
   type HostPort,
   type HostReadInput,
