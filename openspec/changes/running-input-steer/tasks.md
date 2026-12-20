@@ -15,10 +15,10 @@
 
 - [x] 3.1 运行 focused adapter/ChatSurface 测试和包级 typecheck；确认所有受影响的包通过，且没有修改 public HTTP protocol。
 - [x] 3.2 从仓库根目录运行 repository check；确认 lint 和 type-check 成功完成。
-- [ ] 3.3 对真实运行中的 Session 做浏览器回归：提交长任务，在运行期间输入方向调整，确认无需刷新或等待首轮结束即可 admission。
-- [ ] 3.4 对比 `multilingual-docs` 复核 diff，用证据更新 OpenSpec 任务勾选，并使用 conventional commit message 提交完成的修改。
+- [x] 3.3 对真实运行中的 Session 做浏览器回归：提交长任务，在运行期间输入方向调整，确认无需刷新或等待首轮结束即可 admission。
+- [x] 3.4 对比 `multilingual-docs` 复核 diff，用证据更新 OpenSpec 任务勾选，并使用 conventional commit message 提交完成的修改。
 
 ## 4. Integration follow-up
 
-- [ ] 4.1 使用 non-fast-forward merge 将已验证的 task branch 合并到 `multilingual-docs`，确认 merge commit 包含实现。
-- [ ] 4.2 只有在 integration checkout clean 且 merge ancestry 验证通过后，才删除已完成的 task worktree 和本地 task branch。
+- [x] 4.1 使用 non-fast-forward merge 将已验证的 task branch 合并到 `multilingual-docs`，确认 merge commit 包含实现。
+- [x] 4.2 只有在 integration checkout clean 且 merge ancestry 验证通过后，才删除已完成的 task worktree 和本地 task branch。
