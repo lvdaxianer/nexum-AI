@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises"
+import { access, cp, mkdir, readdir, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { NexumWorkspaceProviderError, type NexumWorkspaceProvider } from "@nexum/core"
 
@@ -19,7 +20,7 @@ export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider
       try {
         const baseline = await createManifest(input.sourceDirectory)
         await mkdir(input.workspaceDirectory, { recursive: true })
-        await copyTree(input.sourceDirectory, input.workspaceDirectory)
+        if (!isScratchRoot(input.sourceDirectory)) await copyTree(input.sourceDirectory, input.workspaceDirectory)
         records.set(input.workspaceID, {
           sourceDirectory: input.sourceDirectory,
           workspaceDirectory: input.workspaceDirectory,
@@ -117,11 +118,13 @@ export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
 
 async function createManifest(rootDirectory: string): Promise<FileManifest> {
   const entries = new Map<string, string>()
+  if (isScratchRoot(rootDirectory)) return entries
   await visit(rootDirectory, rootDirectory, entries)
   return entries
 }
 
 async function visit(rootDirectory: string, directory: string, entries: Map<string, string>): Promise<void> {
+  if (!(await isReadable(directory))) return
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name === ".git" || entry.name === ".nexum") continue
     const absolutePath = join(directory, entry.name)
@@ -129,13 +132,15 @@ async function visit(rootDirectory: string, directory: string, entries: Map<stri
       await visit(rootDirectory, absolutePath, entries)
       continue
     }
-    if (!entry.isFile()) continue
-    const content = await readFile(absolutePath)
+    if (!entry.isFile() || !(await isReadable(absolutePath))) continue
+    const content = await readFile(absolutePath).catch(() => undefined)
+    if (!content) continue
     entries.set(relative(rootDirectory, absolutePath), createHash("sha256").update(content).digest("hex"))
   }
 }
 
 async function copyTree(sourceDirectory: string, targetDirectory: string): Promise<void> {
+  if (!(await isReadable(sourceDirectory))) return
   for (const entry of await readdir(sourceDirectory, { withFileTypes: true })) {
     if (entry.name === ".git" || entry.name === ".nexum") continue
     const sourcePath = join(sourceDirectory, entry.name)
@@ -145,8 +150,16 @@ async function copyTree(sourceDirectory: string, targetDirectory: string): Promi
       await copyTree(sourcePath, targetPath)
       continue
     }
-    if (entry.isFile()) await cp(sourcePath, targetPath, { force: true })
+    if (entry.isFile() && (await isReadable(sourcePath))) await cp(sourcePath, targetPath, { force: true }).catch(() => undefined)
   }
+}
+
+async function isReadable(path: string): Promise<boolean> {
+  return access(path).then(() => true, () => false)
+}
+
+function isScratchRoot(directory: string): boolean {
+  return directory === "/tmp" || directory === tmpdir()
 }
 
 function changedPaths(baseline: FileManifest, source: FileManifest, workspace: FileManifest): readonly string[] {

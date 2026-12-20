@@ -1,48 +1,87 @@
 import { randomUUID } from "node:crypto"
-import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import type { NexumSubagentWorkspace, NexumSubagentWorkspaceManager } from "@nexum/core"
+import { createNexumFilesystemWorkspaceProvider, createNexumGitWorkspaceProvider } from "./workspace-provider.ts"
 
 export function createNexumLocalSubagentWorkspaceManager(): NexumSubagentWorkspaceManager {
+  const filesystem = createNexumFilesystemWorkspaceProvider()
+  const git = createNexumGitWorkspaceProvider()
   return {
     async create(input) {
       const workspaceID = randomUUID()
       const path = join(input.parentDirectory, ".nexum", "workspaces", workspaceID)
-      await mkdir(path, { recursive: true })
+      const isGit = await isGitDirectory(input.parentDirectory)
+      if (isGit) {
+        const provisioned = await git.provision({
+          workspaceID,
+          sourceDirectory: input.parentDirectory,
+          workspaceDirectory: path,
+          branch: `nexum/subagent/${input.childSessionID}`,
+        })
+        return {
+          workspaceID,
+          path: provisioned.path,
+          reference: "git",
+          backend: "git",
+          sourceDirectory: input.parentDirectory,
+          branch: provisioned.branch,
+          baselineRevision: provisioned.baselineRevision,
+          cleanupStatus: "active",
+        }
+      }
+      const provisioned = await filesystem.provision({
+        workspaceID,
+        sourceDirectory: input.parentDirectory,
+        workspaceDirectory: path,
+      })
       return {
         workspaceID,
-        path,
+        path: provisioned.path,
         reference: "directory",
-        baselineRevision: await baselineRevision(input.parentDirectory),
+        backend: "filesystem",
+        sourceDirectory: input.parentDirectory,
+        baselineRevision: provisioned.baselineRevision,
         cleanupStatus: "active",
       }
     },
+    async integrate(workspace) {
+      if (!workspace.sourceDirectory || !workspace.backend) return workspace
+      const provider = workspace.backend === "git" ? git : filesystem
+      const result = await provider.integrate({ workspaceID: workspace.workspaceID, sourceDirectory: workspace.sourceDirectory })
+      if (result.status === "integrated") {
+        return {
+          ...workspace,
+          ...(result.integrationRevision ? { baselineRevision: result.integrationRevision } : {}),
+        }
+      }
+      return { ...workspace, cleanupStatus: "failed", cleanupFailureCode: result.failureCode }
+    },
     async cleanup(workspace) {
       if (workspace.cleanupStatus === "cleaned") return workspace
-      try {
-        await rm(workspace.path, { recursive: true, force: true })
+      if (!workspace.sourceDirectory || !workspace.backend) {
         return {
           ...workspace,
           cleanupStatus: "cleaned",
           cleanedAt: new Date().toISOString(),
           cleanupFailureCode: undefined,
         }
-      } catch (error) {
-        return {
-          ...workspace,
-          cleanupStatus: "failed",
-          cleanupFailureCode: error instanceof Error ? error.name : "cleanup_failed",
-        }
+      }
+      const provider = workspace.backend === "git" ? git : filesystem
+      const result = await provider.cleanup({ workspaceID: workspace.workspaceID, workspaceDirectory: workspace.path })
+      if (result.status === "failed") return { ...workspace, cleanupStatus: "failed", cleanupFailureCode: result.failureCode }
+      return {
+        ...workspace,
+        cleanupStatus: "cleaned",
+        cleanedAt: new Date().toISOString(),
+        cleanupFailureCode: undefined,
       }
     },
   }
 }
 
-async function baselineRevision(directory: string): Promise<string> {
-  const process = Bun.spawn(["git", "-C", directory, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "ignore" })
-  const output = await new Response(process.stdout).text()
-  if ((await process.exited) !== 0) return "filesystem"
-  return output.trim() || "filesystem"
+async function isGitDirectory(directory: string): Promise<boolean> {
+  const process = Bun.spawn(["git", "-C", directory, "rev-parse", "--show-toplevel"], { stdout: "ignore", stderr: "ignore" })
+  return (await process.exited) === 0
 }
 
 export type { NexumSubagentWorkspace }
