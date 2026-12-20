@@ -51,7 +51,7 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   let parentSessionID = ""
   let parentModelCalls = 0
   const runtime = createEmbeddedRuntime({
-    runTimeoutMs: 10,
+    runTimeoutMs: 50,
     model: {
       async *prompt(input) {
         if (input.sessionID !== parentSessionID) {

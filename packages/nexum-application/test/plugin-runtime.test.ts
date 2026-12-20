@@ -424,6 +424,36 @@ test("automatically activates loop plugins before the main model call", async ()
   await runtime.close()
 })
 
+test("automatically dispatches a Plugin orchestration plan through Runtime", async () => {
+  const fixture = await createOrchestrationLoopHookFixture()
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: fixture.root, entryPath: fixture.entry, manifest: loopHookManifest }] },
+  })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "text", content: "完成" }
+      yield { type: "completed" }
+    },
+  }
+  const runtime = createEmbeddedRuntime({
+    model,
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["orchestrator"],
+  })
+  const session = await runtime.sessions.create({ directory: fixture.root })
+
+  await runtime.prompt({ sessionID: session.sessionID, text: "构建一个复杂的系统" })
+
+  await expect(runtime.subagentCoordinator.list(session.sessionID)).resolves.toMatchObject([{
+    name: "后端 Agent",
+    status: "completed",
+  }])
+  expect(prompts.some((input) => input.toolChoice === "none")).toBe(true)
+  await runtime.close()
+})
+
 test("dispatches runtime events with the Session context", async () => {
   const fixture = await createHookFixture()
   const extensionContext = { tenant: "tenant-a", product: "craft" }
@@ -577,6 +607,64 @@ async function createLoopHookFixture() {
           })
           return {
             runtimeMessages: [{ role: "system", content: "analysis:" + result.text }],
+          }
+        },
+      }],
+      async unmount() {},
+    }
+  },
+}`)
+  return { root, entry }
+}
+
+async function createOrchestrationLoopHookFixture() {
+  const root = await mkdtemp(join(tmpdir(), "nexum-plugin-orchestration-hook-"))
+  directories.push(root)
+  const entry = join(root, "index.ts")
+  await writeFile(entry, `export default {
+  async mount(context) {
+    return {
+      capabilities: ["task-analysis"],
+      loopHooks: [{
+        id: "task-analysis",
+        phases: ["prompt.received"],
+        async handle(input) {
+          await context.services.model.complete({
+            purpose: "task-analysis",
+            messages: [{ role: "user", content: input.text ?? "" }],
+          })
+          if (!(input.text ?? "").includes("复杂的系统")) return {}
+          return {
+            orchestrationPlan: {
+              schemaVersion: "1",
+              planID: "plugin-plan-1",
+              parentExecution: { sessionID: input.sessionID, executionID: input.executionID },
+              strategy: "single",
+              worktreePolicy: "isolated",
+              state: "proposed",
+              tasks: [{
+                id: "task-1",
+                title: "实现后端",
+                description: "实现后端模块",
+                dependsOn: [],
+                parallelizable: false,
+                inputs: ["需求"],
+                outputs: ["后端代码"],
+                acceptanceCriteria: ["测试通过"],
+                priority: "high",
+              }],
+              delegations: [{
+                id: "delegation-1",
+                name: "后端 Agent",
+                mission: "实现后端模块",
+                taskIDs: ["task-1"],
+                scope: ["packages/backend"],
+                dependsOn: [],
+                deliverables: ["后端代码"],
+                acceptanceCriteria: ["测试通过"],
+                state: "queued",
+              }],
+            },
           }
         },
       }],
