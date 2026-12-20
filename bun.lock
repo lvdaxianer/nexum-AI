@@ -27,6 +27,7 @@
         "@nexum/persistence-memory": "workspace:*",
         "@nexum/persistence-postgres": "workspace:*",
         "@nexum/persistence-sqlite": "workspace:*",
+        "@nexum/protocol": "workspace:*",
         "@nexum/web": "workspace:*",
       },
       "devDependencies": {

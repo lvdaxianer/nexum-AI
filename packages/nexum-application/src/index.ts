@@ -89,6 +89,11 @@ import { createNexumConfiguredAttachmentInterpreter, createNexumConfiguredCoding
 import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
+export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
+export type {
+  NexumLocalForkAdapter,
+  NexumLocalForkAdapterOptions,
+} from "./local-fork-adapter.ts"
 import {
   createNexumSessionSkillInvocationPort,
   createNexumSessionSkillRuntime,
