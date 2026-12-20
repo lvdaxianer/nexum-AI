@@ -3,41 +3,21 @@
 import {
   validateNexumOrchestrationPlan,
   type NexumOrchestrationDelegation,
-  type NexumOrchestrationDelegationState,
+  type NexumOrchestrationDelegationStatus,
+  type NexumOrchestrationExecution,
   type NexumOrchestrationPlan,
-  type NexumOrchestrationStrategy,
+  type NexumExecutionJournalEntry,
+  type NexumExecutionJournalFactType,
+  type NexumExecutionJournalStore,
+  type NexumOrchestrationStore,
+  type NexumWorkspaceStatus,
   type NexumSubagentCoordinator,
   type NexumSubagentResult,
 } from "@nexum/core"
-
-/** 编排执行器对外暴露的稳定状态。 */
-export type NexumOrchestrationExecutionState = Exclude<NexumOrchestrationPlan["state"], "proposed">
-
-/** 单个委派在 Runtime 中的状态和 child 身份。 */
-export interface NexumOrchestrationDelegationStatus {
-  readonly id: string
-  readonly state: NexumOrchestrationDelegationState
-  readonly idempotencyKey: string
-  readonly childSessionID?: string
-  readonly executionID?: string
-  readonly failureCode?: string
-}
-
-/** Application 层保存的计划执行快照。 */
-export interface NexumOrchestrationExecution {
-  readonly planID: string
-  readonly parentExecution: NexumOrchestrationPlan["parentExecution"]
-  readonly strategy: NexumOrchestrationStrategy
-  readonly state: NexumOrchestrationExecutionState
-  readonly plan: NexumOrchestrationPlan
-  readonly delegations: readonly NexumOrchestrationDelegationStatus[]
-  readonly createdAt: string
-  readonly updatedAt: string
-  readonly idempotent?: boolean
-}
+export type { NexumOrchestrationDelegationStatus, NexumOrchestrationExecution, NexumOrchestrationExecutionState } from "@nexum/core"
 
 /** 编排执行器的受控 Coordinator 端口。 */
-export type NexumOrchestrationCoordinatorPort = Pick<NexumSubagentCoordinator, "spawn" | "fork" | "cancel" | "collect">
+export type NexumOrchestrationCoordinatorPort = Pick<NexumSubagentCoordinator, "spawn" | "fork" | "cancel" | "collect" | "integrateWorkspace" | "cleanupWorkspace">
 
 /** 编排执行器的构造参数。 */
 export interface NexumOrchestrationExecutorOptions {
@@ -46,6 +26,10 @@ export interface NexumOrchestrationExecutorOptions {
   readonly maxConcurrentChildren?: number
   /** 宿主侧编排授权策略；拒绝时不会创建 child 或 workspace。 */
   readonly authorize?: (plan: NexumOrchestrationPlan) => Promise<void>
+  /** 记录计划和 delegation 生命周期，用于跨 Runtime 重启恢复。 */
+  readonly journal?: NexumExecutionJournalStore
+  /** 计划快照与幂等 claim 的持久化端口。 */
+  readonly store?: NexumOrchestrationStore
 }
 
 /** 编排执行器的稳定错误码。 */
@@ -72,6 +56,9 @@ export interface NexumOrchestrationExecutor {
   readonly list: (parentSessionID?: string) => Promise<readonly NexumOrchestrationExecution[]>
   readonly cancel: (planID: string) => Promise<NexumOrchestrationExecution>
   readonly recover: () => Promise<readonly NexumOrchestrationExecution[]>
+  readonly integrate: (planID: string, delegationID: string) => Promise<NexumOrchestrationExecution>
+  readonly cleanup: (planID: string, delegationID: string) => Promise<NexumOrchestrationExecution>
+  readonly deleteSession: (sessionID: string) => Promise<void>
   readonly close: () => Promise<void>
 }
 
@@ -79,6 +66,11 @@ export interface NexumOrchestrationExecutor {
 export function createNexumOrchestrationExecutor(options: NexumOrchestrationExecutorOptions): NexumOrchestrationExecutor {
   const executions = new Map<string, InternalExecution>()
   const admissions = new Map<string, Promise<unknown>>()
+  let restored = false
+  let restoring: Promise<void> | undefined
+  let storeLoaded = false
+  let storeLoading: Promise<void> | undefined
+  let recovering: Promise<readonly NexumOrchestrationExecution[]> | undefined
   const maxConcurrentChildren = Math.max(1, Math.floor(options.maxConcurrentChildren ?? 8))
   let closed = false
 
@@ -88,19 +80,49 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       return withAdmission(normalized.planID, () => submitPlan(normalized))
     },
     get: async (planID) => {
+      await hydrateStore()
       const execution = executions.get(planID)?.execution
       return execution ? copyExecution(execution) : undefined
     },
-    list: async (parentSessionID) => [...executions.values()]
+    list: async (parentSessionID) => {
+      await hydrateStore()
+      return [...executions.values()]
       .map((record) => record.execution)
       .filter((execution) => !parentSessionID || execution.parentExecution.sessionID === parentSessionID)
-      .map(copyExecution),
-    cancel: async (planID) => withAdmission(planID, () => cancelPlan(planID)),
+      .map(copyExecution)
+    },
+    cancel: async (planID) => {
+      await hydrateStore()
+      return withAdmission(planID, () => cancelPlan(planID))
+    },
     recover: async () => {
-      await Promise.all([...executions.values()].map(async (record) => {
-        await withAdmission(record.execution.planID, () => recoverPlan(record))
+      const current = recovering ?? (recovering = recoverExecutions())
+      return current.finally(() => {
+        if (recovering === current) recovering = undefined
+      })
+    },
+    integrate: async (planID, delegationID) => {
+      await hydrateStore()
+      return withAdmission(planID, () => changeWorkspace(planID, delegationID, "integrate"))
+    },
+    cleanup: async (planID, delegationID) => {
+      await hydrateStore()
+      return withAdmission(planID, () => changeWorkspace(planID, delegationID, "cleanup"))
+    },
+    deleteSession: async (sessionID) => {
+      await hydrateStore()
+      const records = [...executions.values()].filter((record) => record.execution.parentExecution.sessionID === sessionID)
+      await Promise.all(records.map(async (record) => {
+        const active = record.execution.delegations
+          .filter((delegation) => delegation.state === "running" && delegation.childSessionID)
+          .map((delegation) => options.coordinator.cancel(delegation.childSessionID!))
+        await Promise.allSettled(active)
+        record.observerControllers.forEach((controller) => controller.abort())
+        await Promise.all([...record.observers])
+        executions.delete(record.execution.planID)
       }))
-      return [...executions.values()].map((record) => copyExecution(record.execution))
+      await options.store?.deleteSession(sessionID)
+      await options.journal?.deleteSession(sessionID)
     },
     close: async () => {
       closed = true
@@ -112,6 +134,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
 
   async function submitPlan(plan: NexumOrchestrationPlan): Promise<NexumOrchestrationExecution> {
     if (closed) throw new NexumOrchestrationExecutorError("executor_closed", "编排执行器已关闭")
+    await hydrateStore()
     const fingerprint = JSON.stringify(plan)
     const existing = executions.get(plan.planID)
     if (existing) {
@@ -123,18 +146,21 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     if (options.authorize) await options.authorize(plan).catch(() => {
       throw new NexumOrchestrationExecutorError("not_authorized", "编排计划未通过授权")
     })
-    const now = new Date().toISOString()
-    const execution: NexumOrchestrationExecution = {
-      planID: plan.planID,
-      parentExecution: plan.parentExecution,
-      strategy: plan.strategy,
-      state: "validated",
-      plan,
-      delegations: plan.delegations.map((delegation) => createDelegationStatus(plan.planID, delegation)),
-      createdAt: now,
-      updatedAt: now,
+    const record = createRecord(plan, fingerprint)
+    const claimed = await options.store?.claim({ planID: plan.planID, fingerprint, execution: record.execution })
+    if (claimed?.conflict) throw new NexumOrchestrationExecutorError("idempotency_conflict", "planID 已用于不同的编排计划")
+    if (claimed && !claimed.created) {
+      const restoredRecord = createRestoredRecord(claimed.record.execution, claimed.record.fingerprint)
+      executions.set(plan.planID, restoredRecord)
+      await recoverPlan(restoredRecord)
+      return copyExecution({ ...restoredRecord.execution, idempotent: true })
     }
-    const record = { execution, fingerprint, observing: new Set<string>(), observers: new Set<Promise<void>>(), observerControllers: new Map<string, AbortController>() }
+    await appendJournal({
+      sessionID: plan.parentExecution.sessionID,
+      executionID: plan.parentExecution.executionID,
+      type: "orchestration.plan.accepted",
+      data: { planID: plan.planID, plan },
+    })
     executions.set(plan.planID, record)
     await schedule(record)
     return copyExecution(record.execution)
@@ -156,15 +182,40 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
         ? delegation
         : { ...delegation, state: "cancelled" }),
     })
+    await persistRecord(record)
+    await appendJournal({
+      sessionID: record.execution.parentExecution.sessionID,
+      executionID: record.execution.parentExecution.executionID,
+      type: "orchestration.plan.cancelled",
+      data: { planID },
+    })
     return copyExecution(record.execution)
   }
 
   async function recoverPlan(record: InternalExecution): Promise<void> {
     if (record.execution.state === "cancelled" || record.execution.state === "completed" || record.execution.state === "failed") return
+    const interrupted = record.execution.delegations.filter((delegation) => delegation.state === "running" && !delegation.childSessionID)
+    if (interrupted.length > 0) {
+      replaceExecution(record, {
+        delegations: record.execution.delegations.map((delegation) => interrupted.some((item) => item.id === delegation.id)
+          ? { ...delegation, state: "queued", childSessionID: undefined, executionID: undefined }
+          : delegation),
+      })
+      await persistRecord(record)
+    }
     await Promise.all(record.execution.delegations
       .filter((delegation) => delegation.state === "running" && delegation.childSessionID)
-      .map((delegation) => observe(record, delegation.id, delegation.childSessionID!)))
+      .map(async (delegation) => {
+        await observe(record, delegation.id, delegation.childSessionID!).catch((error: unknown) => settleFailure(record, delegation.id, errorCode(error)))
+      }))
     await schedule(record)
+  }
+
+  async function recoverExecutions(): Promise<readonly NexumOrchestrationExecution[]> {
+    await hydrateStore()
+    await restoreJournal()
+    await Promise.all([...executions.values()].map((record) => recoverPlan(record)))
+    return [...executions.values()].map((record) => copyExecution(record.execution))
   }
 
   async function schedule(record: InternalExecution): Promise<void> {
@@ -178,6 +229,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       replaceExecution(record, { delegations: record.execution.delegations.map((delegation) => blocked.some((item) => item.id === delegation.id)
         ? { ...delegation, state: "failed", failureCode: "dependency_failed" }
         : delegation) })
+      await persistRecord(record)
     }
     const activeCount = record.execution.delegations.filter((delegation) => delegation.state === "running").length
     if (record.execution.delegations.some((delegation) => delegation.state === "failed" || delegation.state === "cancelled")) {
@@ -187,6 +239,13 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
           ? { delegations: record.execution.delegations.map((delegation) => delegation.state === "queued" ? { ...delegation, state: "failed", failureCode: "plan_failed" } : delegation) }
           : {}),
       })
+      await persistRecord(record)
+      if (activeCount === 0) await appendJournal({
+        sessionID: record.execution.parentExecution.sessionID,
+        executionID: record.execution.parentExecution.executionID,
+        type: "orchestration.plan.failed",
+        data: { planID: record.execution.planID },
+      })
       return
     }
     const eligible = record.execution.delegations.filter((delegation) => delegation.state === "queued" && isEligible(record, delegation.id))
@@ -195,15 +254,24 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     const selected = selectEligible(record, eligible, available)
     if (selected.length > 0) {
       replaceExecution(record, { state: "running" })
+      await persistRecord(record)
       await Promise.all(selected.map((delegation) => start(record, delegation.id)))
       return
     }
     if (activeCount > 0) {
       replaceExecution(record, { state: "waiting" })
+      await persistRecord(record)
       return
     }
     if (record.execution.delegations.every((delegation) => delegation.state === "completed")) {
       replaceExecution(record, { state: "completed" })
+      await persistRecord(record)
+      await appendJournal({
+        sessionID: record.execution.parentExecution.sessionID,
+        executionID: record.execution.parentExecution.executionID,
+        type: "orchestration.plan.completed",
+        data: { planID: record.execution.planID },
+      })
     }
   }
 
@@ -233,6 +301,13 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       childSessionID: receipt.childSessionID,
       executionID: receipt.executionID,
     })
+    await persistRecord(record)
+    await appendJournal({
+      sessionID: record.execution.parentExecution.sessionID,
+      executionID: record.execution.parentExecution.executionID,
+      type: "orchestration.delegation.started",
+      data: { planID: record.execution.planID, delegationID, childSessionID: receipt.childSessionID, executionID: receipt.executionID },
+    })
     const controller = new AbortController()
     record.observerControllers.set(delegationID, controller)
     const observation = observe(record, delegationID, receipt.childSessionID, controller.signal).catch((error: unknown) => {
@@ -244,6 +319,55 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       record.observers.delete(observation)
       record.observerControllers.delete(delegationID)
     }).catch(() => undefined)
+  }
+
+  function createRecord(plan: NexumOrchestrationPlan, fingerprint = JSON.stringify(plan)): InternalExecution {
+    const now = new Date().toISOString()
+    return {
+      execution: {
+        planID: plan.planID,
+        parentExecution: plan.parentExecution,
+        strategy: plan.strategy,
+        state: "validated",
+        plan,
+        delegations: plan.delegations.map((delegation) => createDelegationStatus(plan.planID, delegation)),
+        createdAt: now,
+        updatedAt: now,
+      },
+      fingerprint,
+      observing: new Set<string>(),
+      observers: new Set<Promise<void>>(),
+      observerControllers: new Map<string, AbortController>(),
+    }
+  }
+
+  function createRestoredRecord(execution: NexumOrchestrationExecution, fingerprint: string): InternalExecution {
+    return {
+      execution,
+      fingerprint,
+      observing: new Set<string>(),
+      observers: new Set<Promise<void>>(),
+      observerControllers: new Map<string, AbortController>(),
+    }
+  }
+
+  async function appendJournal(input: {
+    readonly sessionID: string
+    readonly executionID: string
+    readonly type: NexumExecutionJournalFactType
+    readonly data: Record<string, unknown>
+  }): Promise<void> {
+    if (!options.journal) return
+    await options.journal.append(input).catch(() => undefined)
+  }
+
+  async function appendDelegationState(record: InternalExecution, delegationID: string, state: "completed" | "failed" | "cancelled", failureCode?: string): Promise<void> {
+    await appendJournal({
+      sessionID: record.execution.parentExecution.sessionID,
+      executionID: record.execution.parentExecution.executionID,
+      type: `orchestration.delegation.${state}` as NexumExecutionJournalFactType,
+      data: { planID: record.execution.planID, delegationID, ...(failureCode ? { failureCode } : {}) },
+    })
   }
 
   async function observe(record: InternalExecution, delegationID: string, childSessionID: string, signal?: AbortSignal): Promise<void> {
@@ -264,13 +388,118 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       state: result.status === "completed" ? "completed" : result.status === "cancelled" ? "cancelled" : "failed",
       ...(result.failureCode ? { failureCode: result.failureCode } : {}),
     })
+    await persistRecord(record)
+    await appendDelegationState(record, delegationID, result.status === "completed" ? "completed" : result.status === "cancelled" ? "cancelled" : "failed", result.failureCode)
     await schedule(record)
   }
 
   async function settleFailure(record: InternalExecution, delegationID: string, failureCode: string): Promise<void> {
     if (record.execution.state === "cancelled") return
     replaceDelegation(record, delegationID, { state: "failed", failureCode })
+    await persistRecord(record)
+    await appendDelegationState(record, delegationID, "failed", failureCode)
     await schedule(record)
+  }
+
+  async function restoreJournal(): Promise<void> {
+    if (restored || !options.journal || options.store) return
+    if (restoring) return restoring
+    restoring = (async () => {
+      const entries = await options.journal!.list()
+      entries.forEach((entry) => applyJournalEntry(entry))
+      restored = true
+    })()
+    await restoring
+  }
+
+  async function hydrateStore(): Promise<void> {
+    if (storeLoaded || !options.store) return
+    if (storeLoading) return storeLoading
+    storeLoading = (async () => {
+      const records = await options.store!.list()
+      records.forEach((stored) => executions.set(stored.planID, createRestoredRecord(stored.execution, stored.fingerprint)))
+      storeLoaded = true
+    })()
+    await storeLoading
+  }
+
+  async function persistRecord(record: InternalExecution): Promise<void> {
+    if (!options.store) return
+    await options.store.update({
+      planID: record.execution.planID,
+      fingerprint: record.fingerprint,
+      execution: record.execution,
+    })
+  }
+
+  function applyJournalEntry(entry: NexumExecutionJournalEntry): void {
+    const data = entry.data
+    const planID = readJournalText(data, "planID")
+    if (entry.type === "orchestration.plan.accepted") {
+      const plan = readJournalPlan(data?.plan)
+      if (!plan || executions.has(plan.planID)) return
+      executions.set(plan.planID, createRecord(plan))
+      return
+    }
+    if (!planID) return
+    const record = executions.get(planID)
+    if (!record) return
+    const delegationID = readJournalText(data, "delegationID")
+    if (delegationID && entry.type.startsWith("orchestration.delegation.")) {
+      const childSessionID = readJournalText(data, "childSessionID")
+      const executionID = readJournalText(data, "executionID")
+      const state = entry.type.endsWith("started") ? "running" : entry.type.endsWith("completed") ? "completed" : entry.type.endsWith("cancelled") ? "cancelled" : "failed"
+      replaceDelegation(record, delegationID, {
+        state,
+        ...(childSessionID ? { childSessionID } : {}),
+        ...(executionID ? { executionID } : {}),
+        ...(readJournalText(data, "failureCode") ? { failureCode: readJournalText(data, "failureCode") } : {}),
+      })
+      return
+    }
+    if (delegationID && (entry.type === "orchestration.workspace.integrated" || entry.type === "orchestration.workspace.cleaned")) {
+      replaceDelegation(record, delegationID, {
+        ...(readJournalText(data, "workspaceID") ? { workspaceID: readJournalText(data, "workspaceID") } : {}),
+        ...(readJournalText(data, "workspaceStatus") ? { workspaceStatus: readJournalText(data, "workspaceStatus") as NexumWorkspaceStatus } : {}),
+        ...(readJournalText(data, "workspaceReference") ? { workspaceReference: readJournalText(data, "workspaceReference") } : {}),
+      })
+      return
+    }
+    if (entry.type === "orchestration.plan.completed") replaceExecution(record, { state: "completed" })
+    if (entry.type === "orchestration.plan.failed") replaceExecution(record, { state: "failed" })
+    if (entry.type === "orchestration.plan.cancelled") replaceExecution(record, { state: "cancelled" })
+  }
+
+  async function changeWorkspace(planID: string, delegationID: string, action: "integrate" | "cleanup"): Promise<NexumOrchestrationExecution> {
+    const record = requireExecution(planID)
+    const delegation = record.execution.delegations.find((item) => item.id === delegationID)
+    if (!delegation?.childSessionID) throw new NexumOrchestrationExecutorError("plan_not_found", "委派尚未创建 child workspace")
+    const entry = await options.coordinator[action === "integrate" ? "integrateWorkspace" : "cleanupWorkspace"]({
+      parentSessionID: record.execution.parentExecution.sessionID,
+      childSessionID: delegation.childSessionID,
+      executionID: record.execution.parentExecution.executionID,
+    })
+    if (entry.workspace) replaceDelegation(record, delegationID, {
+      workspaceID: entry.workspace.workspaceID,
+      workspaceStatus: entry.workspace.lifecycleStatus,
+      ...(entry.workspace.reference ? { workspaceReference: entry.workspace.reference } : {}),
+    })
+    await persistRecord(record)
+    await appendJournal({
+      sessionID: record.execution.parentExecution.sessionID,
+      executionID: record.execution.parentExecution.executionID,
+      type: action === "integrate" ? "orchestration.workspace.integrated" : "orchestration.workspace.cleaned",
+      data: {
+        planID,
+        delegationID,
+        ...(entry.workspace ? {
+          workspaceID: entry.workspace.workspaceID,
+          workspaceStatus: entry.workspace.lifecycleStatus,
+          ...(entry.workspace.reference ? { workspaceReference: entry.workspace.reference } : {}),
+        } : {}),
+      },
+    })
+    return copyExecution(record.execution)
   }
 
   function isEligible(record: InternalExecution, delegationID: string): boolean {
@@ -314,6 +543,20 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     replaceExecution(record, {
       delegations: record.execution.delegations.map((delegation) => delegation.id === delegationID ? { ...delegation, ...patch } : delegation),
     })
+  }
+}
+
+function readJournalText(data: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = data?.[key]
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}
+
+function readJournalPlan(input: unknown): NexumOrchestrationPlan | undefined {
+  if (!input) return undefined
+  try {
+    return validateNexumOrchestrationPlan(input)
+  } catch {
+    return undefined
   }
 }
 

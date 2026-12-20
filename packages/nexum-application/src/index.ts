@@ -80,6 +80,8 @@ import {
   type NexumSessionCreateInput,
   type NexumBuiltinSkillInput,
   type NexumOrchestrationPlan,
+  type NexumOrchestrationExecution,
+  type NexumOrchestrationStore,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
 import { createNexumQuestionPort } from "./context.ts"
@@ -324,6 +326,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
   readonly orchestrationExecutor?: NexumOrchestrationExecutor
+  readonly orchestrationStore?: NexumOrchestrationStore
   /** Runtime 接受结构化编排计划前的宿主授权策略。 */
   readonly orchestrationAuthorize?: (plan: NexumOrchestrationPlan) => Promise<void>
   readonly maxSubagentDepth?: number
@@ -384,6 +387,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly modelAdapterRegistry: NexumModelAdapterRegistry
   readonly subagentCoordinator: NexumSubagentCoordinator
   readonly orchestrationExecutor: NexumOrchestrationExecutor
+  readonly orchestrationRecovery: Promise<readonly NexumOrchestrationExecution[]>
   readonly subagentRecovery: Promise<readonly NexumSubagentEntry[]>
   readonly web?: NexumWebBindingRegistry
   readonly createSession: (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => Promise<Awaited<ReturnType<NexumSessionService["create"]>>>
@@ -414,24 +418,18 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.defaultAgentMode ? { defaultAgentMode: options.defaultAgentMode } : {}),
     localeStore,
     directoryValidator: createLocalDirectoryValidator(),
-    ...(persistence.atomicDelete ? {
-      atomicDelete: async (sessionID: string) => {
-        await cleanupSessionArtifacts?.(sessionID)
-        await persistence.atomicDelete!(sessionID)
-      },
-    } : {}),
+    ...(persistence.atomicDelete ? { atomicDelete: persistence.atomicDelete } : {}),
   })
-  const sessions: NexumSessionService = web || options.mcpRuntime
-    ? {
-        ...rawSessions,
-        delete: async (sessionID, beforeDelete) => {
-          await rawSessions.delete(sessionID, beforeDelete)
-          await options.mcpRuntime?.removeSession(sessionID)
-          web?.clearSession(sessionID)
-          webCatalogs.delete(sessionID)
-        },
-      }
-    : rawSessions
+  const sessions: NexumSessionService = {
+    ...rawSessions,
+    delete: async (sessionID, beforeDelete) => {
+      await rawSessions.delete(sessionID, beforeDelete)
+      await cleanupSessionArtifacts?.(sessionID)
+      await options.mcpRuntime?.removeSession(sessionID)
+      web?.clearSession(sessionID)
+      webCatalogs.delete(sessionID)
+    },
+  }
   const modelConfig = options.modelConfig ?? persistence.modelConfig
   const modelPools = options.modelPools ? createNexumApplicationModelCatalog(options.modelPools) : undefined
   const modelRuntime = modelPools ? createNexumApplicationModelRuntime(modelPools) : undefined
@@ -540,6 +538,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     coordinator: subagentCoordinator,
     maxConcurrentChildren: options.maxSubagentConcurrentChildren,
     ...(options.orchestrationAuthorize ? { authorize: options.orchestrationAuthorize } : {}),
+    journal: executionJournal,
+    store: options.orchestrationStore ?? persistence.orchestrationStore,
   })
   const loopHooks: NexumLoopHookPort = {
     run: (input) => pluginRuntime.loopHooks.run(input).then((result) => {
@@ -561,14 +561,9 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     await persistence.sessionSkillBindingStore.delete(sessionID)
     await persistence.sessionToolBindingStore.delete(sessionID)
     await persistence.skillMetadataStore.deleteSession(sessionID)
+    await orchestrationExecutor.deleteSession(sessionID)
   }
-  const sessionService: NexumSessionService = {
-    ...sessions,
-    delete: async (sessionID, beforeDelete) => sessions.delete(sessionID, async () => {
-      await cleanupSessionArtifacts?.(sessionID)
-      await beforeDelete?.()
-    }),
-  }
+  const sessionService: NexumSessionService = sessions
   const skillInvocation = createNexumSessionSkillInvocationPort({
     invocation: options.skillInvocation ?? createNexumSkillInvocationPort({ registry: skills, permission }),
     sessionSkills: sessionSkillRuntime,
@@ -708,6 +703,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const subagentRecovery = Promise.resolve()
     .then(() => subagentCoordinator.recover())
     .catch(() => [] as readonly NexumSubagentEntry[])
+  const orchestrationRecovery = subagentRecovery.then(() => orchestrationExecutor.recover())
   const baseRuntime = createNexumRuntime({
     sessions,
     loop: coordinatedLoop,
@@ -800,6 +796,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     clearWeb,
     subagentCoordinator,
     orchestrationExecutor,
+    orchestrationRecovery,
     subagentRecovery,
   })
 }
@@ -921,6 +918,7 @@ export function createLocalRuntime(options: NexumRuntimeOptions = {}): NexumDefa
     goalFile: options.goalFile,
     capabilityManifestFile: options.capabilityManifestFile,
     subagentFile: options.subagentFile,
+    orchestrationFile: options.orchestrationFile,
     sessionToolBindingFile: options.sessionToolBindingFile,
     localeFile: options.localeFile,
   })

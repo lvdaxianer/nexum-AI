@@ -481,6 +481,17 @@ test("deletes a SQLite Session and related records atomically", async () => {
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
   })
+  const workItem = await persistence.workspaceLifecycle!.workItems.create({ kind: "todo", title: "Delete workspace" })
+  const mission = await persistence.workspaceLifecycle!.missions.create({ workItemID: workItem.workItemID, objective: workItem.title })
+  const attempt = await persistence.workspaceLifecycle!.attempts.create({ missionID: mission.missionID, sessionID: session.sessionID })
+  await persistence.workspaceLifecycle!.workspaces.create({
+    backend: "git",
+    path: join(directory, "workspace"),
+    workItemID: workItem.workItemID,
+    missionID: mission.missionID,
+    attemptID: attempt.attemptID,
+    sessionID: session.sessionID,
+  })
   await persistence.eventHub.publish({ sessionID: session.sessionID, sequence: 1, type: "session.created" })
 
   await persistence.atomicDelete?.(session.sessionID)
@@ -491,6 +502,8 @@ test("deletes a SQLite Session and related records atomically", async () => {
   expect(await persistence.sessionSkillBindingStore.list(session.sessionID)).toEqual([])
   expect(await persistence.executionStore.get("exec_delete")).toBeUndefined()
   expect(await persistence.interactionStore.get("permission_delete")).toBeUndefined()
+  expect((await persistence.workspaceLifecycle!.snapshot()).attempts).toEqual([])
+  expect((await persistence.workspaceLifecycle!.snapshot()).workspaces).toEqual([])
   expect(persistence.eventHub.lastSequence(session.sessionID)).toBe(0)
   persistence.close()
 })

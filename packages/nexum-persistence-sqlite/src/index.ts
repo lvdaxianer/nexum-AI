@@ -10,6 +10,8 @@ export { createSqliteEventHub } from "./events.ts"
 export type { NexumSqliteEventHub } from "./events.ts"
 export { createSqliteLocaleStore } from "./locale-store.ts"
 export { createSqliteWorkspaceLifecycleStores } from "./composition.ts"
+export { createSqliteOrchestrationStore } from "./orchestration-store.ts"
+export { createSqliteExecutionJournalStore } from "./execution-journal-store.ts"
 export {
   createSqliteExecutionStore,
   createSqliteIdempotencyStore,

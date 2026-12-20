@@ -26,3 +26,4 @@ export { createInMemorySkillMetadataStore } from "@nexum/persistence/internal/sk
 export { createInMemoryLocaleStore } from "@nexum/persistence/internal/locale-store"
 export { createInMemorySubagentStore } from "@nexum/persistence/internal/subagent-store"
 export { createInMemoryWorkspaceLifecycleStores } from "@nexum/persistence"
+export { createInMemoryOrchestrationStore } from "@nexum/persistence/internal/orchestration-store"

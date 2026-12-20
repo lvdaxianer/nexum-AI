@@ -2,7 +2,7 @@ import postgres, { type Sql, type TransactionSql } from "postgres"
 import { NexumSessionError } from "@nexum/core"
 import { NexumPostgresPersistenceError } from "./errors.ts"
 
-type PostgresSql = Sql
+export type PostgresSql = Sql
 export type PostgresTransaction = TransactionSql
 
 const DEFAULT_MAX_CONNECTIONS = 10

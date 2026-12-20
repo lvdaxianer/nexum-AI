@@ -37,6 +37,7 @@ Nexum은 특정 UI에 묶인 완성형 채팅 제품도 아니고 모든 기능�
 
 - **Skill 기반 레이지 Function Calling** — Session 단위로 카탈로그를 해석하고 Provider는 필요 시점까지 지연
 - **1급 Plugin 패키지** — `@plugin` 일괄 활성화로 Skill·Function·Workflow·Hook을 해제하고 오케스트레이션 Plugin 내장
+- **복구 가능한 오케스트레이션 수명 주기** — Plugin의 검증된 계획을 Runtime이 받아 격리된 child Session, child receipt, workspace 상태를 영속화합니다. 재시작 후에도 멱등적으로 복구하며 완료된 작업은 명시적인 integrate 또는 cleanup 전까지 review-ready로 유지합니다.
 - **Durable Inbox** — 실행 전 수신을 영속화하고 `lastSequence`부터 크래시 후에도 재개
 - **프로토콜 강제 권한** — 위험 호출은 Core가 일시 정지하고 구조화된 승인을 대기
 - **Goal Mode** — 문의 전용 권한은 자동 승인, 명시 거부와 안전 검사는 유지

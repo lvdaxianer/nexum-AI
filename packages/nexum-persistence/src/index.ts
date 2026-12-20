@@ -13,6 +13,8 @@ export { createFileExecutionStore, createInMemoryExecutionStore, NexumExecutionS
 export type { FileExecutionStoreOptions } from "./execution-store.ts"
 export { createFileExecutionJournalStore, createInMemoryExecutionJournalStore } from "./execution-journal-store.ts"
 export type { FileExecutionJournalStoreOptions } from "./execution-journal-store.ts"
+export { createFileOrchestrationStore, createInMemoryOrchestrationStore } from "./orchestration-store.ts"
+export type { FileOrchestrationStoreOptions } from "./orchestration-store.ts"
 export { createFilePromptQueueStore, createInMemoryPromptQueueStore } from "./prompt-queue-store.ts"
 export type { FilePromptQueueStoreOptions } from "./prompt-queue-store.ts"
 export { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"

@@ -170,6 +170,16 @@ function isJournalFactType(value: string): value is NexumExecutionJournalFactTyp
     || value === "execution.completed"
     || value === "execution.failed"
     || value === "execution.cancelled"
+    || value === "orchestration.plan.accepted"
+    || value === "orchestration.delegation.started"
+    || value === "orchestration.delegation.completed"
+    || value === "orchestration.delegation.failed"
+    || value === "orchestration.delegation.cancelled"
+    || value === "orchestration.workspace.integrated"
+    || value === "orchestration.workspace.cleaned"
+    || value === "orchestration.plan.completed"
+    || value === "orchestration.plan.failed"
+    || value === "orchestration.plan.cancelled"
 }
 
 function isMissingFile(error: unknown): boolean {

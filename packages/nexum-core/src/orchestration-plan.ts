@@ -2,6 +2,8 @@
  * Plugin 到 Runtime 的结构化编排计划协议。
  */
 
+import type { NexumWorkspaceStatus } from "./workspace-lifecycle.js"
+
 export const NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION = "1" as const
 const MAX_ORCHESTRATION_ITEMS = 24
 const MAX_ORCHESTRATION_TEXT_LENGTH = 4_000
@@ -43,7 +45,6 @@ export interface NexumOrchestrationParentExecution {
   readonly sessionID: string
   readonly executionID: string
 }
-
 /**
  * 编排计划中的可调度任务。
  */
@@ -86,6 +87,35 @@ export interface NexumOrchestrationPlan {
   readonly state: NexumOrchestrationPlanState
   readonly tasks: readonly NexumOrchestrationTask[]
   readonly delegations: readonly NexumOrchestrationDelegation[]
+}
+
+/** Runtime 持久化的计划执行状态。 */
+export type NexumOrchestrationExecutionState = Exclude<NexumOrchestrationPlanState, "proposed">
+
+/** 单个委派的持久化调度状态。 */
+export interface NexumOrchestrationDelegationStatus {
+  readonly id: string
+  readonly state: NexumOrchestrationDelegationState
+  readonly idempotencyKey: string
+  readonly childSessionID?: string
+  readonly executionID?: string
+  readonly failureCode?: string
+  readonly workspaceID?: string
+  readonly workspaceStatus?: NexumWorkspaceStatus
+  readonly workspaceReference?: string
+}
+
+/** Application 与 Persistence 共享的计划执行快照。 */
+export interface NexumOrchestrationExecution {
+  readonly planID: string
+  readonly parentExecution: NexumOrchestrationPlan["parentExecution"]
+  readonly strategy: NexumOrchestrationStrategy
+  readonly state: NexumOrchestrationExecutionState
+  readonly plan: NexumOrchestrationPlan
+  readonly delegations: readonly NexumOrchestrationDelegationStatus[]
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly idempotent?: boolean
 }
 
 /**
@@ -350,7 +380,6 @@ function requireText(input: unknown, name: string): string {
   if (value.length === 0 || value.length > MAX_ORCHESTRATION_TEXT_LENGTH) throw new Error(`${name} is invalid`)
   return value
 }
-
 /**
  * 读取文本列表并校验每个元素。
  *
