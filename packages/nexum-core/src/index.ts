@@ -1095,6 +1095,8 @@ export interface NexumCodingLoopOptions {
   readonly maxRetryDelayMs?: number
   /** 单次模型增量等待的最大毫秒数；0 或省略表示不启用该边界。 */
   readonly modelTimeoutMs?: number
+  /** 首个有效模型增量等待的最大毫秒数；0 或省略复用 modelTimeoutMs。 */
+  readonly firstTokenTimeoutMs?: number
   /** 单次工具执行等待的最大毫秒数；省略使用安全默认值，0 表示关闭该边界。 */
   readonly toolTimeoutMs?: number
   /** 一次 Coding Loop 运行的总最大毫秒数；0 或省略表示不启用该边界。 */
@@ -1660,7 +1662,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               options,
               publish,
               async (error) => {
-                if (retryCompacted || !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent)) return
+                const firstTokenTimeout = isFirstTokenTimeout(error)
+                if (retryCompacted || (!firstTokenTimeout && !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent))) return
                 const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
                 if (!recovered.compacted) return
                 retryCompacted = true
@@ -2655,23 +2658,32 @@ function waitForAbortable<T>(
 }
 
 /** 为模型流的每次 next 增加可取消的空闲等待边界。 */
-async function* readModelWithTimeout(
-  source: AsyncIterable<ModelChunk>,
-  runState: ActiveRun,
-  timeoutMs: number | undefined,
-  onTimeout?: () => void,
-): AsyncGenerator<ModelChunk, void> {
-  const iterator = source[Symbol.asyncIterator]()
+async function* readModelWithTimeout(options: {
+  readonly source: AsyncIterable<ModelChunk>
+  readonly runState: ActiveRun
+  readonly modelTimeoutMs?: number
+  readonly firstTokenTimeoutMs?: number
+  readonly onTimeout?: () => void
+  readonly onFirstTokenTimeout?: () => void
+}): AsyncGenerator<ModelChunk, void> {
+  const iterator = options.source[Symbol.asyncIterator]()
+  let receivedEffectiveChunk = false
   try {
     while (true) {
+      const firstTokenTimeout = options.firstTokenTimeoutMs ?? options.modelTimeoutMs
+      const timeoutMs = receivedEffectiveChunk ? options.modelTimeoutMs : firstTokenTimeout
+      const timeoutError = receivedEffectiveChunk || options.firstTokenTimeoutMs === undefined
+        ? new NexumModelError("timeout", "模型响应超时")
+        : new NexumModelError("timeout", "模型首个有效增量超时", { phase: "first-token" })
       const next = await waitForAbortable(
         iterator.next(),
-        runState.controller.signal,
+        options.runState.controller.signal,
         timeoutMs,
-        new NexumModelError("timeout", "模型响应超时"),
-        onTimeout,
+        timeoutError,
+        receivedEffectiveChunk ? options.onTimeout : options.onFirstTokenTimeout ?? options.onTimeout,
       )
       if (next.done) return
+      if (isEffectiveModelChunk(next.value)) receivedEffectiveChunk = true
       yield next.value
     }
   } finally {
@@ -2746,10 +2758,14 @@ async function* promptWithRetry(
       throwIfCancelled(runState)
       await publish("model.attempt", { attempt: retryCount + 1, maxRetries })
       for await (const chunk of readModelWithTimeout(
-        model.prompt({ ...getPrompt(), signal: modelController.signal }),
-        runState,
-        options.modelTimeoutMs,
-        () => modelController.abort(),
+        {
+          source: model.prompt({ ...getPrompt(), signal: modelController.signal }),
+          runState,
+          modelTimeoutMs: options.modelTimeoutMs,
+          firstTokenTimeoutMs: options.firstTokenTimeoutMs,
+          onTimeout: () => modelController.abort(),
+          onFirstTokenTimeout: () => modelController.abort(),
+        },
       )) {
         yielded = true
         yield chunk
@@ -2757,9 +2773,13 @@ async function* promptWithRetry(
       return
     } catch (error) {
       throwIfCancelled(runState)
+      if (isFirstTokenTimeout(error)) {
+        await publish("model.first_token.timeout", { attempt: retryCount + 1 })
+      }
       if (yielded || !isRetryableModelError(error) || retryCount >= maxRetries) throw error
       retryCount += 1
       if (error instanceof NexumModelError) await beforeRetry?.(error)
+      throwIfCancelled(runState)
       const delayMs = calculateRetryDelay(baseDelay, retryCount, error, maxDelay)
       await publish("model.retry", {
         attempt: retryCount,
@@ -2769,6 +2789,7 @@ async function* promptWithRetry(
         ...(error instanceof NexumModelError
           ? {
               errorCode: error.code,
+              ...(isFirstTokenTimeout(error) ? { reason: "first-token-timeout" } : {}),
               ...(modelErrorDiagnostics(error) ? { modelDiagnostics: modelErrorDiagnostics(error) } : {}),
             }
           : {}),
@@ -2797,6 +2818,17 @@ async function* promptWithRetry(
 function isRetryableModelError(error: unknown): boolean {
   if (!(error instanceof NexumModelError)) return false
   return RETRYABLE_MODEL_ERROR_CODES.has(error.code)
+}
+
+function isFirstTokenTimeout(error: unknown): error is NexumModelError {
+  return error instanceof NexumModelError && error.code === "timeout" && error.details.phase === "first-token"
+}
+
+function isEffectiveModelChunk(chunk: ModelChunk): boolean {
+  if (chunk.type === "reasoning" || chunk.type === "text") return Boolean(chunk.content || chunk.reasoningContent)
+  if (chunk.type === "tool-call") return Boolean(chunk.toolName || chunk.toolCalls?.length)
+  if (chunk.type === "question") return Boolean(chunk.questionID || chunk.questions?.length)
+  return false
 }
 
 /**

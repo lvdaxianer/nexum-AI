@@ -34,6 +34,18 @@ To run the Workbench on a different local API port, set
 NEXUM_TEST_API_PORT=4099 bun run dev
 ```
 
+If the model has not produced a reasoning, text, or tool-call increment within
+10 seconds, the Workbench aborts that model stream, compacts the context, and
+retries the current step once. A reasoning increment counts as progress, so a
+model that is actively thinking is not interrupted by this watchdog. Override
+the threshold with `NEXUM_TEST_FIRST_TOKEN_TIMEOUT_MS`:
+
+```bash
+NEXUM_TEST_FIRST_TOKEN_TIMEOUT_MS=15000 bun run dev
+```
+
+The second first-increment timeout fails the run instead of retrying forever.
+
 ## Related documentation
 
 - [Nexum documentation hub](../../docs/README.md)

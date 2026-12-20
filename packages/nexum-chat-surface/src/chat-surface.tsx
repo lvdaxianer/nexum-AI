@@ -295,6 +295,7 @@ export function resolveHistoryPageSize(value: number | undefined): number {
 
 export const CHAT_FILE_MAX_BYTES = ATTACHMENT_LIMITS.textBytes
 export const CHAT_TABLE_MAX_BYTES = ATTACHMENT_LIMITS.tableBytes
+const SESSION_STATE_RECONCILIATION_MS = 5_000
 
 type FrameCancellation = () => void
 type FrameScheduler = (callback: () => void) => FrameCancellation
@@ -870,6 +871,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   let surfaceRoot: HTMLElement | undefined
   let gapRecoveryAttempted = false
   let recoveryGeneration = 0
+  let stateReconciliationKey = ""
   const [followTail, setFollowTail] = createSignal(true)
   /** 内容变化（输入、发送清空、外部回填）后把输入框高度收敛到内容实际高度。 */
   createEffect(() => {
@@ -1062,6 +1064,18 @@ export function ChatSurface(props: ChatSurfaceProps) {
     void initialize(id, currentLifecycle)
   })
 
+  createEffect(() => {
+    const id = props.sessionID
+    const currentLifecycle = lifecycle
+    const active = ["running", "retrying", "awaiting permission", "awaiting question", "recovering"].includes(status())
+    if (!id || !active) return
+    const timer = globalThis.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+      void reconcileTerminalState(id, currentLifecycle)
+    }, SESSION_STATE_RECONCILIATION_MS)
+    onCleanup(() => globalThis.clearInterval(timer))
+  })
+
   onCleanup(() => {
     streamController?.abort()
     connectionCoordinator.finish()
@@ -1104,6 +1118,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setNotice(messageFrom(error, copy("historyLoadFailed")))
     } finally {
       if (isCurrent(id, currentLifecycle)) setHistoryLoading(false)
+    }
+  }
+
+  async function reconcileTerminalState(id: string, currentLifecycle: number) {
+    const key = `${id}:${currentLifecycle}`
+    if (stateReconciliationKey === key) return
+    stateReconciliationKey = key
+    try {
+      const state = await adapter.loadState(id)
+      if (!isCurrent(id, currentLifecycle) || !isTerminalSessionStatus(state.session.status)) return
+      await recoverSessionSnapshot(id, currentLifecycle, recoveryGeneration)
+    } catch {
+      // SSE 重连和下一次对账会继续恢复；对账失败不覆盖当前可见的运行状态。
+    } finally {
+      if (stateReconciliationKey === key) stateReconciliationKey = ""
     }
   }
 

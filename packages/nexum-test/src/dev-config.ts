@@ -1,4 +1,5 @@
 const DEFAULT_TEST_WORKBENCH_API_PORT = 4097
+const DEFAULT_TEST_FIRST_TOKEN_TIMEOUT_MS = 10_000
 const MAX_TCP_PORT = 65_535
 
 /**
@@ -14,6 +15,20 @@ export function resolveTestWorkbenchApiPort(value: string | undefined): number {
   // 合法端口直接复用；其他输入统一回退到 Workbench 默认端口。
   if (Number.isSafeInteger(port) && port > 0 && port <= MAX_TCP_PORT) return port
   return DEFAULT_TEST_WORKBENCH_API_PORT
+}
+
+/**
+ * 解析 Test Workbench 的首个有效模型增量超时。
+ *
+ * @param value - 环境变量中的毫秒值
+ * @returns 正整数超时毫秒数；输入无效时使用交互式默认值
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function resolveTestWorkbenchFirstTokenTimeout(value: string | undefined): number {
+  const timeout = Number(value)
+  if (Number.isSafeInteger(timeout) && timeout > 0) return timeout
+  return DEFAULT_TEST_FIRST_TOKEN_TIMEOUT_MS
 }
 
 /**
