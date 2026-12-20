@@ -22,7 +22,7 @@
 
 ## 6. Remote event + interaction protocol
 
-- [ ] 6.1 统一 Web、CLI、ACP 的 event cursor、Prompt/Goal/Permission/Question interaction request-reply、重连和幂等响应语义；覆盖 cursor recovery、pending interaction replay、重复 reply 和 transport failure 不改变 Session 终态的测试，公开 API 变更后从 `packages/client` 运行 `bun run generate`。
+- [x] 6.1 统一 Web、CLI、ACP 的 event cursor、Prompt/Goal/Permission/Question interaction request-reply、重连和幂等响应语义；覆盖 cursor recovery、pending interaction replay、重复 reply 和 transport failure 不改变 Session 终态的测试，公开 API 变更后从 `packages/client` 运行 `bun run generate`。
 
 ## 7. Integration verification
 
