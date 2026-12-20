@@ -1258,6 +1258,7 @@ async function handleRequest(
       eventHub,
       traceId,
       interactionStore,
+      goalStore,
     )
   }
 
@@ -4196,6 +4197,7 @@ async function getSessionState(
   eventHub: NexumEventHub,
   traceId: string,
   interactionStore: NexumInteractionStore | undefined,
+  goalStore: NexumGoalStore | undefined,
 ): Promise<Response> {
   const session = await sessionService.get(sessionID)
   if (!session) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
@@ -4224,6 +4226,7 @@ async function getSessionState(
         canCancel: canCancelSessionStatus(session.status),
         pendingPermissions,
         pendingQuestions,
+        goals: goalStore ? (await goalStore.list(sessionID)).map(toPublicGoal) : [],
         recoveryRequired,
         queuedPrompts: codingLoop?.listPrompts ? (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) : [],
         ...(task ? { task } : {}),

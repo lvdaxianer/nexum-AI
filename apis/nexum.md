@@ -415,6 +415,34 @@ create, list, update, and state responses as well.
 | `405` | `NEXUM_METHOD_NOT_ALLOWED` | Use `PUT` to update Goal mode. |
 | `500` | `NEXUM_SESSION_GOAL_MODE_UPDATE_FAILED` | Server-side update failure; retain the current UI value and report the `traceId`. |
 
+### Goal objects
+
+`goalMode` is only a Session permission policy. A Goal object is a separate
+persisted long-running task with its own `goalID`, objective, success criteria,
+progress, execution identity, lifecycle, and verification evidence. Creating or
+changing a Goal never changes `goalMode`.
+
+The experimental endpoints are:
+
+| Method | Path | Meaning |
+| --- | --- | --- |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals` | List persisted Goals |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals` | Create one non-terminal Goal for the Session |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Read one Goal |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Update progress |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` | Pause an active/created/blocked Goal |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` | Resume and associate an execution identity |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` | Replace a non-active Goal objective and criteria |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` | Record `passed`, caller-safe `summary`, and optional `evidence` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` | Cancel a non-terminal Goal; repeated cancel is idempotent |
+
+Goal status is one of `created`, `active`, `paused`, `blocked`, `completed`,
+`failed`, or `cancelled`. Model text alone cannot complete a Goal: callers must
+submit verification, and a failed verification leaves the Goal `blocked` with a
+safe verification summary. Session state includes `data.goals` so ChatSurface
+can restore the same Goal identity, progress, start time, and execution linkage
+after reconnect or process recovery.
+
 ### List, switch, and restore
 
 Call `GET /api/nexum/session` for the sidebar. This list contains only

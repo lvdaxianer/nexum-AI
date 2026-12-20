@@ -1337,6 +1337,8 @@ export type NexumSessionState = {
   readonly pendingPermissions: readonly NexumPermission[]
   readonly pendingQuestions: readonly NexumQuestion[]
   readonly queuedPrompts?: readonly NexumPromptQueueItem[]
+  /** 当前 Session 的持久化 Goal；旧服务可省略该字段。 */
+  readonly goals?: readonly NexumGoal[]
   /** Older clients may omit this field; current Runtime always returns it. */
   readonly recoveryRequired?: readonly NexumInteractionRecovery[]
   readonly task?: NexumTaskTimingSummary

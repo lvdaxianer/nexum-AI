@@ -2992,6 +2992,66 @@
   font-size: 11px;
 }
 
+.nexum-chat-goal-panel {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+
+.nexum-chat-goal-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--nexum-chat-border);
+  border-radius: 10px;
+  background: var(--nexum-chat-panel);
+}
+
+.nexum-chat-goal-card-head,
+.nexum-chat-goal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nexum-chat-goal-card-head {
+  justify-content: space-between;
+}
+
+.nexum-chat-goal-status {
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.nexum-chat-goal-status.is-active {
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-goal-status.is-blocked,
+.nexum-chat-goal-status.is-failed {
+  color: var(--nexum-chat-danger);
+}
+
+.nexum-chat-goal-criteria {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+}
+
+.nexum-chat-goal-progress,
+.nexum-chat-goal-verification {
+  margin: 0;
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+}
+
+.nexum-chat-goal-verification[role="alert"] {
+  color: var(--nexum-chat-danger);
+}
+
 /* 组件内置的 Agent 模式开关（Plan/Build 分段胶囊），供未注入
    composerExtras 的轻量嵌入直接使用。 */
 .nexum-chat-mode-toggle {

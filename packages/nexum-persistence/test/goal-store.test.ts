@@ -28,3 +28,28 @@ test("restores Goals from the file store", async () => {
   const reopened = createFileGoalStore({ filePath })
   expect(await reopened.get(goal.goalID)).toMatchObject({ objective: "persist", status: "created" })
 })
+
+test("restores active Goal identity and progress for execution recovery", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-goal-recovery-"))
+  directories.push(directory)
+  const filePath = join(directory, "goals.json")
+  const first = createFileGoalStore({ filePath })
+  const goal = await first.create({ sessionID: "session-recovery", objective: "resume work", successCriteria: ["evidence exists"] })
+  const active = await first.update(goal.goalID, {
+    ...goal,
+    status: "active",
+    progress: "已完成第一阶段",
+    executionID: "execution-recovery-001",
+    startedAt: "2026-12-20T02:00:00.000Z",
+    updatedAt: "2026-12-20T02:30:00.000Z",
+  })
+  const reopened = createFileGoalStore({ filePath })
+  await expect(reopened.get(goal.goalID)).resolves.toMatchObject({
+    goalID: goal.goalID,
+    objective: "resume work",
+    status: "active",
+    progress: "已完成第一阶段",
+    executionID: "execution-recovery-001",
+    startedAt: active.startedAt,
+  })
+})

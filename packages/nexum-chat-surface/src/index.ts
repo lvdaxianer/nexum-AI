@@ -28,6 +28,7 @@ export type {
   NexumEvent,
   NexumModelCatalog,
   NexumImageAttachment,
+  NexumGoal,
   NexumPermission,
   NexumQuestion,
   NexumSession,

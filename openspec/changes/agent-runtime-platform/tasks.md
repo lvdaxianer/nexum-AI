@@ -14,7 +14,7 @@
 
 ## 4. Goal object 生命周期
 
-- [ ] 4.1 将 Goal object 与 `goalMode` 权限策略分离，增加持久化 lifecycle、pause/resume/replace/cancel、success criteria、验证证据和 recovery 关联；覆盖验证失败不完成、重启恢复和并发 Goal 防护测试，并更新 ChatSurface Goal 状态交互。
+- [x] 4.1 将 Goal object 与 `goalMode` 权限策略分离，增加持久化 lifecycle、pause/resume/replace/cancel、success criteria、验证证据和 recovery 关联；覆盖验证失败不完成、重启恢复和并发 Goal 防护测试，并更新 ChatSurface Goal 状态交互。
 
 ## 5. Skill / Plugin / MCP manifest + trust
 
