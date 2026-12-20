@@ -2210,6 +2210,7 @@ async function prepareCodingLoopInput(
   signal?: AbortSignal,
 ): Promise<NexumPreparedPrompt> {
   try {
+    ensureSupportedAttachmentMimes(input.attachments)
     // promptPreparer 负责完整输入时，Core 只信任它返回的规范化结构。
     if (options.promptPreparer) return await options.promptPreparer.prepare(input)
     const preparation = await resolveAttachmentPreparation(input, options)
@@ -2218,6 +2219,16 @@ async function prepareCodingLoopInput(
     if (error instanceof NexumAttachmentInterpretationError || error instanceof NexumModelResolutionError) throw error
     throw new NexumAttachmentInterpretationError("attachment_interpretation_failed", "附件解析失败")
   }
+}
+
+function ensureSupportedAttachmentMimes(attachments: readonly ModelImageAttachment[] | undefined): void {
+  if (attachments?.some((attachment) => !isSupportedImageMime(attachment.mime))) {
+    throw new NexumModelResolutionError("multimodal_unsupported", "当前模型不支持通用文件附件")
+  }
+}
+
+function isSupportedImageMime(mime: string): boolean {
+  return mime === "image/png" || mime === "image/jpeg" || mime === "image/gif" || mime === "image/webp"
 }
 
 async function resolveAttachmentPreparation(

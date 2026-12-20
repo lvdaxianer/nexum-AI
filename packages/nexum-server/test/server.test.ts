@@ -684,10 +684,8 @@ test("pages canonical session messages without exposing credential-shaped values
   const secondAttachmentResponse = await fetch(
     new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/1`, server.url),
   )
-  expect(secondAttachmentResponse.status).toBe(200)
-  expect(await secondAttachmentResponse.json()).toMatchObject({
-    data: { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" },
-  })
+  expect(secondAttachmentResponse.status).toBe(404)
+  expect(await secondAttachmentResponse.json()).toMatchObject({ errorCode: "NEXUM_ATTACHMENT_NOT_FOUND" })
   const missingAttachment = await fetch(
     new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/2`, server.url),
   )
@@ -2656,6 +2654,21 @@ test("rejects image admission when no configured multimodal model can interpret 
 
   expect(response.status).toBe(422)
   expect(await response.json()).toMatchObject({ errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED" })
+  expect((await runtime.sessionService.get(session.data.id))?.status).toBe("idle")
+
+  const genericFileResponse = await fetch(new URL(`/api/nexum/session/${session.data.id}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      text: "请处理文件",
+      attachments: [{ name: "archive.bin", mime: "application/octet-stream", base64: "AQIDBA==" }],
+    }),
+  })
+  expect(genericFileResponse.status).toBe(422)
+  expect(await genericFileResponse.json()).toMatchObject({
+    errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
+    message: "当前模型不支持通用文件附件",
+  })
   expect((await runtime.sessionService.get(session.data.id))?.status).toBe("idle")
 })
 

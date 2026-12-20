@@ -2659,7 +2659,7 @@ async function getSessionMessageAttachment(
   const message = (await messageStore.load(sessionID))[messageIndex]
   if (!message) return errorResponse(404, "NEXUM_MESSAGE_NOT_FOUND", "消息不存在", traceId)
   const attachment = message.role === "user" ? message.attachments?.[attachmentIndex] : undefined
-  if (!attachment || !("base64" in attachment)) {
+  if (!attachment || !("base64" in attachment) || !isSupportedImageMime(attachment.mime)) {
     return errorResponse(404, "NEXUM_ATTACHMENT_NOT_FOUND", "附件内容不存在", traceId)
   }
   const data: NexumAttachmentRead = { name: attachment.name, mime: attachment.mime, base64: attachment.base64 }
@@ -3169,6 +3169,10 @@ function isValidAttachment(value: unknown): value is NexumAttachment {
   return decodedBase64Bytes(value.base64) <= MAX_PROMPT_ATTACHMENT_BYTES
 }
 
+function isSupportedImageMime(mime: string): boolean {
+  return mime === "image/png" || mime === "image/jpeg" || mime === "image/gif" || mime === "image/webp"
+}
+
 function isBase64(value: string) {
   return value.length > 0 && value.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
 }
@@ -3255,7 +3259,7 @@ function parseSkillReference(text: string, value: unknown): NexumSkillReference 
  */
 function promptAdmissionError(error: unknown, traceId: string): Response {
   if (error instanceof NexumModelResolutionError && error.code === "multimodal_unsupported") {
-    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前未配置可用的多模态模型，无法解析图片附件", traceId)
+    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持通用文件附件", traceId)
   }
   if (error instanceof NexumModelResolutionError) {
     return errorResponse(503, "NEXUM_MODEL_UNAVAILABLE", "当前没有可用的模型", traceId)
