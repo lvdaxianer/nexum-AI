@@ -22,7 +22,7 @@ test("creates and reads a todo work item through the experimental lifecycle API"
     id: "workspace_lifecycle",
     version: "1",
     status: "enabled",
-    operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get", "workspace.integrate", "workspace.cleanup"],
+    operations: ["todo.create", "work_item.list", "work_item.get", "work_item.events", "workspace.get", "workspace.integrate", "workspace.cleanup"],
   })
 
   const created = await fetch(new URL("/api/experimental/nexum/work-items/todo", server.url), {
@@ -74,6 +74,23 @@ test("creates and reads a todo work item through the experimental lifecycle API"
     missionID: createdBody.data.mission.missionID,
     attempts: [{ attemptID: createdBody.data.attempt.attemptID, workspaces: [] }],
   })
+
+  const eventsResponse = await fetch(new URL(`/api/experimental/nexum/work-items/${createdBody.data.workItem.workItemID}/events`, server.url), {
+    headers: { accept: "text/event-stream" },
+  })
+  expect(eventsResponse.status).toBe(200)
+  expect(eventsResponse.headers.get("content-type")).toContain("text/event-stream")
+  const reader = eventsResponse.body!.getReader()
+  const decoder = new TextDecoder()
+  let eventText = ""
+  while (!eventText.includes("mission.created")) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    eventText += decoder.decode(chunk.value, { stream: true })
+  }
+  await reader.cancel()
+  expect(eventText).toContain("work-item.created")
+  expect(eventText).toContain("mission.created")
 })
 
 test("returns workspace details and stable errors from the experimental lifecycle API", async () => {

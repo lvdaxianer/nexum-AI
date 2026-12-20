@@ -1191,6 +1191,7 @@ Mission、Attempt 和 Workspace 记录。使用前先通过 `GET /api/nexum/capa
 | `POST` | `/api/experimental/nexum/work-items/todo` | 创建幂等 Todo，并生成 Mission/Attempt |
 | `GET` | `/api/experimental/nexum/work-items` | 查询 WorkItem 列表 |
 | `GET` | `/api/experimental/nexum/work-items/{workItemID}` | 查询 WorkItem、Mission、Attempt 和 Workspace 详情 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | 通过 SSE 订阅可重放的 WorkItem 生命周期事件 |
 | `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | 查询 Workspace 及其关联记录 |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 集成已完成的子代理 Workspace |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 安全清理已完成的子代理 Workspace |
@@ -1199,6 +1200,10 @@ Todo 请求支持 `title`、可选 `description`、`sessionID` 和 provider-neut
 `providerRef`（`provider`、`externalID`，以及可选 `repository`、`url`）。使用
 `Idempotency-Key` 或 `requestID` 重试时会返回首次创建的记录。响应继续使用
 `{ data, meta }` envelope，并保留 `meta.traceId`。
+
+WorkItem 事件接口不要求 Session。它会先回放该 WorkItem 已持久化的
+`work-item.created`、`mission.created` 以及后续 Workspace 生命周期事件，
+然后保持 SSE 连接等待新事件。重连时使用 `Last-Event-ID` 或 `afterSequence`。
 
 集成和清理复用 Subagent Coordinator 的状态门禁；重复调用幂等。运行中的
 child、dirty/conflicted Workspace 或无法确认归属的资源会返回稳定错误，不会

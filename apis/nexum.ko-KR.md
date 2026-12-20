@@ -1322,6 +1322,7 @@ Mission, Attempt, Workspace 레코드를 제공합니다. 사용하기 전에
 | `POST` | `/api/experimental/nexum/work-items/todo` | 멱등 Todo와 Mission/Attempt 생성 |
 | `GET` | `/api/experimental/nexum/work-items` | WorkItem 목록 조회 |
 | `GET` | `/api/experimental/nexum/work-items/{workItemID}` | WorkItem과 연결된 lifecycle 조회 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | SSE로 재생 가능한 WorkItem lifecycle 이벤트 구독 |
 | `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Workspace와 연결 레코드 조회 |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 완료된 child Workspace 통합 |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 완료된 child Workspace 안전 정리 |
@@ -1329,6 +1330,11 @@ Mission, Attempt, Workspace 레코드를 제공합니다. 사용하기 전에
 Todo는 `title`, 선택적 `description`, `sessionID`, provider-neutral `providerRef`를
 받습니다. `Idempotency-Key` 또는 `requestID`로 재시도하면 최초 레코드를 반환합니다.
 응답은 `{ data, meta }` envelope와 `meta.traceId`를 유지합니다.
+
+WorkItem 이벤트 API에는 Session이 필요하지 않습니다. 해당 WorkItem에 저장된
+`work-item.created`, `mission.created` 및 이후 Workspace lifecycle 이벤트를 먼저 재생한
+뒤 새 이벤트를 기다리는 SSE 연결을 유지합니다. 재연결할 때는 `Last-Event-ID` 또는
+`afterSequence`를 사용합니다.
 
 통합과 정리는 Subagent Coordinator의 상태 게이트를 재사용하며 반복 호출은 멱등입니다.
 실행 중인 child, dirty/conflicted Workspace, 소유권을 확인할 수 없는 리소스는 안정적인

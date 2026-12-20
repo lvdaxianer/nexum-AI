@@ -1322,6 +1322,7 @@ al sistema de archivos: Todo, WorkItem, Mission, Attempt y Workspace. Consulta
 | `POST` | `/api/experimental/nexum/work-items/todo` | Crear un Todo idempotente y sus Mission/Attempt |
 | `GET` | `/api/experimental/nexum/work-items` | Listar WorkItems |
 | `GET` | `/api/experimental/nexum/work-items/{workItemID}` | Leer WorkItem y sus recursos relacionados |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | Suscribirse por SSE a eventos reproducibles del ciclo de vida del WorkItem |
 | `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Leer Workspace y sus recursos relacionados |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | Integrar el Workspace de un child terminado |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | Limpiar de forma segura un Workspace terminado |
@@ -1330,6 +1331,11 @@ Todo acepta `title`, `description` opcional, `sessionID` y un `providerRef` neut
 al proveedor. `Idempotency-Key` o `requestID` hacen que los reintentos devuelvan
 los registros originales. Las respuestas mantienen el envelope `{ data, meta }` y
 `meta.traceId`.
+
+El endpoint de eventos del WorkItem no requiere una Session. Reproduce primero los eventos
+persistidos `work-item.created`, `mission.created` y los eventos posteriores del ciclo de vida
+del Workspace, y mantiene la conexión SSE abierta para nuevos eventos. Al reconectar, usa
+`Last-Event-ID` o `afterSequence`.
 
 La integración y la limpieza reutilizan las puertas de estado del Subagent
 Coordinator y son idempotentes. Un child en ejecución, un Workspace dirty/conflicted

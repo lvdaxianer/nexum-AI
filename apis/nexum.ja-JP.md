@@ -1322,6 +1322,7 @@ Todo、WorkItem、Mission、Attempt、Workspace の記録を提供します。�
 | `POST` | `/api/experimental/nexum/work-items/todo` | 冪等な Todo と Mission/Attempt を作成 |
 | `GET` | `/api/experimental/nexum/work-items` | WorkItem の一覧を取得 |
 | `GET` | `/api/experimental/nexum/work-items/{workItemID}` | WorkItem と関連するライフサイクルを取得 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | SSE で再生可能な WorkItem ライフサイクルイベントを購読 |
 | `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Workspace と関連レコードを取得 |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 完了した child Workspace を統合 |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 完了した child Workspace を安全に清掃 |
@@ -1330,6 +1331,11 @@ Todo は `title`、任意の `description`、`sessionID`、provider-neutral な
 `providerRef` を受け取ります。`Idempotency-Key` または `requestID` により再試行は
 最初のレコードを返します。レスポンスは通常の `{ data, meta }` envelope と
 `meta.traceId` を使用します。
+
+WorkItem イベント API に Session は必要ありません。対象 WorkItem の永続化済みの
+`work-item.created`、`mission.created` と後続の Workspace ライフサイクルイベントを
+再生した後、新しいイベントを待つ SSE 接続を維持します。再接続時は
+`Last-Event-ID` または `afterSequence` を使用します。
 
 統合と清掃は Subagent Coordinator の状態ゲートを再利用し、同じ操作を繰り返しても
 冪等です。実行中の child、dirty/conflicted Workspace、所有者を確認できないリソース
