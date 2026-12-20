@@ -1310,3 +1310,28 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## 실험적 Workspace 수명 주기
+
+`workspace_lifecycle` capability는 Git과 파일 시스템을 추상화한 Todo, WorkItem,
+Mission, Attempt, Workspace 레코드를 제공합니다. 사용하기 전에
+`GET /api/nexum/capabilities`에서 작업을 확인하세요.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | 멱등 Todo와 Mission/Attempt 생성 |
+| `GET` | `/api/experimental/nexum/work-items` | WorkItem 목록 조회 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | WorkItem과 연결된 lifecycle 조회 |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Workspace와 연결 레코드 조회 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 완료된 child Workspace 통합 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 완료된 child Workspace 안전 정리 |
+
+Todo는 `title`, 선택적 `description`, `sessionID`, provider-neutral `providerRef`를
+받습니다. `Idempotency-Key` 또는 `requestID`로 재시도하면 최초 레코드를 반환합니다.
+응답은 `{ data, meta }` envelope와 `meta.traceId`를 유지합니다.
+
+통합과 정리는 Subagent Coordinator의 상태 게이트를 재사용하며 반복 호출은 멱등입니다.
+실행 중인 child, dirty/conflicted Workspace, 소유권을 확인할 수 없는 리소스는 안정적인
+오류를 반환하고 Workspace를 보존합니다. 기존
+`GET /api/nexum/session/{sessionID}/events` SSE에는 통합/충돌/정리 lifecycle 이벤트와
+request/trace 상관관계가 전달됩니다.

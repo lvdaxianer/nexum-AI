@@ -1310,3 +1310,28 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## 實驗性 Workspace 生命週期
+
+`workspace_lifecycle` capability 提供與 Git 或檔案系統無關的 Todo、WorkItem、
+Mission、Attempt 與 Workspace 記錄。使用前先透過 `GET /api/nexum/capabilities`
+探索能力與操作。
+
+| 方法 | 路徑 | 用途 |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | 建立具冪等性的 Todo 及其 Mission/Attempt |
+| `GET` | `/api/experimental/nexum/work-items` | 查詢 WorkItem 列表 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | 讀取 WorkItem 與關聯的 Mission、Attempt、Workspace |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | 讀取 Workspace 與關聯記錄 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 整合已完成的子代理 Workspace |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 安全清理已完成的子代理 Workspace |
+
+Todo 請求支援 `title`、可選的 `description`、`sessionID` 與 provider-neutral 的
+`providerRef`。使用 `Idempotency-Key` 或 `requestID` 重試會返回第一次建立的記錄。
+回應仍使用 `{ data, meta }` envelope，並保留 `meta.traceId`。
+
+整合與清理共用 Subagent Coordinator 的狀態門禁；重複呼叫具冪等性。執行中的
+child、dirty/conflicted Workspace 或無法確認歸屬的資源會返回穩定錯誤，不會靜默
+刪除現場。既有 `GET /api/nexum/session/{sessionID}/events` SSE 會傳送
+`subagent.workspace.integration.completed`、`subagent.workspace.integration.conflicted`、
+`subagent.workspace.cleanup.completed` 與 `subagent.workspace.cleanup.failed` 事件。

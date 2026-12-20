@@ -1310,3 +1310,29 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## 実験的 Workspace ライフサイクル
+
+`workspace_lifecycle` capability は、Git とファイルシステムの違いを隠した
+Todo、WorkItem、Mission、Attempt、Workspace の記録を提供します。利用前に
+`GET /api/nexum/capabilities` で操作を確認してください。
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | 冪等な Todo と Mission/Attempt を作成 |
+| `GET` | `/api/experimental/nexum/work-items` | WorkItem の一覧を取得 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | WorkItem と関連するライフサイクルを取得 |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Workspace と関連レコードを取得 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 完了した child Workspace を統合 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 完了した child Workspace を安全に清掃 |
+
+Todo は `title`、任意の `description`、`sessionID`、provider-neutral な
+`providerRef` を受け取ります。`Idempotency-Key` または `requestID` により再試行は
+最初のレコードを返します。レスポンスは通常の `{ data, meta }` envelope と
+`meta.traceId` を使用します。
+
+統合と清掃は Subagent Coordinator の状態ゲートを再利用し、同じ操作を繰り返しても
+冪等です。実行中の child、dirty/conflicted Workspace、所有者を確認できないリソース
+は安定したエラーとなり、Workspace は保持されます。既存の
+`GET /api/nexum/session/{sessionID}/events` SSE には、統合・競合・清掃の lifecycle
+イベントと request/trace の相関情報が流れます。
