@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createEmbeddedRuntime } from "@nexum/application"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
+import { createInMemoryGoalStore } from "../../nexum-persistence/src/goal-store.ts"
 import { startNexumServer, type NexumServer } from "../src/index.ts"
 
 const servers: NexumServer[] = []
@@ -19,7 +20,7 @@ test("manages Goal lifecycle independently from goalMode", async () => {
   directories.push(directory)
   const runtime = createEmbeddedRuntime({ persistence: createMemoryPersistence() })
   const session = await runtime.sessionService.create({ directory, goalMode: false })
-  const server = await startNexumServer({ port: 0, runtime })
+  const server = await startNexumServer({ port: 0, runtime, goalStore: runtime.goalStore ?? createInMemoryGoalStore() })
   servers.push(server)
   const base = `/api/experimental/nexum/session/${session.sessionID}/goals`
 
@@ -61,7 +62,7 @@ test("supports safe Goal pause, resume, replace, and idempotent cancel", async (
   directories.push(directory)
   const runtime = createEmbeddedRuntime({ persistence: createMemoryPersistence() })
   const session = await runtime.sessionService.create({ directory, goalMode: true })
-  const server = await startNexumServer({ port: 0, runtime })
+  const server = await startNexumServer({ port: 0, runtime, goalStore: runtime.goalStore ?? createInMemoryGoalStore() })
   servers.push(server)
   const base = `/api/experimental/nexum/session/${session.sessionID}/goals`
   const createdResponse = await fetch(new URL(base, server.url), {
@@ -90,5 +91,31 @@ test("supports safe Goal pause, resume, replace, and idempotent cancel", async (
   expect((await cancelled.json()) as { data: { status: string } }).toMatchObject({ data: { status: "cancelled" } })
   const cancelledAgain = await fetch(new URL(`${base}/${created.data.goalID}/cancel`, server.url), { method: "POST" })
   expect((await cancelledAgain.json()) as { data: { status: string } }).toMatchObject({ data: { status: "cancelled" } })
+  await runtime.close()
+})
+
+test("replays duplicate Goal control requests without applying the transition twice", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-goal-idempotency-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({ persistence: createMemoryPersistence() })
+  const session = await runtime.sessionService.create({ directory, goalMode: true })
+  const server = await startNexumServer({ port: 0, runtime, goalStore: runtime.goalStore ?? createInMemoryGoalStore() })
+  servers.push(server)
+  const base = `/api/experimental/nexum/session/${session.sessionID}/goals`
+  const created = (await (await fetch(new URL(base, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ objective: "idempotent", successCriteria: ["same result"] }),
+  })).json()) as { data: { goalID: string } }
+  const input = { method: "POST", headers: { "content-type": "application/json", "Idempotency-Key": "goal-resume-001" }, body: "{}" }
+  const first = await fetch(new URL(`${base}/${created.data.goalID}/resume`, server.url), input)
+  const firstBody = (await first.json()) as { data: { executionID: string; status: string } }
+  const replay = await fetch(new URL(`${base}/${created.data.goalID}/resume`, server.url), { ...input, body: "{}" })
+  const replayBody = (await replay.json()) as { data: { executionID: string; status: string; idempotent?: boolean } }
+
+  expect(first.status).toBe(200)
+  expect(replay.status).toBe(200)
+  expect(replayBody.data).toMatchObject({ executionID: firstBody.data.executionID, status: "active", idempotent: true })
+
   await runtime.close()
 })

@@ -1,6 +1,6 @@
 /** Nexum Chat Runtime 幂等请求的领域端口。 */
 
-export type NexumIdempotencyOperation = "prompt" | "continue" | "fork"
+export type NexumIdempotencyOperation = "prompt" | "continue" | "fork" | "prompt_queue" | "goal" | "interaction"
 
 export type NexumIdempotencyStatus = "pending" | "accepted" | "completed" | "failed" | "cancelled" | "expired"
 

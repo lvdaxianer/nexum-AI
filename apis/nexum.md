@@ -430,11 +430,11 @@ The experimental endpoints are:
 | `POST` | `/api/experimental/nexum/session/{sessionID}/goals` | Create one non-terminal Goal for the Session |
 | `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Read one Goal |
 | `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Update progress |
-| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` | Pause an active/created/blocked Goal |
-| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` | Resume and associate an execution identity |
-| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` | Replace a non-active Goal objective and criteria |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` | Pause an active/created/blocked Goal; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` | Resume and associate an execution identity; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` | Replace a non-active Goal objective and criteria; accepts `Idempotency-Key` |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` | Record `passed`, caller-safe `summary`, and optional `evidence` |
-| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` | Cancel a non-terminal Goal; repeated cancel is idempotent |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` | Cancel a non-terminal Goal; accepts `Idempotency-Key` and repeated cancel is idempotent |
 
 Goal status is one of `created`, `active`, `paused`, `blocked`, `completed`,
 `failed`, or `cancelled`. Model text alone cannot complete a Goal: callers must
@@ -478,8 +478,8 @@ action and refresh the Session list after success.
 | --- | --- | --- | --- |
 | `POST` | `/api/nexum/session/{sessionID}/prompt` | `{ "text": "...", "skills": [...], "attachments": [...] }` | Admit and run user input with Skills and ordered mixed attachments |
 | `GET` | `/api/nexum/session/{sessionID}/prompts` | — | List queued and completed Prompt lifecycle records |
-| `POST` | `/api/nexum/session/{sessionID}/steer` | `{ "text": "...", "promptID": "..." }` | Enqueue or safely steer a Prompt at a delivery boundary |
-| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` | — | Cancel a queued Prompt before delivery |
+| `POST` | `/api/nexum/session/{sessionID}/steer` | `{ "text": "...", "promptID": "...", "idempotencyKey": "..." }` | Enqueue or safely steer a Prompt at a delivery boundary; duplicate keys replay the original record |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` | `Idempotency-Key` or `{ "idempotencyKey": "..." }` | Cancel a queued Prompt before delivery; duplicate keys replay the original record |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` | empty | Cancel the active run |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/continue` | `{}` | Continue from a recoverable User/Tool boundary |
 | `GET` | `/api/nexum/session/{sessionID}/events` | `afterSequence` query | Subscribe to SSE |
@@ -487,6 +487,22 @@ action and refresh the Session list after success.
 `prompt` returns an accepted result before the run finishes. Use SSE and a
 terminal event to determine completion; do not treat the HTTP response as the
 final answer.
+
+## Interaction replies and transport recovery
+
+`GET /api/experimental/nexum/session/{sessionID}/interactions` returns pending
+or recovery-required Permission/Question requests with stable `requestID`
+values. Reply with `POST /api/nexum/session/{sessionID}/permission/{requestID}/reply`
+or `POST /api/nexum/session/{sessionID}/question/{requestID}/reply`. Both reply
+routes accept an optional `Idempotency-Key` header or `idempotencyKey` JSON
+field; repeating the same reply replays the original result, while changing the
+reply for the same key returns `NEXUM_IDEMPOTENCY_CONFLICT`.
+
+`GET /api/experimental/nexum/session/{sessionID}/events` supports bounded
+replay with `afterSequence` and `limit`. A `410 NEXUM_EVENT_CURSOR_EXPIRED`
+response includes `data.cursor` and authoritative `data.snapshot.state` and
+`data.snapshot.messages` links. Rebuild state from those links and reconnect
+with the returned cursor; do not resubmit the Prompt or mark the Session failed.
 
 ## Experimental subagents
 

@@ -357,6 +357,21 @@ test("reconnects an SSE stream from the last event cursor", async () => {
   expect(new URL(requests[1]!.url).searchParams.get("afterSequence")).toBe("1")
 })
 
+test("starts an SSE stream from the caller-provided event ID cursor", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      requests.push(new Request(typeof input === "string" ? input : input.toString(), init))
+      return new Response("data: " + JSON.stringify({ eventID: "event_2", runID: "run_001", type: "session.completed", sessionID: "session_001", sequence: 2 }) + "\n\n", { headers: { "content-type": "text/event-stream" } })
+    },
+  })
+
+  for await (const _event of client.experimental.nexum.session.events({ sessionID: "session_001" }, { afterEventID: "event_1" })) {}
+
+  expect(requests[0]?.headers.get("last-event-id")).toBe("event_1")
+})
+
 test("does not duplicate a completed Tool after SSE reconnect", async () => {
   let calls = 0
   const event = (sequence: number, type: string) => `id: event_${sequence}\ndata: ${JSON.stringify({ eventID: `event_${sequence}`, runID: "run_001", type, sessionID: "session_001", sequence, occurredAt: "2026-12-01T00:00:00.000Z" })}\n\n`

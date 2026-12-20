@@ -90,6 +90,8 @@ data: {"eventID":"event-id","runID":"run-id","type":"assistant.text","sessionID"
 
 同时提供 event ID 和 sequence 时，Server 使用二者中更靠后的游标，避免重连时重复回放。历史窗口默认保留每个 Session 最近 `256` 条事件；游标早于窗口时返回 `410 NEXUM_EVENT_CURSOR_EXPIRED`，客户端应通过 state/history 重建后再订阅。
 
+Client 首次连接也可以使用 `afterEventID`，它会发送为 `Last-Event-ID`，Server 只回放该事件之后的事实。`transport.connected`、heartbeat 和 `transport.disconnected` 属于传输控制帧，不是业务事实，sequence 为 `0`，客户端不得用它推进业务游标或触发 gap 恢复。
+
 ## 4. 回放、持久化与淘汰
 
 Event Hub 默认只保存在进程内；配置 `filePath` 后按 JSON 文件持久化，并使用临时文件加 rename 写入。每个 Session 最多保留最近 `256` 条事件；最旧事件淘汰后，过早的 event ID 可能无法命中，只能退化为 sequence 过滤。

@@ -160,6 +160,7 @@ const NEXUM_FEATURES = [
   "prompt",
   "prompt_queue",
   "prompt_idempotency",
+  "control_idempotency",
   "permission",
   "permission_policy",
   "question",
@@ -179,7 +180,7 @@ const NEXUM_FEATURES = [
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
   { id: "tool", version: "1", status: "enabled", operations: ["execute"] },
-  { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
+  { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict", "prompt_queue.replay", "goal.replay", "interaction.replay"] },
   { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
   { id: "execution_journal", version: "1", status: "enabled", operations: ["replay"] },
   { id: "transport_recovery", version: "1", status: "enabled", operations: ["event.replay", "cursor.recover", "interaction.list"] },
@@ -286,6 +287,7 @@ async function steerPrompt(
   sessionService: NexumSessionService,
   codingLoop: NexumCodingLoop | undefined,
   eventHub: NexumEventHub,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
   requestId?: string,
 ): Promise<Response> {
@@ -303,6 +305,19 @@ async function steerPrompt(
   if (toolCatalog instanceof Response) return toolCatalog
   const promptID = payload.promptID === undefined ? undefined : parseCorrelationValue(payload.promptID)
   if (payload.promptID !== undefined && !promptID) return errorResponse(400, "NEXUM_INVALID_REQUEST", "promptID 无效", traceId)
+  const idempotencyKey = parseIdempotencyKey(request, payload, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = idempotencyKey
+    ? await claimControlIdempotency({
+        idempotencyStore,
+        operation: "prompt_queue",
+        scope: `session:${sessionID}`,
+        key: idempotencyKey,
+        requestHash: requestHash({ operation: "steer", sessionID, promptID: promptID ?? null, text: payload.text, skills, attachments, workflowId: payload.workflowId ?? null, toolCatalog }),
+      }, traceId)
+    : undefined
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
   try {
     const item = await codingLoop.steer({
       ...(promptID ? { promptID } : {}),
@@ -317,29 +332,54 @@ async function steerPrompt(
       ...(toolCatalog ? { toolCatalog: { ...toolCatalog, traceId } } : {}),
     })
     await publishPromptQueueEvent(eventHub, item, "prompt.steered", traceId, requestId)
-    return jsonResponse({ data: toPublicPromptQueueItem(item) }, traceId)
+    const response = toPublicPromptQueueItem(item)
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
   } catch (error) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PROMPT_QUEUE_FAILED")
     return promptQueueErrorResponse(error, traceId)
   }
 }
 
 async function cancelQueuedPrompt(
+  request: Request,
   sessionID: string,
   promptID: string,
   sessionService: NexumSessionService,
   codingLoop: NexumCodingLoop | undefined,
   eventHub: NexumEventHub,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
   requestId?: string,
 ): Promise<Response> {
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   if (!codingLoop?.cancelPrompt) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "Prompt queue 尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  const idempotencyKey = parseIdempotencyKey(request, isRecord(payload) ? payload : {}, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = idempotencyKey
+    ? await claimControlIdempotency({
+        idempotencyStore,
+        operation: "prompt_queue",
+        scope: `session:${sessionID}`,
+        key: idempotencyKey,
+        requestHash: requestHash({ operation: "cancel", sessionID, promptID }),
+      }, traceId)
+    : undefined
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
   try {
     const item = await codingLoop.cancelPrompt(promptID)
-    if (item.sessionID !== sessionID) return errorResponse(404, "NEXUM_PROMPT_NOT_FOUND", "Prompt 不存在", traceId)
+    if (item.sessionID !== sessionID) {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PROMPT_NOT_FOUND")
+      return errorResponse(404, "NEXUM_PROMPT_NOT_FOUND", "Prompt 不存在", traceId)
+    }
     await publishPromptQueueEvent(eventHub, item, "prompt.cancelled", traceId, requestId)
-    return jsonResponse({ data: toPublicPromptQueueItem(item) }, traceId)
+    const response = toPublicPromptQueueItem(item)
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
   } catch (error) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PROMPT_QUEUE_FAILED")
     return promptQueueErrorResponse(error, traceId)
   }
 }
@@ -429,6 +469,7 @@ export interface NexumServerOptions {
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
+  readonly goalStore?: NexumGoalStore
   readonly permissionBroker?: NexumPermissionBroker
   /**
    * 权限策略 Store；仅在未注入 `permissionBroker` 时生效。
@@ -521,6 +562,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.codingLoop ? { codingLoop: options.codingLoop } : {}),
       ...(options.subagentCoordinator ? { subagentCoordinator: options.subagentCoordinator } : {}),
       ...(options.sessionTitleGenerator ? { sessionTitleGenerator: options.sessionTitleGenerator } : {}),
+      ...(options.goalStore ? { goalStore: options.goalStore } : {}),
       ...(options.modelTimeoutMs !== undefined ? { modelTimeoutMs: options.modelTimeoutMs } : {}),
       ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
       ...(options.toolResultTokenBudget !== undefined ? { toolResultTokenBudget: options.toolResultTokenBudget } : {}),
@@ -544,6 +586,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const modelProbe = runtime.modelProbe
   const providerCatalog = runtime.providerCatalog
   const eventHub = runtime.eventHub
+  const goalStore = options.goalStore ?? runtime.goalStore
   const permissionBroker = runtime.permissionBroker
   const questionPort = runtime.questionPort
   const skillRegistry = runtime.skillRegistry
@@ -597,7 +640,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   sessionTitleGenerator,
                   runtime.executionStore,
                   runtime.executionJournal,
-                  runtime.goalStore,
+                  goalStore,
                   runtime.capabilityManifestStore,
                   runtime.persistence.idempotencyStore,
                   runtime.modelSnapshotPort,
@@ -987,6 +1030,7 @@ async function handleRequest(
       goalMatch[3],
       sessionService,
       goalStore,
+      idempotencyStore,
       traceId,
     )
   }
@@ -1226,18 +1270,20 @@ async function handleRequest(
   const steerMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/steer$/)
   if (steerMatch) {
     if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
-    return steerPrompt(request, decodeURIComponent(steerMatch[1]!), sessionService, codingLoop, eventHub, traceId, requestId)
+    return steerPrompt(request, decodeURIComponent(steerMatch[1]!), sessionService, codingLoop, eventHub, idempotencyStore, traceId, requestId)
   }
 
   const promptCancelMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompt\/([^/]+)\/cancel$/)
   if (promptCancelMatch) {
     if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     return cancelQueuedPrompt(
+      request,
       decodeURIComponent(promptCancelMatch[1]!),
       decodeURIComponent(promptCancelMatch[2]!),
       sessionService,
       codingLoop,
       eventHub,
+      idempotencyStore,
       traceId,
       requestId,
     )
@@ -1327,6 +1373,7 @@ async function handleRequest(
       sessionService,
       permissionBroker,
       interactionStore,
+      idempotencyStore,
       traceId,
     )
   }
@@ -1351,6 +1398,7 @@ async function handleRequest(
       sessionService,
       questionPort,
       interactionStore,
+      idempotencyStore,
       traceId,
     )
   }
@@ -3328,6 +3376,102 @@ function replayPromptIdempotency(record: NexumIdempotencyRecord, traceId: string
   return jsonResponse({ data: { ...(record.response ?? { status: "accepted", executionID: record.executionID }), idempotent: true } }, traceId)
 }
 
+type ControlIdempotency = {
+  readonly idempotencyStore: NexumIdempotencyStore
+  readonly operation: "prompt_queue" | "goal" | "interaction"
+  readonly scope: string
+  readonly key: string
+  readonly requestHash: string
+}
+
+async function claimInteractionReplyIdempotency(
+  input: {
+    readonly idempotencyStore: NexumIdempotencyStore | undefined
+    readonly sessionID: string
+    readonly requestID: string
+    readonly key: string
+    readonly requestHash: string
+  },
+  traceId: string,
+): Promise<ControlIdempotency | { readonly replayed: true; readonly record: NexumIdempotencyRecord } | Response | undefined> {
+  if (!input.idempotencyStore && input.key !== input.requestID) {
+    return errorResponse(503, "NEXUM_IDEMPOTENCY_NOT_CONFIGURED", "交互回复幂等能力尚未配置", traceId)
+  }
+  if (!input.idempotencyStore) return undefined
+  return claimControlIdempotency({
+    idempotencyStore: input.idempotencyStore,
+    operation: "interaction",
+    scope: `session:${input.sessionID}:interaction:${input.requestID}`,
+    key: input.key,
+    requestHash: input.requestHash,
+  }, traceId)
+}
+
+/**
+ * 原子领取一个 Prompt/Goal 控制幂等键。
+ *
+ * @param input - 控制操作的作用域、请求指纹和持久化 Store
+ * @param traceId - 当前请求链路标识
+ * @returns 新建的控制记录、可直接回放的旧记录或稳定错误响应
+ * @author lvdaxianer@yeah.net
+ */
+async function claimControlIdempotency(
+  input: Omit<ControlIdempotency, "idempotencyStore"> & { readonly idempotencyStore: NexumIdempotencyStore | undefined },
+  traceId: string,
+): Promise<ControlIdempotency | { readonly replayed: true; readonly record: NexumIdempotencyRecord } | Response | undefined> {
+  if (!input.idempotencyStore) return errorResponse(503, "NEXUM_IDEMPOTENCY_NOT_CONFIGURED", "控制操作幂等能力尚未配置", traceId)
+  const claim = await input.idempotencyStore.claim({
+    operation: input.operation,
+    scope: input.scope,
+    key: input.key,
+    requestHash: input.requestHash,
+  })
+  if ("conflict" in claim && claim.conflict) return errorResponse(409, "NEXUM_IDEMPOTENCY_CONFLICT", "幂等键已被不同控制操作使用", traceId)
+  if (!claim.created) return { replayed: true, record: claim.record }
+  return { idempotencyStore: input.idempotencyStore, operation: input.operation, scope: input.scope, key: input.key, requestHash: input.requestHash }
+}
+
+/**
+ * 持久化控制操作的最终结果；Store 故障不覆盖本次已经完成的控制操作。
+ *
+ * @param input - 已领取的幂等控制记录
+ * @param status - 控制操作结果
+ * @param response - 可安全回放的响应数据
+ * @param errorCode - 失败时的稳定错误码
+ * @returns 持久化完成的 Promise
+ * @author lvdaxianer@yeah.net
+ */
+async function settleControlIdempotency(
+  input: ControlIdempotency,
+  status: "completed" | "failed",
+  response?: Record<string, unknown>,
+  errorCode?: string,
+): Promise<void> {
+  await input.idempotencyStore.settle({
+    operation: input.operation,
+    scope: input.scope,
+    key: input.key,
+    requestHash: input.requestHash,
+    status,
+    ...(response ? { response } : {}),
+    ...(errorCode ? { errorCode } : {}),
+  }).catch(() => undefined)
+}
+
+/**
+ * 将已完成或失败的控制请求转换为稳定的重试响应。
+ *
+ * @param record - Store 中保存的幂等记录
+ * @param traceId - 当前请求链路标识
+ * @returns 原始结果、失败结果或处理中响应
+ * @author lvdaxianer@yeah.net
+ */
+function replayControlIdempotency(record: NexumIdempotencyRecord, traceId: string): Response {
+  if (record.status === "failed") return errorResponse(409, record.errorCode ?? "NEXUM_CONTROL_OPERATION_FAILED", "控制操作失败", traceId)
+  if (record.response) return jsonResponse({ data: { ...record.response, idempotent: true } }, traceId)
+  return errorResponse(409, "NEXUM_IDEMPOTENCY_IN_PROGRESS", "控制操作正在处理中，请稍后重试", traceId)
+}
+
 function promptErrorCode(error: unknown): string {
   if (error instanceof NexumRunError) {
     if (error.code === "timeout") return "NEXUM_RUN_TIMEOUT"
@@ -4282,6 +4426,7 @@ async function handleGoalRequest(
   operation: string | undefined,
   sessionService: NexumSessionService,
   goalStore: NexumGoalStore | undefined,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
 ): Promise<Response> {
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
@@ -4311,21 +4456,44 @@ async function handleGoalRequest(
   }
   if (request.method !== "POST" || !operation) return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Goal 操作方法不匹配", traceId)
   const payload = await readJsonRequest(request)
+  const control = operation === "pause" || operation === "resume" || operation === "replace" || operation === "cancel"
+  const idempotencyKey = control ? parseIdempotencyKey(request, isRecord(payload) ? payload : {}, traceId) : undefined
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = idempotencyKey
+    ? await claimControlIdempotency({
+        idempotencyStore,
+        operation: "goal",
+        scope: `session:${sessionID}:goal:${goalID}`,
+        key: idempotencyKey,
+        requestHash: requestHash({ operation, sessionID, goalID, payload: isRecord(payload) ? Object.fromEntries(Object.entries(payload).filter(([key]) => key !== "idempotencyKey")) : {} }),
+      }, traceId)
+    : undefined
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  const reject = async (status: number, code: string, message: string): Promise<Response> => {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, code)
+    return errorResponse(status, code, message, traceId)
+  }
+  const respond = async (goal: NexumGoal): Promise<Response> => {
+    const response = toPublicGoal(goal)
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
+  }
   const now = new Date().toISOString()
   if (operation === "pause") {
-    if (current.status !== "active" && current.status !== "created" && current.status !== "blocked") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能暂停", traceId)
-    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: "paused", updatedAt: now })) }, traceId)
+    if (current.status !== "active" && current.status !== "created" && current.status !== "blocked") return reject(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能暂停")
+    return respond(await goalStore.update(goalID, { ...current, status: "paused", updatedAt: now }))
   }
   if (operation === "resume") {
-    if (current.status === "active") return jsonResponse({ data: toPublicGoal(current) }, traceId)
-    if (current.status !== "paused" && current.status !== "created" && current.status !== "blocked") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能恢复", traceId)
+    if (current.status === "active") return respond(current)
+    if (current.status !== "paused" && current.status !== "created" && current.status !== "blocked") return reject(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能恢复")
     const executionID = isRecord(payload) && typeof payload.executionID === "string" ? payload.executionID : randomUUID()
-    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: "active", executionID, startedAt: current.startedAt ?? now, updatedAt: now })) }, traceId)
+    return respond(await goalStore.update(goalID, { ...current, status: "active", executionID, startedAt: current.startedAt ?? now, updatedAt: now }))
   }
   if (operation === "replace") {
-    if (current.status === "active") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Active Goal 不能直接替换", traceId)
-    if (!isRecord(payload) || typeof payload.objective !== "string" || !Array.isArray(payload.successCriteria) || payload.successCriteria.some((item) => typeof item !== "string")) return errorResponse(400, "NEXUM_INVALID_REQUEST", "objective 和 successCriteria 必须有效", traceId)
-    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, objective: payload.objective.trim(), successCriteria: payload.successCriteria.map((item) => item.trim()).filter(Boolean), status: "created", progress: undefined, executionID: undefined, verification: undefined, failureCode: undefined, completedAt: undefined, updatedAt: now })) }, traceId)
+    if (current.status === "active") return reject(409, "NEXUM_GOAL_INVALID_TRANSITION", "Active Goal 不能直接替换")
+    if (!isRecord(payload) || typeof payload.objective !== "string" || !Array.isArray(payload.successCriteria) || payload.successCriteria.some((item) => typeof item !== "string")) return reject(400, "NEXUM_INVALID_REQUEST", "objective 和 successCriteria 必须有效")
+    return respond(await goalStore.update(goalID, { ...current, objective: payload.objective.trim(), successCriteria: payload.successCriteria.map((item) => item.trim()).filter(Boolean), status: "created", progress: undefined, executionID: undefined, verification: undefined, failureCode: undefined, completedAt: undefined, updatedAt: now }))
   }
   if (operation === "verify") {
     if (!isRecord(payload) || typeof payload.passed !== "boolean" || typeof payload.summary !== "string") return errorResponse(400, "NEXUM_INVALID_REQUEST", "passed 和 summary 必须有效", traceId)
@@ -4334,8 +4502,8 @@ async function handleGoalRequest(
     return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: payload.passed ? "completed" : "blocked", ...(payload.passed ? { completedAt: now } : {}), verification, updatedAt: now })) }, traceId)
   }
   if (operation === "cancel") {
-    if (["completed", "failed", "cancelled"].includes(current.status)) return jsonResponse({ data: toPublicGoal(current) }, traceId)
-    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: "cancelled", completedAt: now, updatedAt: now })) }, traceId)
+    if (["completed", "failed", "cancelled"].includes(current.status)) return respond(current)
+    return respond(await goalStore.update(goalID, { ...current, status: "cancelled", completedAt: now, updatedAt: now }))
   }
   return errorResponse(404, "NEXUM_GOAL_OPERATION_NOT_FOUND", "Goal 操作不存在", traceId)
 }
@@ -4516,6 +4684,7 @@ async function replyPermission(
   sessionService: NexumSessionService,
   permissionBroker: NexumPermissionBroker | undefined,
   interactionStore: NexumInteractionStore | undefined,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
 ): Promise<Response> {
   if (!permissionBroker) {
@@ -4524,11 +4693,25 @@ async function replyPermission(
   if (!(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
-  if (recovery) return recovery
   const payload = await readJsonRequest(request)
   if (!isRecord(payload) || typeof payload.decision !== "string") {
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "decision 必须是有效的权限决策", traceId)
+  }
+  const idempotencyKey = parseIdempotencyKey(request, payload, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = await claimInteractionReplyIdempotency({
+    idempotencyStore,
+    sessionID,
+    requestID,
+    key: idempotencyKey ?? requestID,
+    requestHash: requestHash({ kind: "permission", sessionID, requestID, decision: payload.decision }),
+  }, traceId)
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
+  if (recovery) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_INTERACTION_RECOVERY_REQUIRED")
+    return recovery
   }
 
   try {
@@ -4537,17 +4720,23 @@ async function replyPermission(
       requestID,
       decision: payload.decision as "allow_once" | "allow_always" | "deny",
     })
-    return jsonResponse({ data: { status: decision === "deny" ? "denied" : "approved" } }, traceId)
+    const response = { status: decision === "deny" ? "denied" as const : "approved" as const }
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
   } catch (error) {
     if (error instanceof NexumPermissionError && error.code === "not_found") {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PERMISSION_NOT_FOUND")
       return errorResponse(404, "NEXUM_PERMISSION_NOT_FOUND", "权限请求不存在", traceId)
     }
     if (error instanceof NexumPermissionError && error.code === "session_mismatch") {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PERMISSION_SESSION_MISMATCH")
       return errorResponse(409, "NEXUM_PERMISSION_SESSION_MISMATCH", "权限请求不属于当前 Session", traceId)
     }
     if (error instanceof NexumPermissionError && error.code === "invalid_decision") {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_INVALID_REQUEST")
       return errorResponse(400, "NEXUM_INVALID_REQUEST", "无效的权限决策", traceId)
     }
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PERMISSION_REPLY_FAILED")
     return errorResponse(500, "NEXUM_PERMISSION_REPLY_FAILED", "权限审批失败", traceId)
   }
 }
@@ -4784,6 +4973,7 @@ async function replyQuestion(
   sessionService: NexumSessionService,
   questionPort: NexumQuestionPort | undefined,
   interactionStore: NexumInteractionStore | undefined,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
 ): Promise<Response> {
   if (!questionPort) {
@@ -4792,8 +4982,6 @@ async function replyQuestion(
   if (!(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
-  if (recovery) return recovery
   const payload = await readJsonRequest(request)
   if (
     !isRecord(payload) ||
@@ -4802,12 +4990,43 @@ async function replyQuestion(
   ) {
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "answers 必须是二维字符串数组", traceId)
   }
+  const idempotencyKey = parseIdempotencyKey(request, payload, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = await claimInteractionReplyIdempotency({
+    idempotencyStore,
+    sessionID,
+    requestID,
+    key: idempotencyKey ?? requestID,
+    requestHash: requestHash({ kind: "question", sessionID, requestID, answers: payload.answers }),
+  }, traceId)
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
+  if (recovery) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_INTERACTION_RECOVERY_REQUIRED")
+    return recovery
+  }
 
   try {
     const result = await questionPort.reply(sessionID, requestID, payload.answers as string[][])
-    if (!result.ok) return errorResponse(409, "NEXUM_QUESTION_CANCELLED", result.output, traceId)
-    return jsonResponse({ data: { status: "answered" } }, traceId)
+    if (!result.ok) {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_QUESTION_CANCELLED")
+      return errorResponse(409, "NEXUM_QUESTION_CANCELLED", result.output, traceId)
+    }
+    const response = { status: "answered" as const }
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
   } catch (error) {
+    if (idempotency) {
+      const code = error instanceof NexumQuestionError && error.code === "not_found"
+        ? "NEXUM_QUESTION_NOT_FOUND"
+        : error instanceof NexumQuestionError && error.code === "session_mismatch"
+          ? "NEXUM_QUESTION_SESSION_MISMATCH"
+          : error instanceof NexumQuestionError && error.code === "invalid_answers"
+            ? "NEXUM_INVALID_REQUEST"
+            : "NEXUM_QUESTION_FAILED"
+      await settleControlIdempotency(idempotency, "failed", undefined, code)
+    }
     return questionErrorResponse(error, traceId)
   }
 }
