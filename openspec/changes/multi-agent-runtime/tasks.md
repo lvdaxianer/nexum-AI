@@ -8,7 +8,7 @@
 ## 2. Registry 与本地 fork 兼容
 
 - [x] 2.1 在 Core 增加 Agent Registry、显式 Adapter 解析和 Agent Descriptor 查询端口；验证未知 Adapter、协议不匹配和禁用 Adapter 的稳定错误测试通过。
-- [ ] 2.2 将现有 subAgent fork 包装为 `LocalForkAdapter`，保持父子 Session、权限、结果通知和并发语义；验证现有 subagent tests 与新增 LocalForkAdapter tests 通过。
+- [x] 2.2 将现有 subAgent fork 包装为 `LocalForkAdapter`，保持父子 Session、权限、结果通知和并发语义；验证现有 subagent tests 与新增 LocalForkAdapter tests 通过。
 - [ ] 2.3 将 Adapter/Registry 通过 Application/Server 组合层注入，不让 Core 导入具体供应商模块；验证 `bun typecheck` 在 `packages/nexum-core`、`packages/nexum-application` 和 `packages/nexum-server` 通过。
 
 ## 3. 统一事件与消息回传
