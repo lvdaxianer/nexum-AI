@@ -3258,6 +3258,30 @@ export type {
   NexumAgentEventBufferOptions,
 } from "./agent-event-buffer.js"
 export {
+  createNexumBrowserController,
+  NexumBrowserError,
+} from "./browser-controller.js"
+export type {
+  NexumBrowserBackend,
+  NexumBrowserCallerContext,
+  NexumBrowserController,
+  NexumBrowserControllerOptions,
+  NexumBrowserEventSink,
+  NexumBrowserPermissionPolicy,
+} from "./browser-controller.js"
+export { createNexumBrowserArtifactStore } from "./browser-artifact.js"
+export type {
+  NexumBrowserArtifactContent,
+  NexumBrowserArtifactInput,
+  NexumBrowserArtifactRecord,
+  NexumBrowserArtifactStore,
+  NexumBrowserArtifactStoreOptions,
+} from "./browser-artifact.js"
+export { createNexumBrowserPermissionPolicy } from "./browser-permission.js"
+export type { NexumBrowserNavigationAction, NexumBrowserPermissionOptions } from "./browser-permission.js"
+export { createNexumBrowserSessionState } from "./browser-session.js"
+export type { NexumBrowserSessionState } from "./browser-session.js"
+export {
   normalizeNexumHostResource,
   type HostPort,
   type HostReadInput,
