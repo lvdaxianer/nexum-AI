@@ -172,11 +172,27 @@ export interface NexumToolCatalog {
   readonly traceId?: string
 }
 
-/** 模型输入中的附件；由 Provider 适配器转换为目标协议。 */
-export interface ModelImageAttachment {
+/** 模型输入中的通用附件；由 Provider 适配器转换为目标协议。 */
+export interface ModelAttachment {
   readonly name: string
   readonly mime: string
   readonly base64: string
+}
+
+/** Provider 可直接 lowering 的图片附件；具体能力由 isModelImageAttachment 判断。 */
+export interface ModelImageAttachment extends ModelAttachment {}
+
+/** 需要 Provider 显式声明能力后才能消费的非图片附件。 */
+export type ModelFileAttachment = ModelAttachment & {
+  readonly kind?: "file"
+}
+
+/** 模型输入中的附件联合类型。 */
+export type ModelInputAttachment = ModelImageAttachment | ModelFileAttachment
+
+/** 判断附件是否属于当前内置图片 lowering 支持的类型。 */
+export function isModelImageAttachment(attachment: ModelAttachment): attachment is ModelImageAttachment {
+  return attachment.mime === "image/png" || attachment.mime === "image/jpeg" || attachment.mime === "image/gif" || attachment.mime === "image/webp"
 }
 
 /** 模型响应中的工具调用。 */
@@ -206,7 +222,7 @@ export type ModelMessage =
       /**
        * 兼容直接调用 ModelPort 的旧输入；Coding Loop 不会写入此字段。
        */
-      readonly attachments?: readonly ModelImageAttachment[]
+      readonly attachments?: readonly ModelInputAttachment[]
       readonly attachmentSummaries?: readonly NexumAttachmentSummary[]
     }
   | {
@@ -224,7 +240,7 @@ export interface ModelPrompt {
   readonly text: string
   /** 固定在 Session 上的模型配置身份；适配器不得静默切换到新默认模型。 */
   readonly modelSnapshot?: NexumModelSnapshot
-  readonly attachments?: readonly ModelImageAttachment[]
+  readonly attachments?: readonly ModelInputAttachment[]
   readonly toolResults?: readonly ToolResult[]
   readonly messages?: readonly ModelMessage[]
   readonly tools?: readonly ModelToolDefinition[]
@@ -959,7 +975,7 @@ export interface NexumCodingLoopInput extends NexumExecutionContext {
   /** HTTP admission 预分配的稳定执行身份；缺省时由 Coding Loop 生成。 */
   readonly executionID?: string
   readonly skills?: readonly NexumSkillReference[]
-  readonly attachments?: readonly ModelImageAttachment[]
+  readonly attachments?: readonly ModelInputAttachment[]
   readonly toolCatalog?: NexumToolCatalog
 }
 
@@ -967,7 +983,7 @@ export interface NexumCodingLoopInput extends NexumExecutionContext {
 export interface NexumPreparedPrompt extends NexumExecutionContext {
   readonly text: string
   readonly skills?: readonly NexumSkillReference[]
-  readonly attachments?: readonly ModelImageAttachment[]
+  readonly attachments?: readonly ModelInputAttachment[]
   readonly attachmentSummaries?: readonly NexumAttachmentSummary[]
   readonly toolCatalog?: NexumToolCatalog
 }
@@ -1292,7 +1308,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       const promptText = "mode" in input ? (lastMessage?.content ?? "") : input.text
       const promptSkills = "mode" in input ? (lastMessage?.role === "user" ? lastMessage.skills ?? [] : []) : input.skills ?? []
       const promptAttachmentSummaries =
-        "mode" in input ? (lastMessage?.role === "user" ? lastMessage.attachmentSummaries ?? [] : []) : input.attachmentSummaries ?? []
+        "mode" in input
+          ? (lastMessage?.role === "user" ? lastMessage.attachmentSummaries ?? [] : [])
+          : input.attachmentSummaries ?? summarizeRuntimeAttachments(input.attachments)
+      const promptAttachments = "mode" in input ? undefined : input.attachments
       if (continuation && !promptText.trim()) {
         throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
       }
@@ -1305,6 +1324,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             role: "user",
             content: promptText,
             ...(promptSkills.length > 0 ? { skills: promptSkills } : {}),
+            ...(promptAttachments && promptAttachments.length > 0 ? { attachments: promptAttachments } : {}),
             ...(promptAttachmentSummaries.length > 0 ? { attachmentSummaries: promptAttachmentSummaries } : {}),
           },
         ]
@@ -1409,9 +1429,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         temporarySourceIDs,
       )
     }
+    const injectRuntimeContext = injectTemporaryContext
     const refreshLoopHookRuntime = async (result: NexumLoopHookResult | undefined): Promise<void> => {
       applyLoopHookResult(result)
-      if (result?.runtimeMessages?.length) modelMessages = await injectTemporaryContext(canonicalHistory)
+      if (result?.runtimeMessages?.length) modelMessages = await injectRuntimeContext(canonicalHistory)
     }
 
       // 用户输入先进入 canonical 历史并立即落盘，避免后续临时注入污染历史。
@@ -1442,7 +1463,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         signal: runState.controller.signal,
       })
       applyLoopHookResult(received)
-      modelMessages = await injectTemporaryContext(canonicalHistory)
+      modelMessages = await injectRuntimeContext(canonicalHistory)
       const prepared = await runLoopHook({
         phase: "prompt.prepared",
         sessionID: input.sessionID,
@@ -1453,7 +1474,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         signal: runState.controller.signal,
       })
       applyLoopHookResult(prepared)
-      if (prepared?.runtimeMessages?.length) modelMessages = await injectTemporaryContext(canonicalHistory)
+      if (prepared?.runtimeMessages?.length) modelMessages = await injectRuntimeContext(canonicalHistory)
       const resolveToolDefinitions = async (): Promise<void> => {
         const requestedCatalog = input.toolCatalog
         const definitions = options.toolCatalog
@@ -1520,7 +1541,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
           canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
           await persist()
-          modelMessages = await injectTemporaryContext(canonicalHistory)
+          modelMessages = await injectRuntimeContext(canonicalHistory)
           await resolveToolDefinitions()
           prompt = createStepPrompt()
         }
@@ -1565,7 +1586,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 retryCompacted = true
                 canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
                 await persist()
-                modelMessages = await injectTemporaryContext(canonicalHistory)
+                modelMessages = await injectRuntimeContext(canonicalHistory)
                 prompt = {
                   ...prompt,
                   messages: finalizing ? [...modelMessages, { role: "user", content: maxStepsPrompt! }] : modelMessages,
@@ -1888,7 +1909,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             if (!recovered.compacted) throw error
             canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
             await persist()
-            modelMessages = await injectTemporaryContext(canonicalHistory)
+            modelMessages = await injectRuntimeContext(canonicalHistory)
             prompt = {
               ...prompt,
               messages: finalizing ? [...modelMessages, { role: "user", content: maxStepsPrompt! }] : modelMessages,
@@ -2221,7 +2242,7 @@ async function prepareCodingLoopInput(
   }
 }
 
-function ensureSupportedAttachmentMimes(attachments: readonly ModelImageAttachment[] | undefined): void {
+function ensureSupportedAttachmentMimes(attachments: readonly ModelInputAttachment[] | undefined): void {
   if (attachments?.some((attachment) => !isSupportedImageMime(attachment.mime))) {
     throw new NexumModelResolutionError("file_unsupported", "当前模型不支持通用文件附件")
   }
@@ -2283,7 +2304,7 @@ async function prepareWithAttachmentInterpreter(
   const interpretation = await interpreter.interpret({
     sessionID: input.sessionID,
     text: input.text,
-    attachments: input.attachments,
+    attachments: input.attachments.filter(isModelImageAttachment),
     ...(signal ? { signal } : {}),
   })
   return {
@@ -2315,10 +2336,10 @@ async function normalizePreparedText(text: string, attachmentText: string): Prom
 }
 
 /**
- * 从旧历史中移除原始图片并转换为安全摘要。
+ * 为旧历史补充安全摘要，同时保留可恢复的原始附件。
  *
  * @param message - 已加载的 canonical 消息
- * @returns 不含原始附件内容的消息
+ * @returns 带安全摘要和原始附件的消息
  * @author lvdaxianer@yeah.net
  * @date 2026-11-30
  */
@@ -2326,11 +2347,7 @@ function sanitizeCanonicalMessage(message: ModelMessage): ModelMessage {
   // 非用户消息或已经没有旧原始附件时无需重建。
   if (message.role !== "user" || !message.attachments || message.attachments.length === 0) return message
   return {
-    role: "user",
-    content: message.content,
-    ...(message.source ? { source: message.source } : {}),
-    ...(message.sourceID ? { sourceID: message.sourceID } : {}),
-    ...(message.skills ? { skills: message.skills } : {}),
+    ...message,
     attachmentSummaries: message.attachmentSummaries ?? message.attachments.map((attachment) => ({
       name: attachment.name,
       mime: attachment.mime,
@@ -2338,6 +2355,15 @@ function sanitizeCanonicalMessage(message: ModelMessage): ModelMessage {
       status: "failed" as const,
     })),
   }
+}
+
+function summarizeRuntimeAttachments(attachments: readonly ModelInputAttachment[] | undefined): readonly NexumAttachmentSummary[] {
+  return (attachments ?? []).map((attachment) => ({
+    name: attachment.name,
+    mime: attachment.mime,
+    kind: isSupportedImageMime(attachment.mime) ? "image" as const : "document" as const,
+    status: "parsed" as const,
+  }))
 }
 
 /** Coding Loop 内部取消控制流错误。 */
@@ -2910,6 +2936,7 @@ function safeErrorMessage(error: unknown): string {
       unavailable: "模型暂不可用",
       context_overflow: "模型上下文超限",
       invalid_response: "模型响应无效",
+      multimodal_unsupported: "模型不支持当前附件能力",
     }[error.code]
   }
   if (error instanceof NexumRunError) {

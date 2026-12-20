@@ -3,7 +3,7 @@
  */
 
 import type {
-  ModelImageAttachment,
+  ModelInputAttachment,
   ModelMessage,
   ModelPrompt,
   ModelToolDefinition,
@@ -315,7 +315,7 @@ function estimateToolChoice(tools: ModelPrompt["tools"], choice: ModelPrompt["to
  * @author lvdaxianer@yeah.net
  * @date 2026-12-14
  */
-function estimateAttachments(attachments: readonly ModelImageAttachment[] | undefined): number {
+function estimateAttachments(attachments: readonly ModelInputAttachment[] | undefined): number {
   return (attachments ?? []).map((attachment) => attachmentTokens(attachment)).reduce((sum, value) => sum + value, 0)
 }
 
@@ -327,7 +327,7 @@ function estimateAttachments(attachments: readonly ModelImageAttachment[] | unde
  * @author lvdaxianer@yeah.net
  * @date 2026-12-14
  */
-function attachmentTokens(attachment: ModelImageAttachment): number {
+function attachmentTokens(attachment: ModelInputAttachment): number {
   // 图片使用固定视觉预算，避免 base64 长度泄露到 token 估算。
   if (attachment.mime.startsWith("image/")) return IMAGE_ATTACHMENT_TOKENS
   // 音频使用独立的保守预算，供后续协议 estimator 覆盖。

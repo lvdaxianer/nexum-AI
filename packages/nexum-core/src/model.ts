@@ -50,6 +50,7 @@ export type NexumModelErrorCode =
   | "upstream_error"
   | "invalid_request"
   | "unavailable"
+  | "multimodal_unsupported"
   | "context_overflow"
   | "invalid_response"
 

@@ -3042,6 +3042,9 @@ function replayPromptIdempotency(record: NexumIdempotencyRecord, traceId: string
 }
 
 function promptErrorCode(error: unknown): string {
+  if (error instanceof NexumModelError && error.code === "multimodal_unsupported") {
+    return NEXUM_MULTIMODAL_UNSUPPORTED
+  }
   if (error instanceof NexumRunError) {
     if (error.code === "timeout") return "NEXUM_RUN_TIMEOUT"
     if (error.code === "cancelled") return "NEXUM_RUN_CANCELLED"
@@ -5465,8 +5468,9 @@ function logRequestFailure(
 ): void {
   const requestLogger = logger ?? createNexumLogger()
   const path = new URL(request.url).pathname
-  const expectedCapabilityRejection = error instanceof NexumModelResolutionError &&
-    (error.code === "file_unsupported" || error.code === "multimodal_unsupported")
+  const expectedCapabilityRejection =
+    (error instanceof NexumModelResolutionError && (error.code === "file_unsupported" || error.code === "multimodal_unsupported")) ||
+    (error instanceof NexumModelError && error.code === "multimodal_unsupported")
   const failureCode = expectedCapabilityRejection
     ? "NEXUM_MULTIMODAL_UNSUPPORTED"
     : error instanceof NexumRunError
