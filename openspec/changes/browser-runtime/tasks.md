@@ -2,8 +2,8 @@
 
 ## 1. Browser Protocol
 
-- [ ] 1.1 在 `packages/nexum-protocol/src/browser-runtime.ts` 定义 Browser Backend、Session、Page、Observation、ElementRef、Action、ActionResult、Diagnostic、Artifact 和稳定错误码，并在 `packages/nexum-protocol/src/index.ts` 导出；通过 `packages/nexum-protocol` 的 typecheck 验证公共类型可被下游引用。
-- [ ] 1.2 为 observation revision、Browser ownership、headed/headless capabilities、Browser lifecycle events 和 generic Agent Tool contract 增加协议测试；运行 `bun test test/browser-runtime.test.ts` 验证合法对象和错误码边界。
+- [x] 1.1 在 `packages/nexum-protocol/src/browser-runtime.ts` 定义 Browser Backend、Session、Page、Observation、ElementRef、Action、ActionResult、Diagnostic、Artifact 和稳定错误码，并在 `packages/nexum-protocol/src/index.ts` 导出；通过 `packages/nexum-protocol` 的 typecheck 验证公共类型可被下游引用。
+- [x] 1.2 为 observation revision、Browser ownership、headed/headless capabilities、Browser lifecycle events 和 generic Agent Tool contract 增加协议测试；运行 `bun test test/browser-runtime.test.ts` 验证合法对象和错误码边界。
 
 ## 2. Core Browser State and Security
 
