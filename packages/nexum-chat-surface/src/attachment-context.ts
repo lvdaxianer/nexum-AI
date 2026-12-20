@@ -90,6 +90,7 @@ export async function parseAttachmentFile(file: File): Promise<AttachmentContext
 
   if (extension === ".csv") return { kind: "text", name: file.name, mime, text: await parseCsvTable(file) }
   if (extension === ".xlsx") return { kind: "text", name: file.name, mime, text: await parseXlsxTable(file) }
+  if (extension === ".doc") return parseDoc(file)
   if (extension === ".docx") return parseDocx(file)
   if (extension === ".pdf") return parsePdf(file)
 
@@ -118,8 +119,20 @@ async function parseDocx(file: File): Promise<AttachmentContext> {
   }
 }
 
+async function parseDoc(file: File): Promise<AttachmentContext> {
+  try {
+    const { toMarkdown } = await import("@mdgate/doc")
+    const text = (await toMarkdown(new Uint8Array(await file.arrayBuffer()), { path: file.name })).trim()
+    if (!text) throw new Error("empty DOC text")
+    return { kind: "text", name: file.name, mime: "application/msword", text }
+  } catch {
+    throw new Error(`无法从 DOC 附件提取文字：${file.name}`)
+  }
+}
+
 async function parsePdf(file: File): Promise<AttachmentContext> {
   const pdfjs = await import("pdfjs-dist")
+  pdfjs.GlobalWorkerOptions.workerSrc ||= new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString()
   const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() })
   try {
     const document = await loadingTask.promise
@@ -154,6 +167,7 @@ function mimeOf(name: string) {
   if (extension === ".md") return "text/markdown"
   if (extension === ".txt") return "text/plain"
   if (extension === ".pdf") return "application/pdf"
+  if (extension === ".doc") return "application/msword"
   if (extension === ".docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   if (extension === ".csv") return "text/csv"
   if (extension === ".xlsx") return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

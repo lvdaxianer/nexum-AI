@@ -69,6 +69,12 @@ test("parses plain text into a text attachment context", async () => {
   expect(result).toEqual({ kind: "text", name: "notes.txt", mime: "text/plain", text: "标题\n正文" })
 })
 
+test("parses Markdown into a text attachment context", async () => {
+  const result = await parseAttachmentFile(new File(["# 标题\n\n正文"], "notes.md", { type: "text/markdown" }))
+
+  expect(result).toEqual({ kind: "text", name: "notes.md", mime: "text/markdown", text: "# 标题\n\n正文" })
+})
+
 test("parses CSV quoting and line breaks into structured table text", async () => {
   const csv = '姓名,备注\n张三,"包含,逗号"\n李四,"第一行\n第二行"\n'
   const result = await parseAttachmentFile(new File([csv], "contacts.csv", { type: "text/csv" }))
@@ -101,6 +107,16 @@ test("extracts text from a DOCX file", async () => {
   expect(result.kind === "text" && result.text).toContain("Walking on imported air")
 })
 
+test("extracts text from a legacy DOC file", async () => {
+  const encoded = await Bun.file(new URL("./fixtures/legacy-word.doc.base64", import.meta.url)).text()
+  const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
+  const result = await parseAttachmentFile(new File([bytes], "report.doc", { type: "application/msword" }))
+
+  expect(result).toMatchObject({ kind: "text", name: "report.doc", mime: "application/msword" })
+  expect(result.kind === "text" && result.text).toContain("Legacy DOC attachment test")
+  expect(result.kind === "text" && result.text).toContain("第二段正文")
+})
+
 test("extracts text from a PDF text layer without reading embedded images", async () => {
   const pdf = createPdf("Hello PDF attachment")
   const result = await parseAttachmentFile(new File([pdf.buffer as ArrayBuffer], "report.pdf", { type: "application/pdf" }))
@@ -109,17 +125,32 @@ test("extracts text from a PDF text layer without reading embedded images", asyn
   expect(result.kind === "text" && result.text).toContain("Hello PDF attachment")
 })
 
-test("keeps images as bounded Base64 media instead of text", async () => {
-  const result = await parseAttachmentFile(new File([Uint8Array.of(1, 2, 3, 4).buffer as ArrayBuffer], "pixel.png", { type: "image/png" }))
+test("configures the browser PDF.js worker for bundled PDF parsing", async () => {
+  const source = await Bun.file(new URL("../src/attachment-context.ts", import.meta.url)).text()
 
-  expect(result).toEqual({ kind: "image", name: "pixel.png", mime: "image/png", base64: "AQIDBA==" })
+  expect(source).toContain('new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString()')
+  expect(source).toContain("pdfjs.GlobalWorkerOptions.workerSrc ||=")
 })
+
+for (const [name, mime] of [
+  ["pixel.png", "image/png"],
+  ["pixel.jpg", "image/jpeg"],
+  ["pixel.gif", "image/gif"],
+  ["pixel.webp", "image/webp"],
+] as const) {
+  test(`keeps ${name} as bounded Base64 media instead of text`, async () => {
+    const result = await parseAttachmentFile(new File([Uint8Array.of(1, 2, 3, 4).buffer as ArrayBuffer], name, { type: mime }))
+
+    expect(result).toEqual({ kind: "image", name, mime, base64: "AQIDBA==" })
+  })
+}
 
 test("accepts arbitrary types and validates the 20 MiB per-file ceiling", () => {
   expect(ATTACHMENT_ACCEPT).toBe("*/*")
   expect(ATTACHMENT_MAX_COUNT).toBe(15)
   expect(ATTACHMENT_MAX_BYTES).toBe(20 * 1024 * 1024)
   expect(validateAttachmentFile({ name: "report.pdf", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
+  expect(validateAttachmentFile({ name: "report.doc", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "sales.csv", size: ATTACHMENT_LIMITS.tableBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "sales.xlsx", size: ATTACHMENT_MAX_BYTES })).toBeUndefined()
   expect(validateAttachmentFile({ name: "report.doc", size: 1 })).toBeUndefined()
