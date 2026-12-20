@@ -836,6 +836,34 @@ export type NexumSessionGoalModeInput = {
   readonly enabled: boolean
 }
 
+export type NexumGoalStatus = "created" | "active" | "paused" | "blocked" | "completed" | "failed" | "cancelled"
+
+export type NexumGoal = {
+  readonly goalID: string
+  readonly sessionID: string
+  readonly objective: string
+  readonly successCriteria: readonly string[]
+  readonly status: NexumGoalStatus
+  readonly progress?: string
+  readonly executionID?: string
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly startedAt?: string
+  readonly completedAt?: string
+  readonly verification?: {
+    readonly status: "pending" | "passed" | "failed"
+    readonly summary: string
+    readonly evidence?: readonly string[]
+    readonly verifiedAt: string
+  }
+  readonly failureCode?: string
+}
+
+export type NexumGoalCreateInput = {
+  readonly objective: string
+  readonly successCriteria: readonly string[]
+}
+
 export type NexumSessionModelInput = {
   readonly modelID: string
 }

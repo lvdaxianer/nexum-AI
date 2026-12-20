@@ -11,6 +11,7 @@ import type {
   NexumExecutionStore,
   NexumExecutionJournalStore,
   NexumPromptQueueStore,
+  NexumGoalStore,
   NexumLocale,
   NexumLocaleStore,
   NexumModelConfigStore,
@@ -48,12 +49,14 @@ import { createFileSessionToolBindingStore, createInMemorySessionToolBindingStor
 import { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"
 import { createFileLocaleStore, createInMemoryLocaleStore } from "./locale-store.ts"
 import { createFileSubagentStore, createInMemorySubagentStore } from "./subagent-store.ts"
+import { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
 
 /** Runtime 需要的完整持久化能力组合。 */
 export interface NexumPersistence {
   readonly executionStore: NexumExecutionStore
   readonly executionJournal?: NexumExecutionJournalStore
   readonly promptQueueStore?: NexumPromptQueueStore
+  readonly goalStore?: NexumGoalStore
   readonly idempotencyStore: NexumIdempotencyStore
   readonly sessionStore: SessionStore
   readonly messageStore: MessageStore
@@ -92,6 +95,7 @@ export interface FilePersistenceOptions {
   readonly executionFile?: string
   readonly executionJournalFile?: string
   readonly promptQueueFile?: string
+  readonly goalFile?: string
   readonly idempotencyFile?: string
   readonly sessionToolBindingFile?: string
   readonly sessionSkillBindingFile?: string
@@ -114,6 +118,7 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
     executionStore: createFileExecutionStore({ filePath: options.executionFile ?? join(directory, "executions.json") }),
     executionJournal: createFileExecutionJournalStore({ filePath: options.executionJournalFile ?? join(directory, "execution-journal.json") }),
     promptQueueStore: createFilePromptQueueStore({ filePath: options.promptQueueFile ?? join(directory, "prompt-queue.json") }),
+    goalStore: createFileGoalStore({ filePath: options.goalFile ?? join(directory, "goals.json") }),
     idempotencyStore: createFileIdempotencyStore({ filePath: options.idempotencyFile ?? join(directory, "idempotency.json") }),
     sessionStore: createFileSessionStore({ filePath: options.sessionFile ?? join(directory, "sessions.json") }),
     messageStore: createFileMessageStore({ filePath: options.messageFile ?? join(directory, "messages.json") }),
@@ -162,6 +167,7 @@ export function createMemoryPersistence(options: { readonly locale?: NexumLocale
     executionStore: createInMemoryExecutionStore(),
     executionJournal: createInMemoryExecutionJournalStore(),
     promptQueueStore: createInMemoryPromptQueueStore(),
+    goalStore: createInMemoryGoalStore(),
     idempotencyStore: createInMemoryIdempotencyStore(),
     sessionStore: createInMemorySessionStore(),
     messageStore: createInMemoryMessageStore(),

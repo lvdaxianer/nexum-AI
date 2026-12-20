@@ -32,6 +32,8 @@ export { createFilePromptQueueStore } from "@nexum/persistence/internal/prompt-q
 export type { FilePromptQueueStoreOptions } from "@nexum/persistence/internal/prompt-queue-store"
 export { createFileExecutionJournalStore } from "@nexum/persistence/internal/execution-journal-store"
 export type { FileExecutionJournalStoreOptions } from "@nexum/persistence/internal/execution-journal-store"
+export { createFileGoalStore } from "@nexum/persistence/internal/goal-store"
+export type { FileGoalStoreOptions } from "@nexum/persistence/internal/goal-store"
 export { createFileIdempotencyStore, NexumIdempotencyStoreError } from "@nexum/persistence/internal/idempotency-store"
 export type { FileIdempotencyStoreOptions } from "@nexum/persistence/internal/idempotency-store"
 export { createFileSkillRegistrationStore } from "@nexum/persistence/internal/skill-registration-store"

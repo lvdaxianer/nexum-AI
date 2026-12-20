@@ -15,6 +15,8 @@ export { createFileExecutionJournalStore, createInMemoryExecutionJournalStore } 
 export type { FileExecutionJournalStoreOptions } from "./execution-journal-store.ts"
 export { createFilePromptQueueStore, createInMemoryPromptQueueStore } from "./prompt-queue-store.ts"
 export type { FilePromptQueueStoreOptions } from "./prompt-queue-store.ts"
+export { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
+export type { FileGoalStoreOptions } from "./goal-store.ts"
 export { createFileSessionToolBindingStore, createInMemorySessionToolBindingStore } from "./session-tool-binding-store.ts"
 export type { FileSessionToolBindingStoreOptions } from "./session-tool-binding-store.ts"
 export { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"

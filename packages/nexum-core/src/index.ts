@@ -3453,6 +3453,8 @@ export type {
   NexumPluginRouteDecision,
 } from "./plugin-invocation.js"
 export type { MemoryItem, MemoryPort, MemoryQuery } from "./memory.js"
+export { NEXUM_GOAL_STATUSES } from "./goal.js"
+export type { NexumGoal, NexumGoalCreateInput, NexumGoalStatus, NexumGoalStore, NexumGoalVerification } from "./goal.js"
 export {
   NEXUM_SUBAGENT_MODES,
   NEXUM_SUBAGENT_STATUSES,
