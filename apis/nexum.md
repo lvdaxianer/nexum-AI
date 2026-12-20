@@ -1256,3 +1256,38 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## Experimental external Agent registration
+
+The experimental prefix is `/api/experimental/nexum`. External Agent
+registration stores only a protocol descriptor. Credentials are referenced by
+`authRef`; credential values and arbitrary authorization headers are rejected.
+The HTTP adapter that executes a registered endpoint is a separate runtime
+module.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/agents` | List registered Agent descriptors |
+| `POST` | `/agents` | Register an HTTP Agent descriptor |
+| `GET` | `/agents/{id}` | Read one descriptor |
+| `GET` | `/agents/{id}/health` | Read the Registry health snapshot |
+
+Registration body:
+
+```json
+{
+  "id": "remote-coder",
+  "displayName": "Remote Coder",
+  "roles": ["coder"],
+  "capabilities": ["text", "streaming", "code_edit"],
+  "endpoint": "https://agent.example.test/v1",
+  "authRef": "secret://remote-coder/api-key"
+}
+```
+
+The server supplies `adapterID: "http-agent"`, `transport: "http"`, and the
+current Agent Protocol version when omitted. Endpoints may use `http` or
+`https`, but cannot include userinfo, query parameters, or fragments. The
+health endpoint reports the descriptor's current Registry status and a
+`checkedAt` timestamp; it is not a network probe until the HTTP adapter is
+enabled.

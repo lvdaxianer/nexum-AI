@@ -14,9 +14,7 @@ import {
   NEXUM_AGENT_ROLES,
   NEXUM_AGENT_TRANSPORTS,
 } from "@nexum/protocol"
-import type {
-  AgentDescriptor,
-} from "@nexum/protocol"
+import type { AgentAvailabilityStatus, AgentDescriptor } from "@nexum/protocol"
 
 /** Core 可解析的适配器最小端口；运行行为由后续 Adapter 任务扩展。 */
 export interface NexumAgentAdapter {
@@ -61,6 +59,7 @@ export interface NexumAgentRegistryOptions {
 /** Core 查询和解析 Agent 的端口。 */
 export interface NexumAgentRegistry {
   readonly register: (adapter: NexumAgentAdapter) => void
+  readonly updateStatus: (agentID: string, status: AgentAvailabilityStatus) => AgentDescriptor
   readonly resolve: (agentID: string) => NexumAgentAdapter
   readonly getDescriptor: (agentID: string) => AgentDescriptor | undefined
   readonly list: () => readonly AgentDescriptor[]
@@ -79,10 +78,24 @@ export function createNexumAgentRegistry(options: NexumAgentRegistryOptions = {}
   options.adapters?.forEach((adapter) => registerAgent(agents, adapter))
   return {
     register: (adapter) => registerAgent(agents, adapter),
+    updateStatus: (agentID, status) => updateAgentStatus(agents, agentID, status),
     resolve: (agentID) => resolveAgent(agents, agentID),
     getDescriptor: (agentID) => agents.get(agentID)?.descriptor,
     list: () => [...agents.values()].map((adapter) => adapter.descriptor),
   }
+}
+
+function updateAgentStatus(
+  agents: Map<string, NexumAgentAdapter>,
+  agentID: string,
+  status: AgentAvailabilityStatus,
+): AgentDescriptor {
+  const adapter = agents.get(agentID)
+  if (!adapter) throw new NexumAgentRegistryError("unknown_agent", `Agent 未注册：${agentID}`, agentID)
+  const descriptor = { ...adapter.descriptor, status }
+  validateAgentDescriptor(descriptor)
+  agents.set(agentID, { ...adapter, descriptor })
+  return descriptor
 }
 
 /**

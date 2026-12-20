@@ -1127,3 +1127,34 @@ bun run --cwd packages/nexum-test dev
 ```
 
 客户端实现详见 [`@nexum/client`](../packages/nexum-client/README.md)。
+
+## 实验性：外部 Agent 注册
+
+实验性前缀为 `/api/experimental/nexum`。外部 Agent 注册只保存协议描述，凭证
+只能通过 `authRef` 引用，不能把凭证值或任意授权 Header 放进注册请求。真正执行
+远程 endpoint 的 HTTP 适配器属于独立的运行时模块。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/agents` | 查询已注册 Agent 描述 |
+| `POST` | `/agents` | 注册 HTTP Agent 描述 |
+| `GET` | `/agents/{id}` | 查询单个描述 |
+| `GET` | `/agents/{id}/health` | 查询 Registry 健康快照 |
+
+注册请求示例：
+
+```json
+{
+  "id": "remote-coder",
+  "displayName": "Remote Coder",
+  "roles": ["coder"],
+  "capabilities": ["text", "streaming", "code_edit"],
+  "endpoint": "https://agent.example.test/v1",
+  "authRef": "secret://remote-coder/api-key"
+}
+```
+
+如果省略，服务端会补充 `adapterID: "http-agent"`、`transport: "http"` 和当前
+Agent Protocol 版本。endpoint 只能使用 `http` 或 `https`，不能包含用户信息、查询
+参数或片段。健康接口返回 Registry 中的描述状态和 `checkedAt` 时间戳；在 HTTP
+适配器启用前，它不会主动探测远端网络。

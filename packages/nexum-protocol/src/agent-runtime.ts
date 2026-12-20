@@ -138,6 +138,29 @@ export type AgentDescriptor = {
   readonly metadata?: AgentMetadata
 }
 
+/** 外部 Agent 注册请求；不允许携带凭证值，只能引用已配置的凭证。 */
+export type AgentRegistrationInput = {
+  readonly id: string
+  readonly displayName: string
+  readonly adapterID?: string
+  readonly protocolVersion?: typeof NEXUM_AGENT_PROTOCOL_VERSION
+  readonly roles: readonly AgentRole[]
+  readonly capabilities: readonly AgentCapability[]
+  readonly endpoint: string
+  readonly authRef?: string
+  readonly version?: string
+  readonly metadata?: AgentMetadata
+}
+
+/** Agent Registry 当前可观测的健康状态。 */
+export type AgentHealthResponse = {
+  readonly id: string
+  readonly status: AgentAvailabilityStatus
+  readonly transport?: AgentTransport
+  readonly checkedAt: string
+  readonly source: "registry"
+}
+
 /** 调度器在选择 Agent 前使用的硬约束。 */
 export type AgentRequirements = {
   readonly requiredRoles?: readonly AgentRole[]

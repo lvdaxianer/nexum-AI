@@ -76,6 +76,9 @@ import {
   type NexumSubagentResult,
   type NexumSubagentPermissionRequest,
   type NexumSubagentPermissionDecision,
+  type AgentDescriptor,
+  type AgentHealthResponse,
+  type AgentRegistrationInput,
 } from "@nexum/protocol"
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
@@ -279,6 +282,15 @@ export const Nexum = {
             get: () => experimentalRequest<NexumLocaleResponse>("/locale"),
             update: (input: NexumLocaleInput) =>
               experimentalRequest<NexumLocaleResponse>("/locale", { method: "PUT", body: JSON.stringify(input) }),
+          },
+          agent: {
+            list: () => experimentalRequest<readonly AgentDescriptor[]>("/agents"),
+            get: (input: { readonly id: string }) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`),
+            register: (input: AgentRegistrationInput) =>
+              experimentalRequest<AgentDescriptor>("/agents", { method: "POST", body: JSON.stringify(input) }),
+            health: (input: { readonly id: string }) =>
+              experimentalRequest<AgentHealthResponse>(`/agents/${encodeURIComponent(input.id)}/health`),
           },
           model: {
             get: () => request<NexumModelConfig | null>("/model"),

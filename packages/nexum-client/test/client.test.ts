@@ -28,6 +28,50 @@ test("uses the Nexum runtime protocol for capability requests", async () => {
   expect(requests[0]?.method).toBe("GET")
 })
 
+test("manages external Agent registrations through the experimental client namespace", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({
+        data: {
+          id: "remote-coder",
+          displayName: "Remote Coder",
+          adapterID: "http-agent",
+          protocolVersion: "nexum.agent.v1",
+          roles: ["coder"],
+          capabilities: ["text", "streaming", "code_edit"],
+          status: "available",
+          transport: "http",
+          endpoint: "https://agent.example.test/v1",
+          authRef: "secret://remote-coder/api-key",
+        },
+        meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_agent" },
+      })
+    },
+  })
+
+  await client.experimental.nexum.agent.register({
+    id: "remote-coder",
+    displayName: "Remote Coder",
+    roles: ["coder"],
+    capabilities: ["text", "streaming", "code_edit"],
+    endpoint: "https://agent.example.test/v1",
+    authRef: "secret://remote-coder/api-key",
+  })
+  await client.experimental.nexum.agent.list()
+  await client.experimental.nexum.agent.health({ id: "remote-coder" })
+
+  expect(requests[0]?.url).toBe("http://nexum.test/api/experimental/nexum/agents")
+  expect(requests[0]?.method).toBe("POST")
+  expect(requests[1]?.url).toBe("http://nexum.test/api/experimental/nexum/agents")
+  expect(requests[1]?.method).toBe("GET")
+  expect(requests[2]?.url).toBe("http://nexum.test/api/experimental/nexum/agents/remote-coder/health")
+  expect(requests[2]?.method).toBe("GET")
+})
+
 test("queries the provider catalog through the model client namespace", async () => {
   const requests: Request[] = []
   const client = Nexum.make({
