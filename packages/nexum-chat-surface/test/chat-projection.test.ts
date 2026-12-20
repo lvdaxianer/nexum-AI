@@ -141,6 +141,22 @@ test("ChatSurface summarizes image attachments from canonical history without re
   expect(items[0]?.content).not.toContain("c2Vuc2l0aXZl")
 })
 
+test("ChatSurface keeps all attachment summaries in their original order", () => {
+  const items = historyItemsFromMessages([
+    { index: 1, message: { role: "user", content: "比较这些文件", attachments: [
+      { name: "first.png", mime: "image/png", kind: "image", status: "parsed" },
+      { name: "second.bin", mime: "application/octet-stream", kind: "document", status: "parsed" },
+      { name: "third.pdf", mime: "application/pdf", kind: "document", status: "parsed" },
+    ] } },
+  ])
+
+  expect(items[0]?.attachmentViews).toEqual([
+    { name: "first.png", messageIndex: 1, attachmentIndex: 0 },
+    { name: "second.bin" },
+    { name: "third.pdf" },
+  ])
+})
+
 test("ChatSurface can replay the previous file-context format", () => {
   const items = historyItemsFromMessages([
     { index: 1, message: { role: "user", content: "请总结重点\n\n【文件：README.md】\n# 标题\n正文\n【文件结束】" } },

@@ -4,6 +4,7 @@ import type {
   NexumModelCatalog,
   NexumSessionModelUpdateInput,
   NexumEventOptions,
+  NexumAttachment,
   NexumImageAttachment,
   NexumPermission,
   NexumQuestion,
@@ -26,7 +27,7 @@ import type {
   NexumSubagentPermissionDecision,
 } from "@nexum/client"
 
-export type { NexumImageAttachment } from "@nexum/client"
+export type { NexumAttachment, NexumImageAttachment } from "@nexum/client"
 export type { NexumSessionSkill } from "@nexum/client"
 export type { NexumLocale, NexumLocaleResponse } from "@nexum/client"
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/client"
@@ -106,7 +107,7 @@ export type ChatMessageInput = {
   readonly sessionID: ChatSessionID
   readonly text: string
   readonly skills?: readonly NexumSkillReference[]
-  readonly attachments?: readonly NexumImageAttachment[]
+  readonly attachments?: readonly NexumAttachment[]
 }
 
 /** 回复权限请求的参数。 */
@@ -190,7 +191,7 @@ export interface ChatProtocolAdapter {
   /** 更新当前 Session 的模型绑定；成功后下一次运行使用新选择。 */
   updateSessionModels?(input: { readonly sessionID: ChatSessionID } & NexumSessionModelUpdateInput): Promise<NexumSession>
   /** 按需读取历史消息中的图片附件；旧数据无内容或宿主不支持时返回 undefined。 */
-  loadMessageAttachment?(input: { readonly sessionID: ChatSessionID; readonly messageIndex: number }): Promise<NexumImageAttachment | undefined>
+  loadMessageAttachment?(input: { readonly sessionID: ChatSessionID; readonly messageIndex: number; readonly attachmentIndex?: number }): Promise<NexumImageAttachment | undefined>
   /** 读取当前父 Session 的子代理目录。 */
   listSubagents?(parentSessionID: ChatSessionID): Promise<readonly ChatSubagentCatalogItem[]>
   /** 读取一个子代理的安全详情。 */
@@ -309,7 +310,7 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     updateSessionModels: (input) => readData(client.experimental.nexum.session.models(input)),
     loadMessageAttachment: async (input) => {
       try {
-        return await readData(client.experimental.nexum.session.attachment({ sessionID: input.sessionID, messageIndex: input.messageIndex }))
+        return await readData(client.experimental.nexum.session.attachment({ sessionID: input.sessionID, messageIndex: input.messageIndex, attachmentIndex: input.attachmentIndex }))
       } catch {
         return undefined
       }

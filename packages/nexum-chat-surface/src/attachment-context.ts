@@ -1,14 +1,13 @@
 import { parseCsvTable, parseXlsxTable, TABLE_TEXT_MAX_CHARS } from "./table-attachment"
 
 const TEXT_EXTENSIONS = new Set([".md", ".txt"])
-const DOCUMENT_EXTENSIONS = new Set([".pdf", ".docx"])
-const TABLE_EXTENSIONS = new Set([".csv", ".xlsx"])
-const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"])
 const IMAGE_MIME_PREFIX = "image/"
 const PASTED_IMAGE_BASENAME = "pasted-image"
 export type ImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
-export const ATTACHMENT_ACCEPT = ".md,.txt,.pdf,.docx,.csv,.xlsx,image/png,image/jpeg,image/gif,image/webp"
+export const ATTACHMENT_ACCEPT = "*/*"
+export const ATTACHMENT_MAX_COUNT = 15
+export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 
 export const ATTACHMENT_LIMITS = {
   textBytes: 512 * 1024,
@@ -31,6 +30,12 @@ export type AttachmentContext =
       mime: ImageMime
       base64: string
     }
+  | {
+      kind: "file"
+      name: string
+      mime: string
+      base64: string
+    }
 
 type ClipboardImageItem = Pick<DataTransferItem, "kind" | "type" | "getAsFile">
 
@@ -43,35 +48,34 @@ type ClipboardImageItem = Pick<DataTransferItem, "kind" | "type" | "getAsFile">
  * @date 2026-12-12
  */
 export function createClipboardImageFile(items: readonly ClipboardImageItem[]) {
-  const item = items.find((candidate) => candidate.kind === "file" && candidate.type.toLowerCase().startsWith(IMAGE_MIME_PREFIX))
-  const type = item?.type.toLowerCase()
-  const mime = type ? supportedImageMime(type) : undefined
-  const source = item?.getAsFile()
-  if (!type || !source) return
+  return createClipboardImageFiles(items)[0]
+}
 
-  const name = mime
-    ? source.name && mimeOf(source.name) === mime
-      ? source.name
-      : `pasted-image.${imageExtensionOf(mime)}`
-    : PASTED_IMAGE_BASENAME
-  return new File([source], name, { type, lastModified: source.lastModified })
+export function createClipboardImageFiles(items: readonly ClipboardImageItem[]) {
+  return items.flatMap((item) => {
+    if (item.kind !== "file") return []
+    const type = item.type.toLowerCase()
+    if (!type.startsWith(IMAGE_MIME_PREFIX)) return []
+    const source = item.getAsFile()
+    if (!source) return []
+    const mime = supportedImageMime(type)
+    const name = mime
+      ? source.name && mimeOf(source.name) === mime
+        ? source.name
+        : `pasted-image.${imageExtensionOf(mime)}`
+      : PASTED_IMAGE_BASENAME
+    return [new File([source], name, { type, lastModified: source.lastModified })]
+  })
 }
 
 export function validateAttachmentFile(file: Pick<File, "name" | "size">) {
-  const extension = extensionOf(file.name)
-  const mime = mimeOf(file.name)
-  const limit = TEXT_EXTENSIONS.has(extension)
-    ? ATTACHMENT_LIMITS.textBytes
-    : DOCUMENT_EXTENSIONS.has(extension)
-      ? ATTACHMENT_LIMITS.documentBytes
-      : TABLE_EXTENSIONS.has(extension)
-        ? ATTACHMENT_LIMITS.tableBytes
-      : IMAGE_MIME_TYPES.has(mime)
-        ? ATTACHMENT_LIMITS.imageBytes
-        : undefined
+  if (file.size > ATTACHMENT_MAX_BYTES) return `附件不能超过 ${formatBytes(ATTACHMENT_MAX_BYTES)}：${file.name}`
+}
 
-  if (!limit) return `不支持的附件类型：${file.name}`
-  if (file.size > limit) return `附件不能超过 ${formatBytes(limit)}：${file.name}`
+export function validateAttachmentBatch(files: readonly Pick<File, "name" | "size">[]) {
+  if (files.length > ATTACHMENT_MAX_COUNT) return `一次最多选择 ${ATTACHMENT_MAX_COUNT} 个附件`
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
+  if (totalBytes > ATTACHMENT_MAX_BYTES) return `附件总大小不能超过 ${formatBytes(ATTACHMENT_MAX_BYTES)}`
 }
 
 export async function parseAttachmentFile(file: File): Promise<AttachmentContext> {
@@ -79,7 +83,7 @@ export async function parseAttachmentFile(file: File): Promise<AttachmentContext
   if (validationError) throw new Error(validationError)
 
   const extension = extensionOf(file.name)
-  const mime = mimeOf(file.name)
+  const mime = mimeOf(file.name) || file.type.toLowerCase() || "application/octet-stream"
   if (TEXT_EXTENSIONS.has(extension)) {
     return { kind: "text", name: file.name, mime, text: await file.text() }
   }
@@ -89,12 +93,10 @@ export async function parseAttachmentFile(file: File): Promise<AttachmentContext
   if (extension === ".docx") return parseDocx(file)
   if (extension === ".pdf") return parsePdf(file)
 
-  return {
-    kind: "image",
-    name: file.name,
-    mime: mime as ImageMime,
-    base64: bytesToBase64(new Uint8Array(await file.arrayBuffer())),
-  }
+  const base64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+  const imageMime = supportedImageMime(mime)
+  if (imageMime) return { kind: "image", name: file.name, mime: imageMime, base64 }
+  return { kind: "file", name: file.name, mime, base64 }
 }
 
 async function parseDocx(file: File): Promise<AttachmentContext> {

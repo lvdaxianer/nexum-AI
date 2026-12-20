@@ -1,23 +1,15 @@
 import { expect, test } from "bun:test"
-import { CHAT_FILE_MAX_BYTES, CHAT_TABLE_MAX_BYTES, buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "../src/chat-surface.tsx"
+import { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "../src/chat-surface.tsx"
+import { ATTACHMENT_MAX_BYTES } from "../src/attachment-context.ts"
 
-test("接受大小写不敏感的 Markdown 和纯文本文件", () => {
+test("接受任意类型的附件并执行统一大小限制", () => {
   expect(validateChatFile({ name: "README.MD", size: 120 })).toBeUndefined()
-  expect(validateChatFile({ name: "notes.txt", size: CHAT_FILE_MAX_BYTES })).toBeUndefined()
-})
-
-test("接受 PDF、DOCX 和图片，并拒绝不支持的扩展名和超大文件", () => {
   expect(validateChatFile({ name: "archive.pdf", size: 120 })).toBeUndefined()
   expect(validateChatFile({ name: "report.docx", size: 120 })).toBeUndefined()
   expect(validateChatFile({ name: "diagram.png", size: 120 })).toBeUndefined()
-  expect(validateChatFile({ name: "archive.zip", size: 120 })).toContain("不支持")
-  expect(validateChatFile({ name: "notes.txt", size: CHAT_FILE_MAX_BYTES + 1 })).toContain("512 KB")
-})
-
-test("接受 CSV 和 XLSX 表格并使用 10 MB 表格限制", () => {
-  expect(validateChatFile({ name: "sales.csv", size: CHAT_TABLE_MAX_BYTES })).toBeUndefined()
-  expect(validateChatFile({ name: "sales.xlsx", size: CHAT_TABLE_MAX_BYTES })).toBeUndefined()
-  expect(validateChatFile({ name: "large.xlsx", size: CHAT_TABLE_MAX_BYTES + 1 })).toContain("10 MB")
+  expect(validateChatFile({ name: "archive.zip", size: 120 })).toBeUndefined()
+  expect(validateChatFile({ name: "notes.txt", size: ATTACHMENT_MAX_BYTES })).toBeUndefined()
+  expect(validateChatFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("20 MB")
 })
 
 test("用清晰分隔符把文件全文附加到用户问题", () => {
@@ -34,16 +26,20 @@ test("文本附件转为 Prompt 上下文，图片附件保持为独立多模态
     text: "看图",
     attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }],
   })
+  expect(buildChatMessageInput({ text: "", attachments: [{ kind: "file", name: "archive.bin", mime: "application/octet-stream", base64: "AP8B" }] })).toEqual({
+    text: "",
+    attachments: [{ name: "archive.bin", mime: "application/octet-stream", base64: "AP8B" }],
+  })
 })
 
 test("composer wires image paste into the existing attachment path without preventing text paste", async () => {
   const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
 
   expect(source).toContain("onPaste={(event) => void handleComposerPaste(event)}")
-  expect(source).toContain("createClipboardImageFile(Array.from(event.clipboardData?.items ?? []))")
+  expect(source).toContain("createClipboardImageFiles(Array.from(event.clipboardData?.items ?? []))")
   expect(source).toContain("if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return")
-  expect(source).toContain("setAttachmentFile(file)")
-  expect(source).toContain('setFileError(messageFrom(error, copy("attachmentReadFailed")))')
+  expect(source).toContain("if (files.length > 0) void parseSelectedFiles(files)")
+  expect(source).toContain('const message = messageFrom(error, copy("attachmentReadFailed"))')
 })
 
 test("renders clickable image thumbnails in the composer and sent user bubbles with a lightbox", async () => {

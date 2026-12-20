@@ -24,13 +24,14 @@ import type {
 } from "./index"
 import { Marked } from "marked"
 import DOMPurify from "dompurify"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, createClipboardImageFile, parseAttachmentFile, validateAttachmentFile } from "./attachment-context"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, createClipboardImageFiles, parseAttachmentFile, validateAttachmentBatch, validateAttachmentFile } from "./attachment-context"
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
 import { chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 
 type ChatStatus = "streaming" | "running" | "waiting" | "completed" | "failed" | "cancelled"
+type PendingAttachment = { readonly id: string; readonly file: File; readonly context?: AttachmentContext; readonly error?: string; readonly busy: boolean }
 type TaskTimingStatus = "running" | "waiting" | "final"
 type ChatTaskDisplayStatus = TaskTimingStatus | "recovery"
 type TaskTimingSummary = {
@@ -105,6 +106,7 @@ export type ChatItem = {
   readonly attachmentName?: string
   readonly attachmentImageUrl?: string
   readonly attachmentMessageIndex?: number
+  readonly attachmentViews?: readonly { readonly name: string; readonly imageUrl?: string; readonly messageIndex?: number; readonly attachmentIndex?: number }[]
   readonly status: ChatStatus
   readonly localTime: string
   readonly eventType?: string
@@ -381,7 +383,7 @@ const markdown = new Marked({
 })
 
 /**
- * 校验聊天附件是否为支持的文档、表格或图片。
+ * 校验聊天附件是否在统一大小上限内；具体类型由解析器和模型能力决定。
  *
  * @param file - 待校验的文件元数据
  * @returns 通过时返回 undefined，否则返回可直接展示的错误消息
@@ -423,14 +425,18 @@ function imageAttachmentPreview(file: AttachmentContext) {
   return file.kind === "image" ? { src: imageDataUrl(file), name: file.name } : undefined
 }
 
-export function buildChatMessageInput(input: { readonly text: string; readonly attachment?: AttachmentContext }) {
-  const attachment = input.attachment
-  if (!attachment) return { text: input.text }
-  if (attachment.kind === "text") return { text: composeChatPrompt(input.text, attachment) }
-  return {
-    text: input.text,
-    attachments: [{ name: attachment.name, mime: attachment.mime, base64: attachment.base64 }],
-  }
+function formatAttachmentBytes(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+export function buildChatMessageInput(input: { readonly text: string; readonly attachments?: readonly AttachmentContext[]; readonly attachment?: AttachmentContext }) {
+  const attachments = input.attachments ?? (input.attachment ? [input.attachment] : [])
+  const text = attachments.filter((attachment) => attachment.kind === "text").reduce((current, attachment) => composeChatPrompt(current, attachment), input.text)
+  const media = attachments.filter((attachment): attachment is Extract<AttachmentContext, { readonly kind: "image" | "file" }> => attachment.kind !== "text")
+  return media.length > 0
+    ? { text, attachments: media.map((attachment) => ({ name: attachment.name, mime: attachment.mime, base64: attachment.base64 })) }
+    : { text }
 }
 
 /** 将任务毫秒数格式化为稳定的时分秒显示。 */
@@ -835,11 +841,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [subagentTranscriptItems, setSubagentTranscriptItems] = createSignal<Record<string, readonly ChatItem[]>>({})
   const [subagentTranscriptLoading, setSubagentTranscriptLoading] = createSignal("")
   const [subagentTranscriptErrors, setSubagentTranscriptErrors] = createSignal<Record<string, string>>({})
-  const [attachment, setAttachment] = createSignal<AttachmentContext | undefined>()
+  const [pendingAttachments, setPendingAttachments] = createSignal<readonly PendingAttachment[]>([])
   const [previewImage, setPreviewImage] = createSignal<{ readonly src: string; readonly name: string }>()
-  const [attachmentFile, setAttachmentFile] = createSignal<File | undefined>()
-  const [fileBusy, setFileBusy] = createSignal(false)
-  const [fileError, setFileError] = createSignal("")
+  const fileBusy = createMemo(() => pendingAttachments().some((entry) => entry.busy))
+  const fileError = createMemo(() => pendingAttachments().find((entry) => entry.error)?.error ?? "")
+  const pendingAttachmentBytes = createMemo(() => pendingAttachments().reduce((total, entry) => total + entry.file.size, 0))
 
   let conversationBody: HTMLDivElement | undefined
   /** 程序性滚动标记：程序化设置 scrollTop 触发的 scroll 事件不参与 followTail 判定，
@@ -2020,18 +2026,19 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const rawText = prompt()
     const text = rawText.trim()
     const selectedSkills = rebaseSkillReferences(rawText, text, selectedSkillReferences())
-    const message = buildChatMessageInput({ text, attachment: attachment() })
-    const attachmentName = attachment()?.name
-    const previousAttachment = attachment()
-    const attachmentImage = previousAttachment?.kind === "image" ? previousAttachment : undefined
-    if (!id || !text || busy() || fileBusy() || historyLoading() || inputLocked() || props.composerDisabledHint) return
+    const previousAttachments = pendingAttachments()
+    const readyAttachments = previousAttachments.flatMap((entry) => entry.context ? [entry.context] : [])
+    const message = buildChatMessageInput({ text, attachments: readyAttachments })
+    const attachmentViews = readyAttachments.map((attachment) => attachment.kind === "image" ? { name: attachment.name, imageUrl: imageDataUrl(attachment) } : { name: attachment.name })
+    const attachmentName = attachmentViews[0]?.name
+    if (!id || (!text && readyAttachments.length === 0) || busy() || fileBusy() || fileError() || historyLoading() || inputLocked() || props.composerDisabledHint) return
     setBusy(true)
     setFollowTail(true)
     const thinkingID = `thinking:${id}:${Date.now()}:${promptSequence++}`
     const sentAt = Date.now()
     setChatItems((current) => [
       ...current,
-      { ...userChatItem(message.text, `user:${Date.now()}:${promptSequence++}`, formatLocalTime(), selectedSkills, attachmentName, attachmentImage), at: sentAt },
+      { ...userChatItem(message.text, `user:${Date.now()}:${promptSequence++}`, formatLocalTime(), selectedSkills, attachmentName, undefined, attachmentViews), at: sentAt },
       { ...thinkingChatItem(thinkingID, locale()), at: sentAt },
     ])
     setStatus("running")
@@ -2040,13 +2047,13 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setTaskClock(Date.now())
     setContinueAvailable(false)
     setCanCancel(true)
-    // 消息发出即清空输入区：草稿、Skill chip 与附件都不保留到本轮运行期。
-    setPrompt("")
-    setSelectedSkillReferences([])
-    setActiveSkillIDs([])
-    clearFileContext()
     try {
       await adapter.sendMessage({ sessionID: id, skills: selectedSkills, ...message })
+      // 只有服务端确认接收后才清空草稿，网络失败时保留用户的完整输入。
+      setPrompt("")
+      setSelectedSkillReferences([])
+      setActiveSkillIDs([])
+      clearFileContext()
       // @ 引用的 Skill 自动启用为当前 Session 的绑定，之后各轮无需重复 @。
       if (adapter.enableSessionSkill) {
         for (const skill of selectedSkills) {
@@ -2065,7 +2072,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setPrompt(rawText)
       setSelectedSkillReferences(selectedSkills)
       setActiveSkillIDs(selectedSkills.map((skill) => skill.id))
-      if (previousAttachment) setAttachment(previousAttachment)
+      setPendingAttachments(previousAttachments)
       setStatus("failed")
       setCanCancel(false)
       setTaskTiming(undefined)
@@ -2085,10 +2092,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
    */
   async function handleFileSelection(event: Event) {
     const input = event.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    if (!file) return
+    const files = Array.from(input.files ?? [])
+    if (files.length === 0) return
     resetFileInput(input)
-    await parseSelectedFile(file)
+    await parseSelectedFiles(files)
   }
 
   /**
@@ -2100,29 +2107,45 @@ export function ChatSurface(props: ChatSurfaceProps) {
    */
   function handleComposerPaste(event: ClipboardEvent) {
     if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return
-    const file = createClipboardImageFile(Array.from(event.clipboardData?.items ?? []))
-    if (file) void parseSelectedFile(file)
+    const files = createClipboardImageFiles(Array.from(event.clipboardData?.items ?? []))
+    if (files.length > 0) void parseSelectedFiles(files)
   }
 
-  async function parseSelectedFile(file: File) {
-    setAttachmentFile(file)
-    setFileError("")
-    setFileBusy(true)
-    try {
-      setAttachment(await parseAttachmentFile(file))
-      setNotice(copy("attachedFile", { name: file.name }))
-    } catch (error) {
-      setAttachment(undefined)
-      setFileError(messageFrom(error, copy("attachmentReadFailed")))
-      setNotice(copy("attachmentReadFailed"))
-    } finally {
-      setFileBusy(false)
+  async function parseSelectedFiles(files: readonly File[]) {
+    const batchError = validateAttachmentBatch([...pendingAttachments().map((entry) => entry.file), ...files])
+    if (batchError) {
+      setNotice(batchError)
+      return
     }
+    const entries = files.map((file) => ({ id: `${file.name}:${file.lastModified}:${Math.random()}`, file, busy: true as const }))
+    setPendingAttachments((current) => [...current, ...entries])
+    const results = await Promise.all(entries.map(async (entry) => {
+      try {
+        const context = await parseAttachmentFile(entry.file)
+        setPendingAttachments((current) => current.map((candidate) => candidate.id === entry.id ? { ...candidate, context, busy: false, error: undefined } : candidate))
+        return true
+      } catch (error) {
+        const message = messageFrom(error, copy("attachmentReadFailed"))
+        setPendingAttachments((current) => current.map((candidate) => candidate.id === entry.id ? { ...candidate, busy: false, error: message } : candidate))
+        setNotice(message)
+        return false
+      }
+    }))
+    if (results.every(Boolean)) setNotice(copy("attachedFile", { name: files.length === 1 ? files[0]!.name : `${files.length} 个附件` }))
   }
 
-  function retryAttachment() {
-    const file = attachmentFile()
-    if (file) void parseSelectedFile(file)
+  function retryAttachment(id: string) {
+    const entry = pendingAttachments().find((candidate) => candidate.id === id)
+    if (!entry) return
+    setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, busy: true, error: undefined } : candidate))
+    void parseAttachmentFile(entry.file).then(
+      (context) => setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, context, busy: false } : candidate)),
+      (error) => setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, busy: false, error: messageFrom(error, copy("attachmentReadFailed")) } : candidate)),
+    )
+  }
+
+  function removeAttachment(id: string) {
+    setPendingAttachments((current) => current.filter((entry) => entry.id !== id))
   }
 
   /**
@@ -2143,9 +2166,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
    * @date 2026-11-26
    */
   function clearFileContext() {
-    setAttachment(undefined)
-    setAttachmentFile(undefined)
-    setFileError("")
+    setPendingAttachments([])
     if (fileInput) fileInput.value = ""
   }
 
@@ -2538,31 +2559,23 @@ export function ChatSurface(props: ChatSurfaceProps) {
             )}
           </Show>
           <div class="nexum-chat-composer-card">
-            <Show when={attachment() || fileBusy() || fileError()}>
+            <Show when={pendingAttachments().length > 0}>
               <div class="nexum-chat-file-status" aria-live="polite">
-                <Show when={fileBusy()}>
-                  <span class="nexum-chat-file-chip is-busy"><span class="nexum-chat-file-icon" aria-hidden="true">📎</span>{copy("parsingAttachment")}</span>
-                </Show>
-                <Show when={!fileBusy() && attachment()}>
-                  {(file) => (
-                    <span class="nexum-chat-file-chip" classList={{ "has-image": file().kind === "image" }}>
-                      <Show when={imageAttachmentPreview(file())}>
-                        {(preview) => (
-                          <button type="button" class="nexum-chat-file-open" aria-label={`${copy("previewImage")}: ${preview().name}`} title={copy("previewImage")} onClick={() => setPreviewImage(preview())}>
-                            <img class="nexum-chat-file-thumb" src={preview().src} alt={preview().name} />
-                          </button>
-                        )}
-                      </Show>
-                      <Show when={file().kind !== "image"}><span class="nexum-chat-file-icon" aria-hidden="true">📄</span></Show>
-                      <span class="nexum-chat-file-name" title={file().name}>{file().name}</span>
-                      <button type="button" class="nexum-chat-file-remove" aria-label={copy("removeAttachment")} title={copy("removeAttachment")} onClick={clearFileContext} disabled={busy() || inputLocked()}>✕</button>
-                    </span>
-                  )}
-                </Show>
-                <Show when={!fileBusy() && fileError()}>
-                  <span class="nexum-chat-file-error" role="alert">{fileError()}</span>
-                  <button type="button" class="nexum-chat-file-retry" onClick={retryAttachment} disabled={busy() || inputLocked() || !attachmentFile()}>{copy("retry")}</button>
-                </Show>
+                <span class="nexum-chat-file-summary">{copy("attachmentSummary", { count: pendingAttachments().length, size: formatAttachmentBytes(pendingAttachmentBytes()) })}</span>
+                <For each={pendingAttachments()}>{(entry) => (
+                  <div class="nexum-chat-file-entry">
+                    <Show when={entry.busy}><span class="nexum-chat-file-chip is-busy"><span class="nexum-chat-file-icon" aria-hidden="true">📎</span>{copy("parsingAttachment")}</span></Show>
+                    <Show when={!entry.busy && entry.context}>
+                      {(file) => <span class="nexum-chat-file-chip" classList={{ "has-image": file().kind === "image" }}>
+                        <Show when={imageAttachmentPreview(file())}>{(preview) => <button type="button" class="nexum-chat-file-open" aria-label={`${copy("previewImage")}: ${preview().name}`} title={copy("previewImage")} onClick={() => setPreviewImage(preview())}><img class="nexum-chat-file-thumb" src={preview().src} alt={preview().name} /></button>}</Show>
+                        <Show when={file().kind !== "image"}><span class="nexum-chat-file-icon" aria-hidden="true">📄</span></Show>
+                        <span class="nexum-chat-file-name" title={file().name}>{file().name}</span>
+                      </span>}
+                    </Show>
+                    <Show when={!entry.busy && entry.error}><span class="nexum-chat-file-error" role="alert">{messageFrom(entry.error, copy("attachmentReadFailed"))}</span><button type="button" class="nexum-chat-file-retry" onClick={() => retryAttachment(entry.id)} disabled={busy() || inputLocked()} aria-label={`${copy("retry")}: ${entry.file.name}`}>{copy("retry")}</button></Show>
+                    <button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeAttachment")}: ${entry.file.name}`} title={`${copy("removeAttachment")}: ${entry.file.name}`} onClick={() => removeAttachment(entry.id)} disabled={busy() || inputLocked() || entry.busy}>✕</button>
+                  </div>
+                )}</For>
               </div>
             </Show>
             <Show when={activeSkillIDs().length > 0}><div class="nexum-chat-active-skills"><span>{copy("attached")}</span><For each={activeSkillIDs()}>{(id) => <span class="nexum-chat-chip skill-chip">@{id}<button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeSkill")} ${id}`} title={copy("removeSkill")} disabled={busy() || inputLocked()} onClick={() => removeActiveSkill(id)}>✕</button></span>}</For></div></Show>
@@ -2717,7 +2730,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
             }} placeholder={props.composerDisabledHint ?? (inputLocked() ? copy("replyingPlaceholder") : copy("promptPlaceholder"))} disabled={!props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)} />
             </div>
             <div class="nexum-chat-composer-bar prompt-bar">
-              <input ref={(element) => (fileInput = element)} class="nexum-chat-file-input" type="file" accept={ATTACHMENT_ACCEPT} aria-label={copy("chooseAttachment")} tabindex="-1" onChange={(event) => void handleFileSelection(event)} disabled={!props.sessionID || busy() || fileBusy() || inputLocked() || Boolean(props.composerDisabledHint)} />
+              <input ref={(element) => (fileInput = element)} class="nexum-chat-file-input" type="file" multiple accept={ATTACHMENT_ACCEPT} aria-label={copy("chooseAttachment")} tabindex="-1" onChange={(event) => void handleFileSelection(event)} disabled={!props.sessionID || busy() || fileBusy() || inputLocked() || Boolean(props.composerDisabledHint)} />
               <button type="button" class="nexum-chat-button nexum-chat-file-button" onClick={() => fileInput?.click()} disabled={!props.sessionID || busy() || fileBusy() || inputLocked() || Boolean(props.composerDisabledHint)} aria-label={copy("uploadAttachment")}>
                 <span class="nexum-chat-file-icon" aria-hidden="true">📎</span>{fileBusy() ? copy("parsing") : copy("uploadAttachment")}
               </button>
@@ -3047,15 +3060,15 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
   </Show>
 }
 
-function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; readonly messageIndex: number; readonly name: string; readonly locale?: string; readonly load: NonNullable<ChatProtocolAdapter["loadMessageAttachment"]>; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; readonly messageIndex: number; readonly attachmentIndex?: number; readonly name: string; readonly locale?: string; readonly load: NonNullable<ChatProtocolAdapter["loadMessageAttachment"]>; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
   const [src, setSrc] = createSignal<string>()
   let requestedKey = ""
   createEffect(() => {
-    const key = `${props.sessionID}:${props.messageIndex}`
+    const key = `${props.sessionID}:${props.messageIndex}:${props.attachmentIndex ?? 0}`
     if (requestedKey === key) return
     requestedKey = key
     let active = true
-    void props.load({ sessionID: props.sessionID, messageIndex: props.messageIndex }).then((image) => {
+    void props.load({ sessionID: props.sessionID, messageIndex: props.messageIndex, attachmentIndex: props.attachmentIndex }).then((image) => {
       if (active && image) setSrc(imageDataUrl(image))
     })
     onCleanup(() => { active = false })
@@ -3085,6 +3098,34 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
         <div class="nexum-chat-user-bubble">
           <MarkdownView content={props.item.content ?? ""} />
+          <Show when={props.item.attachmentViews && props.item.attachmentViews.length > 0}>
+            <div class="nexum-chat-user-attachments">
+              <For each={props.item.attachmentViews}>{(attachment) => (
+                <Show
+                  when={attachment.imageUrl}
+                  fallback={
+                    <Show
+                      when={attachment.messageIndex !== undefined && props.sessionID && props.loadMessageAttachment}
+                      fallback={
+                        <div class="nexum-chat-user-attachment" aria-label={chatSurfaceText(props.locale, "attachedFile", { name: attachment.name })}>
+                          <span aria-hidden="true">📄</span> {chatSurfaceText(props.locale, "attachedFileLabel", { name: attachment.name })}
+                        </div>
+                      }
+                    >
+                      <HistoryAttachmentImage sessionID={props.sessionID!} messageIndex={attachment.messageIndex!} attachmentIndex={attachment.attachmentIndex} name={attachment.name} locale={props.locale} load={props.loadMessageAttachment!} onPreviewImage={props.onPreviewImage} />
+                    </Show>
+                  }
+                >
+                  {(src) => (
+                    <button type="button" class="nexum-chat-user-image" aria-label={`${chatSurfaceText(props.locale, "previewImage")}: ${attachment.name}`} title={attachment.name} onClick={() => props.onPreviewImage?.({ src: src(), name: attachment.name })}>
+                      <img src={src()} alt={attachment.name} loading="lazy" />
+                      <span>{attachment.name}</span>
+                    </button>
+                  )}
+                </Show>
+              )}</For>
+            </div>
+          </Show>
           <Show when={props.item.attachmentImageUrl}>
             {(src) => (
               <button type="button" class="nexum-chat-user-image" aria-label={`${chatSurfaceText(props.locale, "previewImage")}: ${props.item.attachmentName ?? ""}`} title={props.item.attachmentName} onClick={() => props.onPreviewImage?.({ src: src(), name: props.item.attachmentName ?? "" })}>
@@ -3093,10 +3134,10 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
               </button>
             )}
           </Show>
-          <Show when={!props.item.attachmentImageUrl && props.item.attachmentMessageIndex !== undefined && props.sessionID && props.loadMessageAttachment}>
+          <Show when={!props.item.attachmentViews && !props.item.attachmentImageUrl && props.item.attachmentMessageIndex !== undefined && props.sessionID && props.loadMessageAttachment}>
             <HistoryAttachmentImage sessionID={props.sessionID!} messageIndex={props.item.attachmentMessageIndex!} name={props.item.attachmentName ?? ""} locale={props.locale} load={props.loadMessageAttachment!} onPreviewImage={props.onPreviewImage} />
           </Show>
-          <Show when={!props.item.attachmentImageUrl && props.item.attachmentMessageIndex === undefined && props.item.attachmentName}>
+          <Show when={!props.item.attachmentViews && !props.item.attachmentImageUrl && props.item.attachmentMessageIndex === undefined && props.item.attachmentName}>
             <div class="nexum-chat-user-attachment" aria-label={chatSurfaceText(props.locale, "attachedFile", { name: props.item.attachmentName ?? "" })}>
               <span aria-hidden="true">📄</span> {chatSurfaceText(props.locale, "attachedFileLabel", { name: props.item.attachmentName ?? "" })}
             </div>
@@ -3944,7 +3985,11 @@ export function historyItemsFromMessages(messages: NexumSessionMessages["message
       if (message.source === "runtime") {
         return [...items, { id: `history:runtime:${entry.index}`, kind: "status", title: "子代理结算", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0, markdown: true }]
       }
-      return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], message.attachments?.[0]?.name), ...(message.attachments?.[0]?.kind === "image" ? { attachmentMessageIndex: entry.index } : {}), at: 0 }]
+      const attachmentViews = message.attachments?.map((attachment, attachmentIndex) => ({
+        name: attachment.name,
+        ...(attachment.kind === "image" ? { messageIndex: entry.index, attachmentIndex } : {}),
+      }))
+      return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], attachmentViews?.[0]?.name, undefined, attachmentViews), ...(message.attachments?.[0]?.kind === "image" ? { attachmentMessageIndex: entry.index } : {}), at: 0 }]
     }
     if (message.role === "assistant") {
       const next = [...items]
@@ -3969,7 +4014,7 @@ export function orderChatItems(items: readonly ChatItem[]): ChatItem[] {
   return [...items].sort((a, b) => (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER))
 }
 
-function userChatItem(content: string, id: string, localTime: string, skills: readonly NexumSkillReference[] = [], attachmentName?: string, attachmentImage?: { readonly name: string; readonly mime: string; readonly base64: string }): ChatItem {
+function userChatItem(content: string, id: string, localTime: string, skills: readonly NexumSkillReference[] = [], attachmentName?: string, attachmentImage?: { readonly name: string; readonly mime: string; readonly base64: string }, attachmentViews?: readonly { readonly name: string; readonly imageUrl?: string; readonly messageIndex?: number; readonly attachmentIndex?: number }[]): ChatItem {
   const display = parseChatPrompt(content)
   return {
     id,
@@ -3979,6 +4024,7 @@ function userChatItem(content: string, id: string, localTime: string, skills: re
     sourceContent: content,
     ...((display.fileName ?? attachmentName) ? { attachmentName: display.fileName ?? attachmentName } : {}),
     ...(attachmentImage ? { attachmentImageUrl: imageDataUrl(attachmentImage) } : {}),
+    ...(attachmentViews && attachmentViews.length > 0 ? { attachmentViews } : {}),
     skillIDs: skills.map((skill) => skill.id),
     status: "completed",
     localTime,
