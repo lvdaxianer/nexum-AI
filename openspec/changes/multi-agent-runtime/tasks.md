@@ -31,9 +31,9 @@
 
 ## 6. Claude Adapter
 
-- [ ] 6.1 实现 Claude SDK/stream-json 的受管进程启动、输入发送和输出读取；验证 scripted Claude fixture 的启动、文本流、工具和完成事件通过。
-- [ ] 6.2 映射 Claude permission、AskUserQuestion、subagent 和 failure 事件到统一协议，并保持现有父 Session 的安全摘要；验证交互事件和终态幂等测试通过。
-- [ ] 6.3 实现 Claude provider session 的继续、取消和连接断开恢复；验证取消释放进程资源且断线不会伪装为成功完成。
+- [x] 6.1 实现 Claude SDK/stream-json 的受管进程启动、输入发送和输出读取；验证 scripted Claude fixture 的启动、文本流、工具和完成事件通过。
+- [x] 6.2 映射 Claude permission、AskUserQuestion、subagent 和 failure 事件到统一协议，并保持现有父 Session 的安全摘要；验证交互事件和终态幂等测试通过。
+- [x] 6.3 实现 Claude provider session 的继续、取消和连接断开恢复；验证取消释放进程资源且断线不会伪装为成功完成。
 
 ## 7. DeepSeek Adapter
 
