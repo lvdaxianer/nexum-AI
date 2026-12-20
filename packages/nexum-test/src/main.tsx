@@ -562,9 +562,12 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       modelType(),
       modelSource() === "preset" ? findOfficialPreset(adapterID(), presetID())?.preset : undefined,
     )
-    const saved = await client.experimental.nexum.model.update({
+    const id = taskModelDefinitionID(metadata)
+    const saved = await client.experimental.nexum.models.upsert({
+      id,
       adapterID: modelSource() === "preset" ? adapterID() : "default",
       presetID: modelSource() === "preset" ? presetID() : "default",
+      kind: "llm",
       protocol: protocol(),
       modelType: modelType(),
       ...metadata,
@@ -575,13 +578,52 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       credential: credential().trim() || undefined,
       credentialRef: credentialRef().trim() || undefined,
     })
+    await client.experimental.nexum.models.setDefault({ id: saved.data.id })
     setCredential("")
     setModelConfigured(true)
     setSavedModel(saved.data.model)
+    setModelDefinitions((current) => [...current.filter((definition) => definition.id !== saved.data.id), saved.data])
     setProbeResult(undefined)
     setModelSaveState("success")
-    setModelSaveMessage("模型配置已保存，可以继续探测能力")
+    setModelSaveMessage("模型已保存并设为当前任务模型，可以继续探测能力")
     setNotice(`模型 ${saved.data.model} 已就绪：${saved.data.baseUrl}`)
+  }
+
+  /**
+   * 为任务模型配置选择稳定注册 ID；配置变化时创建新条目，避免改写旧快照。
+   *
+   * @param metadata - 当前任务模型的能力元数据
+   * @returns 可用于模型注册表的模型 ID
+   * @author lvdaxianer@yeah.net
+   */
+  function taskModelDefinitionID(metadata: ReturnType<typeof modelMetadata>): string {
+    const adapter = modelSource() === "preset" ? adapterID() : "default"
+    const preset = modelSource() === "preset" ? presetID() : "default"
+    const contextWindowValue = contextWindow().trim() ? Number(contextWindow()) : undefined
+    const maxOutputTokensValue = maxOutputTokens().trim() ? Number(maxOutputTokens()) : undefined
+    const existing = modelDefinitions().find((definition) =>
+      definition.kind === "llm"
+      && definition.adapterID === adapter
+      && definition.presetID === preset
+      && definition.protocol === protocol()
+      && definition.modelType === modelType()
+      && definition.inputModalities.join(",") === metadata.inputModalities.join(",")
+      && definition.outputModalities.join(",") === metadata.outputModalities.join(",")
+      && definition.capabilities.join(",") === metadata.capabilities.join(",")
+      && definition.baseUrl === baseUrl().trim()
+      && definition.model === model().trim()
+      && definition.contextWindow === contextWindowValue
+      && definition.maxOutputTokens === maxOutputTokensValue,
+    )
+    if (existing) return existing.id
+
+    const baseID = `${adapter}-${preset}-${model().trim()}`
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+    const candidate = baseID || "llm-model"
+    if (!modelDefinitions().some((definition) => definition.id === candidate)) return candidate
+    return `${candidate}-${crypto.randomUUID().slice(0, 8)}`
   }
 
   async function saveMultimodalModel() {
@@ -1747,7 +1789,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
             <RailTooltip label={modelConfigured() ? "模型配置 · 已配置" : "模型配置 · 待配置"}>
               <Drawer
                 title="模型服务"
-                description="在左侧切换任务模型、图片解析与已注册模型；自定义适配器仍可填写兼容端点。"
+                description="在左侧切换任务模型、图片解析与已注册模型；保存任务模型会保留已有注册项。"
                 open={modelDrawerOpen()}
                 onOpenChange={setModelDrawerOpen}
                 triggerClass="nav-item rail-item"
