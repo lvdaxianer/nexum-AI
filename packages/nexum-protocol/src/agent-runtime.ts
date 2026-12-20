@@ -78,6 +78,9 @@ export const NEXUM_AGENT_INBOX_MESSAGE_STATUSES = ["pending", "processing", "ack
 /** Provider Session binding 的生命周期状态。 */
 export const NEXUM_AGENT_BINDING_STATUSES = ["active", "disconnected", "closed", "unavailable"] as const
 
+/** Provider Session 恢复动作；动作由 Core 决策，具体调用由 Adapter 执行。 */
+export const NEXUM_AGENT_RECOVERY_ACTIONS = ["resume", "continue", "clean_retry", "provider_switch", "race"] as const
+
 /** Agent 事件类型；适配器必须把厂商事件归一化到这些值。 */
 export const NEXUM_AGENT_EVENT_TYPES = [
   "agent.started",
@@ -128,6 +131,7 @@ export type AgentSelectionFallbackPolicy = (typeof NEXUM_AGENT_SELECTION_FALLBAC
 export type AgentInboxMessageType = (typeof NEXUM_AGENT_INBOX_MESSAGE_TYPES)[number]
 export type AgentInboxMessageStatus = (typeof NEXUM_AGENT_INBOX_MESSAGE_STATUSES)[number]
 export type AgentBindingStatus = (typeof NEXUM_AGENT_BINDING_STATUSES)[number]
+export type AgentRecoveryAction = (typeof NEXUM_AGENT_RECOVERY_ACTIONS)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
 
@@ -348,6 +352,7 @@ export type AgentCheckpoint = {
 
 /** 逻辑 Task 与厂商 Provider Session 的绑定。 */
 export type AgentBinding = {
+  readonly executionID?: string
   readonly dispatchID: string
   readonly taskID: string
   readonly agentID: string
@@ -357,6 +362,17 @@ export type AgentBinding = {
   readonly lastSettledTurnID?: string
   readonly checkpoint?: AgentCheckpoint
   readonly updatedAt: string
+}
+
+/** Core 交给 Adapter 的恢复计划；completed 永远为 false，终态由真实 Dispatch 结算产生。 */
+export type AgentRecoveryPlan = {
+  readonly action: AgentRecoveryAction
+  readonly attempt: number
+  readonly dispatchID: string
+  readonly providerID: string
+  readonly providerSessionID?: string
+  readonly checkpointSummary?: string
+  readonly completed: false
 }
 
 /** Agent 产生的可引用结果，不要求把大块内容放入事件。 */

@@ -57,6 +57,19 @@ export {
   createNexumAgentCoordinator,
   NexumAgentCoordinatorError,
 } from "./agent-coordinator.ts"
+export {
+  createNexumAgentBindingStore,
+  createNexumAgentRecoveryCoordinator,
+  NexumAgentRecoveryError,
+} from "./agent-recovery.ts"
+export type {
+  NexumAgentBindingStore,
+  NexumAgentBindingStoreOptions,
+  NexumAgentRecoveryCoordinator,
+  NexumAgentRecoveryCoordinatorOptions,
+  NexumAgentRecoveryErrorCode,
+  NexumAgentRecoveryPlanInput,
+} from "./agent-recovery.ts"
 export type {
   NexumAgentCoordinator,
   NexumAgentCoordinatorErrorCode,
