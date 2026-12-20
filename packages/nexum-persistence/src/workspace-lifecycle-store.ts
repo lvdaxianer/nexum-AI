@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto"
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { dirname } from "node:path"
 import { NexumWorkspaceLifecycleStoreError } from "@nexum/core"
 import type {
   NexumExecutionAttempt,
@@ -108,6 +110,80 @@ export function createInMemoryWorkspaceLifecycleStores(options: { readonly snaps
   }
 }
 
+export interface FileWorkspaceLifecycleStoresOptions {
+  readonly filePath: string
+}
+
+export function createFileWorkspaceLifecycleStores(options: FileWorkspaceLifecycleStoresOptions): NexumWorkspaceLifecycleStores {
+  let loaded: Promise<NexumWorkspaceLifecycleSnapshot> | undefined
+  let operationQueue = Promise.resolve()
+  const read = async () => {
+    if (!loaded) loaded = readWorkspaceLifecycleFile(options.filePath)
+    await operationQueue
+    return loaded
+  }
+  const write = async (snapshot: NexumWorkspaceLifecycleSnapshot) => {
+    const operation = operationQueue.then(async () => {
+      await persistWorkspaceLifecycleFile(options.filePath, snapshot)
+      loaded = Promise.resolve(snapshot)
+    })
+    operationQueue = operation.then(() => undefined, () => undefined)
+    await operation
+  }
+  return createPersistentWorkspaceLifecycleStores({ read, write })
+}
+
+export function createPersistentWorkspaceLifecycleStores(options: {
+  readonly read: () => Promise<NexumWorkspaceLifecycleSnapshot>
+  readonly write: (snapshot: NexumWorkspaceLifecycleSnapshot) => Promise<void>
+}): NexumWorkspaceLifecycleStores {
+  let operationQueue = Promise.resolve()
+  const run = <T>(operation: (stores: NexumWorkspaceLifecycleStores) => Promise<T>) => {
+    const current = operationQueue.then(async () => {
+      const stores = createInMemoryWorkspaceLifecycleStores({ snapshot: await options.read() })
+      const result = await operation(stores)
+      await options.write(await stores.snapshot())
+      return result
+    })
+    operationQueue = current.then(() => undefined, () => undefined)
+    return current
+  }
+  return {
+    workItems: {
+      create: (input) => run((stores) => stores.workItems.create(input)),
+      get: (workItemID) => run((stores) => stores.workItems.get(workItemID)),
+      getByRequestID: (requestID) => run((stores) => stores.workItems.getByRequestID(requestID)),
+      list: () => run((stores) => stores.workItems.list()),
+      update: (workItemID, input) => run((stores) => stores.workItems.update(workItemID, input)),
+    },
+    missions: {
+      create: (input) => run((stores) => stores.missions.create(input)),
+      get: (missionID) => run((stores) => stores.missions.get(missionID)),
+      getByRequestID: (requestID) => run((stores) => stores.missions.getByRequestID(requestID)),
+      list: (workItemID) => run((stores) => stores.missions.list(workItemID)),
+      update: (missionID, input) => run((stores) => stores.missions.update(missionID, input)),
+    },
+    attempts: {
+      create: (input) => run((stores) => stores.attempts.create(input)),
+      get: (attemptID) => run((stores) => stores.attempts.get(attemptID)),
+      getByRequestID: (requestID) => run((stores) => stores.attempts.getByRequestID(requestID)),
+      list: (missionID) => run((stores) => stores.attempts.list(missionID)),
+      update: (attemptID, input) => run((stores) => stores.attempts.update(attemptID, input)),
+    },
+    workspaces: {
+      create: (input) => run((stores) => stores.workspaces.create(input)),
+      get: (workspaceID) => run((stores) => stores.workspaces.get(workspaceID)),
+      getByRequestID: (requestID) => run((stores) => stores.workspaces.getByRequestID(requestID)),
+      list: (attemptID) => run((stores) => stores.workspaces.list(attemptID)),
+      update: (workspaceID, input) => run((stores) => stores.workspaces.update(workspaceID, input)),
+    },
+    async snapshot() {
+      await operationQueue
+      return options.read()
+    },
+  }
+}
+
 function createEntityStore<T extends LifecycleEntity, C extends RequestInput, U extends object>(options: {
   readonly resource: "workItem" | "mission" | "attempt" | "workspace"
   readonly initial?: readonly T[]
@@ -160,6 +236,44 @@ function createEntityStore<T extends LifecycleEntity, C extends RequestInput, U 
 
 function cloneRecord<T extends LifecycleEntity>(record: T): T {
   return { ...record }
+}
+
+interface StoredWorkspaceLifecycleFile {
+  readonly version: 1
+  readonly workItems: readonly NexumWorkItem[]
+  readonly missions: readonly NexumMission[]
+  readonly attempts: readonly NexumExecutionAttempt[]
+  readonly workspaces: readonly NexumWorkspace[]
+}
+
+async function readWorkspaceLifecycleFile(filePath: string): Promise<NexumWorkspaceLifecycleSnapshot> {
+  const text = await readFile(filePath, "utf8").catch((error: unknown) => isMissingFile(error) ? undefined : Promise.reject(error))
+  if (text === undefined) return emptyWorkspaceLifecycleSnapshot()
+  const payload = JSON.parse(text) as StoredWorkspaceLifecycleFile
+  if (payload.version !== 1 || !Array.isArray(payload.workItems) || !Array.isArray(payload.missions) || !Array.isArray(payload.attempts) || !Array.isArray(payload.workspaces)) {
+    throw new Error("Workspace lifecycle 文件格式无效")
+  }
+  return {
+    workItems: payload.workItems,
+    missions: payload.missions,
+    attempts: payload.attempts,
+    workspaces: payload.workspaces,
+  }
+}
+
+async function persistWorkspaceLifecycleFile(filePath: string, snapshot: NexumWorkspaceLifecycleSnapshot): Promise<void> {
+  await mkdir(dirname(filePath), { recursive: true })
+  const temporaryPath = `${filePath}.${randomUUID()}.tmp`
+  await writeFile(temporaryPath, `${JSON.stringify({ version: 1, ...snapshot })}\n`, { encoding: "utf8", mode: 0o600 })
+  await rename(temporaryPath, filePath)
+}
+
+function emptyWorkspaceLifecycleSnapshot(): NexumWorkspaceLifecycleSnapshot {
+  return { workItems: [], missions: [], attempts: [], workspaces: [] }
+}
+
+function isMissingFile(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
 }
 
 export type {

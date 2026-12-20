@@ -26,5 +26,6 @@ export type { FileSessionToolBindingStoreOptions } from "./session-tool-binding-
 export { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"
 export type { FileSessionSkillBindingStoreOptions } from "./session-skill-binding-store.ts"
 export { createFileSkillMetadataStore, createInMemorySkillMetadataStore } from "./skill-metadata-store.ts"
-export { createInMemoryWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
+export { createFileWorkspaceLifecycleStores, createInMemoryWorkspaceLifecycleStores, createPersistentWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
+export type { FileWorkspaceLifecycleStoresOptions } from "./workspace-lifecycle-store.ts"
 export type { FileSkillMetadataStoreOptions } from "./skill-metadata-store.ts"

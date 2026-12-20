@@ -19,6 +19,7 @@ import { createPostgresExecutionStore, createPostgresInteractionStore, createPos
 import { createPostgresSessionSkillBindingStore } from "./session-skill-binding-store.ts"
 import { createPostgresSessionToolBindingStore } from "./session-tool-binding-store.ts"
 import { createPostgresIdempotencyStore } from "./idempotency-store.ts"
+import { createPostgresWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
 
 export interface PostgresPersistenceOptions extends PostgresDatabaseOptions { readonly locale?: NexumLocale }
 
@@ -57,6 +58,7 @@ export async function createPostgresPersistence(options: PostgresPersistenceOpti
       mcpConfigStore: createPostgresMcpServerConfigStore(database),
       mcpCredentialStore: createPostgresMcpCredentialStore(database),
       subagentStore: createPostgresSubagentStore(database),
+      workspaceLifecycle: createPostgresWorkspaceLifecycleStores(database),
       atomicDelete: (sessionID) => atomicDeletePostgresSession(database, sessionID),
       close: database.close,
     }
