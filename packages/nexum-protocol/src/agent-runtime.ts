@@ -1,0 +1,409 @@
+/** Agent Runtime 公共协议的版本标识。 */
+export const NEXUM_AGENT_PROTOCOL_VERSION = "nexum.agent.v1" as const
+
+/** Agent 可以承担的业务角色。 */
+export const NEXUM_AGENT_ROLES = [
+  "orchestrator",
+  "planner",
+  "coder",
+  "reviewer",
+  "tester",
+  "researcher",
+  "operator",
+  "general",
+] as const
+
+/** Runtime 用来进行硬约束过滤的能力集合。 */
+export const NEXUM_AGENT_CAPABILITIES = [
+  "text",
+  "reasoning",
+  "streaming",
+  "tool_calling",
+  "code_edit",
+  "terminal",
+  "diff",
+  "plan",
+  "question",
+  "approval",
+  "resume",
+  "fork",
+  "structured_events",
+] as const
+
+/** Agent 连接所处的可用性状态。 */
+export const NEXUM_AGENT_AVAILABILITY_STATUSES = [
+  "available",
+  "degraded",
+  "unavailable",
+  "disabled",
+] as const
+
+/** 适配器与 Agent 之间的通信边界。 */
+export const NEXUM_AGENT_TRANSPORTS = ["in_process", "local_process", "http", "rpc"] as const
+
+/** Task 的持久化状态。 */
+export const NEXUM_AGENT_TASK_STATUSES = [
+  "pending",
+  "ready",
+  "running",
+  "waiting",
+  "completed",
+  "failed",
+  "blocked",
+  "cancelled",
+] as const
+
+/** 一次 Dispatch 的持久化状态。 */
+export const NEXUM_AGENT_DISPATCH_STATUSES = [
+  "pending",
+  "running",
+  "waiting",
+  "completed",
+  "failed",
+  "cancelled",
+] as const
+
+/** 多 Agent 执行策略。 */
+export const NEXUM_AGENT_DISPATCH_STRATEGIES = ["single", "race", "ensemble"] as const
+
+/** Provider Session binding 的生命周期状态。 */
+export const NEXUM_AGENT_BINDING_STATUSES = ["active", "disconnected", "closed", "unavailable"] as const
+
+/** Agent 事件类型；适配器必须把厂商事件归一化到这些值。 */
+export const NEXUM_AGENT_EVENT_TYPES = [
+  "agent.started",
+  "agent.message.delta",
+  "agent.message.completed",
+  "agent.reasoning.delta",
+  "agent.tool.started",
+  "agent.tool.updated",
+  "agent.tool.completed",
+  "agent.plan.updated",
+  "agent.permission.requested",
+  "agent.permission.resolved",
+  "agent.question.requested",
+  "agent.question.resolved",
+  "agent.artifact.created",
+  "agent.heartbeat",
+  "agent.completed",
+  "agent.failed",
+  "agent.cancelled",
+] as const
+
+/** 适配器错误必须使用稳定代码，避免上游异常文本泄露到调用方。 */
+export const NEXUM_AGENT_ADAPTER_ERROR_CODES = [
+  "invalid_request",
+  "not_configured",
+  "authentication_failed",
+  "authorization_denied",
+  "unavailable",
+  "protocol_error",
+  "upstream_timeout",
+  "rate_limited",
+  "cancelled",
+  "session_not_found",
+  "resume_unavailable",
+  "unsupported_capability",
+  "duplicate_delivery",
+  "upstream_failed",
+] as const
+
+export type AgentRole = (typeof NEXUM_AGENT_ROLES)[number]
+export type AgentCapability = (typeof NEXUM_AGENT_CAPABILITIES)[number]
+export type AgentAvailabilityStatus = (typeof NEXUM_AGENT_AVAILABILITY_STATUSES)[number]
+export type AgentTransport = (typeof NEXUM_AGENT_TRANSPORTS)[number]
+export type AgentTaskStatus = (typeof NEXUM_AGENT_TASK_STATUSES)[number]
+export type AgentDispatchStatus = (typeof NEXUM_AGENT_DISPATCH_STATUSES)[number]
+export type AgentDispatchStrategy = (typeof NEXUM_AGENT_DISPATCH_STRATEGIES)[number]
+export type AgentBindingStatus = (typeof NEXUM_AGENT_BINDING_STATUSES)[number]
+export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
+export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
+
+/** 只允许可安全序列化的元数据，禁止把凭证放入协议对象。 */
+export type AgentMetadata = Readonly<Record<string, string | number | boolean | null>>
+
+/** Agent 的能力、角色和连接描述，不包含凭证值。 */
+export type AgentDescriptor = {
+  readonly id: string
+  readonly displayName: string
+  readonly adapterID: string
+  readonly protocolVersion: typeof NEXUM_AGENT_PROTOCOL_VERSION
+  readonly roles: readonly AgentRole[]
+  readonly capabilities: readonly AgentCapability[]
+  readonly status: AgentAvailabilityStatus
+  readonly transport?: AgentTransport
+  readonly version?: string
+  readonly endpoint?: string
+  readonly authRef?: string
+  readonly metadata?: AgentMetadata
+}
+
+/** 调度器在选择 Agent 前使用的硬约束。 */
+export type AgentRequirements = {
+  readonly requiredRoles?: readonly AgentRole[]
+  readonly requiredCapabilities: readonly AgentCapability[]
+  readonly preferredRoles?: readonly AgentRole[]
+  readonly preferredCapabilities?: readonly AgentCapability[]
+}
+
+/** 一次逻辑工作；它不等同于某个厂商的会话。 */
+export type AgentTask = {
+  readonly id: string
+  readonly parentTaskID?: string
+  readonly parentSessionID?: string
+  readonly description: string
+  readonly input: string
+  readonly role: AgentRole
+  readonly requirements: AgentRequirements
+  readonly status?: AgentTaskStatus
+  readonly createdAt: string
+  readonly deadlineAt?: string
+  readonly metadata?: AgentMetadata
+}
+
+/** 一次执行尝试；同一个 Task 可以有多次 Dispatch。 */
+export type AgentDispatch = {
+  readonly id: string
+  readonly taskID: string
+  readonly agentID: string
+  readonly strategy?: AgentDispatchStrategy
+  readonly attempt: number
+  readonly status: AgentDispatchStatus
+  readonly createdAt: string
+  readonly startedAt?: string
+  readonly completedAt?: string
+  readonly failureCode?: AgentAdapterErrorCode
+}
+
+/** Provider Session 恢复时使用的不透明 checkpoint 引用。 */
+export type AgentCheckpoint = {
+  readonly format: string
+  readonly valueRef: string
+  readonly digest?: string
+}
+
+/** 逻辑 Task 与厂商 Provider Session 的绑定。 */
+export type AgentBinding = {
+  readonly dispatchID: string
+  readonly taskID: string
+  readonly agentID: string
+  readonly providerSessionID: string
+  readonly status: AgentBindingStatus
+  readonly lastAcceptedInputID?: string
+  readonly lastSettledTurnID?: string
+  readonly checkpoint?: AgentCheckpoint
+  readonly updatedAt: string
+}
+
+/** Agent 产生的可引用结果，不要求把大块内容放入事件。 */
+export type AgentArtifact = {
+  readonly id: string
+  readonly taskID: string
+  readonly dispatchID?: string
+  readonly kind: "text" | "diff" | "file" | "structured"
+  readonly mediaType: string
+  readonly contentRef: string
+  readonly digest?: string
+  readonly summary?: string
+  readonly createdAt: string
+}
+
+/** 适配器返回的稳定错误摘要。 */
+export type AgentAdapterError = {
+  readonly code: AgentAdapterErrorCode
+  readonly message: string
+  readonly retryable: boolean
+  readonly upstreamCode?: string
+  readonly details?: AgentMetadata
+}
+
+/** 所有 Agent 事件共享的关联字段。 */
+export type AgentEventBase = {
+  readonly eventID: string
+  readonly sequence: number
+  readonly occurredAt: string
+  readonly taskID: string
+  readonly dispatchID: string
+  readonly agentID: string
+  readonly providerSessionID?: string
+  readonly correlationID?: string
+  readonly idempotencyKey?: string
+}
+
+/** Agent 启动事件。 */
+export type AgentStartedEvent = AgentEventBase & {
+  readonly type: "agent.started"
+  readonly data: {
+    readonly attempt: number
+  }
+}
+
+/** 文本增量事件是 UI 和父 Agent 实时展示的统一入口。 */
+export type AgentMessageDeltaEvent = AgentEventBase & {
+  readonly type: "agent.message.delta"
+  readonly data: {
+    readonly messageID: string
+    readonly delta: string
+    readonly format: "plain" | "markdown"
+  }
+}
+
+/** 文本消息完成事件用于建立消息的稳定边界。 */
+export type AgentMessageCompletedEvent = AgentEventBase & {
+  readonly type: "agent.message.completed"
+  readonly data: {
+    readonly messageID: string
+    readonly contentRef?: string
+  }
+}
+
+/** 推理增量事件与用户可见的文本增量分开。 */
+export type AgentReasoningDeltaEvent = AgentEventBase & {
+  readonly type: "agent.reasoning.delta"
+  readonly data: {
+    readonly messageID: string
+    readonly delta: string
+  }
+}
+
+/** 工具执行开始事件。 */
+export type AgentToolStartedEvent = AgentEventBase & {
+  readonly type: "agent.tool.started"
+  readonly data: {
+    readonly toolCallID: string
+    readonly name: string
+    readonly inputSummary?: string
+  }
+}
+
+/** 工具执行过程事件。 */
+export type AgentToolUpdatedEvent = AgentEventBase & {
+  readonly type: "agent.tool.updated"
+  readonly data: {
+    readonly toolCallID: string
+    readonly outputDelta?: string
+    readonly status: "running" | "waiting" | "failed"
+  }
+}
+
+/** 工具执行完成事件。 */
+export type AgentToolCompletedEvent = AgentEventBase & {
+  readonly type: "agent.tool.completed"
+  readonly data: {
+    readonly toolCallID: string
+    readonly status: "completed" | "failed" | "cancelled"
+    readonly outputRef?: string
+  }
+}
+
+/** 计划更新事件只携带可展示的结构化摘要。 */
+export type AgentPlanUpdatedEvent = AgentEventBase & {
+  readonly type: "agent.plan.updated"
+  readonly data: {
+    readonly revision: number
+    readonly summary: string
+    readonly steps: readonly string[]
+  }
+}
+
+/** 权限请求事件交由 Core 统一做策略判断。 */
+export type AgentPermissionRequestedEvent = AgentEventBase & {
+  readonly type: "agent.permission.requested"
+  readonly data: {
+    readonly requestID: string
+    readonly scope: string
+    readonly description: string
+  }
+}
+
+/** 权限决策事件保持与请求的关联。 */
+export type AgentPermissionResolvedEvent = AgentEventBase & {
+  readonly type: "agent.permission.resolved"
+  readonly data: {
+    readonly requestID: string
+    readonly decision: "allow" | "deny"
+  }
+}
+
+/** Agent 向用户或父 Agent 提出的问题。 */
+export type AgentQuestionRequestedEvent = AgentEventBase & {
+  readonly type: "agent.question.requested"
+  readonly data: {
+    readonly questionID: string
+    readonly prompt: string
+    readonly options?: readonly string[]
+  }
+}
+
+/** 问题回答事件。 */
+export type AgentQuestionResolvedEvent = AgentEventBase & {
+  readonly type: "agent.question.resolved"
+  readonly data: {
+    readonly questionID: string
+    readonly answer: string
+  }
+}
+
+/** 新结果引用事件。 */
+export type AgentArtifactCreatedEvent = AgentEventBase & {
+  readonly type: "agent.artifact.created"
+  readonly data: {
+    readonly artifact: AgentArtifact
+  }
+}
+
+/** 心跳事件用于区分活跃 Agent 与无响应 Agent。 */
+export type AgentHeartbeatEvent = AgentEventBase & {
+  readonly type: "agent.heartbeat"
+  readonly data: {
+    readonly activity: "working" | "waiting" | "idle"
+  }
+}
+
+/** 唯一的成功终态事件。 */
+export type AgentCompletedEvent = AgentEventBase & {
+  readonly type: "agent.completed"
+  readonly data: {
+    readonly result: "completed"
+    readonly summary?: string
+    readonly artifactIDs?: readonly string[]
+  }
+}
+
+/** 失败终态事件携带稳定错误，不携带原始上游异常。 */
+export type AgentFailedEvent = AgentEventBase & {
+  readonly type: "agent.failed"
+  readonly data: {
+    readonly result: "failed"
+    readonly error: AgentAdapterError
+  }
+}
+
+/** 取消终态事件。 */
+export type AgentCancelledEvent = AgentEventBase & {
+  readonly type: "agent.cancelled"
+  readonly data: {
+    readonly result: "cancelled"
+    readonly reason?: string
+  }
+}
+
+/** 适配器向 Core 输出的完整事件联合。 */
+export type AgentEvent =
+  | AgentStartedEvent
+  | AgentMessageDeltaEvent
+  | AgentMessageCompletedEvent
+  | AgentReasoningDeltaEvent
+  | AgentToolStartedEvent
+  | AgentToolUpdatedEvent
+  | AgentToolCompletedEvent
+  | AgentPlanUpdatedEvent
+  | AgentPermissionRequestedEvent
+  | AgentPermissionResolvedEvent
+  | AgentQuestionRequestedEvent
+  | AgentQuestionResolvedEvent
+  | AgentArtifactCreatedEvent
+  | AgentHeartbeatEvent
+  | AgentCompletedEvent
+  | AgentFailedEvent
+  | AgentCancelledEvent
