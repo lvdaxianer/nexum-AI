@@ -46,18 +46,22 @@ test("rejects workspace creation without leaving an active child", async () => {
   expect(await store.list(parent.sessionID)).toEqual([])
 })
 
-test("persists cleaned workspace state and does not clean it again after recovery", async () => {
+test("keeps a completed workspace awaiting review across recovery", async () => {
   const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
   const parent = await sessions.create({ directory: "/tmp/nexum-parent-workspace-recovery" })
   const manager = createWorkspaceManager()
   const coordinator = createCoordinator({ sessions, manager })
   const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "child", text: "child" })
   await waitForStatus(coordinator, receipt.childSessionID, "completed")
-  expect(manager.cleanupCount).toBe(1)
+  expect(manager.cleanupCount).toBe(0)
+  expect((await coordinator.get(receipt.childSessionID))?.workspace).toMatchObject({
+    cleanupStatus: "active",
+    lifecycleStatus: "awaiting_review",
+  })
 
   await coordinator.recover()
-  expect(manager.cleanupCount).toBe(1)
-  expect((await coordinator.get(receipt.childSessionID))?.workspace?.cleanupStatus).toBe("cleaned")
+  expect(manager.cleanupCount).toBe(0)
+  expect((await coordinator.get(receipt.childSessionID))?.workspace?.lifecycleStatus).toBe("awaiting_review")
 })
 
 function createCoordinator(input: {
