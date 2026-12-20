@@ -69,6 +69,12 @@ export const NEXUM_AGENT_DISPATCH_STRATEGIES = ["single", "race", "ensemble"] as
 /** Agent 选择失败时允许的回退策略。 */
 export const NEXUM_AGENT_SELECTION_FALLBACK_POLICIES = ["none", "best_eligible"] as const
 
+/** Agent 之间可靠协作消息的业务类型。 */
+export const NEXUM_AGENT_INBOX_MESSAGE_TYPES = ["ask", "reply", "dependency-ready", "control"] as const
+
+/** Durable Inbox 消息的消费状态。 */
+export const NEXUM_AGENT_INBOX_MESSAGE_STATUSES = ["pending", "processing", "acked", "failed"] as const
+
 /** Provider Session binding 的生命周期状态。 */
 export const NEXUM_AGENT_BINDING_STATUSES = ["active", "disconnected", "closed", "unavailable"] as const
 
@@ -119,6 +125,8 @@ export type AgentTaskStatus = (typeof NEXUM_AGENT_TASK_STATUSES)[number]
 export type AgentDispatchStatus = (typeof NEXUM_AGENT_DISPATCH_STATUSES)[number]
 export type AgentDispatchStrategy = (typeof NEXUM_AGENT_DISPATCH_STRATEGIES)[number]
 export type AgentSelectionFallbackPolicy = (typeof NEXUM_AGENT_SELECTION_FALLBACK_POLICIES)[number]
+export type AgentInboxMessageType = (typeof NEXUM_AGENT_INBOX_MESSAGE_TYPES)[number]
+export type AgentInboxMessageStatus = (typeof NEXUM_AGENT_INBOX_MESSAGE_STATUSES)[number]
 export type AgentBindingStatus = (typeof NEXUM_AGENT_BINDING_STATUSES)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
@@ -277,6 +285,9 @@ export type AgentTask = {
   readonly input: string
   readonly role: AgentRole
   readonly requirements: AgentRequirements
+  readonly dependencyTaskIDs?: readonly string[]
+  readonly strategy?: AgentDispatchStrategy
+  readonly artifactIDs?: readonly string[]
   readonly status?: AgentTaskStatus
   readonly createdAt: string
   readonly deadlineAt?: string
@@ -295,6 +306,37 @@ export type AgentDispatch = {
   readonly startedAt?: string
   readonly completedAt?: string
   readonly failureCode?: AgentAdapterErrorCode
+}
+
+/** 子 Task 结算回传父 Session 的安全摘要，不嵌入原始模型输出。 */
+export type AgentTaskSettlementSummary = {
+  readonly taskID: string
+  readonly dispatchID: string
+  readonly status: AgentTaskStatus
+  readonly artifactIDs: readonly string[]
+  readonly failureCode?: AgentAdapterErrorCode
+}
+
+/** Inbox 只允许安全、有限的结构化载荷，原始厂商输出应存为 Artifact 引用。 */
+export type AgentInboxPayload = Readonly<Record<string, string | number | boolean | null | readonly string[]>>
+
+/** Agent 协作消息的持久化记录。processing 状态通过 lease 支持崩溃恢复。 */
+export type AgentInboxMessage = {
+  readonly id: string
+  readonly recipientTaskID: string
+  readonly senderTaskID?: string
+  readonly senderDispatchID?: string
+  readonly type: AgentInboxMessageType
+  readonly payload: AgentInboxPayload
+  readonly sequence: number
+  readonly idempotencyKey: string
+  readonly status: AgentInboxMessageStatus
+  readonly attempt: number
+  readonly createdAt: string
+  readonly availableAt: string
+  readonly leaseUntil?: string
+  readonly ackedAt?: string
+  readonly failureCode?: string
 }
 
 /** Provider Session 恢复时使用的不透明 checkpoint 引用。 */

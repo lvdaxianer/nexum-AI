@@ -49,10 +49,10 @@
 
 ## 9. Task DAG、Dispatch 与 Durable Inbox 协作
 
-- [ ] 9.1 实现 Task/Dispatch 状态机和依赖图，支持 pending、ready、running、waiting、completed、failed、blocked 和 cancelled；验证依赖未完成时下游不执行。
-- [ ] 9.2 实现 Coordinator 的幂等结算、Artifact 保存、下游推进和过期报告拒绝；验证成功、失败、重复完成和重试场景通过。
-- [ ] 9.3 将 ask/reply、dependency-ready 和控制消息接入 Durable Inbox，支持 ack、重试、顺序和安全边界消费；验证消费者忙碌或重启时消息不丢失、不重复产生副作用。
-- [ ] 9.4 支持 single、race、ensemble 策略并回传父 Session 安全摘要；验证默认 single、显式 race 的独立 Dispatch 以及父 Agent result.ready 回传。
+- [x] 9.1 实现 Task/Dispatch 状态机和依赖图，支持 pending、ready、running、waiting、completed、failed、blocked 和 cancelled；验证依赖未完成时下游不执行。
+- [x] 9.2 实现 Coordinator 的幂等结算、Artifact 保存、下游推进和过期报告拒绝；验证成功、失败、重复完成和重试场景通过。
+- [x] 9.3 将 ask/reply、dependency-ready 和控制消息接入 Durable Inbox，支持 ack、重试、顺序和安全边界消费；验证消费者忙碌或重启时消息不丢失、不重复产生副作用。
+- [x] 9.4 支持 single、race、ensemble 策略并回传父 Session 安全摘要；验证默认 single、显式 race 的独立 Dispatch 以及父 Agent result.ready 回传。
 
 ## 10. Provider Session 恢复与 checkpoint
 

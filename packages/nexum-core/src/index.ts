@@ -36,6 +36,35 @@ export type {
   NexumAgentSelectorOptions,
 } from "./agent-selector.ts"
 export {
+  createNexumAgentInboxStore,
+  NexumAgentInboxError,
+} from "./agent-inbox.ts"
+export type {
+  NexumAgentInboxEnqueueInput,
+  NexumAgentInboxErrorCode,
+  NexumAgentInboxStore,
+  NexumAgentInboxStoreOptions,
+} from "./agent-inbox.ts"
+export {
+  createNexumAgentTaskGraph,
+  NexumAgentTaskGraphError,
+} from "./agent-task-graph.ts"
+export type {
+  NexumAgentTaskGraph,
+  NexumAgentTaskGraphErrorCode,
+} from "./agent-task-graph.ts"
+export {
+  createNexumAgentCoordinator,
+  NexumAgentCoordinatorError,
+} from "./agent-coordinator.ts"
+export type {
+  NexumAgentCoordinator,
+  NexumAgentCoordinatorErrorCode,
+  NexumAgentCoordinatorOptions,
+  NexumAgentDispatchSettlement,
+  NexumAgentSettlementResult,
+} from "./agent-coordinator.ts"
+export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
   type NexumSkillRegistration,
