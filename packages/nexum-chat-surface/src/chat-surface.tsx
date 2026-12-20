@@ -2145,6 +2145,33 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (files.length > 0) void parseSelectedFiles(files)
   }
 
+  const canAttachFiles = () => Boolean(props.sessionID) && !busy() && !fileBusy() && !inputLocked() && !props.composerDisabledHint
+  const [dragDepth, setDragDepth] = createSignal(0)
+  const dragActive = createMemo(() => dragDepth() > 0)
+
+  /** dragenter/dragleave 在子元素间移动会成对触发，用深度计数避免遮罩闪烁。 */
+  function handleComposerDragEnter(event: DragEvent) {
+    if (!canAttachFiles() || !event.dataTransfer?.types.includes("Files")) return
+    event.preventDefault()
+    setDragDepth((depth) => depth + 1)
+  }
+
+  function handleComposerDragLeave() {
+    setDragDepth((depth) => Math.max(0, depth - 1))
+  }
+
+  function handleComposerDragOver(event: DragEvent) {
+    if (canAttachFiles() && event.dataTransfer?.types.includes("Files")) event.preventDefault()
+  }
+
+  function handleComposerDrop(event: DragEvent) {
+    setDragDepth(0)
+    if (!canAttachFiles()) return
+    event.preventDefault()
+    const files = Array.from(event.dataTransfer?.files ?? [])
+    if (files.length > 0) void parseSelectedFiles(files)
+  }
+
   async function parseSelectedFiles(files: readonly File[]) {
     const batchError = validateAttachmentBatch([...pendingAttachments().map((entry) => entry.file), ...files])
     if (batchError) {
@@ -2592,7 +2619,17 @@ export function ChatSurface(props: ChatSurfaceProps) {
               </div>
             )}
           </Show>
-          <div class="nexum-chat-composer-card">
+          <div
+            class="nexum-chat-composer-card"
+            classList={{ "is-drag-over": dragActive() }}
+            onDragEnter={handleComposerDragEnter}
+            onDragLeave={handleComposerDragLeave}
+            onDragOver={handleComposerDragOver}
+            onDrop={handleComposerDrop}
+          >
+            <Show when={dragActive()}>
+              <div class="nexum-chat-drop-overlay" aria-hidden="true">{copy("dropAttachmentHint")}</div>
+            </Show>
             <Show when={pendingAttachments().length > 0}>
               <div class="nexum-chat-file-status" aria-live="polite">
                 <span class="nexum-chat-file-summary">{copy("attachmentSummary", { count: pendingAttachments().length, size: formatAttachmentBytes(pendingAttachmentBytes()) })}</span>

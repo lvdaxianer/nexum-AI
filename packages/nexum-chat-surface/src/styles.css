@@ -2537,6 +2537,27 @@
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.nexum-chat-composer-card.is-drag-over {
+  border-color: var(--nexum-chat-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexum-chat-accent) 22%, transparent);
+}
+
+.nexum-chat-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--nexum-chat-accent);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--nexum-chat-bg) 82%, var(--nexum-chat-accent));
+  color: var(--nexum-chat-accent);
+  font-size: var(--nexum-chat-fs-meta);
+  font-weight: 600;
+  pointer-events: none;
+}
+
 .nexum-chat-composer-card:focus-within {
   border-color: var(--nexum-chat-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexum-chat-accent) 12%, transparent);
