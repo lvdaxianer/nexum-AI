@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createNexumAgentCoordinator, createNexumAgentExecutor, createNexumAgentRegistry } from "@nexum/core"
 import { CodexAgentResumeError, createCodexAgentAdapter, createCodexAppServerStdioTransport } from "../src/index.ts"
 import type { CodexAppServerNotification, CodexAppServerTransport } from "../src/codex-agent.ts"
 
@@ -157,6 +158,49 @@ test("Codex Adapter 用 checkpoint 摘要创建 clean retry，不重复提交原
 
   expect(recovered.providerSessionID).toBe("thread_001")
   expect(scripted.requests).toEqual(["initialize", "initialized", "thread/resume", "thread/start"])
+})
+
+test("Codex Adapter 接入 Core 执行桥后，消息增量会进入 ChatSurface 事件流并结算 Dispatch", async () => {
+  const scripted = transport([
+    { method: "item/agentMessage/delta", params: {
+      threadId: "thread_001", turnId: "turn_001", itemId: "item_001", delta: "Codex 输出",
+    } },
+    { method: "turn/completed", params: { threadId: "thread_001", turn: { id: "turn_001", status: "completed" } } },
+  ])
+  const adapter = createCodexAgentAdapter({ transport: scripted.value })
+  const coordinator = createNexumAgentCoordinator()
+  coordinator.addTask({
+    id: "task-codex",
+    description: "Codex task",
+    input: "检查代码",
+    role: "coder",
+    requirements: { requiredCapabilities: ["text"] },
+    createdAt: "2026-12-20T00:00:00.000Z",
+  })
+  const [dispatch] = await coordinator.dispatch("task-codex", [adapter.descriptor.id])
+  const events: Array<{ readonly type: string; readonly data?: Record<string, unknown> }> = []
+  const executor = createNexumAgentExecutor({
+    registry: createNexumAgentRegistry({ adapters: [adapter] }),
+    coordinator,
+    events: {
+      publish: async (event) => {
+        events.push(event)
+      },
+    },
+  })
+
+  await executor.run({
+    sessionID: "codex-session",
+    taskID: "task-codex",
+    dispatchID: dispatch!.id,
+    agentID: adapter.descriptor.id,
+    text: input.text,
+    attempt: 1,
+  })
+
+  expect(events.map((event) => event.type)).toEqual(["run.started", "assistant.text", "run.settled"])
+  expect(events[1]?.data).toMatchObject({ content: "Codex 输出", messageID: "item_001" })
+  expect(coordinator.getTask("task-codex")?.status).toBe("completed")
 })
 
 test("stdio transport 使用 JSON-RPC 行协议读写 scripted app-server", async () => {

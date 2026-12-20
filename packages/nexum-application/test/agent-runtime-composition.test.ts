@@ -17,6 +17,8 @@ test("Embedded Runtime 默认在组合层注册 LocalForkAdapter", async () => {
     adapterID: "local-fork",
     protocolVersion: NEXUM_AGENT_PROTOCOL_VERSION,
   })
+  expect(runtime.agentExecutor).toBeDefined()
+  expect(runtime.agentCoordinator).toBeDefined()
 
   await runtime.close()
 })
