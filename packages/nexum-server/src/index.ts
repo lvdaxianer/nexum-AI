@@ -40,6 +40,7 @@ import {
   NexumPluginInvocationError,
   NexumSubagentError,
   NexumAgentRegistryError,
+  NexumAgentTriggerError,
   McpError,
   canCancelSessionStatus,
   nexumAnyToolAction,
@@ -89,6 +90,7 @@ import {
   type NexumSubagentCoordinator,
   type NexumAgentAdapter,
   type NexumAgentRegistry,
+  type NexumAgentTriggerIntake,
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
@@ -120,6 +122,7 @@ import {
   type AgentMetadata,
   type AgentRegistrationInput,
   type AgentRole,
+  type AgentTriggerInput,
   type NexumLocaleResponse,
   type NexumPromptProfile,
   type NexumAttachmentSummary,
@@ -167,6 +170,7 @@ const NEXUM_FEATURES = [
   "locale",
   "mcp",
   "subagent",
+  "agent_trigger",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
@@ -210,6 +214,7 @@ const NEXUM_CAPABILITIES = [
   { id: "host", version: "1", status: "enabled", operations: ["readText", "writeText", "runShell"] },
   { id: "event", version: "1", status: "enabled", operations: ["publish"] },
   { id: "subagent", version: "1", status: "enabled", operations: ["list", "detail", "spawn", "fork", "prompt", "cancel", "close", "result", "permissions.list", "permissions.reply"] },
+  { id: "agent_trigger", version: "1", status: "experimental", operations: ["ingest"] },
 ] as const
 
 type PublishSkillUpdate = (data: NexumSkillRegistryUpdateEventData) => Promise<void>
@@ -270,6 +275,8 @@ export interface NexumServerOptions {
   readonly subagentCoordinator?: NexumSubagentCoordinator
   readonly agentRegistry?: NexumAgentRegistry
   readonly agentAdapters?: readonly NexumAgentAdapter[]
+  /** 外部 webhook/intake 端口；规则和目标 Task 由上层组合注入。 */
+  readonly agentTriggerIntake?: NexumAgentTriggerIntake
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
   readonly permissionBroker?: NexumPermissionBroker
   /**
@@ -401,6 +408,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const codingLoop = runtime.codingLoop
   const subagentCoordinator = runtime.subagentCoordinator
   const agentRegistry = options.agentRegistry ?? runtime.agentRegistry
+  const agentTriggerIntake = options.agentTriggerIntake
   const sessionTitleGenerator = options.sessionTitleGenerator ?? runtime.sessionTitleGenerator
   await codingLoop.recover?.()
   const mcp = options.mcp ?? runtime.mcp
@@ -459,6 +467,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   mcpConfigStore,
                   mcpRuntime,
                   agentRegistry,
+                  agentTriggerIntake,
                   requestId,
                   traceId,
                   options.sseHeartbeatMs,
@@ -603,6 +612,7 @@ async function handleRequest(
   mcpConfigStore?: McpServerConfigStore,
   mcpRuntime?: NexumMcpRuntime,
   agentRegistry?: NexumAgentRegistry,
+  agentTriggerIntake?: NexumAgentTriggerIntake,
   requestId?: string,
   requestTraceId?: string,
   sseHeartbeatMs?: number,
@@ -648,6 +658,11 @@ async function handleRequest(
     if (request.method === "GET") return listAgents(agentRegistry, traceId)
     if (request.method === "POST") return registerAgent(request, agentRegistry, traceId)
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/triggers`) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return ingestAgentTrigger(request, agentTriggerIntake, traceId)
   }
 
   const agentMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/agents/([^/]+)(?:/(health))?$`))
@@ -1893,6 +1908,79 @@ function toPublicPromptProfile(profile: ReturnType<typeof createNexumPromptProfi
     outputLanguage: profile.outputLanguage,
     reasoningLanguage: profile.reasoningLanguage,
   }
+}
+
+async function ingestAgentTrigger(
+  request: Request,
+  intake: NexumAgentTriggerIntake | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!intake) return errorResponse(503, "NEXUM_TRIGGER_INTAKE_NOT_CONFIGURED", "Agent Trigger Intake 尚未配置", traceId)
+  const input = parseAgentTriggerInput(await readJsonRequest(request))
+  if (!input) return errorResponse(400, "NEXUM_TRIGGER_INVALID_REQUEST", "外部事件参数无效", traceId)
+  try {
+    return jsonResponse({ data: await intake.ingest(input) }, traceId)
+  } catch (error) {
+    return agentTriggerErrorResponse(error, traceId)
+  }
+}
+
+function parseAgentTriggerInput(value: unknown): AgentTriggerInput | undefined {
+  if (!isRecord(value)) return undefined
+  if (
+    typeof value.deliveryID !== "string" ||
+    !isSafeTriggerID(value.deliveryID) ||
+    typeof value.source !== "string" ||
+    !isSafeTriggerID(value.source) ||
+    typeof value.eventType !== "string" ||
+    value.eventType.trim().length === 0 ||
+    value.eventType.length > 256 ||
+    typeof value.occurredAt !== "string" ||
+    !Number.isFinite(Date.parse(value.occurredAt)) ||
+    !isAgentMetadata(value.payload) ||
+    !isOptionalTriggerString(value.actor) ||
+    !isOptionalTriggerString(value.subject) ||
+    !isOptionalTriggerString(value.from) ||
+    !isOptionalTriggerString(value.state)
+  ) return undefined
+  return {
+    deliveryID: value.deliveryID,
+    source: value.source,
+    eventType: value.eventType,
+    occurredAt: value.occurredAt,
+    payload: value.payload ?? {},
+    ...(typeof value.actor === "string" ? { actor: value.actor } : {}),
+    ...(typeof value.subject === "string" ? { subject: value.subject } : {}),
+    ...(typeof value.from === "string" ? { from: value.from } : {}),
+    ...(typeof value.state === "string" ? { state: value.state } : {}),
+  }
+}
+
+function isOptionalTriggerString(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value.length <= 256)
+}
+
+function isSafeTriggerID(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value)
+}
+
+function agentTriggerErrorResponse(error: unknown, traceId: string): Response {
+  if (!(error instanceof NexumAgentTriggerError)) {
+    return errorResponse(500, "NEXUM_TRIGGER_OPERATION_FAILED", "外部事件处理失败", traceId)
+  }
+  const statuses = {
+    invalid_rule: 422,
+    invalid_event: 400,
+    unknown_task: 404,
+    duplicate_rule: 409,
+  } as const
+  const codes = {
+    invalid_rule: "NEXUM_TRIGGER_INVALID_RULE",
+    invalid_event: "NEXUM_TRIGGER_INVALID_REQUEST",
+    unknown_task: "NEXUM_TRIGGER_TARGET_NOT_FOUND",
+    duplicate_rule: "NEXUM_TRIGGER_DUPLICATE_RULE",
+  } as const
+  return errorResponse(statuses[error.code], codes[error.code], error.message, traceId)
 }
 
 function listAgents(agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
