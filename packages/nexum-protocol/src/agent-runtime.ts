@@ -230,6 +230,21 @@ export type AgentEventBase = {
   readonly idempotencyKey?: string
 }
 
+/** AgentSession 的安全关联身份；由 Runtime 绑定，不由厂商事件覆盖。 */
+export type AgentSessionIdentity = Pick<AgentEventBase, "taskID" | "dispatchID" | "agentID"> &
+  Pick<AgentEventBase, "providerSessionID" | "correlationID">
+
+/** 适配器输出给 Runtime 的未归一化事件，不携带可伪造的任务关联字段。 */
+export type AgentEventInput = {
+  [Type in AgentEventType]: Omit<Extract<AgentEvent, { readonly type: Type }>, keyof AgentEventBase> & {
+    readonly sourceEventID?: string
+    readonly occurredAt?: string
+  }
+}[AgentEventType]
+
+/** AgentSession 在唯一终态之后拒绝继续产生业务事件。 */
+export type AgentSessionStatus = "active" | "completed" | "failed" | "cancelled"
+
 /** Agent 启动事件。 */
 export type AgentStartedEvent = AgentEventBase & {
   readonly type: "agent.started"
