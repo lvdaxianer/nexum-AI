@@ -46,7 +46,23 @@ type PermissionRequest = NexumPermission
 type QuestionRequest = NexumQuestion
 type ContextSource = { readonly sourceID: string; readonly kind: string; readonly path: string }
 type SurfaceStatus = ChatStatus | ChatStateSnapshot["session"]["status"] | "no session" | "retrying" | "recovering" | "awaiting permission" | "awaiting question"
+export type ChatPromptAdmission = "prompt" | "steer" | "blocked"
 const NEXUM_EVENT_GAP_CODE = "NEXUM_EVENT_GAP"
+
+/**
+ * 根据当前 Session 状态选择输入的 admission 方式。
+ *
+ * 运行中的输入必须转为 steer；权限或问题等待期间不能绕过交互确认。
+ * @param status - ChatSurface 当前展示的 Session 状态
+ * @returns 普通 prompt、运行中 steer 或阻断标记
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function resolveChatPromptAdmission(status: SurfaceStatus): ChatPromptAdmission {
+  if (status === "running" || status === "retrying") return "steer"
+  if (status === "awaiting permission" || status === "awaiting question" || status === "no session") return "blocked"
+  return "prompt"
+}
 
 /**
  * 合并 Global 与当前 Session 的 Skill，保留同名项的作用域差异。
@@ -920,7 +936,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
     requestAnimationFrame(() => { programmaticScroll = false })
   }
 
-  const inputLocked = createMemo(() => ["running", "retrying", "awaiting permission", "awaiting question"].includes(status()))
+  const inputAdmission = createMemo(() => resolveChatPromptAdmission(status()))
+  const inputLocked = createMemo(() => inputAdmission() === "blocked")
+  const activeRunLocked = createMemo(() => inputAdmission() === "steer")
   const orderedChatItems = createMemo(() => orderChatItems(chatItems()))
   // 内容不变时返回上一次的 Set：流式增量不该让每一行的 turnStart 判定都重跑。
   const agentTurnStarts = createMemo(
@@ -1658,9 +1676,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const noModelMatches = createMemo(() => Boolean(normalizedModelQuery()) && filteredLLMModels().length === 0 && filteredMultimodalModels().length === 0 && !showMultimodalNone())
   const effectiveMode = (): ChatAgentMode => props.mode ?? agentMode()
   const modeBusyNow = () => props.modeBusy ?? internalModeBusy()
-  const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)
-  const goalModeControlDisabled = () => !props.sessionID || busy() || inputLocked() || goalModeBusy() || Boolean(props.composerDisabledHint)
-  const modelControlDisabled = () => !props.sessionID || busy() || inputLocked() || modelBusy() || Boolean(props.composerDisabledHint)
+  const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || activeRunLocked() || Boolean(props.composerDisabledHint)
+  const goalModeControlDisabled = () => !props.sessionID || busy() || inputLocked() || activeRunLocked() || goalModeBusy() || Boolean(props.composerDisabledHint)
+  const modelControlDisabled = () => !props.sessionID || busy() || inputLocked() || activeRunLocked() || modelBusy() || Boolean(props.composerDisabledHint)
 
   function toggleModelPicker() {
     if (!modelPickerOpen() && modelPickerElement) {
@@ -2087,41 +2105,51 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const id = props.sessionID
     const rawText = prompt()
     const text = rawText.trim()
+    const admission = resolveChatPromptAdmission(status())
+    const previousStatus = status()
     const selectedSkills = rebaseSkillReferences(rawText, text, selectedSkillReferences())
     const message = buildChatMessageInput({ text, attachment: attachment() })
     const attachmentName = attachment()?.name
     const previousAttachment = attachment()
     const attachmentImage = previousAttachment?.kind === "image" ? previousAttachment : undefined
-    if (!id || !text || busy() || fileBusy() || historyLoading() || inputLocked() || props.composerDisabledHint) return
+    if (!id || !text || busy() || fileBusy() || historyLoading() || admission === "blocked" || props.composerDisabledHint) return
+    const isSteer = admission === "steer"
     setBusy(true)
     setFollowTail(true)
-    const thinkingID = `thinking:${id}:${Date.now()}:${promptSequence++}`
+    const userID = `user:${Date.now()}:${promptSequence++}`
+    const thinkingID = isSteer ? undefined : `thinking:${id}:${Date.now()}:${promptSequence++}`
     const sentAt = Date.now()
     setChatItems((current) => [
       ...current,
-      { ...userChatItem(message.text, `user:${Date.now()}:${promptSequence++}`, formatLocalTime(), selectedSkills, attachmentName, attachmentImage), at: sentAt },
-      { ...thinkingChatItem(thinkingID, locale()), at: sentAt },
+      { ...userChatItem(message.text, userID, formatLocalTime(), selectedSkills, attachmentName, attachmentImage), at: sentAt },
+      ...(thinkingID ? [{ ...thinkingChatItem(thinkingID, locale()), at: sentAt }] : []),
     ])
-    setStatus("running")
-    setTaskTiming(undefined)
-    taskTimingSequence = eventSequences.get(id) ?? 0
-    setTaskClock(Date.now())
-    setContinueAvailable(false)
-    setCanCancel(true)
+    if (!isSteer) {
+      setStatus("running")
+      setTaskTiming(undefined)
+      taskTimingSequence = eventSequences.get(id) ?? 0
+      setTaskClock(Date.now())
+      setContinueAvailable(false)
+      setCanCancel(true)
+    }
     // 消息发出即清空输入区：草稿、Skill chip 与附件都不保留到本轮运行期。
     setPrompt("")
     setSelectedSkillReferences([])
     setActiveSkillIDs([])
     clearFileContext()
     try {
-      await adapter.sendMessage({ sessionID: id, skills: selectedSkills, ...message })
+      if (isSteer) {
+        if (!adapter.steerMessage) throw new ChatProtocolError({ code: "CHAT_STEER_UNSUPPORTED", message: copy("steerUnsupported") })
+        await adapter.steerMessage({ sessionID: id, skills: selectedSkills, ...message })
+      }
+      if (!isSteer) await adapter.sendMessage({ sessionID: id, skills: selectedSkills, ...message })
       // @ 引用的 Skill 自动启用为当前 Session 的绑定，之后各轮无需重复 @。
       if (adapter.enableSessionSkill) {
         for (const skill of selectedSkills) {
           void adapter.enableSessionSkill({ sessionID: id, skillID: skill.id }).catch(() => undefined)
         }
       }
-      setNotice(copy("messageSubmitted"))
+      setNotice(copy(isSteer ? "steerSubmitted" : "messageSubmitted"))
       // Prompt admission can race the initial SSE subscription; replay from the last known sequence.
       void connectEvents(id)
       void refreshPending(id)
@@ -2130,15 +2158,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
       }, 50)
     } catch (error) {
       // 发送失败时恢复草稿，避免已输入内容和引用丢失。
+      const failureMessage = messageFrom(error, isSteer ? copy("steerSendFailed") : copy("messageSendFailed"))
       setPrompt(rawText)
       setSelectedSkillReferences(selectedSkills)
       setActiveSkillIDs(selectedSkills.map((skill) => skill.id))
       if (previousAttachment) setAttachment(previousAttachment)
-      setStatus("failed")
-      setCanCancel(false)
-      setTaskTiming(undefined)
-      setChatItems((current) => [...current.filter((item) => item.id !== thinkingID), { ...failureChatItem(messageFrom(error, copy("messageSendFailed")), locale()), at: Date.now() }])
-      setNotice(messageFrom(error, copy("messageSendFailed")))
+      if (isSteer) {
+        setStatus(previousStatus)
+        setChatItems((current) => [...current.filter((item) => item.id !== userID), { ...failureChatItem(failureMessage, locale()), at: Date.now() }])
+      } else {
+        setStatus("failed")
+        setCanCancel(false)
+        setTaskTiming(undefined)
+        setChatItems((current) => [...current.filter((item) => item.id !== thinkingID), { ...failureChatItem(failureMessage, locale()), at: Date.now() }])
+      }
+      setNotice(failureMessage)
     } finally {
       setBusy(false)
     }
@@ -2808,7 +2842,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                 if (event.key === "Escape") { event.preventDefault(); setSuggestionsDismissed(true); return }
               }
               if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void sendPrompt() }
-            }} placeholder={props.composerDisabledHint ?? (inputLocked() ? copy("replyingPlaceholder") : copy("promptPlaceholder"))} disabled={!props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)} />
+            }} placeholder={props.composerDisabledHint ?? (inputLocked() ? copy("replyingPlaceholder") : inputAdmission() === "steer" ? copy("steerPlaceholder") : copy("promptPlaceholder"))} disabled={!props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)} />
             </div>
             <div class="nexum-chat-composer-bar prompt-bar">
               <input ref={(element) => (fileInput = element)} class="nexum-chat-file-input" type="file" accept={ATTACHMENT_ACCEPT} aria-label={copy("chooseAttachment")} tabindex="-1" onChange={(event) => void handleFileSelection(event)} disabled={!props.sessionID || busy() || fileBusy() || inputLocked() || Boolean(props.composerDisabledHint)} />
@@ -2832,7 +2866,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                 </Show>
               </Show>
               <span class="nexum-chat-hint" classList={{ "is-blocked": Boolean(props.composerDisabledHint) }}>
-                {props.composerDisabledHint ?? (inputLocked() ? copy("agentReplying") : (<><span class="hint-enter">{copy("enterSend")}<span class="hint-sep"> · </span></span><span class="hint-shift">{copy("shiftNewline")} · </span>{copy("citeSkill")}</>))}
+                {props.composerDisabledHint ?? (inputLocked() ? copy("agentReplying") : inputAdmission() === "steer" ? copy("steerHint") : (<><span class="hint-enter">{copy("enterSend")}<span class="hint-sep"> · </span></span><span class="hint-shift">{copy("shiftNewline")} · </span>{copy("citeSkill")}</>))}
               </span>
               <Show when={props.sessionID && canCancel()}>
                 <Show

@@ -44,6 +44,7 @@ export const CHAT_PROTOCOL_METHODS = [
   "enableSessionSkill",
   "disableSessionSkill",
   "sendMessage",
+  "steerMessage",
   "replyPermission",
   "replyQuestion",
   "cancelQuestion",
@@ -172,6 +173,8 @@ export interface ChatProtocolAdapter {
   disableSessionSkill?(input: { readonly sessionID: ChatSessionID; readonly skillID: string }): Promise<void>
   /** 向会话发送用户消息。 */
   sendMessage(input: ChatMessageInput): Promise<void>
+  /** 向当前活动运行发送方向调整；旧宿主未提供时由 ChatSurface 显式提示不支持。 */
+  steerMessage?(input: ChatMessageInput): Promise<void>
   /** 回复一个权限请求。 */
   replyPermission(input: ChatPermissionReplyInput): Promise<void>
   /** 回复一个问题请求。 */
@@ -285,6 +288,9 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     },
     sendMessage: async (input) => {
       await readData(client.experimental.nexum.session.prompt(input))
+    },
+    steerMessage: async (input) => {
+      await readData(client.session.steer(input))
     },
     replyPermission: async (input) => {
       await readData(client.experimental.nexum.session.permission.reply(input))
