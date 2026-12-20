@@ -9,7 +9,7 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { superviseWorkbench } from "./dev-workbench"
 import { resolveCompactionThreshold } from "./compaction-config"
-import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort } from "./dev-config"
+import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort, resolveTestWorkbenchFirstTokenTimeout } from "./dev-config"
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
 import { createNexumTestWebOptions } from "./web-config"
 
@@ -32,6 +32,7 @@ const automaticLoopPluginIDs = [...NEXUM_WORKBENCH_AUTOMATIC_LOOP_PLUGIN_IDS]
 const web = createNexumTestWebOptions(process.env.NEXUM_AI_USE)
 const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS ?? 120_000)
 const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000
+const firstTokenTimeoutMs = resolveTestWorkbenchFirstTokenTimeout(process.env.NEXUM_TEST_FIRST_TOKEN_TIMEOUT_MS)
 const configuredRequestContextBudget = Number(process.env.NEXUM_MODEL_REQUEST_TOKEN_BUDGET)
 const requestContextBudget = Number.isFinite(configuredRequestContextBudget) && configuredRequestContextBudget > 0
   ? Math.floor(configuredRequestContextBudget)
@@ -56,8 +57,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, firstTokenTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, firstTokenTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
 const server = await startNexumServer({
   port: API_PORT,
   runtime,

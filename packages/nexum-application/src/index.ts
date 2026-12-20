@@ -229,6 +229,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly locale?: NexumLocale
   readonly localeStore?: NexumLocaleStore
   readonly modelTimeoutMs?: number
+  readonly firstTokenTimeoutMs?: number
   readonly runTimeoutMs?: number
   readonly toolTimeoutMs?: number
   readonly shellTimeoutMs?: number
@@ -612,6 +613,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(modelRuntime ? { modelRuntime } : {}),
     ...(options.attachmentInterpreter ? { attachmentInterpreter: options.attachmentInterpreter } : {}),
     modelTimeoutMs: options.modelTimeoutMs,
+    firstTokenTimeoutMs: options.firstTokenTimeoutMs,
     runTimeoutMs: options.runTimeoutMs,
     toolTimeoutMs: options.toolTimeoutMs,
     shouldDeferRunTimeout: (sessionID: string) => subagentCoordinator.isOrchestrating(sessionID),
