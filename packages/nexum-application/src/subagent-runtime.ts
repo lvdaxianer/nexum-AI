@@ -11,6 +11,7 @@ import {
   type NexumSessionService,
   type NexumSubagentCoordinator,
   type NexumSubagentStore,
+  type NexumSubagentWorkspaceManager,
 } from "@nexum/core"
 
 /** Application 层创建子代理 Runtime 所需的持久化、事件和 Loop 端口。 */
@@ -27,6 +28,7 @@ export interface NexumSubagentRuntimeOptions {
   readonly responseWindowMs?: number
   readonly maxMissedAttempts?: number
   readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
+  readonly workspaceManager?: NexumSubagentWorkspaceManager
 }
 
 /** 组合 Core coordinator，并把实际模型执行延迟到 Coding Loop 完成创建后。 */
@@ -42,6 +44,7 @@ export function createNexumSubagentRuntime(options: NexumSubagentRuntimeOptions)
     maxMissedAttempts: options.maxMissedAttempts,
     ...(options.permission ? { permissions: options.permission } : {}),
     ...(options.forkSession ? { forkSession: options.forkSession } : {}),
+    ...(options.workspaceManager ? { workspaceManager: options.workspaceManager } : {}),
     runner: {
       sessions: options.sessions,
       run: (input) => options.codingLoop().run(input),

@@ -78,6 +78,7 @@ import {
   type NexumSubagentCancelResponse,
   type NexumSubagentCloseResponse,
   type NexumSubagentResult,
+  type NexumSubagentWorkspace,
   type NexumSubagentPermissionRequest,
   type NexumSubagentPermissionDecision,
 } from "@nexum/protocol"
@@ -171,6 +172,7 @@ export type {
   NexumSubagentCancelResponse,
   NexumSubagentCloseResponse,
   NexumSubagentResult,
+  NexumSubagentWorkspace,
   NexumSubagentPermissionRequest,
   NexumSubagentPermissionDecision,
 } from "@nexum/protocol"

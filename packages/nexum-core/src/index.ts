@@ -3476,6 +3476,9 @@ export type {
   NexumSubagentActivityState,
   NexumSubagentCloseReceipt,
   NexumSubagentParentTerminalReason,
+  NexumSubagentWorkspace,
+  NexumSubagentWorkspaceCleanupStatus,
+  NexumSubagentWorkspaceManager,
 } from "./subagent.js"
 export { createNexumSubagentCoordinator } from "./subagent-coordinator.js"
 export type { NexumSubagentCoordinatorOptions } from "./subagent-coordinator.js"

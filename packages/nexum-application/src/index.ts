@@ -71,6 +71,7 @@ import {
   type NexumSubagentEntry,
   type NexumSubagentParentTerminalReason,
   type NexumSubagentStore,
+  type NexumSubagentWorkspaceManager,
   type ContextCompactionPort,
   type SessionStore,
   type NexumSessionCreateInput,
@@ -91,6 +92,7 @@ import { createNexumConfiguredAttachmentInterpreter, createNexumConfiguredCoding
 import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
+import { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
 import {
   createNexumApplicationModelCatalog,
   createNexumApplicationModelRuntime,
@@ -103,6 +105,7 @@ import {
   type NexumSessionSkillRuntime,
 } from "./session-skill-runtime.ts"
 export { createNexumMcpProviderResolver }
+export { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
 export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProviderResolver } from "./mcp-provider.ts"
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions } from "./session-tool-runtime.ts"
@@ -250,6 +253,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly executionJournal?: NexumExecutionJournalStore
   readonly promptQueueStore?: NexumPromptQueueStore
   readonly subagentStore?: NexumSubagentStore
+  readonly subagentWorkspaceManager?: NexumSubagentWorkspaceManager
   readonly interactionStore?: NexumInteractionStore
   readonly eventHub?: NexumEventHub
   readonly permissionBroker?: NexumPermissionBroker
@@ -483,6 +487,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     maxRecoveryAttempts: options.maxSubagentRecoveryAttempts,
     responseWindowMs: options.subagentResponseWindowMs,
     maxMissedAttempts: options.subagentMaxMissedAttempts,
+    workspaceManager: options.subagentWorkspaceManager ?? createNexumLocalSubagentWorkspaceManager(),
     forkSession: async (sourceSessionID, targetSessionID) => {
       if (!forkSessionMetadata) throw new Error("Session Skill/Tool Runtime 尚未初始化")
       await forkSessionMetadata(sourceSessionID, targetSessionID)

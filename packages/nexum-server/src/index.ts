@@ -2535,6 +2535,7 @@ function toPublicSubagent(entry: NexumSubagentEntry) {
     ...(entry.lastEventAt ? { lastEventAt: entry.lastEventAt } : {}),
     ...(entry.activityState ? { activityState: entry.activityState } : {}),
     ...(entry.closedAt ? { closedAt: entry.closedAt } : {}),
+    ...(entry.workspace ? { workspace: entry.workspace } : {}),
     ...elapsedSubagent(entry),
   } as const
 }
