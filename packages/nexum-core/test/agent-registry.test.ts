@@ -1,0 +1,63 @@
+import { expect, test } from "bun:test"
+import { NEXUM_AGENT_PROTOCOL_VERSION, type AgentDescriptor } from "@nexum/protocol"
+import {
+  createNexumAgentRegistry,
+  type NexumAgentAdapter,
+} from "../src/index.ts"
+
+function adapter(id: string, status: AgentDescriptor["status"] = "available"): NexumAgentAdapter {
+  return {
+    descriptor: {
+      id,
+      displayName: `${id} agent`,
+      adapterID: id,
+      protocolVersion: NEXUM_AGENT_PROTOCOL_VERSION,
+      roles: ["coder"],
+      capabilities: ["text", "streaming", "code_edit"],
+      status,
+      authRef: `secret://${id}/default`,
+    },
+  }
+}
+
+test("注册并显式解析可用 Agent，同时提供安全目录", () => {
+  const codex = adapter("codex-local")
+  const registry = createNexumAgentRegistry({ adapters: [codex] })
+
+  expect(registry.resolve("codex-local")).toBe(codex)
+  expect(registry.getDescriptor("codex-local")).toEqual(codex.descriptor)
+  expect(registry.list()).toEqual([codex.descriptor])
+})
+
+test("未知 Agent、禁用 Agent 和不可用 Agent 使用稳定错误码", () => {
+  const registry = createNexumAgentRegistry({
+    adapters: [adapter("disabled-agent", "disabled"), adapter("offline-agent", "unavailable")],
+  })
+
+  expect(() => registry.resolve("missing-agent")).toThrow(expect.objectContaining({ code: "unknown_agent" }))
+  expect(() => registry.resolve("disabled-agent")).toThrow(expect.objectContaining({ code: "disabled_agent" }))
+  expect(() => registry.resolve("offline-agent")).toThrow(expect.objectContaining({ code: "unavailable_agent" }))
+  expect(registry.list().map((item) => item.id)).toEqual(["disabled-agent", "offline-agent"])
+})
+
+test("拒绝重复 Agent、协议不匹配和凭证字段泄漏", () => {
+  expect(() => createNexumAgentRegistry({ adapters: [adapter("duplicate"), adapter("duplicate")] })).toThrow(
+    expect.objectContaining({ code: "duplicate_agent" }),
+  )
+
+  const mismatched = {
+    ...adapter("mismatched"),
+    descriptor: { ...adapter("mismatched").descriptor, protocolVersion: "nexum.agent.v0" },
+  } as unknown as NexumAgentAdapter
+  expect(() => createNexumAgentRegistry({ adapters: [mismatched] })).toThrow(
+    expect.objectContaining({ code: "protocol_mismatch" }),
+  )
+
+  const unsafe = {
+    ...adapter("unsafe"),
+    descriptor: { ...adapter("unsafe").descriptor, credential: "secret-value" },
+  } as unknown as NexumAgentAdapter
+  expect(() => createNexumAgentRegistry({ adapters: [unsafe] })).toThrow(
+    expect.objectContaining({ code: "invalid_agent" }),
+  )
+})

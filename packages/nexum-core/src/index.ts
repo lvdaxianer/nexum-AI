@@ -3130,6 +3130,16 @@ export type {
 export { createNexumSubagentCoordinator } from "./subagent-coordinator.js"
 export type { NexumSubagentCoordinatorOptions } from "./subagent-coordinator.js"
 export {
+  createNexumAgentRegistry,
+  NexumAgentRegistryError,
+} from "./agent-registry.js"
+export type {
+  NexumAgentAdapter,
+  NexumAgentRegistry,
+  NexumAgentRegistryErrorCode,
+  NexumAgentRegistryOptions,
+} from "./agent-registry.js"
+export {
   normalizeNexumHostResource,
   type HostPort,
   type HostReadInput,
