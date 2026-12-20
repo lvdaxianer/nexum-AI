@@ -39,6 +39,7 @@ import {
   NexumSkillRegistryError,
   NexumPluginInvocationError,
   NexumSubagentError,
+  NexumAgentRegistryError,
   McpError,
   canCancelSessionStatus,
   nexumAnyToolAction,
@@ -107,6 +108,15 @@ import {
   NEXUM_SUBAGENT_RESULT_PENDING,
   NEXUM_SUBAGENT_NO_RESPONSE,
   NEXUM_SUBAGENT_INVALID_TRANSITION,
+  NEXUM_AGENT_PROTOCOL_VERSION,
+  NEXUM_AGENT_CAPABILITIES,
+  NEXUM_AGENT_ROLES,
+  type AgentCapability,
+  type AgentDescriptor,
+  type AgentHealthResponse,
+  type AgentMetadata,
+  type AgentRegistrationInput,
+  type AgentRole,
   type NexumLocaleResponse,
   type NexumPromptProfile,
   type NexumAttachmentSummary,
@@ -387,6 +397,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const corsOrigins = options.corsOrigins ?? DEFAULT_CORS_ORIGINS
   const codingLoop = runtime.codingLoop
   const subagentCoordinator = runtime.subagentCoordinator
+  const agentRegistry = options.agentRegistry ?? runtime.agentRegistry
   const sessionTitleGenerator = options.sessionTitleGenerator ?? runtime.sessionTitleGenerator
   await codingLoop.recover?.()
   const mcp = options.mcp ?? runtime.mcp
@@ -444,6 +455,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   mcpOAuth,
                   mcpConfigStore,
                   mcpRuntime,
+                  agentRegistry,
                   requestId,
                   traceId,
                   options.sseHeartbeatMs,
@@ -587,6 +599,7 @@ async function handleRequest(
   mcpOAuth?: McpOAuthControlPort,
   mcpConfigStore?: McpServerConfigStore,
   mcpRuntime?: NexumMcpRuntime,
+  agentRegistry?: NexumAgentRegistry,
   requestId?: string,
   requestTraceId?: string,
   sseHeartbeatMs?: number,
@@ -626,6 +639,20 @@ async function handleRequest(
     if (request.method === "GET") return listMcpServers(mcp, url.searchParams.get("sessionID") ?? undefined, traceId)
     if (request.method === "POST") return registerMcpServer(request, mcp, mcpConfigStore, mcpRuntime, traceId)
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/agents`) {
+    if (request.method === "GET") return listAgents(agentRegistry, traceId)
+    if (request.method === "POST") return registerAgent(request, agentRegistry, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
+  }
+
+  const agentMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/agents/([^/]+)(?:/(health))?$`))
+  if (agentMatch) {
+    const agentID = decodeURIComponent(agentMatch[1]!)
+    if (agentMatch[2] === "health" && request.method === "GET") return getAgentHealth(agentID, agentRegistry, traceId)
+    if (!agentMatch[2] && request.method === "GET") return getAgent(agentID, agentRegistry, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Agent 操作方法不匹配", traceId)
   }
 
   if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/locale`) {
@@ -1862,6 +1889,140 @@ function toPublicPromptProfile(profile: ReturnType<typeof createNexumPromptProfi
     outputLanguage: profile.outputLanguage,
     reasoningLanguage: profile.reasoningLanguage,
   }
+}
+
+function listAgents(agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  return jsonResponse({ data: agentRegistry.list() }, traceId)
+}
+
+async function registerAgent(
+  request: Request,
+  agentRegistry: NexumAgentRegistry | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const payload = await readJsonRequest(request)
+  const input = parseAgentRegistrationInput(payload)
+  if (!input) return errorResponse(400, "NEXUM_AGENT_INVALID_REQUEST", "Agent 注册参数无效", traceId)
+  const descriptor: AgentDescriptor = {
+    id: input.id,
+    displayName: input.displayName,
+    adapterID: input.adapterID ?? "http-agent",
+    protocolVersion: input.protocolVersion ?? NEXUM_AGENT_PROTOCOL_VERSION,
+    roles: input.roles,
+    capabilities: input.capabilities,
+    status: "available",
+    transport: "http",
+    endpoint: input.endpoint,
+    ...(input.authRef === undefined ? {} : { authRef: input.authRef }),
+    ...(input.version === undefined ? {} : { version: input.version }),
+    ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+  }
+  try {
+    agentRegistry.register({ descriptor })
+    return jsonResponse({ data: descriptor }, traceId)
+  } catch (error) {
+    return agentRegistryErrorResponse(error, traceId)
+  }
+}
+
+function getAgent(agentID: string, agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const descriptor = agentRegistry.getDescriptor(agentID)
+  return descriptor
+    ? jsonResponse({ data: descriptor }, traceId)
+    : errorResponse(404, "NEXUM_AGENT_UNKNOWN", "Agent 未注册", traceId)
+}
+
+function getAgentHealth(agentID: string, agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const descriptor = agentRegistry.getDescriptor(agentID)
+  if (!descriptor) return errorResponse(404, "NEXUM_AGENT_UNKNOWN", "Agent 未注册", traceId)
+  const health: AgentHealthResponse = {
+    id: descriptor.id,
+    status: descriptor.status,
+    ...(descriptor.transport === undefined ? {} : { transport: descriptor.transport }),
+    checkedAt: new Date().toISOString(),
+    source: "registry",
+  }
+  return jsonResponse({ data: health }, traceId)
+}
+
+function parseAgentRegistrationInput(value: unknown): AgentRegistrationInput | undefined {
+  if (!isRecord(value)) return undefined
+  if (
+    typeof value.id !== "string" ||
+    typeof value.displayName !== "string" ||
+    typeof value.endpoint !== "string" ||
+    !Array.isArray(value.roles) ||
+    !value.roles.every(isAgentRole) ||
+    !Array.isArray(value.capabilities) ||
+    !value.capabilities.every(isAgentCapability) ||
+    !isHttpEndpoint(value.endpoint) ||
+    (value.adapterID !== undefined && typeof value.adapterID !== "string") ||
+    (value.protocolVersion !== undefined && value.protocolVersion !== NEXUM_AGENT_PROTOCOL_VERSION) ||
+    (value.authRef !== undefined && typeof value.authRef !== "string") ||
+    (value.version !== undefined && typeof value.version !== "string") ||
+    !isAgentMetadata(value.metadata)
+  ) return undefined
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.adapterID === undefined ? {} : { adapterID: value.adapterID }),
+    ...(value.protocolVersion === undefined ? {} : { protocolVersion: value.protocolVersion }),
+    roles: value.roles,
+    capabilities: value.capabilities,
+    endpoint: value.endpoint,
+    ...(value.authRef === undefined ? {} : { authRef: value.authRef }),
+    ...(value.version === undefined ? {} : { version: value.version }),
+    ...(value.metadata === undefined ? {} : { metadata: value.metadata }),
+  }
+}
+
+function isHttpEndpoint(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const url = new URL(value)
+  return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password && !url.search && !url.hash
+}
+
+function isAgentRole(value: unknown): value is AgentRole {
+  return typeof value === "string" && NEXUM_AGENT_ROLES.some((role) => role === value)
+}
+
+function isAgentCapability(value: unknown): value is AgentCapability {
+  return typeof value === "string" && NEXUM_AGENT_CAPABILITIES.some((capability) => capability === value)
+}
+
+function isAgentMetadata(value: unknown): value is AgentMetadata | undefined {
+  return value === undefined || (isRecord(value) && Object.values(value).every((item) => item === null || typeof item === "string" || typeof item === "boolean" || (typeof item === "number" && Number.isFinite(item))))
+}
+
+function agentRegistryUnavailable(traceId: string): Response {
+  return errorResponse(503, "NEXUM_AGENT_REGISTRY_NOT_CONFIGURED", "Agent Registry 尚未配置", traceId)
+}
+
+function agentRegistryErrorResponse(error: unknown, traceId: string): Response {
+  if (!(error instanceof NexumAgentRegistryError)) {
+    return errorResponse(500, "NEXUM_AGENT_OPERATION_FAILED", "Agent 操作失败", traceId)
+  }
+  const statuses = {
+    invalid_agent: 400,
+    duplicate_agent: 409,
+    unknown_agent: 404,
+    protocol_mismatch: 422,
+    disabled_agent: 409,
+    unavailable_agent: 409,
+  } as const
+  const codes = {
+    invalid_agent: "NEXUM_AGENT_INVALID_REQUEST",
+    duplicate_agent: "NEXUM_AGENT_DUPLICATE",
+    unknown_agent: "NEXUM_AGENT_UNKNOWN",
+    protocol_mismatch: "NEXUM_AGENT_PROTOCOL_MISMATCH",
+    disabled_agent: "NEXUM_AGENT_DISABLED",
+    unavailable_agent: "NEXUM_AGENT_UNAVAILABLE",
+  } as const
+  return errorResponse(statuses[error.code], codes[error.code], "Agent Registry 请求失败", traceId)
 }
 
 async function listMcpServers(mcp: McpPort | undefined, sessionID: string | undefined, traceId: string): Promise<Response> {

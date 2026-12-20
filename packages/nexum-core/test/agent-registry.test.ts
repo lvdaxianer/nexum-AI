@@ -40,6 +40,16 @@ test("未知 Agent、禁用 Agent 和不可用 Agent 使用稳定错误码", () 
   expect(registry.list().map((item) => item.id)).toEqual(["disabled-agent", "offline-agent"])
 })
 
+test("更新 Agent 状态后目录与解析结果保持一致", () => {
+  const registry = createNexumAgentRegistry({ adapters: [adapter("remote-agent")] })
+
+  expect(registry.updateStatus("remote-agent", "degraded")).toMatchObject({ status: "degraded" })
+  expect(registry.getDescriptor("remote-agent")?.status).toBe("degraded")
+
+  registry.updateStatus("remote-agent", "disabled")
+  expect(() => registry.resolve("remote-agent")).toThrow(expect.objectContaining({ code: "disabled_agent" }))
+})
+
 test("拒绝重复 Agent、协议不匹配和凭证字段泄漏", () => {
   expect(() => createNexumAgentRegistry({ adapters: [adapter("duplicate"), adapter("duplicate")] })).toThrow(
     expect.objectContaining({ code: "duplicate_agent" }),
