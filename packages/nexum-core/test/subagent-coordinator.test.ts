@@ -356,6 +356,48 @@ test("pushes a child settlement while the parent runs and continues at the next 
   expect((await coordinator.get(receipt.childSessionID))?.settlement?.continuationStatus).toBe("completed")
 })
 
+test("automatically drains a settlement after the parent run becomes terminal", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  await sessions.setStatus(parent.sessionID, "running")
+  let releaseChild!: () => void
+  const childReleased = new Promise<void>((resolve) => { releaseChild = resolve })
+  let continuations = 0
+  const coordinator = createNexumSubagentCoordinator({
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    runner: {
+      sessions,
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        await childReleased
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async continue(sessionID) {
+        continuations += 1
+        await sessions.setStatus(sessionID, "running")
+        return sessions.setStatus(sessionID, "completed")
+      },
+      async cancel(sessionID) { return (await sessions.get(sessionID))! },
+    },
+  })
+
+  const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "worker", text: "执行任务", mode: "continuable" })
+  await waitForStatus(store, receipt.childSessionID, "running")
+  releaseChild()
+  await waitForStatus(store, receipt.childSessionID, "completed")
+  expect(continuations).toBe(0)
+
+  await sessions.setStatus(parent.sessionID, "completed")
+  for (let attempt = 0; attempt < 100 && continuations === 0; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 2))
+
+  expect(continuations).toBe(1)
+  await expect(coordinator.get(receipt.childSessionID)).resolves.toMatchObject({ settlement: { continuationStatus: "completed" } })
+})
+
 test("preserves a child settlement after parent timeout without auto-continuing", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()

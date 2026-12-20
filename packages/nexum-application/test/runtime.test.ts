@@ -160,6 +160,42 @@ test("does not mark a parent completed before an uncollected child settles", asy
   await runtime.close()
 })
 
+test("does not release a parent while a long child is still running", { timeout: 10_000 }, async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  const childDelayMs = 5_200
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, childDelayMs))
+          yield { type: "text", content: "长子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls === 1) {
+          yield { type: "tool-call", toolCallID: "call_long_child", toolName: "subagent", toolInput: { name: "long-worker", text: "执行长任务", mode: "one_shot" } }
+          return
+        }
+        yield { type: "text", content: "父任务已完成" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+  const startedAt = Date.now()
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始长子任务编排" })).resolves.toMatchObject({ status: "completed" })
+
+  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(childDelayMs)
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
+    { status: "completed", activityState: "closed", result: { summary: "长子任务完成" } },
+  ])
+  await runtime.close()
+})
+
 test("does not close active children when the parent run times out", async () => {
   let parentSessionID = ""
   let childCancelled = false

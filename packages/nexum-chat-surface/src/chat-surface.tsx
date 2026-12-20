@@ -1538,6 +1538,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
         if (isTerminalEventForSurface(event.type) && !terminal) {
           terminal = true
           void loadSubagents(id, currentLifecycle)
+          void adapter.loadHistory({ sessionID: id, limit: MAX_HISTORY_PAGE_SIZE }).then((history) => {
+            if (isCurrent(id, currentLifecycle)) applyHistory(history)
+          }).catch(() => undefined)
         }
       }
       if (!controller.signal.aborted && !terminal && isCurrent(id, currentLifecycle)) {

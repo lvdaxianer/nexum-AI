@@ -77,6 +77,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   const closedParentReasons = new Map<string, NexumSubagentParentTerminalReason>()
   const parentAdmissionEpochs = new Map<string, number>()
   const orchestratingParents = new Set<string>()
+  const settlementDrains = new Map<string, Promise<void>>()
 
   options.permissions?.observe?.((request) => relayPermission(request).catch(() => undefined))
 
@@ -655,7 +656,11 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       const parent = await options.runner.sessions.get(current.parentSessionID)
       if (!parent || parent.status === "cancelled" || closedParentReasons.has(current.parentSessionID)) return undefined
       if (current.settlement?.status === "delivered") {
-        if (current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "started" || parent.status === "running") return undefined
+        if (current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "started") return undefined
+        if (parent.status === "running") {
+          if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
+          return undefined
+        }
         if (parent.status === "failed") {
           await options.store.update(current.childSessionID, {
             ...current,
@@ -687,10 +692,39 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         },
       }
       await options.store.update(current.childSessionID, delivered)
-      if (parent.status !== "running" && parent.status !== "failed") return startSettlementContinuation(delivered)
+      if (parent.status === "running") {
+        if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
+        return undefined
+      }
+      if (parent.status !== "failed") return startSettlementContinuation(delivered)
       return undefined
     })
     if (continuation) await runSettlementContinuation(continuation)
+  }
+
+  function scheduleSettlementDrain(parentSessionID: string): void {
+    if (settlementDrains.has(parentSessionID)) return
+    const drain = (async () => {
+      while (true) {
+        const parent = await options.runner.sessions.get(parentSessionID)
+        if (!parent || parent.status === "cancelled") return
+        if (parent.status === "running") {
+          await wait(100)
+          continue
+        }
+        const pending = (await options.store.list(parentSessionID)).filter((entry) =>
+          entry.result && (entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending" || entry.settlement.continuationStatus === "started"),
+        )
+        if (pending.length === 0) return
+        await deliverSettlement(pending[0]!)
+        const settled = await options.store.get(pending[0]!.childSessionID)
+        if (settled?.settlement?.continuationStatus !== "completed") return
+      }
+    })()
+    settlementDrains.set(parentSessionID, drain)
+    void drain.finally(() => {
+      if (settlementDrains.get(parentSessionID) === drain) settlementDrains.delete(parentSessionID)
+    }).catch(() => undefined)
   }
 
   async function startSettlementContinuation(entry: NexumSubagentEntry): Promise<NexumSubagentEntry | undefined> {
@@ -971,14 +1005,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   }
 
   async function waitForChildren(parentSessionID: string): Promise<void> {
-    const deadline = Date.now() + 5_000
-    while (Date.now() < deadline) {
-      const waiting = (await options.store.list(parentSessionID)).some((entry) =>
-        entry.status === "starting" || entry.status === "running" || (entry.result !== undefined && entry.settlement?.status !== "delivered"),
-      )
-      if (!waiting) break
-      await new Promise<void>((resolve) => setTimeout(resolve, Math.min(250, deadline - Date.now())))
-    }
+    while ((await options.store.list(parentSessionID)).some((entry) =>
+      entry.status === "starting" || entry.status === "running" || (entry.result !== undefined && entry.settlement?.status !== "delivered"),
+    )) await new Promise<void>((resolve) => setTimeout(resolve, 250))
     orchestratingParents.delete(parentSessionID)
   }
 
