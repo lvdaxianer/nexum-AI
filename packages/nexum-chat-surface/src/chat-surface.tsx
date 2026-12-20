@@ -2570,10 +2570,13 @@ export function ChatSurface(props: ChatSurfaceProps) {
                         <Show when={imageAttachmentPreview(file())}>{(preview) => <button type="button" class="nexum-chat-file-open" aria-label={`${copy("previewImage")}: ${preview().name}`} title={copy("previewImage")} onClick={() => setPreviewImage(preview())}><img class="nexum-chat-file-thumb" src={preview().src} alt={preview().name} /></button>}</Show>
                         <Show when={file().kind !== "image"}><span class="nexum-chat-file-icon" aria-hidden="true">📄</span></Show>
                         <span class="nexum-chat-file-name" title={file().name}>{file().name}</span>
+                        <button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeAttachment")}: ${file().name}`} title={`${copy("removeAttachment")}: ${file().name}`} onClick={() => removeAttachment(entry.id)} disabled={busy() || inputLocked()}>✕</button>
                       </span>}
                     </Show>
                     <Show when={!entry.busy && entry.error}><span class="nexum-chat-file-error" role="alert">{messageFrom(entry.error, copy("attachmentReadFailed"))}</span><button type="button" class="nexum-chat-file-retry" onClick={() => retryAttachment(entry.id)} disabled={busy() || inputLocked()} aria-label={`${copy("retry")}: ${entry.file.name}`}>{copy("retry")}</button></Show>
-                    <button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeAttachment")}: ${entry.file.name}`} title={`${copy("removeAttachment")}: ${entry.file.name}`} onClick={() => removeAttachment(entry.id)} disabled={busy() || inputLocked() || entry.busy}>✕</button>
+                    <Show when={entry.busy || entry.error}>
+                      <button type="button" class="nexum-chat-file-remove" aria-label={`${copy("removeAttachment")}: ${entry.file.name}`} title={`${copy("removeAttachment")}: ${entry.file.name}`} onClick={() => removeAttachment(entry.id)} disabled={busy() || inputLocked() || entry.busy}>✕</button>
+                    </Show>
                   </div>
                 )}</For>
               </div>
@@ -3099,7 +3102,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
         <div class="nexum-chat-user-bubble">
           <MarkdownView content={props.item.content ?? ""} />
           <Show when={props.item.attachmentViews && props.item.attachmentViews.length > 0}>
-            <div class="nexum-chat-user-attachments">
+            <div class="nexum-chat-user-attachments" classList={{ "is-compact": props.item.attachmentViews!.length > 1 }}>
               <For each={props.item.attachmentViews}>{(attachment) => (
                 <Show
                   when={attachment.imageUrl}
