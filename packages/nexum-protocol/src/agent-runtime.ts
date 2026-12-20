@@ -534,6 +534,29 @@ export type AgentEventBase = {
 export type AgentSessionIdentity = Pick<AgentEventBase, "taskID" | "dispatchID" | "agentID"> &
   Pick<AgentEventBase, "providerSessionID" | "correlationID">
 
+/** Core 交给任意厂商适配器的统一执行输入；厂商特有参数放在适配器内部。 */
+export type AgentExecutionInput = AgentSessionIdentity & {
+  readonly text: string
+  readonly workingDirectory?: string
+  readonly attempt?: number
+  readonly model?: string
+  readonly reasoningEffort?: string
+  readonly idempotencyKey?: string
+  readonly checkpointSummary?: string
+  readonly signal?: AbortSignal
+}
+
+/** 适配器向 Core 暴露的统一 Provider Session 端口。 */
+export type AgentRuntimeSession = {
+  readonly providerSessionID: string
+  readonly binding: AgentBinding
+  readonly events: AsyncIterable<AgentEvent>
+  readonly resolvePermission: (requestID: string, decision: "allow" | "deny") => Promise<void>
+  readonly resolveQuestion: (requestID: string, answer: string) => Promise<void>
+  readonly interrupt: () => Promise<void>
+  readonly close: () => Promise<void>
+}
+
 /** 适配器输出给 Runtime 的未归一化事件，不携带可伪造的任务关联字段。 */
 export type AgentEventInput = {
   [Type in AgentEventType]: Omit<Extract<AgentEvent, { readonly type: Type }>, keyof AgentEventBase> & {

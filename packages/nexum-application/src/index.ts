@@ -9,6 +9,8 @@ import {
   createNexumSkillInvocationPort,
   createNexumPluginInvocationPort,
   createNexumAgentRegistry,
+  createNexumAgentCoordinator,
+  createNexumAgentExecutor,
   createMcpRegistry,
   NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
@@ -68,6 +70,8 @@ import {
   type NexumRuntime,
   type NexumAgentAdapter,
   type NexumAgentRegistry,
+  type NexumAgentCoordinator,
+  type NexumAgentExecutor,
   type NexumSubagentCoordinator,
   type NexumSubagentEntry,
   type NexumSubagentParentTerminalReason,
@@ -268,6 +272,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly subagentCoordinator?: NexumSubagentCoordinator
   readonly agentRegistry?: NexumAgentRegistry
   readonly agentAdapters?: readonly NexumAgentAdapter[]
+  readonly agentCoordinator?: NexumAgentCoordinator
+  readonly agentExecutor?: NexumAgentExecutor
   readonly maxSubagentDepth?: number
   readonly maxSubagentConcurrentChildren?: number
   readonly maxSubagentRecoveryAttempts?: number
@@ -321,6 +327,8 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly modelAdapterRegistry: NexumModelAdapterRegistry
   readonly subagentCoordinator: NexumSubagentCoordinator
   readonly agentRegistry: NexumAgentRegistry
+  readonly agentCoordinator: NexumAgentCoordinator
+  readonly agentExecutor: NexumAgentExecutor
   readonly subagentRecovery: Promise<readonly NexumSubagentEntry[]>
   readonly web?: NexumWebBindingRegistry
   readonly createSession: (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => Promise<Awaited<ReturnType<NexumSessionService["create"]>>>
@@ -470,6 +478,12 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       createNexumLocalForkAdapter({ coordinator: subagentCoordinator }),
       ...(options.agentAdapters ?? []),
     ],
+  })
+  const agentCoordinator = options.agentCoordinator ?? createNexumAgentCoordinator()
+  const agentExecutor = options.agentExecutor ?? createNexumAgentExecutor({
+    registry: agentRegistry,
+    coordinator: agentCoordinator,
+    events: pluginEvents,
   })
   const sessionSkillRuntime = options.sessionSkillRuntime ?? createNexumSessionSkillRuntime({
     registry: skills,
@@ -697,6 +711,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     clearWeb,
     subagentCoordinator,
     agentRegistry,
+    agentCoordinator,
+    agentExecutor,
     subagentRecovery,
   })
 }

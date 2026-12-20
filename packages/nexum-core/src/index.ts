@@ -62,6 +62,14 @@ export {
   createNexumAgentRecoveryCoordinator,
   NexumAgentRecoveryError,
 } from "./agent-recovery.ts"
+export { createNexumAgentExecutor } from "./agent-executor.ts"
+export type {
+  NexumAgentExecutableAdapter,
+  NexumAgentExecutor,
+  NexumAgentExecutorOptions,
+  NexumAgentRunInput,
+  NexumAgentRunResult,
+} from "./agent-executor.ts"
 export {
   createNexumAgentTriggerIntake,
   NexumAgentTriggerError,
