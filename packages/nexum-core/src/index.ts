@@ -3281,6 +3281,7 @@ export { createNexumBrowserPermissionPolicy } from "./browser-permission.js"
 export type { NexumBrowserNavigationAction, NexumBrowserPermissionOptions } from "./browser-permission.js"
 export { createNexumBrowserSessionState } from "./browser-session.js"
 export type { NexumBrowserSessionState } from "./browser-session.js"
+export { projectNexumBrowserEvent } from "./browser-event-projector.js"
 export {
   normalizeNexumHostResource,
   type HostPort,

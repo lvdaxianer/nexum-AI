@@ -5,8 +5,8 @@ import type {
   NexumBrowserEventSink,
   NexumBrowserPermissionPolicy,
 } from "@nexum/core"
+import { createNexumBrowserArtifactStore, createNexumBrowserController, projectNexumBrowserEvent } from "@nexum/core"
 import type { BrowserEvent } from "@nexum/protocol"
-import { createNexumBrowserArtifactStore, createNexumBrowserController } from "@nexum/core"
 
 export interface NexumApplicationBrowserRuntimeOptions {
   readonly backend: NexumBrowserBackend
@@ -58,15 +58,6 @@ export function createNexumBrowserRuntimeEventSink(events: { readonly publish: (
   readonly data?: Record<string, unknown>
 }) => Promise<void> }): NexumBrowserEventSink {
   return {
-    publish: async (event: BrowserEvent) => events.publish({
-      eventID: event.eventID,
-      type: event.type,
-      sessionID: event.ownerSessionID ?? event.browserSessionID,
-      sequence: event.sequence,
-      occurredAt: event.occurredAt,
-      traceId: event.traceId,
-      workflowId: event.dispatchID,
-      data: { browserSessionID: event.browserSessionID, workspaceID: event.workspaceID, ...(event.pageID ? { pageID: event.pageID } : {}), ...event.data },
-    }),
+    publish: async (event: BrowserEvent) => events.publish(projectNexumBrowserEvent(event)),
   }
 }

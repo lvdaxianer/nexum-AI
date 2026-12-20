@@ -25,8 +25,8 @@
 
 ## 5. Event and ChatSurface Integration
 
-- [ ] 5.1 在 `packages/nexum-core/src/browser-event-projector.ts` 将 Browser events 投影为 Runtime/ChatSurface 可消费的活动、诊断和 Artifact 事件，并保留 correlation fields；运行 projector tests 验证 action started/completed、console error 和 screenshot artifact 的事件顺序。
-- [ ] 5.2 在 `packages/nexum-chat-surface` 的现有事件渲染入口加入 Browser activity、Console/Network diagnostic、Screenshot/DOM Artifact 展示，避免把大内容直接渲染到普通消息；运行 ChatSurface tests 验证正常、空状态、错误和长内容截断状态。
+- [x] 5.1 在 `packages/nexum-core/src/browser-event-projector.ts` 将 Browser events 投影为 Runtime/ChatSurface 可消费的活动、诊断和 Artifact 事件，并保留 correlation fields；运行 projector tests 验证 action started/completed、console error 和 screenshot artifact 的事件顺序。
+- [x] 5.2 在 `packages/nexum-chat-surface` 的现有事件渲染入口加入 Browser activity、Console/Network diagnostic、Screenshot/DOM Artifact 展示，避免把大内容直接渲染到普通消息；运行 ChatSurface tests 验证正常、空状态、错误和长内容截断状态。
 - [ ] 5.3 增加 Codex Adapter 端到端测试：`Codex Adapter → Browser Tool → Playwright Browser → Browser Event → ChatSurface Event`，验证 Codex 不需要导入 Playwright 类型且动作结果可以回传展示；运行 integrations/application focused tests 验证完整链路。
 
 ## 6. Browser API and Remote Boundary

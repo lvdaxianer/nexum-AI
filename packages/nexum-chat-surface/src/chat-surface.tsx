@@ -3738,12 +3738,78 @@ export function projectChatEvent(items: ChatItem[], event: NexumEvent, locale = 
   })
 }
 
+export function projectBrowserChatEvent(items: ChatItem[], event: NexumEvent, locale = "zh-CN"): ChatItem[] {
+  const type = String(event.type)
+  if (!type.startsWith("browser.")) return items
+  const data = eventDataOf(event.data)
+  const timestamp = formatLocalTime(event.occurredAt)
+  const detail = JSON.stringify(data, null, 2)
+  const value = (key: string) => stringValue(data[key])
+  if (type === "browser.page.observed") return upsertChatItem(items, {
+    id: `browser-observation:${value("observationID") || event.sequence}`,
+    kind: "execution",
+    title: "Browser 快照",
+    content: `页面状态已更新 · revision ${String(data.revision ?? "")}`,
+    detail,
+    status: "completed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  if (type === "browser.action.started" || type === "browser.action.completed" || type === "browser.action.failed") {
+    const failed = type === "browser.action.failed" || data.status === "failed"
+    const completed = type === "browser.action.completed"
+    return upsertChatItem(items, {
+      id: `browser-action:${value("actionID") || event.sequence}`,
+      kind: "execution",
+      title: `Browser ${value("actionType") || "action"}`,
+      content: failed ? "Browser 动作失败" : completed ? "Browser 动作已完成" : "Browser 动作执行中",
+      detail,
+      status: failed ? "failed" : completed ? "completed" : "running",
+      localTime: timestamp,
+      eventType: event.type,
+    })
+  }
+  if (type === "browser.console.error" || type === "browser.network.failed") return upsertChatItem(items, {
+    id: `browser-diagnostic:${type}:${event.sequence}`,
+    kind: "execution",
+    title: type === "browser.console.error" ? "Browser Console Error" : "Browser Network Failure",
+    content: value("message") || "Browser 诊断错误",
+    detail,
+    status: "failed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  if (type === "browser.session.created" || type === "browser.page.created") return upsertChatItem(items, {
+    id: `browser-lifecycle:${type}:${value("browserSessionID")}:${event.sequence}`,
+    kind: "status",
+    title: "Browser Runtime",
+    content: type === "browser.session.created" ? "Browser Session 已就绪" : "Browser Page 已创建",
+    detail,
+    status: "completed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  if (type.endsWith(".created")) return upsertChatItem(items, {
+    id: `browser-artifact:${value("contentRef") || value("artifactID") || event.sequence}`,
+    kind: "status",
+    title: "Browser Artifact",
+    content: value("contentRef") || value("screenshotRef") || value("domRef") || "Browser Artifact 已生成",
+    detail,
+    status: "completed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  return items
+}
+
 function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = "zh-CN"): ChatItem[] {
   const data = eventDataOf(event.data)
   const timestamp = formatLocalTime(event.occurredAt)
   const detail = JSON.stringify(data, null, 2)
   const value = (key: string) => stringValue(data[key])
   const pluginModel = readChatPluginModelEvent(event)
+  const browserItems = projectBrowserChatEvent(items, event, locale)
+  if (browserItems !== items) return browserItems
   if (pluginModel) {
     const plugin = pluginModel.data
     const pluginTitle = `${chatSurfaceText(locale, "pluginReasoning")} · ${plugin.pluginID}`
