@@ -28,6 +28,7 @@ export const NEXUM_AGENT_CAPABILITIES = [
   "resume",
   "fork",
   "structured_events",
+  "reactive_wakeup",
 ] as const
 
 /** Agent 连接所处的可用性状态。 */
@@ -81,6 +82,9 @@ export const NEXUM_AGENT_BINDING_STATUSES = ["active", "disconnected", "closed",
 /** Provider Session 恢复动作；动作由 Core 决策，具体调用由 Adapter 执行。 */
 export const NEXUM_AGENT_RECOVERY_ACTIONS = ["resume", "continue", "clean_retry", "provider_switch", "race"] as const
 
+/** 外部触发器区分有人动作与状态变化，过滤规则对两者采用不同字段。 */
+export const NEXUM_AGENT_TRIGGER_KINDS = ["actor_action", "state_change"] as const
+
 /** Agent 事件类型；适配器必须把厂商事件归一化到这些值。 */
 export const NEXUM_AGENT_EVENT_TYPES = [
   "agent.started",
@@ -132,6 +136,7 @@ export type AgentInboxMessageType = (typeof NEXUM_AGENT_INBOX_MESSAGE_TYPES)[num
 export type AgentInboxMessageStatus = (typeof NEXUM_AGENT_INBOX_MESSAGE_STATUSES)[number]
 export type AgentBindingStatus = (typeof NEXUM_AGENT_BINDING_STATUSES)[number]
 export type AgentRecoveryAction = (typeof NEXUM_AGENT_RECOVERY_ACTIONS)[number]
+export type AgentTriggerKind = (typeof NEXUM_AGENT_TRIGGER_KINDS)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
 
@@ -373,6 +378,31 @@ export type AgentRecoveryPlan = {
   readonly providerSessionID?: string
   readonly checkpointSummary?: string
   readonly completed: false
+}
+
+/** 外部事件进入 Runtime 前的安全、有限结构化输入。 */
+export type AgentTriggerInput = {
+  readonly deliveryID: string
+  readonly source: string
+  readonly eventType: string
+  readonly actor?: string
+  readonly subject?: string
+  readonly from?: string
+  readonly state?: string
+  readonly occurredAt: string
+  readonly payload: AgentMetadata
+}
+
+/** Webhook/事件规则只引用现有 Task，不允许隐式创建 Session。 */
+export type AgentTriggerRule = {
+  readonly id: string
+  readonly kind: AgentTriggerKind
+  readonly eventType: string
+  readonly subject?: string
+  readonly from?: string
+  readonly targetTaskID: string
+  readonly targetAgentID: string
+  readonly reactiveWakeup: boolean
 }
 
 /** Agent 产生的可引用结果，不要求把大块内容放入事件。 */
