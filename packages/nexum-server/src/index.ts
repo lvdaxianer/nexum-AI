@@ -232,7 +232,7 @@ const NEXUM_CAPABILITIES = [
   { id: "host", version: "1", status: "enabled", operations: ["readText", "writeText", "runShell"] },
   { id: "event", version: "1", status: "enabled", operations: ["publish"] },
   { id: "subagent", version: "1", status: "enabled", operations: ["list", "detail", "spawn", "fork", "prompt", "cancel", "close", "result", "permissions.list", "permissions.reply"] },
-  { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get"] },
+  { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get", "workspace.integrate", "workspace.cleanup"] },
 ] as const
 
 type PublishSkillUpdate = (data: NexumSkillRegistryUpdateEventData) => Promise<void>
@@ -1017,6 +1017,20 @@ async function handleRequest(
       decodeURIComponent(subagentPermissionListMatch[2]!),
       sessionService,
       subagentCoordinator,
+      traceId,
+    )
+  }
+
+  const subagentWorkspaceControlMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/subagents/([^/]+)/workspace/(integrate|cleanup)$`))
+  if (subagentWorkspaceControlMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return controlSubagentWorkspace(
+      decodeURIComponent(subagentWorkspaceControlMatch[1]!),
+      decodeURIComponent(subagentWorkspaceControlMatch[2]!),
+      subagentWorkspaceControlMatch[3] as "integrate" | "cleanup",
+      sessionService,
+      subagentCoordinator,
+      requestId,
       traceId,
     )
   }
@@ -2856,6 +2870,35 @@ async function getSubagent(
   if (!entry) return errorResponse(404, NEXUM_SUBAGENT_NOT_FOUND, "子代理不存在", traceId)
   if (entry.parentSessionID !== parentSessionID) return errorResponse(404, NEXUM_SUBAGENT_PARENT_MISMATCH, "子代理不属于当前父 Session", traceId)
   return jsonResponse({ data: toPublicSubagent(entry) }, traceId)
+}
+
+async function controlSubagentWorkspace(
+  parentSessionID: string,
+  childSessionID: string,
+  operation: "integrate" | "cleanup",
+  sessionService: NexumSessionService,
+  coordinator: NexumSubagentCoordinator | undefined,
+  requestId: string | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!coordinator?.integrateWorkspace || !coordinator.cleanupWorkspace) {
+    return errorResponse(503, "NEXUM_SUBAGENT_NOT_CONFIGURED", "子代理 workspace 控制 Runtime 尚未配置", traceId)
+  }
+  if (!(await sessionService.get(parentSessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  try {
+    const input = {
+      parentSessionID,
+      childSessionID,
+      ...(requestId ? { requestId } : {}),
+      traceId,
+    }
+    const entry = operation === "integrate"
+      ? await coordinator.integrateWorkspace(input)
+      : await coordinator.cleanupWorkspace(input)
+    return jsonResponse({ data: toPublicSubagent(entry) }, traceId)
+  } catch (error) {
+    return subagentErrorResponse(error, traceId)
+  }
 }
 
 /** 读取已经持久化的最终结果；读取不会重新执行 child，也不会返回 child 事件流。 */
