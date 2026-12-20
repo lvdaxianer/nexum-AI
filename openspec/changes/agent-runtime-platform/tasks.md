@@ -2,7 +2,7 @@
 
 ## 1. Prompt queue / steer / cancel
 
-- [ ] 1.1 在 Core、Protocol、Server 和 Client 中定义稳定 `promptID`、Prompt lifecycle、queue admission、steer/cancel 和 caller-safe error contract；为重复 admission、FIFO delivery、safe-boundary steer 和 queued cancel 增加 focused tests，并验证相关 package 的 `bun test` 与 `bun typecheck` 通过。
+- [x] 1.1 在 Core、Protocol、Server 和 Client 中定义稳定 `promptID`、Prompt lifecycle、queue admission、steer/cancel 和 caller-safe error contract；为重复 admission、FIFO delivery、safe-boundary steer 和 queued cancel 增加 focused tests，并验证相关 package 的 `bun test` 与 `bun typecheck` 通过。
 
 ## 2. Durable execution journal
 

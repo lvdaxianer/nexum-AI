@@ -1020,6 +1020,7 @@ export interface NexumExecutionContext {
   readonly traceId?: string
   readonly workflowId?: string
   readonly executionID?: string
+  readonly promptID?: string
 }
 
 /** Coding Loop 的一次 Prompt 输入。 */
@@ -1222,6 +1223,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       ...(input.requestId ? { requestId: input.requestId } : {}),
       ...(input.traceId ? { traceId: input.traceId } : {}),
       ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+      ...(input.promptID ? { promptID: input.promptID } : {}),
     }
     const contextualLifecycle = Object.keys(context).length > 0
     const publish = async (type: string, data?: Record<string, unknown>) => {
@@ -2112,6 +2114,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
       const started = start({
         sessionID,
+        promptID: item.promptID,
         text: item.text,
         executionID: item.executionID,
         ...(item.skills ? { skills: item.skills } : {}),
@@ -2147,7 +2150,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const start = (input: NexumCodingLoopStartInput): NexumCodingLoopStart => {
     if (activeRuns.has(input.sessionID)) {
       if (!options.promptQueue || "mode" in input) return { accepted: false }
-      const promptID = crypto.randomUUID()
+      const promptID = input.promptID ?? crypto.randomUUID()
       const executionID = input.executionID ?? crypto.randomUUID()
       const queuedPromise = new Promise<SessionRecord>((resolve, reject) => queuedWaiters.set(promptID, { resolve, reject }))
       const enqueue = options.promptQueue.enqueue({
@@ -2171,6 +2174,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       return { accepted: true, queued: true, promptID, admission, promise: queuedPromise }
     }
     const executionID = input.executionID ?? crypto.randomUUID()
+    const promptID = "mode" in input ? undefined : input.promptID ?? crypto.randomUUID()
     const runState: ActiveRun = {
       controller: new AbortController(),
       cancelled: false,
@@ -2253,7 +2257,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
     }
     void promise.then(cleanup, cleanup)
-    return { accepted: true, admission, promise }
+    return { accepted: true, admission, promise, ...(promptID ? { promptID } : {}) }
   }
 
   return {
