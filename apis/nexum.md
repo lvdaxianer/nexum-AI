@@ -495,6 +495,37 @@ events expose `activityState` (`active`, `waiting_permission`,
 cursor. Child transcript events are available only on the child Session's own
 SSE stream.
 
+### Child workspace isolation
+
+Each child catalog item may include a `workspace` object. The object is a
+caller-safe workspace identity, not a permission grant:
+
+```json
+{
+  "workspace": {
+    "workspaceID": "workspace:session_child",
+    "path": "/workspace/.nexum/subagents/session_child",
+    "reference": "directory",
+    "baselineRevision": "abc123",
+    "cleanupStatus": "active"
+  }
+}
+```
+
+`workspaceID` is stable for the child and differs between parallel children.
+`path` and `reference` describe the Server-side execution boundary; clients
+must not treat them as a path on the client machine or bypass the Permission
+Broker. `baselineRevision` records the workspace baseline when one is
+available. `cleanupStatus` is `active`, `cleaned`, or `failed`; a failed
+cleanup may include the caller-safe `cleanupFailureCode`, while successful
+cleanup includes `cleanedAt`.
+
+Workspace creation happens before child activation. If it fails, the Server
+returns `NEXUM_SUBAGENT_FAILED` and does not leave an active child catalog
+entry. Cleanup is persisted with the child entry, is idempotent across
+retries/restarts, and is repeated only while the workspace is not already
+`cleaned`.
+
 ### Close a terminal child
 
 #### Request

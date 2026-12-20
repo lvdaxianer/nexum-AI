@@ -10,7 +10,7 @@
 
 ## 3. 子代理 workspace 隔离
 
-- [ ] 3.1 为子代理引入 workspace identity、独立目录/worktree 生命周期、cleanup 状态和恢复语义；覆盖并发子代理不互相覆盖、创建失败不留活动 child、重复清理和父终态收敛测试，并更新子代理 API 文档。
+- [x] 3.1 为子代理引入 workspace identity、独立目录/worktree 生命周期、cleanup 状态和恢复语义；覆盖并发子代理不互相覆盖、创建失败不留活动 child、重复清理和父终态收敛测试，并更新子代理 API 文档。
 
 ## 4. Goal object 生命周期
 
