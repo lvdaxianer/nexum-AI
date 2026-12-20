@@ -6,6 +6,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto"
+import { join } from "node:path"
 import type {
   MessageStore,
   ModelMessage,
@@ -22,8 +23,11 @@ import type {
   NexumSubagentResult,
   NexumSubagentStartInput,
   NexumSubagentStore,
+  NexumSubagentWorkspace,
+  NexumSubagentWorkspaceManager,
   EventSink,
   RuntimeEvent,
+  SessionRecord,
 } from "./index.js"
 import type { NexumPermissionBroker } from "./permission.js"
 import { isNexumSubagentTerminalStatus, NexumSubagentError } from "./subagent.js"
@@ -48,6 +52,7 @@ export interface NexumSubagentCoordinatorOptions {
   readonly permissions?: Pick<NexumPermissionBroker, "list" | "reply" | "observe">
   /** Fork 子 Session 后复制 Session 私有 Skill、Tool 等运行时元数据。 */
   readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
+  readonly workspaceManager?: NexumSubagentWorkspaceManager
 }
 
 /** 创建 Core 子代理协调器；激活只写入目录并异步运行，不阻塞父 Agent。 */
@@ -57,6 +62,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   const maxRecoveryAttempts = normalizeLimit(options.maxRecoveryAttempts, 3)
   const responseWindowMs = normalizeLimit(options.responseWindowMs, 2_000)
   const maxMissedAttempts = normalizeLimit(options.maxMissedAttempts, 10)
+  const workspaceManager = options.workspaceManager ?? createDefaultWorkspaceManager()
   const parentAdmissions = new Map<string, Promise<unknown>>()
   const sequenceAdmissions = new Map<string, Promise<unknown>>()
   const sequences = new Map<string, number>()
@@ -121,19 +127,26 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     )
     if (activeChildren.length >= maxConcurrentChildren) throw subagentError("session_busy", "父 Session 的子代理并发数已达到上限")
 
-    const child = await options.runner.sessions.create({
-      sessionID: randomUUID(),
-      directory: parent.directory,
-      name,
-      ...(parent.mode ? { mode: parent.mode } : {}),
-      ...(parent.goalMode !== undefined ? { goalMode: parent.goalMode } : {}),
-      ...(parent.promptProfile ? { promptProfile: parent.promptProfile } : {}),
-      ...(parent.sessionPrompt ? { sessionPrompt: parent.sessionPrompt } : {}),
-      ...(parent.modelSnapshot ? { modelSnapshot: parent.modelSnapshot } : {}),
-      ...(parent.extensionContext ? { extensionContext: parent.extensionContext } : {}),
+    const childSessionID = randomUUID()
+    const workspace = await workspaceManager.create({
+      parentSessionID: input.parentSessionID,
+      childSessionID,
+      parentDirectory: parent.directory,
     })
+    let child: SessionRecord | undefined
     let entryPersisted = false
     try {
+      child = await options.runner.sessions.create({
+        sessionID: childSessionID,
+        directory: workspace.path,
+        name,
+        ...(parent.mode ? { mode: parent.mode } : {}),
+        ...(parent.goalMode !== undefined ? { goalMode: parent.goalMode } : {}),
+        ...(parent.promptProfile ? { promptProfile: parent.promptProfile } : {}),
+        ...(parent.sessionPrompt ? { sessionPrompt: parent.sessionPrompt } : {}),
+        ...(parent.modelSnapshot ? { modelSnapshot: parent.modelSnapshot } : {}),
+        ...(parent.extensionContext ? { extensionContext: parent.extensionContext } : {}),
+      })
       await assertParentAdmission(input.parentSessionID, admissionEpoch, input.signal)
       if (kind === "fork") {
         await options.messageStore.save(child.sessionID, await options.messageStore.load(parent.sessionID))
@@ -163,6 +176,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         missedAttempts: 0,
         lastEventAt: timestamp,
         activityState: "active",
+        workspace,
       }
       await options.store.save(entry)
       entryPersisted = true
@@ -171,7 +185,10 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       void runChild({ entry, input, executionID, text })
       return toReceipt(entry, false)
     } catch (error) {
-      if (!entryPersisted) await discardChild(child.sessionID)
+      if (!entryPersisted) {
+        if (child) await discardChild(child.sessionID)
+        await workspaceManager.cleanup(workspace).catch(() => undefined)
+      }
       throw error
     }
     }, input.signal)
@@ -321,6 +338,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       .map((session) => session.sessionID)
       .map((childSessionID) => options.store.get(childSessionID))
     const entries = (await Promise.all(candidates)).filter((entry): entry is NexumSubagentEntry => Boolean(entry))
+    await Promise.all(entries.filter((entry) => isNexumSubagentTerminalStatus(entry.status) && entry.workspace && entry.workspace.cleanupStatus !== "cleaned").map((entry) => cleanupWorkspace(entry)))
     const activeEntries = entries.filter((entry) => entry.status === "starting" || entry.status === "running")
     activeEntries.forEach((entry) => orchestratingParents.add(entry.parentSessionID))
     const recovered = await activeEntries.reduce<Promise<readonly NexumSubagentEntry[]>>(
@@ -472,6 +490,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(entry.lastEventAt ? { lastEventAt: entry.lastEventAt } : {}),
         ...(entry.activityState ? { activityState: entry.activityState } : {}),
         ...(entry.closedAt ? { closedAt: entry.closedAt } : {}),
+        ...(entry.workspace ? { workspace: entry.workspace } : {}),
       },
     })
   }
@@ -497,6 +516,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(entry.attempt === undefined ? {} : { attempt: entry.attempt }),
         ...(entry.missedAttempts === undefined ? {} : { missedAttempts: entry.missedAttempts }),
         ...(entry.lastEventAt ? { lastEventAt: entry.lastEventAt } : {}),
+        ...(entry.workspace ? { workspace: entry.workspace } : {}),
         activityState: "closed",
         closedAt: entry.closedAt,
       },
@@ -547,6 +567,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     if ((current.lastExecutionID && current.lastExecutionID !== executionID) || isNexumSubagentTerminalStatus(current.status)) return current
     const completedAt = new Date().toISOString()
     const result = await buildResult(current, executionID, status, failureCode, completedAt, baselineMessageCount)
+    const workspace = await cleanupWorkspace(current)
     const settled: NexumSubagentEntry = {
       ...current,
       status,
@@ -554,6 +575,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       completedAt,
       ...(failureCode ? { failureCode } : { failureCode: undefined }),
       result,
+      ...(workspace ? { workspace } : {}),
       settlement: {
         notificationID: settlementNotificationID(result.resultID),
         status: "pending",
@@ -740,6 +762,16 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     const sourceID = "sourceID" in message ? message.sourceID : undefined
     if (sourceID && [...current].some((item) => "sourceID" in item && item.sourceID === sourceID)) return
     await options.messageStore.save(parentSessionID, [...current, message])
+  }
+
+  async function cleanupWorkspace(entry: NexumSubagentEntry): Promise<NexumSubagentWorkspace | undefined> {
+    if (!entry.workspace || entry.workspace.cleanupStatus === "cleaned") return entry.workspace
+    const workspace = await workspaceManager.cleanup(entry.workspace)
+    const current = await options.store.get(entry.childSessionID)
+    if (current && current.workspace?.workspaceID === workspace.workspaceID && current.workspace.cleanupStatus !== workspace.cleanupStatus) {
+      await options.store.update(entry.childSessionID, { ...current, workspace, updatedAt: new Date().toISOString() })
+    }
+    return workspace
   }
 
   async function assertParentAdmission(parentSessionID: string, admissionEpoch: number, signal?: AbortSignal): Promise<void> {
@@ -1014,4 +1046,25 @@ function subagentError(code: NexumSubagentErrorCode, message: string, childSessi
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new DOMException("子代理激活已取消", "AbortError")
+}
+
+function createDefaultWorkspaceManager(): NexumSubagentWorkspaceManager {
+  return {
+    async create(input) {
+      return {
+        workspaceID: input.childSessionID,
+        path: join(input.parentDirectory, ".nexum", "workspaces", input.childSessionID),
+        reference: "directory",
+        cleanupStatus: "active",
+      }
+    },
+    async cleanup(workspace) {
+      if (workspace.cleanupStatus === "cleaned") return workspace
+      return {
+        ...workspace,
+        cleanupStatus: "cleaned",
+        cleanedAt: new Date().toISOString(),
+      }
+    },
+  }
 }

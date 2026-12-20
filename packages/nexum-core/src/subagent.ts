@@ -39,6 +39,26 @@ export type NexumSubagentParentTerminalReason =
 /** 子代理结算通知的持久化投递状态。 */
 export type NexumSubagentSettlementStatus = "pending" | "delivered"
 
+/** 子代理 workspace 的清理状态。 */
+export type NexumSubagentWorkspaceCleanupStatus = "active" | "cleaned" | "failed"
+
+/** 子代理 workspace 的稳定身份与资源引用。 */
+export interface NexumSubagentWorkspace {
+  readonly workspaceID: string
+  readonly path: string
+  readonly reference?: string
+  readonly baselineRevision?: string
+  readonly cleanupStatus: NexumSubagentWorkspaceCleanupStatus
+  readonly cleanedAt?: string
+  readonly cleanupFailureCode?: string
+}
+
+/** 子代理 workspace 的创建与幂等清理端口。 */
+export interface NexumSubagentWorkspaceManager {
+  readonly create: (input: { readonly parentSessionID: string; readonly childSessionID: string; readonly parentDirectory: string }) => Promise<NexumSubagentWorkspace>
+  readonly cleanup: (workspace: NexumSubagentWorkspace) => Promise<NexumSubagentWorkspace>
+}
+
 /** 子代理领域错误码。 */
 export type NexumSubagentErrorCode =
   | "invalid_prompt"
@@ -98,6 +118,7 @@ export interface NexumSubagentEntry {
   readonly executionEpoch?: number
   readonly attempt?: number
   readonly missedAttempts?: number
+  readonly workspace?: NexumSubagentWorkspace
   readonly lastEventAt?: string
   readonly activityState?: NexumSubagentActivityState
   readonly closedAt?: string

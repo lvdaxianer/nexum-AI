@@ -266,6 +266,16 @@ export type NexumSubagentStatus = (typeof NEXUM_SUBAGENT_STATUSES)[number]
 export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
 export type NexumSubagentActivityState = (typeof NEXUM_SUBAGENT_ACTIVITY_STATES)[number]
 
+export type NexumSubagentWorkspace = {
+  readonly workspaceID: string
+  readonly path: string
+  readonly reference?: string
+  readonly baselineRevision?: string
+  readonly cleanupStatus: "active" | "cleaned" | "failed"
+  readonly cleanedAt?: string
+  readonly cleanupFailureCode?: string
+}
+
 export type NexumSubagentCatalogItem = {
   readonly parentSessionID: string
   readonly childSessionID: string
@@ -292,6 +302,7 @@ export type NexumSubagentCatalogItem = {
   readonly closedAt?: string
   readonly elapsedMs?: number
   readonly resultID?: string
+  readonly workspace?: NexumSubagentWorkspace
 }
 
 export type NexumSubagentDetail = NexumSubagentCatalogItem & {
