@@ -7,9 +7,9 @@
 
 ## 2. Core Browser State and Security
 
-- [ ] 2.1 创建 `packages/nexum-core/src/browser-port.ts`、`browser-session.ts` 和 `browser-controller.ts`，实现 Session/Page 生命周期、Workspace/Session ownership、observation revision 和 stale action 拒绝；先写 `packages/nexum-core/test/browser-controller.test.ts` 的失败测试，再运行该测试确认 RED/GREEN。
-- [ ] 2.2 创建 `packages/nexum-core/src/browser-permission.ts` 和 `browser-artifact.ts`，实现导航域名、下载、Profile/Storage、诊断操作的显式策略以及 bounded Artifact 引用；运行 `packages/nexum-core/test/browser-permission.test.ts` 和 `browser-artifact.test.ts` 验证拒绝、截断和凭证不泄漏。
-- [ ] 2.3 创建 `packages/nexum-core/src/browser-events.ts`，把 Session/Page/Observation/Action/Diagnostic/Artifact 生命周期发布到 `EventSink`，保留 Session、Workspace、Task、Dispatch、trace 关联；运行 Core Browser 测试验证事件顺序和幂等 action 不重复执行。
+- [x] 2.1 创建 `packages/nexum-core/src/browser-port.ts`、`browser-session.ts` 和 `browser-controller.ts`，实现 Session/Page 生命周期、Workspace/Session ownership、observation revision 和 stale action 拒绝；先写 `packages/nexum-core/test/browser-controller.test.ts` 的失败测试，再运行该测试确认 RED/GREEN。
+- [x] 2.2 创建 `packages/nexum-core/src/browser-permission.ts` 和 `browser-artifact.ts`，实现导航域名、下载、Profile/Storage、诊断操作的显式策略以及 bounded Artifact 引用；运行 `packages/nexum-core/test/browser-permission.test.ts` 和 `browser-artifact.test.ts` 验证拒绝、截断和凭证不泄漏。
+- [x] 2.3 创建 `packages/nexum-core/src/browser-events.ts`，把 Session/Page/Observation/Action/Diagnostic/Artifact 生命周期发布到 `EventSink`，保留 Session、Workspace、Task、Dispatch、trace 关联；运行 Core Browser 测试验证事件顺序和幂等 action 不重复执行。
 
 ## 3. Playwright Browser Adapter
 
