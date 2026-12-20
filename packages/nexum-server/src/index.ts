@@ -109,10 +109,13 @@ import {
   NEXUM_SUBAGENT_NO_RESPONSE,
   NEXUM_SUBAGENT_INVALID_TRANSITION,
   NEXUM_AGENT_PROTOCOL_VERSION,
+  NEXUM_AGENT_AVAILABILITY_STATUSES,
   NEXUM_AGENT_CAPABILITIES,
   NEXUM_AGENT_ROLES,
   type AgentCapability,
+  type AgentAvailabilityStatus,
   type AgentDescriptor,
+  type AgentDescriptorUpdate,
   type AgentHealthResponse,
   type AgentMetadata,
   type AgentRegistrationInput,
@@ -651,6 +654,7 @@ async function handleRequest(
   if (agentMatch) {
     const agentID = decodeURIComponent(agentMatch[1]!)
     if (agentMatch[2] === "health" && request.method === "GET") return getAgentHealth(agentID, agentRegistry, traceId)
+    if (!agentMatch[2] && request.method === "PATCH") return updateAgent(request, agentID, agentRegistry, traceId)
     if (!agentMatch[2] && request.method === "GET") return getAgent(agentID, agentRegistry, traceId)
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Agent 操作方法不匹配", traceId)
   }
@@ -1942,11 +1946,29 @@ function getAgentHealth(agentID: string, agentRegistry: NexumAgentRegistry | und
   const health: AgentHealthResponse = {
     id: descriptor.id,
     status: descriptor.status,
+    capabilities: descriptor.capabilities,
     ...(descriptor.transport === undefined ? {} : { transport: descriptor.transport }),
     checkedAt: new Date().toISOString(),
     source: "registry",
   }
   return jsonResponse({ data: health }, traceId)
+}
+
+async function updateAgent(
+  request: Request,
+  agentID: string,
+  agentRegistry: NexumAgentRegistry | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const payload = await readJsonRequest(request)
+  const update = parseAgentDescriptorUpdate(payload)
+  if (!update) return errorResponse(400, "NEXUM_AGENT_INVALID_REQUEST", "Agent 状态或能力更新参数无效", traceId)
+  try {
+    return jsonResponse({ data: agentRegistry.update(agentID, update) }, traceId)
+  } catch (error) {
+    return agentRegistryErrorResponse(error, traceId)
+  }
 }
 
 function parseAgentRegistrationInput(value: unknown): AgentRegistrationInput | undefined {
@@ -1980,6 +2002,32 @@ function parseAgentRegistrationInput(value: unknown): AgentRegistrationInput | u
   }
 }
 
+function parseAgentDescriptorUpdate(value: unknown): AgentDescriptorUpdate | undefined {
+  if (!isRecord(value)) return undefined
+  const hasStatus = value.status !== undefined
+  const hasDisabled = value.disabled !== undefined
+  if (hasStatus && hasDisabled) return undefined
+  if (!hasStatus && !hasDisabled && value.roles === undefined && value.capabilities === undefined) return undefined
+  if (hasStatus && !isAgentAvailabilityStatus(value.status)) return undefined
+  if (hasDisabled && typeof value.disabled !== "boolean") return undefined
+  if (value.roles !== undefined && (!Array.isArray(value.roles) || !value.roles.every(isAgentRole))) return undefined
+  if (value.capabilities !== undefined && (!Array.isArray(value.capabilities) || !value.capabilities.every(isAgentCapability))) return undefined
+  const status = hasStatus
+    ? isAgentAvailabilityStatus(value.status)
+      ? value.status
+      : undefined
+    : hasDisabled
+      ? value.disabled === true
+        ? "disabled" as const
+        : "available" as const
+      : undefined
+  return {
+    ...(status === undefined ? {} : { status }),
+    ...(value.roles === undefined ? {} : { roles: value.roles }),
+    ...(value.capabilities === undefined ? {} : { capabilities: value.capabilities }),
+  }
+}
+
 function isHttpEndpoint(value: string): boolean {
   if (!URL.canParse(value)) return false
   const url = new URL(value)
@@ -1992,6 +2040,10 @@ function isAgentRole(value: unknown): value is AgentRole {
 
 function isAgentCapability(value: unknown): value is AgentCapability {
   return typeof value === "string" && NEXUM_AGENT_CAPABILITIES.some((capability) => capability === value)
+}
+
+function isAgentAvailabilityStatus(value: unknown): value is AgentAvailabilityStatus {
+  return typeof value === "string" && NEXUM_AGENT_AVAILABILITY_STATUSES.some((status) => status === value)
 }
 
 function isAgentMetadata(value: unknown): value is AgentMetadata | undefined {

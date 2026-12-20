@@ -1199,6 +1199,7 @@ export type {
   AgentDispatch,
   AgentDispatchStatus,
   AgentDispatchStrategy,
+  AgentDescriptorUpdate,
   AgentEvent,
   AgentEventBase,
   AgentEventInput,
