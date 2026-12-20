@@ -7,6 +7,7 @@
 
 import {
   createSqliteRuntime,
+  createNexumWorkspaceLifecycleService,
   NexumPluginRuntimeError,
   createNexumApplicationModelSnapshot,
   type NexumApplicationPluginRegistry,
@@ -19,6 +20,7 @@ import {
   type NexumSessionSkillRuntime,
   type NexumSessionSkillState,
   type NexumSessionToolRuntime,
+  type NexumWorkspaceLifecycleService,
 } from "@nexum/application"
 import {
   NexumModelConfigError,
@@ -101,6 +103,7 @@ import {
   type NexumSessionCapabilityPin,
   type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
+  type NexumWorkspaceLifecycleStores,
 } from "@nexum/core"
 import {
   NEXUM_EVENT_TYPES,
@@ -138,6 +141,10 @@ import {
   type NexumCapabilityManifest as NexumProtocolCapabilityManifest,
   type NexumSessionCapabilityPin as NexumProtocolSessionCapabilityPin,
   type NexumInteraction as NexumProtocolInteraction,
+  type NexumTodoCreateRequest,
+  type NexumTodoCreateResponse,
+  type NexumWorkItemDetail,
+  type NexumWorkspaceDetail,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -176,6 +183,7 @@ const NEXUM_FEATURES = [
   "transport_recovery",
   "goal",
   "capability_manifest",
+  "workspace_lifecycle",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
@@ -224,6 +232,7 @@ const NEXUM_CAPABILITIES = [
   { id: "host", version: "1", status: "enabled", operations: ["readText", "writeText", "runShell"] },
   { id: "event", version: "1", status: "enabled", operations: ["publish"] },
   { id: "subagent", version: "1", status: "enabled", operations: ["list", "detail", "spawn", "fork", "prompt", "cancel", "close", "result", "permissions.list", "permissions.reply"] },
+  { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get"] },
 ] as const
 
 type PublishSkillUpdate = (data: NexumSkillRegistryUpdateEventData) => Promise<void>
@@ -598,6 +607,23 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const sessionSkillRuntime = runtime.sessionSkillRuntime
   const sessionSkillBindingStore = runtime.persistence.sessionSkillBindingStore
   const subagentStore = runtime.persistence.subagentStore
+  const workspaceLifecycleStores = runtime.persistence.workspaceLifecycle
+  const workspaceLifecycle = workspaceLifecycleStores
+    ? createNexumWorkspaceLifecycleService({
+        stores: workspaceLifecycleStores,
+        publish: async (event) => {
+          if (!event.sessionID) return
+          await eventHub.append({
+            eventID: randomUUID(),
+            runID: `workspace-lifecycle:${String(event.data.workspaceID ?? event.data.workItemID ?? randomUUID())}`,
+            sessionID: event.sessionID,
+            type: event.type,
+            occurredAt: new Date().toISOString(),
+            data: event.data,
+          })
+        },
+      })
+    : undefined
   const corsOrigins = options.corsOrigins ?? DEFAULT_CORS_ORIGINS
   const codingLoop = runtime.codingLoop
   const subagentCoordinator = runtime.subagentCoordinator
@@ -666,6 +692,8 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   traceId,
                   options.sseHeartbeatMs,
                   logger,
+                  workspaceLifecycle,
+                  workspaceLifecycleStores,
                 )
               : errorResponse(401, "NEXUM_AUTH_REQUIRED", "请求需要有效的 Bearer token", traceId)
           logRequest(logger, request, requestId, traceId, startedAt, response.status)
@@ -813,9 +841,32 @@ async function handleRequest(
   requestTraceId?: string,
   sseHeartbeatMs?: number,
   logger?: NexumLogger,
+  workspaceLifecycle?: NexumWorkspaceLifecycleService,
+  workspaceLifecycleStores?: NexumWorkspaceLifecycleStores,
 ): Promise<Response> {
   const traceId = requestTraceId ?? traceIdFrom(request.headers.get(TRACE_ID_HEADER))
   const url = new URL(request.url)
+
+  const todoCreateMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/todo$`))
+  if (todoCreateMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return createTodoWorkItem(request, sessionService, workspaceLifecycle, traceId)
+  }
+  const workItemsMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items$`))
+  if (workItemsMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listWorkItems(workspaceLifecycleStores, traceId)
+  }
+  const workItemMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/([^/]+)$`))
+  if (workItemMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return getWorkItem(decodeURIComponent(workItemMatch[1]!), workspaceLifecycleStores, traceId)
+  }
+  const workspaceMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/workspaces/([^/]+)$`))
+  if (workspaceMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return getWorkspace(decodeURIComponent(workspaceMatch[1]!), workspaceLifecycleStores, traceId)
+  }
 
   if (url.pathname === "/health/live" || url.pathname === "/health/ready") {
     if (request.method !== "GET") {
@@ -837,7 +888,7 @@ async function handleRequest(
           transport: { http: "json", events: "sse" },
           features: [...NEXUM_FEATURES],
           eventTypes: [...NEXUM_EVENT_TYPES],
-          capabilities: capabilitiesFor(mcp),
+          capabilities: capabilitiesFor(mcp, workspaceLifecycleStores),
         },
       },
       traceId,
@@ -2132,10 +2183,14 @@ function pluginRuntimeUnavailable(traceId: string): Response {
   return errorResponse(503, "NEXUM_PLUGIN_RUNTIME_NOT_CONFIGURED", "Nexum Plugin Runtime 尚未配置", traceId)
 }
 
-function capabilitiesFor(mcp: McpPort | undefined) {
-  if (!mcp) return [...NEXUM_CAPABILITIES]
+function capabilitiesFor(mcp: McpPort | undefined, workspaceLifecycleStores?: NexumWorkspaceLifecycleStores) {
+  if (!mcp && workspaceLifecycleStores) return [...NEXUM_CAPABILITIES]
   return NEXUM_CAPABILITIES.map((capability) =>
-    capability.id === "mcp" ? { ...capability, status: "enabled" as const } : capability,
+    capability.id === "mcp"
+      ? { ...capability, status: "enabled" as const }
+      : capability.id === "workspace_lifecycle" && !workspaceLifecycleStores
+        ? { ...capability, status: "disabled" as const }
+        : capability,
   )
 }
 
@@ -2682,6 +2737,99 @@ function elapsedSubagent(entry: NexumSubagentEntry): { readonly elapsedMs?: numb
   const end = entry.completedAt ? Date.parse(entry.completedAt) : Date.now()
   const start = Date.parse(entry.startedAt)
   return Number.isFinite(start) && Number.isFinite(end) ? { elapsedMs: Math.max(0, end - start) } : {}
+}
+
+async function createTodoWorkItem(
+  request: Request,
+  sessionService: NexumSessionService,
+  service: NexumWorkspaceLifecycleService | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!service) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  const input = parseTodoCreateInput(payload, request.headers.get(IDEMPOTENCY_KEY_HEADER))
+  if (!input) return errorResponse(400, "NEXUM_INVALID_REQUEST", "Todo 参数无效", traceId)
+  if (input.sessionID && !(await sessionService.get(input.sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  try {
+    const creation = await service.createTodo(input)
+    return jsonResponse({ data: creation satisfies NexumTodoCreateResponse }, traceId)
+  } catch (error) {
+    return workspaceLifecycleErrorResponse(error, traceId)
+  }
+}
+
+async function listWorkItems(stores: NexumWorkspaceLifecycleStores | undefined, traceId: string): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  return jsonResponse({ data: { workItems: await stores.workItems.list() } }, traceId)
+}
+
+async function getWorkItem(workItemID: string, stores: NexumWorkspaceLifecycleStores | undefined, traceId: string): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  const workItem = await stores.workItems.get(workItemID)
+  if (!workItem) return errorResponse(404, "NEXUM_WORK_ITEM_NOT_FOUND", "WorkItem 不存在", traceId)
+  const missions = await stores.missions.list(workItemID)
+  const detail = {
+    ...workItem,
+    missions: await Promise.all(missions.map(async (mission) => {
+      const attempts = await stores.attempts.list(mission.missionID)
+      return {
+        ...mission,
+        attempts: await Promise.all(attempts.map(async (attempt) => ({
+          ...attempt,
+          workspaces: await stores.workspaces.list(attempt.attemptID),
+        }))),
+      }
+    })),
+  } satisfies NexumWorkItemDetail
+  return jsonResponse({ data: detail }, traceId)
+}
+
+async function getWorkspace(workspaceID: string, stores: NexumWorkspaceLifecycleStores | undefined, traceId: string): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  const workspace = await stores.workspaces.get(workspaceID)
+  if (!workspace) return errorResponse(404, "NEXUM_WORKSPACE_NOT_FOUND", "Workspace 不存在", traceId)
+  const [attempt, mission, workItem] = await Promise.all([
+    stores.attempts.get(workspace.attemptID),
+    stores.missions.get(workspace.missionID),
+    stores.workItems.get(workspace.workItemID),
+  ])
+  const detail = { ...workspace, ...(attempt ? { attempt } : {}), ...(mission ? { mission } : {}), ...(workItem ? { workItem } : {}) } satisfies NexumWorkspaceDetail
+  return jsonResponse({ data: detail }, traceId)
+}
+
+function parseTodoCreateInput(value: unknown, headerRequestID: string | null): NexumTodoCreateRequest | undefined {
+  if (!isRecord(value) || typeof value.title !== "string") return undefined
+  const title = value.title.trim()
+  if (!title || title.length > 256) return undefined
+  if (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 8_000)) return undefined
+  if (value.sessionID !== undefined && typeof value.sessionID !== "string") return undefined
+  if (value.requestID !== undefined && typeof value.requestID !== "string") return undefined
+  const common = {
+    title,
+    ...(value.description ? { description: value.description } : {}),
+    ...(value.sessionID ? { sessionID: value.sessionID } : {}),
+    ...((value.requestID ?? headerRequestID) ? { requestID: value.requestID ?? headerRequestID! } : {}),
+  }
+  if (value.providerRef === undefined) return common
+  if (!isRecord(value.providerRef) || typeof value.providerRef.provider !== "string" || typeof value.providerRef.externalID !== "string") return undefined
+  if (value.providerRef.repository !== undefined && typeof value.providerRef.repository !== "string") return undefined
+  if (value.providerRef.url !== undefined && typeof value.providerRef.url !== "string") return undefined
+  return {
+    ...common,
+    providerRef: {
+      provider: value.providerRef.provider,
+      externalID: value.providerRef.externalID,
+      ...(value.providerRef.repository ? { repository: value.providerRef.repository } : {}),
+      ...(value.providerRef.url ? { url: value.providerRef.url } : {}),
+    },
+  }
+}
+
+function workspaceLifecycleErrorResponse(error: unknown, traceId: string): Response {
+  if (error instanceof Error && error.message.startsWith("not_found:")) return errorResponse(404, "NEXUM_WORKSPACE_NOT_FOUND", "Workspace lifecycle resource 不存在", traceId)
+  if (error instanceof Error && error.message.startsWith("workspace_invalid_transition:")) return errorResponse(409, "NEXUM_WORKSPACE_INVALID_TRANSITION", error.message, traceId)
+  if (error instanceof Error && error.message.startsWith("idempotency_conflict:")) return errorResponse(409, "NEXUM_IDEMPOTENCY_CONFLICT", "请求幂等键冲突", traceId)
+  return errorResponse(500, "NEXUM_WORKSPACE_LIFECYCLE_FAILED", "Workspace lifecycle 操作失败", traceId)
 }
 
 async function listSubagents(

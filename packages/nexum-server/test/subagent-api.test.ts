@@ -43,6 +43,8 @@ test("lists, starts, prompts, and cancels subagents through experimental Protoco
     },
     closeChildren: async () => undefined,
     flushSettlements: async () => undefined,
+    integrateWorkspace: async (input) => entries.get(input.childSessionID)!,
+    cleanupWorkspace: async (input) => entries.get(input.childSessionID)!,
     async close(input) {
       const entry = entries.get(input.childSessionID)!
       if (entry.parentSessionID !== input.parentSessionID) throw new Error("parent mismatch")
