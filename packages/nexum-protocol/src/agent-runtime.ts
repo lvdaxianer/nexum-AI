@@ -71,7 +71,7 @@ export const NEXUM_AGENT_DISPATCH_STRATEGIES = ["single", "race", "ensemble"] as
 export const NEXUM_AGENT_SELECTION_FALLBACK_POLICIES = ["none", "best_eligible"] as const
 
 /** Agent 之间可靠协作消息的业务类型。 */
-export const NEXUM_AGENT_INBOX_MESSAGE_TYPES = ["ask", "reply", "dependency-ready", "control"] as const
+export const NEXUM_AGENT_INBOX_MESSAGE_TYPES = ["ask", "reply", "dependency-ready", "control", "review-feedback"] as const
 
 /** Durable Inbox 消息的消费状态。 */
 export const NEXUM_AGENT_INBOX_MESSAGE_STATUSES = ["pending", "processing", "acked", "failed"] as const
@@ -93,6 +93,14 @@ export const NEXUM_REVIEW_FEEDBACK_STATUSES = ["active", "stale", "ambiguous", "
 
 /** 反馈进入 Session/Task 消息边界后的投递状态。 */
 export const NEXUM_REVIEW_FEEDBACK_DELIVERY_STATUSES = ["pending", "delivered", "failed"] as const
+
+/** Review 反馈在 Runtime 与 ChatSurface 之间传播的事件类型。 */
+export const NEXUM_REVIEW_FEEDBACK_EVENT_TYPES = [
+  "review.feedback.created",
+  "review.feedback.delivered",
+  "review.feedback.delivery.failed",
+  "review.feedback.status.changed",
+] as const
 
 /** Agent 事件类型；适配器必须把厂商事件归一化到这些值。 */
 export const NEXUM_AGENT_EVENT_TYPES = [
@@ -149,6 +157,7 @@ export type AgentTriggerKind = (typeof NEXUM_AGENT_TRIGGER_KINDS)[number]
 export type ReviewFeedbackSide = (typeof NEXUM_REVIEW_FEEDBACK_SIDES)[number]
 export type ReviewFeedbackStatus = (typeof NEXUM_REVIEW_FEEDBACK_STATUSES)[number]
 export type ReviewFeedbackDeliveryStatus = (typeof NEXUM_REVIEW_FEEDBACK_DELIVERY_STATUSES)[number]
+export type ReviewFeedbackEventType = (typeof NEXUM_REVIEW_FEEDBACK_EVENT_TYPES)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
 
@@ -451,6 +460,18 @@ export type AgentReviewFeedbackDelivery = {
   readonly attempt: number
   readonly deliveredAt?: string
   readonly failureCode?: string
+}
+
+/** ChatSurface 可直接消费的 Review 反馈事件，不要求读取 Core Store。 */
+export type AgentReviewFeedbackEvent = {
+  readonly eventID: string
+  readonly type: ReviewFeedbackEventType
+  readonly feedbackID: string
+  readonly targetTaskID?: string
+  readonly targetSessionID?: string
+  readonly feedbackStatus: ReviewFeedbackStatus
+  readonly deliveryStatus: ReviewFeedbackDeliveryStatus
+  readonly occurredAt: string
 }
 
 /** Agent 产生的可引用结果，不要求把大块内容放入事件。 */

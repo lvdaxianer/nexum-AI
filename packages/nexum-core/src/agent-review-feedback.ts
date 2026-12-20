@@ -6,14 +6,19 @@ import {
   type AgentReviewFeedback,
   type AgentReviewFeedbackDelivery,
   type AgentReviewFeedbackInput,
+  type AgentReviewFeedbackEvent,
   type ReviewFeedbackStatus,
 } from "@nexum/protocol"
+import { randomUUID } from "node:crypto"
+import type { NexumAgentInboxStore } from "./agent-inbox.js"
 
 export type NexumAgentReviewFeedbackErrorCode =
   | "invalid_feedback"
   | "duplicate_feedback"
   | "unknown_task"
   | "unknown_session"
+  | "delivery_unavailable"
+  | "delivery_failed"
 
 export class NexumAgentReviewFeedbackError extends Error {
   constructor(
@@ -32,9 +37,23 @@ export type NexumAgentReviewFeedbackCreateResult = {
   readonly delivery: AgentReviewFeedbackDelivery
 }
 
+export type NexumAgentReviewFeedbackDeliveryResult = {
+  readonly duplicate: boolean
+  readonly feedback: AgentReviewFeedback
+  readonly delivery: AgentReviewFeedbackDelivery
+}
+
+export type NexumAgentReviewFeedbackPromptAdmission = (
+  sessionID: string,
+  input: { readonly feedback: AgentReviewFeedback; readonly delivery: AgentReviewFeedbackDelivery },
+) => Promise<void>
+
 export interface NexumAgentReviewFeedbackStoreOptions {
   readonly taskExists?: (taskID: string) => boolean
   readonly sessionExists?: (sessionID: string) => boolean
+  readonly inbox?: NexumAgentInboxStore
+  readonly promptAdmission?: NexumAgentReviewFeedbackPromptAdmission
+  readonly publish?: (event: AgentReviewFeedbackEvent) => void
   readonly now?: () => number
 }
 
@@ -44,6 +63,7 @@ export interface NexumAgentReviewFeedbackStore {
   readonly getDelivery: (feedbackID: string) => AgentReviewFeedbackDelivery | undefined
   readonly snapshot: () => readonly AgentReviewFeedback[]
   readonly deliverySnapshot: () => readonly AgentReviewFeedbackDelivery[]
+  readonly deliver: (feedbackID: string) => Promise<NexumAgentReviewFeedbackDeliveryResult>
   readonly setStatus: (feedbackID: string, status: ReviewFeedbackStatus) => AgentReviewFeedback
 }
 
@@ -52,6 +72,65 @@ export function createNexumAgentReviewFeedbackStore(options: NexumAgentReviewFee
   const feedback = new Map<string, AgentReviewFeedback>()
   const deliveries = new Map<string, AgentReviewFeedbackDelivery>()
   const signatures = new Map<string, string>()
+
+  const publish = (type: AgentReviewFeedbackEvent["type"], item: AgentReviewFeedback, delivery: AgentReviewFeedbackDelivery): void => {
+    options.publish?.({
+      eventID: randomUUID(),
+      type,
+      feedbackID: item.feedbackID,
+      ...(item.targetTaskID ? { targetTaskID: item.targetTaskID } : {}),
+      ...(item.targetSessionID ? { targetSessionID: item.targetSessionID } : {}),
+      feedbackStatus: item.status,
+      deliveryStatus: delivery.status,
+      occurredAt: new Date(now()).toISOString(),
+    })
+  }
+
+  const deliver = async (feedbackID: string): Promise<NexumAgentReviewFeedbackDeliveryResult> => {
+    const item = feedback.get(feedbackID)
+    const currentDelivery = deliveries.get(feedbackID)
+    if (!item || !currentDelivery) throw new NexumAgentReviewFeedbackError("invalid_feedback", "feedback 不存在", feedbackID)
+    if (currentDelivery.status === "delivered") return { duplicate: true, feedback: cloneFeedback(item), delivery: cloneDelivery(currentDelivery)! }
+    if (!options.inbox && !options.promptAdmission) {
+      throw new NexumAgentReviewFeedbackError("delivery_unavailable", "Review Feedback 没有可用的 Inbox 或 prompt admission", feedbackID)
+    }
+    const attempt = { ...currentDelivery, status: "pending" as const, attempt: currentDelivery.attempt + 1, failureCode: undefined }
+    deliveries.set(feedbackID, attempt)
+    try {
+      if (item.targetTaskID) {
+        if (!options.inbox) throw new NexumAgentReviewFeedbackError("delivery_unavailable", "Task 反馈需要 Inbox 端口", feedbackID)
+        await options.inbox.enqueue({
+          id: `review-feedback:${feedbackID}`,
+          recipientTaskID: item.targetTaskID,
+          type: "review-feedback",
+          payload: {
+            feedbackID: item.feedbackID,
+            filePath: item.filePath,
+            baseRevision: item.baseRevision,
+            headRevision: item.headRevision,
+            startLine: item.startLine,
+            endLine: item.endLine,
+            side: item.side,
+            body: item.body,
+            ...(item.context ? { context: item.context } : {}),
+          },
+          idempotencyKey: currentDelivery.idempotencyKey,
+        })
+      } else if (item.targetSessionID) {
+        if (!options.promptAdmission) throw new NexumAgentReviewFeedbackError("delivery_unavailable", "Session 反馈需要 prompt admission 端口", feedbackID)
+        await options.promptAdmission(item.targetSessionID, { feedback: cloneFeedback(item), delivery: cloneDelivery(attempt)! })
+      }
+      const delivered = { ...attempt, status: "delivered" as const, deliveredAt: new Date(now()).toISOString() }
+      deliveries.set(feedbackID, delivered)
+      publish("review.feedback.delivered", item, delivered)
+      return { duplicate: false, feedback: cloneFeedback(item), delivery: cloneDelivery(delivered)! }
+    } catch (error) {
+      const failed = { ...attempt, status: "failed" as const, failureCode: error instanceof NexumAgentReviewFeedbackError ? error.code : "delivery_failed" }
+      deliveries.set(feedbackID, failed)
+      publish("review.feedback.delivery.failed", item, failed)
+      throw error
+    }
+  }
 
   return {
     create: async (input) => {
@@ -87,18 +166,25 @@ export function createNexumAgentReviewFeedbackStore(options: NexumAgentReviewFee
       feedback.set(input.feedbackID, created)
       deliveries.set(input.feedbackID, delivery)
       signatures.set(input.feedbackID, signature)
+      publish("review.feedback.created", created, delivery)
+      if (options.inbox || options.promptAdmission) {
+        const delivered = await deliver(input.feedbackID)
+        return { ...delivered, duplicate: false }
+      }
       return { duplicate: false, feedback: cloneFeedback(created), delivery: cloneDelivery(delivery)! }
     },
     get: (feedbackID) => cloneFeedback(feedback.get(feedbackID)),
     getDelivery: (feedbackID) => cloneDelivery(deliveries.get(feedbackID)),
     snapshot: () => [...feedback.values()].map(cloneFeedback),
     deliverySnapshot: () => [...deliveries.values()].map((delivery) => ({ ...delivery })),
+    deliver,
     setStatus: (feedbackID, status) => {
       if (!NEXUM_REVIEW_FEEDBACK_STATUSES.includes(status)) throw new NexumAgentReviewFeedbackError("invalid_feedback", "Review 状态无效", feedbackID)
       const current = feedback.get(feedbackID)
       if (!current) throw new NexumAgentReviewFeedbackError("invalid_feedback", "feedback 不存在", feedbackID)
       const updated = { ...current, status, updatedAt: new Date(now()).toISOString() }
       feedback.set(feedbackID, updated)
+      publish("review.feedback.status.changed", updated, deliveries.get(feedbackID)!)
       return cloneFeedback(updated)
     },
   }

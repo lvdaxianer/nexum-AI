@@ -2071,12 +2071,16 @@ function reviewFeedbackErrorResponse(error: unknown, traceId: string): Response 
     duplicate_feedback: 409,
     unknown_task: 404,
     unknown_session: 404,
+    delivery_unavailable: 503,
+    delivery_failed: 503,
   } as const
   const codes = {
     invalid_feedback: "NEXUM_REVIEW_FEEDBACK_INVALID",
     duplicate_feedback: "NEXUM_REVIEW_FEEDBACK_CONFLICT",
     unknown_task: "NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND",
     unknown_session: "NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND",
+    delivery_unavailable: "NEXUM_REVIEW_FEEDBACK_DELIVERY_UNAVAILABLE",
+    delivery_failed: "NEXUM_REVIEW_FEEDBACK_DELIVERY_FAILED",
   } as const
   return errorResponse(statuses[error.code], codes[error.code], error.message, traceId)
 }
