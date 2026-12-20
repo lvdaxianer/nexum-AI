@@ -232,7 +232,7 @@ const NEXUM_CAPABILITIES = [
   { id: "host", version: "1", status: "enabled", operations: ["readText", "writeText", "runShell"] },
   { id: "event", version: "1", status: "enabled", operations: ["publish"] },
   { id: "subagent", version: "1", status: "enabled", operations: ["list", "detail", "spawn", "fork", "prompt", "cancel", "close", "result", "permissions.list", "permissions.reply"] },
-  { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get", "workspace.integrate", "workspace.cleanup"] },
+  { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "work_item.events", "workspace.get", "workspace.integrate", "workspace.cleanup"] },
 ] as const
 
 type PublishSkillUpdate = (data: NexumSkillRegistryUpdateEventData) => Promise<void>
@@ -612,15 +612,17 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
     ? createNexumWorkspaceLifecycleService({
         stores: workspaceLifecycleStores,
         publish: async (event) => {
-          if (!event.sessionID) return
-          await eventHub.append({
-            eventID: randomUUID(),
-            runID: `workspace-lifecycle:${String(event.data.workspaceID ?? event.data.workItemID ?? randomUUID())}`,
-            sessionID: event.sessionID,
+          const workItemID = typeof event.data.workItemID === "string" ? event.data.workItemID : undefined
+          if (!workItemID) return
+          const lifecycleChannel = `work-item:${workItemID}`
+          const input = {
+            runID: `workspace-lifecycle:${workItemID}`,
             type: event.type,
             occurredAt: new Date().toISOString(),
             data: event.data,
-          })
+          }
+          await eventHub.append({ eventID: randomUUID(), sessionID: lifecycleChannel, ...input })
+          if (event.sessionID) await eventHub.append({ eventID: randomUUID(), sessionID: event.sessionID, ...input })
         },
       })
     : undefined
@@ -856,6 +858,24 @@ async function handleRequest(
   if (workItemsMatch) {
     if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
     return listWorkItems(workspaceLifecycleStores, traceId)
+  }
+  const workItemEventsMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/([^/]+)/events$`))
+  if (workItemEventsMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    const afterSequence = parseMessagePageParameter(url.searchParams.get("afterSequence"), undefined)
+    if (url.searchParams.has("afterSequence") && afterSequence === undefined) {
+      return errorResponse(400, "NEXUM_INVALID_REQUEST", "afterSequence 必须是非负整数", traceId)
+    }
+    return streamWorkspaceLifecycleEvents(
+      decodeURIComponent(workItemEventsMatch[1]!),
+      workspaceLifecycleStores,
+      eventHub,
+      request.headers.get("last-event-id") ?? url.searchParams.get("after"),
+      afterSequence,
+      traceId,
+      requestId,
+      sseHeartbeatMs,
+    )
   }
   const workItemMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/([^/]+)$`))
   if (workItemMatch) {
@@ -2811,6 +2831,21 @@ async function getWorkspace(workspaceID: string, stores: NexumWorkspaceLifecycle
   return jsonResponse({ data: detail }, traceId)
 }
 
+async function streamWorkspaceLifecycleEvents(
+  workItemID: string,
+  stores: NexumWorkspaceLifecycleStores | undefined,
+  eventHub: NexumEventHub,
+  afterEventID: string | null,
+  afterSequence: number | undefined,
+  traceId: string,
+  requestId: string | undefined,
+  heartbeatMs: number | undefined,
+): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  if (!(await stores.workItems.get(workItemID))) return errorResponse(404, "NEXUM_WORK_ITEM_NOT_FOUND", "WorkItem 不存在", traceId)
+  return streamEvents(`work-item:${workItemID}`, undefined, eventHub, afterEventID, afterSequence, traceId, requestId, undefined, heartbeatMs ?? 15_000)
+}
+
 function parseTodoCreateInput(value: unknown, headerRequestID: string | null): NexumTodoCreateRequest | undefined {
   if (!isRecord(value) || typeof value.title !== "string") return undefined
   const title = value.title.trim()
@@ -4300,7 +4335,7 @@ function toProtocolInteraction(record: NexumInteractionRecord): NexumProtocolInt
 /** 将指定 Session 的运行事件转换为 SSE 响应。 */
 async function streamEvents(
   sessionID: string,
-  sessionService: NexumSessionService,
+  sessionService: NexumSessionService | undefined,
   eventHub: NexumEventHub,
   afterEventID: string | null,
   afterSequence: number | undefined,
@@ -4309,7 +4344,7 @@ async function streamEvents(
   executionStore: NexumExecutionStore | undefined,
   heartbeatMs = 15_000,
 ): Promise<Response> {
-  if (!(await sessionService.get(sessionID))) {
+  if (sessionService && !(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
 

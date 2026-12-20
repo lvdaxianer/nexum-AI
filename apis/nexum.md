@@ -1674,6 +1674,7 @@ Mission, Attempt, and Workspace records. Discover its operations from
 | `POST` | `/api/experimental/nexum/work-items/todo` | Create an idempotent Todo and its Mission/Attempt records |
 | `GET` | `/api/experimental/nexum/work-items` | List WorkItems |
 | `GET` | `/api/experimental/nexum/work-items/{workItemID}` | Read a WorkItem with Missions, Attempts, and Workspaces |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | Subscribe to replayable WorkItem lifecycle events over SSE |
 | `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Read a Workspace and its related records |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | Integrate a completed child workspace |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | Clean up a completed child workspace safely |
@@ -1683,6 +1684,11 @@ provider-neutral `providerRef` (`provider`, `externalID`, optional `repository`
 and `url`). `Idempotency-Key` or `requestID` makes retries return the original
 records. Responses use the normal `{ data, meta }` envelope and preserve
 `meta.traceId`.
+
+The WorkItem event endpoint does not require a Session. It replays the durable
+`work-item.created`, `mission.created`, and later Workspace lifecycle events
+for that WorkItem, then keeps the SSE connection open for new events. Use
+`Last-Event-ID` or `afterSequence` when reconnecting.
 
 Integration and cleanup reuse the Subagent Coordinator's state gates. Repeated
 calls are idempotent; a running child, dirty workspace, conflict, or unknown
