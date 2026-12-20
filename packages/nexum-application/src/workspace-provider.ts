@@ -12,6 +12,7 @@ type FilesystemWorkspaceRecord = {
 
 export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider {
   const records = new Map<string, FilesystemWorkspaceRecord>()
+  const cleaned = new Set<string>()
   return {
     backend: "filesystem",
     async provision(input) {
@@ -24,6 +25,7 @@ export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider
           workspaceDirectory: input.workspaceDirectory,
           baseline,
         })
+        cleaned.delete(input.workspaceID)
         return {
           path: input.workspaceDirectory,
           baselineRevision: `manifest:${manifestDigest(baseline)}`,
@@ -47,9 +49,11 @@ export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider
       return { status: "integrated", integrationRevision: `manifest:${manifestDigest(await createManifest(input.sourceDirectory))}` }
     },
     async cleanup(input) {
+      if (!records.has(input.workspaceID)) return cleaned.has(input.workspaceID) ? { status: "cleaned" } : { status: "failed", failureCode: "workspace_not_found" }
       try {
         await rm(input.workspaceDirectory, { recursive: true, force: true })
         records.delete(input.workspaceID)
+        cleaned.add(input.workspaceID)
         return { status: "cleaned" }
       } catch (error) {
         return { status: "failed", failureCode: error instanceof Error ? error.name : "cleanup_failed" }
@@ -60,6 +64,7 @@ export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider
 
 export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
   const records = new Map<string, { readonly sourceDirectory: string; readonly workspaceDirectory: string; readonly branch: string }>()
+  const cleaned = new Set<string>()
   return {
     backend: "git",
     async provision(input) {
@@ -74,6 +79,7 @@ export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
         workspaceDirectory: input.workspaceDirectory,
         branch,
       })
+      cleaned.delete(input.workspaceID)
       const baselineRevision = await runGit(input.sourceDirectory, ["rev-parse", "HEAD"])
       return { path: input.workspaceDirectory, baselineRevision, branch }
     },
@@ -93,7 +99,7 @@ export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
     },
     async cleanup(input) {
       const record = records.get(input.workspaceID)
-      if (!record) return { status: "cleaned" }
+      if (!record) return cleaned.has(input.workspaceID) ? { status: "cleaned" } : { status: "failed", failureCode: "workspace_not_found" }
       const mergedBranches = await runGit(record.sourceDirectory, ["branch", "--merged", "HEAD"])
       if (!mergedBranches.split("\n").some((line) => line.replace(/^[*+ ]+/, "").trim() === record.branch)) {
         return { status: "failed", failureCode: "branch_not_merged" }
@@ -103,6 +109,7 @@ export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
       const deleted = await tryGit(record.sourceDirectory, ["branch", "-d", record.branch])
       if (!deleted.ok) return { status: "failed", failureCode: "branch_delete_failed" }
       records.delete(input.workspaceID)
+      cleaned.add(input.workspaceID)
       return { status: "cleaned" }
     },
   }
