@@ -1,12 +1,23 @@
 import { expect, test } from "bun:test"
-import { resolveChatPromptAdmission } from "../src/chat-surface.tsx"
+import { resolveChatPromptAdmission, shouldApplyChatStatusEvent } from "../src/chat-surface.tsx"
 
-test("routes active runs to steer and keeps interaction states blocked", () => {
+test("routes active runs to steer unless the user asks for a read-only status", () => {
   expect(resolveChatPromptAdmission("running")).toBe("steer")
   expect(resolveChatPromptAdmission("retrying")).toBe("steer")
+  expect(resolveChatPromptAdmission("running", "现在任务执行到哪里了")).toBe("status_query")
+  expect(resolveChatPromptAdmission("running", "what is the current progress?")).toBe("status_query")
+  expect(resolveChatPromptAdmission("running", "改成只检查后端")).toBe("steer")
+  expect(resolveChatPromptAdmission("running", "当前任务改成只检查后端")).toBe("steer")
   expect(resolveChatPromptAdmission("idle")).toBe("prompt")
   expect(resolveChatPromptAdmission("completed")).toBe("prompt")
   expect(resolveChatPromptAdmission("awaiting permission")).toBe("blocked")
   expect(resolveChatPromptAdmission("awaiting question")).toBe("blocked")
   expect(resolveChatPromptAdmission("no session")).toBe("blocked")
+})
+
+test("does not let late non-terminal events resurrect a terminal session", () => {
+  expect(shouldApplyChatStatusEvent("cancelled", "tool.result")).toBe(false)
+  expect(shouldApplyChatStatusEvent("failed", "assistant.thinking")).toBe(false)
+  expect(shouldApplyChatStatusEvent("cancelled", "session.cancelled")).toBe(true)
+  expect(shouldApplyChatStatusEvent("running", "tool.result")).toBe(true)
 })

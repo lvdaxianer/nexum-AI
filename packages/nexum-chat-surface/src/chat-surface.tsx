@@ -45,23 +45,49 @@ export type ChatTaskTiming = TaskTimingSummary & { readonly displayStatus: ChatT
 type PermissionRequest = NexumPermission
 type QuestionRequest = NexumQuestion
 type ContextSource = { readonly sourceID: string; readonly kind: string; readonly path: string }
+type StatusQueryInput = {
+  readonly id: string
+  readonly rawText: string
+  readonly message: ReturnType<typeof buildChatMessageInput>
+  readonly selectedSkills: readonly NexumSkillReference[]
+  readonly previousAttachment?: AttachmentContext
+  readonly attachmentName?: string
+  readonly attachmentImage?: { readonly name: string; readonly mime: string; readonly base64: string }
+}
 type SurfaceStatus = ChatStatus | ChatStateSnapshot["session"]["status"] | "no session" | "retrying" | "recovering" | "awaiting permission" | "awaiting question"
-export type ChatPromptAdmission = "prompt" | "steer" | "blocked"
+export type ChatPromptAdmission = "prompt" | "steer" | "status_query" | "blocked"
 const NEXUM_EVENT_GAP_CODE = "NEXUM_EVENT_GAP"
 
 /**
  * 根据当前 Session 状态选择输入的 admission 方式。
  *
- * 运行中的输入必须转为 steer；权限或问题等待期间不能绕过交互确认。
+ * 运行中的输入默认转为 steer，但只读进度询问走本地状态快照；权限或问题等待期间不能绕过交互确认。
  * @param status - ChatSurface 当前展示的 Session 状态
- * @returns 普通 prompt、运行中 steer 或阻断标记
+ * @param text - 用户输入
+ * @returns 普通 prompt、运行中 steer、状态询问或阻断标记
  * @author lvdaxianer@yeah.net
  * @date 2026-12-20
  */
-export function resolveChatPromptAdmission(status: SurfaceStatus): ChatPromptAdmission {
+export function resolveChatPromptAdmission(status: SurfaceStatus, text = ""): ChatPromptAdmission {
+  if ((status === "running" || status === "retrying") && isChatStatusQuery(text)) return "status_query"
   if (status === "running" || status === "retrying") return "steer"
   if (status === "awaiting permission" || status === "awaiting question" || status === "no session") return "blocked"
   return "prompt"
+}
+
+/**
+ * 判断输入是否是不会改变运行方向的只读状态询问。
+ *
+ * @param text - 用户当前输入
+ * @returns 是否为只读状态询问
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function isChatStatusQuery(text: string): boolean {
+  const normalized = text.trim().toLowerCase()
+  if (!normalized) return false
+  if (/(改成|改为|改一下|请改|停止|不要|换成|change|switch|stop|instead|do not)/.test(normalized) && !/(什么|哪|怎样|如何|what|where|how)/.test(normalized)) return false
+  return /(进度|进展|状态|做到哪|执行到哪|进行到哪|做什么|还要多久|卡住|还在跑|完成了吗|当前任务|current progress|what.*doing|where.*at|how long|status|stuck|still running|done yet|進捗|状態|どこまで|何をして|あとどのくらい|止ま)/.test(normalized)
 }
 
 /**
@@ -1990,6 +2016,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   }
 
   function applyEventState(event: NexumEvent, id: string, currentLifecycle: number) {
+    if (!shouldApplyChatStatusEvent(status(), event.type)) return
     const data = eventDataOf(event.data)
     applyTaskTimingEvent(event, data)
     if (event.type === "session.name.updated") {
@@ -2105,7 +2132,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const id = props.sessionID
     const rawText = prompt()
     const text = rawText.trim()
-    const admission = resolveChatPromptAdmission(status())
+    const admission = resolveChatPromptAdmission(status(), text)
     const previousStatus = status()
     const selectedSkills = rebaseSkillReferences(rawText, text, selectedSkillReferences())
     const message = buildChatMessageInput({ text, attachment: attachment() })
@@ -2113,6 +2140,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const previousAttachment = attachment()
     const attachmentImage = previousAttachment?.kind === "image" ? previousAttachment : undefined
     if (!id || !text || busy() || fileBusy() || historyLoading() || admission === "blocked" || props.composerDisabledHint) return
+    if (admission === "status_query") {
+      await answerStatusQuery({ id, rawText, message, selectedSkills, previousAttachment, attachmentName, attachmentImage })
+      return
+    }
     const isSteer = admission === "steer"
     setBusy(true)
     setFollowTail(true)
@@ -2160,7 +2191,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       // 发送失败时恢复草稿，避免已输入内容和引用丢失。
       const failureMessage = messageFrom(error, isSteer ? copy("steerSendFailed") : copy("messageSendFailed"))
       setPrompt(rawText)
-      setSelectedSkillReferences(selectedSkills)
+      setSelectedSkillReferences([...selectedSkills])
       setActiveSkillIDs(selectedSkills.map((skill) => skill.id))
       if (previousAttachment) setAttachment(previousAttachment)
       if (isSteer) {
@@ -2176,6 +2207,72 @@ export function ChatSurface(props: ChatSurfaceProps) {
     } finally {
       setBusy(false)
     }
+  }
+
+  /**
+   * 直接从 Runtime 快照回答运行中的只读状态询问，不启动新的模型调用。
+   *
+   * @param input - 状态询问及待恢复的输入上下文
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  async function answerStatusQuery(input: StatusQueryInput) {
+    const sentAt = Date.now()
+    setBusy(true)
+    appendStatusQueryUserMessage(input, sentAt)
+    clearStatusQueryComposer()
+    try {
+      const state = await adapter.loadState(input.id)
+      if (input.id !== props.sessionID) return
+      applyState(state)
+      setChatItems((current) => [...current, { ...statusQueryChatItem(state, locale()), at: Date.now() }])
+      setNotice(copy("statusQueryAnswered"))
+    } catch {
+      restoreStatusQueryComposer(input)
+      setChatItems((current) => [...current, { ...failureChatItem(copy("statusQueryFailed"), locale()), at: Date.now() }])
+      setNotice(copy("statusQueryFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * 追加状态询问的用户气泡，并保留 Skill 与附件摘要。
+   *
+   * @param input - 状态询问输入
+   * @param sentAt - 用户提交时间
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  function appendStatusQueryUserMessage(input: StatusQueryInput, sentAt: number) {
+    setChatItems((current) => [...current, { ...userChatItem(input.message.text, `user:status:${sentAt}`, formatLocalTime(), input.selectedSkills, input.attachmentName, input.attachmentImage), at: sentAt }])
+  }
+
+  /**
+   * 清空已经发送的状态询问输入，避免重复提交。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  function clearStatusQueryComposer() {
+    setPrompt("")
+    setSelectedSkillReferences([])
+    setActiveSkillIDs([])
+    clearFileContext()
+  }
+
+  /**
+   * 状态读取失败时恢复原始输入和附件，保证用户可以重试。
+   *
+   * @param input - 状态询问输入
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  function restoreStatusQueryComposer(input: StatusQueryInput) {
+    setPrompt(input.rawText)
+    setSelectedSkillReferences([...input.selectedSkills])
+    setActiveSkillIDs(input.selectedSkills.map((skill) => skill.id))
+    if (input.previousAttachment) setAttachment(input.previousAttachment)
   }
 
   /**
@@ -4392,7 +4489,21 @@ function statusLabel(value: SurfaceStatus | ChatStatus, locale?: string): string
   return chatSurfaceText(locale, key[value])
 }
 
-function isTerminalSessionStatus(value: NexumSession["status"]): boolean {
+/**
+ * 判断事件是否仍可更新已经结束的 Session。
+ *
+ * @param currentStatus - 当前 Session 状态
+ * @param eventType - 即将应用的事件类型
+ * @returns 是否允许应用事件
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function shouldApplyChatStatusEvent(currentStatus: SurfaceStatus, eventType: string): boolean {
+  if (!isTerminalSessionStatus(currentStatus)) return true
+  return isTerminalEventForSurface(eventType)
+}
+
+function isTerminalSessionStatus(value: string): boolean {
   return value === "completed" || value === "failed" || value === "cancelled"
 }
 
@@ -4414,6 +4525,36 @@ function thinkingChatItem(id: string, locale?: string): ChatItem {
 
 function failureChatItem(content: string, locale?: string): ChatItem {
   return { id: `status:failure:${Date.now()}`, kind: "status", title: chatSurfaceText(locale, "messageSendFailed"), content, status: "failed", localTime: formatLocalTime() }
+}
+
+/**
+ * 将 Runtime 状态快照转换为状态询问结果卡片。
+ *
+ * @param state - Runtime 返回的 Session 状态快照
+ * @param locale - 当前界面语言
+ * @returns 状态询问结果卡片
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+function statusQueryChatItem(state: ChatStateSnapshot, locale?: string): ChatItem {
+  const task = taskSummaryFromUnknown(state.task)
+  const taskElapsed = task?.taskElapsedMs ?? (task?.taskStartedAt ? Math.max(0, Date.now() - Date.parse(task.taskStartedAt)) : undefined)
+  const waiting = state.pendingPermissions.length + state.pendingQuestions.length
+  const queued = state.queuedPrompts?.filter((item) => item.status === "queued" || item.status === "steered" || item.status === "delivering").length ?? 0
+  const details = [
+    chatSurfaceText(locale, "statusQueryStatus", { value: statusLabel(state.session.status, locale) }),
+    ...(taskElapsed === undefined ? [] : [chatSurfaceText(locale, "statusQueryElapsed", { value: formatTaskElapsed(taskElapsed) })]),
+    ...(waiting === 0 ? [] : [chatSurfaceText(locale, "statusQueryWaiting", { value: waiting })]),
+    ...(queued === 0 ? [] : [chatSurfaceText(locale, "statusQueryQueued", { value: queued })]),
+  ]
+  return {
+    id: `status:query:${Date.now()}`,
+    kind: "status",
+    title: chatSurfaceText(locale, "statusQueryTitle"),
+    content: details.join(" · "),
+    status: state.session.status === "cancelled" ? "cancelled" : state.session.status === "failed" ? "failed" : "completed",
+    localTime: formatLocalTime(),
+  }
 }
 
 function permissionChatItem(request: PermissionRequest, locale = "zh-CN"): ChatItem {
