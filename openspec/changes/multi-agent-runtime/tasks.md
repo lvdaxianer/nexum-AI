@@ -76,7 +76,7 @@
 
 - [x] 13.1 实现使用 FakeAdapter 和隔离存储的多 Workspace/Session 合成 workload，记录事件发布、Store 通知、无效唤醒、重复消费和常驻内存；验证性能测试不会触碰真实凭证、Session 或 Provider。
 - [x] 13.2 实现 PASS(0)、FAIL(1)、INCOMPLETE(2) 的机器可读性能门禁，并在事件/Inbox/调度/SSE 热路径变更时接入 CI；验证缺失指标绝不返回 PASS。
-- [ ] 13.3 运行各包 focused tests、相关 package typecheck、`packages/client` codegen（如 public HttpApi 有变化）和根目录 `bun run check`；完成 plan-implementation consistency audit、code-review-spec、per-task audit 和最终文档检查。
+- [x] 13.3 运行各包 focused tests、相关 package typecheck、`packages/client` codegen（如 public HttpApi 有变化）和根目录 `bun run check`；完成 plan-implementation consistency audit、code-review-spec、per-task audit 和最终文档检查。
 
 ## Workflow follow-up
 
