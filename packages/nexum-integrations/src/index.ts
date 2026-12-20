@@ -13,6 +13,16 @@ export type { McpSdkConnectorOptions } from "./sdk-mcp.ts"
 export type { McpAuthAdapter, McpAuthInjection } from "./mcp-auth.ts"
 export { createOpenAICompatibleModelPort } from "./openai-model.ts"
 export type { NexumFetch, OpenAICompatibleModelPortOptions } from "./openai-model.ts"
+export { createCodexAgentAdapter, createCodexAppServerStdioTransport } from "./codex-agent.ts"
+export type {
+  CodexAgentAdapter,
+  CodexAgentAdapterOptions,
+  CodexAgentSession,
+  CodexAgentStartInput,
+  CodexAppServerNotification,
+  CodexAppServerStdioTransportOptions,
+  CodexAppServerTransport,
+} from "./codex-agent.ts"
 export { createChatCompletionsModelPort, createChatCompletionsProtocol } from "./model-adapters/chat-completions.ts"
 export type { ChatCompletionsModelPortOptions } from "./model-adapters/chat-completions.ts"
 export {
