@@ -28,6 +28,10 @@ export const NEXUM_SUBAGENT_RECOVERY_EXHAUSTED = "NEXUM_SUBAGENT_RECOVERY_EXHAUS
 export const NEXUM_SUBAGENT_RESULT_PENDING = "NEXUM_SUBAGENT_RESULT_PENDING" as const
 export const NEXUM_SUBAGENT_NO_RESPONSE = "NEXUM_SUBAGENT_NO_RESPONSE" as const
 export const NEXUM_SUBAGENT_INVALID_TRANSITION = "NEXUM_SUBAGENT_INVALID_TRANSITION" as const
+export const NEXUM_WORKSPACE_INVALID_TRANSITION = "NEXUM_WORKSPACE_INVALID_TRANSITION" as const
+export const NEXUM_WORKSPACE_CONFLICT = "NEXUM_WORKSPACE_CONFLICT" as const
+export const NEXUM_WORKSPACE_DIRTY = "NEXUM_WORKSPACE_DIRTY" as const
+export const NEXUM_WORKSPACE_NOT_FOUND = "NEXUM_WORKSPACE_NOT_FOUND" as const
 export const NEXUM_ERROR_CODES = [
   NEXUM_MULTIMODAL_UNSUPPORTED,
   NEXUM_ATTACHMENT_INTERPRETATION_FAILED,
@@ -53,6 +57,10 @@ export const NEXUM_ERROR_CODES = [
   NEXUM_SUBAGENT_RESULT_PENDING,
   NEXUM_SUBAGENT_NO_RESPONSE,
   NEXUM_SUBAGENT_INVALID_TRANSITION,
+  NEXUM_WORKSPACE_INVALID_TRANSITION,
+  NEXUM_WORKSPACE_CONFLICT,
+  NEXUM_WORKSPACE_DIRTY,
+  NEXUM_WORKSPACE_NOT_FOUND,
 ] as const
 
 export type NexumErrorCode = (typeof NEXUM_ERROR_CODES)[number]
@@ -149,6 +157,24 @@ export const NEXUM_EVENT_TYPES = [
   "subagent.fallback.started",
   "subagent.close.requested",
   "subagent.closed",
+  "work-item.created",
+  "work-item.status.changed",
+  "mission.created",
+  "mission.started",
+  "mission.completed",
+  "mission.failed",
+  "workspace.requested",
+  "workspace.provisioning",
+  "workspace.ready",
+  "workspace.started",
+  "workspace.task.completed",
+  "workspace.review.requested",
+  "workspace.integration.requested",
+  "workspace.integration.completed",
+  "workspace.integration.conflicted",
+  "workspace.cleanup.requested",
+  "workspace.cleaned",
+  "workspace.failed",
 ] as const
 
 export type NexumEventType = (typeof NEXUM_EVENT_TYPES)[number]
@@ -420,6 +446,67 @@ export type NexumSubagentPermissionResolvedEventData = {
   readonly status: "approved" | "denied"
 }
 
+export const NEXUM_WORKSPACE_BACKENDS = ["git", "filesystem"] as const
+export type NexumWorkspaceBackend = (typeof NEXUM_WORKSPACE_BACKENDS)[number]
+
+export const NEXUM_WORKSPACE_STATUSES = [
+  "requested",
+  "provisioning",
+  "ready",
+  "active",
+  "task_completed",
+  "awaiting_review",
+  "integration_pending",
+  "integrated",
+  "cleanup_pending",
+  "cleaned",
+  "failed",
+  "conflicted",
+  "cancelled",
+  "orphaned",
+] as const
+export type NexumWorkspaceStatus = (typeof NEXUM_WORKSPACE_STATUSES)[number]
+
+export const NEXUM_WORK_ITEM_KINDS = ["todo", "issue"] as const
+export type NexumWorkItemKind = (typeof NEXUM_WORK_ITEM_KINDS)[number]
+
+export const NEXUM_WORK_ITEM_STATUSES = ["backlog", "ready", "in_progress", "blocked", "review", "completed", "cancelled"] as const
+export type NexumWorkItemStatus = (typeof NEXUM_WORK_ITEM_STATUSES)[number]
+
+export type NexumWorkspaceLifecycleEventData = {
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID: string
+  readonly workspaceID: string
+  readonly sessionID?: string
+  readonly childSessionID?: string
+  readonly backend: NexumWorkspaceBackend
+  readonly status: NexumWorkspaceStatus
+  readonly path?: string
+  readonly branch?: string
+  readonly baselineRevision?: string
+  readonly integrationRevision?: string
+  readonly failureCode?: string
+}
+
+export type NexumWorkItemEventData = {
+  readonly workItemID: string
+  readonly kind: NexumWorkItemKind
+  readonly status: NexumWorkItemStatus
+  readonly title?: string
+  readonly provider?: string
+  readonly externalID?: string
+}
+
+export type NexumMissionEventData = {
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID?: string
+  readonly status: "pending" | "ready" | "running" | "review" | "completed" | "failed" | "cancelled" | "blocked"
+  readonly objective?: string
+  readonly failureCode?: string
+}
+
 /**
  * Session 名称更新事件数据。
  */
@@ -580,6 +667,24 @@ export type NexumEventDataByType = {
   "subagent.fallback.started": NexumSubagentEventData
   "subagent.close.requested": NexumSubagentEventData
   "subagent.closed": NexumSubagentClosedEventData
+  "work-item.created": NexumWorkItemEventData
+  "work-item.status.changed": NexumWorkItemEventData
+  "mission.created": NexumMissionEventData
+  "mission.started": NexumMissionEventData
+  "mission.completed": NexumMissionEventData
+  "mission.failed": NexumMissionEventData
+  "workspace.requested": NexumWorkspaceLifecycleEventData
+  "workspace.provisioning": NexumWorkspaceLifecycleEventData
+  "workspace.ready": NexumWorkspaceLifecycleEventData
+  "workspace.started": NexumWorkspaceLifecycleEventData
+  "workspace.task.completed": NexumWorkspaceLifecycleEventData
+  "workspace.review.requested": NexumWorkspaceLifecycleEventData
+  "workspace.integration.requested": NexumWorkspaceLifecycleEventData
+  "workspace.integration.completed": NexumWorkspaceLifecycleEventData
+  "workspace.integration.conflicted": NexumWorkspaceLifecycleEventData
+  "workspace.cleanup.requested": NexumWorkspaceLifecycleEventData
+  "workspace.cleaned": NexumWorkspaceLifecycleEventData
+  "workspace.failed": NexumWorkspaceLifecycleEventData
 }
 
 export type NexumEnvelope<T> = {
