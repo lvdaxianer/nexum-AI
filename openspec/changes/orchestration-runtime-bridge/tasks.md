@@ -8,9 +8,9 @@
 
 ## 2. Runtime 编排执行器
 
-- [ ] 2.1 增加 `OrchestrationExecutor` 端口和计划提交/状态/取消/恢复语义，保存稳定 plan/delegation identity。
-- [ ] 2.2 将 delegation DAG 调度接入现有 `NexumSubagentCoordinator.spawn/fork`，实现并行、串行和 hybrid 策略及容量/权限边界。
-- [ ] 2.3 补充 Application integration tests，证明复杂计划不依赖主模型再次调用 subagent 也会创建 child。
+- [x] 2.1 增加 `OrchestrationExecutor` 端口和计划提交/状态/取消/恢复语义，保存稳定 plan/delegation identity。
+- [x] 2.2 将 delegation DAG 调度接入现有 `NexumSubagentCoordinator.spawn/fork`，实现并行、串行和 hybrid 策略及容量/权限边界。
+- [x] 2.3 补充 Application integration tests，证明复杂计划不依赖主模型再次调用 subagent 也会创建 child。
 
 ## 3. 生命周期、workspace 与恢复
 
