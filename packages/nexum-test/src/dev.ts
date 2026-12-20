@@ -23,6 +23,7 @@ const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`
 // 面向快速失败测试；开发工作台使用更宽的窗口，避免正常的长模型调用被误判为失联。
 const subagentResponseWindowMs = readPositiveIntegerEnv("NEXUM_TEST_SUBAGENT_RESPONSE_WINDOW_MS", 60_000)
 const subagentMaxMissedAttempts = readPositiveIntegerEnv("NEXUM_TEST_SUBAGENT_MAX_MISSED_ATTEMPTS", 180)
+const maxSubagentConcurrentChildren = readPositiveIntegerEnv("NEXUM_TEST_SUBAGENT_MAX_CONCURRENT_CHILDREN", 30)
 const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO)
 const testMcpServers = [createTestMcpStdioConfig({ cwd: workbenchDirectory, scenario: testMcpScenario })]
 const compactionThresholdOverride = process.env.NEXUM_TEST_COMPACTION_THRESHOLD
@@ -57,8 +58,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, firstTokenTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, firstTokenTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
 const server = await startNexumServer({
   port: API_PORT,
   runtime,

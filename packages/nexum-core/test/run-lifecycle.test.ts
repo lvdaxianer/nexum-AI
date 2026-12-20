@@ -310,6 +310,105 @@ test("does not compact when reasoning is the first effective model chunk", async
   await rm(directory, { recursive: true, force: true })
 })
 
+test("keeps a continuous reasoning heartbeat running without a total thinking limit", async () => {
+  const { directory, session, sessions } = await createSession()
+  let compactCalls = 0
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: "不应触发", recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt() {
+        for (const reasoningContent of ["一", "二", "三", "四", "五"]) {
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          yield { type: "reasoning", reasoningContent }
+        }
+        yield { type: "text", content: "完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, contextCompaction, modelTimeoutMs: 20, firstTokenTimeoutMs: 10, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "持续思考心跳" })).resolves.toMatchObject({ status: "completed" })
+  expect(compactCalls).toBe(0)
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("compacts once when a reasoning stream stalls", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: string[] = []
+  let modelCalls = 0
+  let compactCalls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      modelCalls += 1
+      if (modelCalls === 1) {
+        yield { type: "reasoning", reasoningContent: "持续分析" }
+        await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+        return
+      }
+      yield { type: "text", content: "压缩后完成" }
+      yield { type: "completed" }
+    },
+  }
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: `压缩 ${input.messages.length} 条消息`, recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    model,
+    {
+      sessions,
+      contextCompaction,
+      modelTimeoutMs: 10,
+      compactionKeepRecent: 0,
+      maxModelRetries: 1,
+      retryDelayMs: 0,
+    },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "持续思考恢复" })).resolves.toMatchObject({ status: "completed" })
+  expect(modelCalls).toBe(2)
+  expect(compactCalls).toBe(1)
+  expect(events).toContain("model.reasoning.timeout")
+  expect(events).toContain("context.compaction.started")
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("returns cancellation while terminal cleanup is still pending", async () => {
+  const { directory, session, sessions } = await createSession()
+  let releaseCleanup!: () => void
+  const cleanup = new Promise<void>((resolve) => { releaseCleanup = resolve })
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt(input) {
+        await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+      },
+    },
+    {
+      sessions,
+      cancelSettleTimeoutMs: 10,
+      beforeTerminal: async () => cleanup,
+    },
+  )
+
+  const run = loop.run({ sessionID: session.sessionID, text: "取消清理" })
+  await new Promise((resolve) => setTimeout(resolve, 1))
+  await expect(loop.cancel(session.sessionID)).resolves.toMatchObject({ status: "cancelled" })
+  releaseCleanup()
+  await expect(run).resolves.toMatchObject({ status: "cancelled" })
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("fails stably after the retry also misses its first effective model chunk", async () => {
   const { directory, session, sessions } = await createSession()
   const events: string[] = []

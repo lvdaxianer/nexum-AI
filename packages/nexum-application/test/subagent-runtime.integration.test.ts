@@ -138,6 +138,49 @@ test("keeps a pending settlement recoverable through idempotent collection", asy
   expect(second).toEqual(first)
 })
 
+test("waits for thirty child settlements before releasing the parent", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const parent = await sessions.create({ directory: "/tmp/nexum-integration", name: "parent" })
+  const backingMessageStore = createInMemoryMessageStore()
+  const messageStore = {
+    ...backingMessageStore,
+    async append(sessionID: string, message: Parameters<NonNullable<typeof backingMessageStore.append>>[1]) {
+      if ("source" in message && message.source === "runtime") await new Promise((resolve) => setTimeout(resolve, 10))
+      const append = backingMessageStore.append
+      if (!append) return false
+      return append(sessionID, message)
+    },
+  }
+  const runtime = createNexumSubagentRuntime({
+    store: createInMemorySubagentStore(),
+    sessions,
+    messageStore,
+    events: { publish: async () => undefined },
+    maxConcurrentChildren: 30,
+    codingLoop: () => ({
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async cancel(sessionID) { return sessions.setStatus(sessionID, "cancelled") },
+    }),
+  })
+
+  await Promise.all(Array.from({ length: 30 }, (_, index) => runtime.spawn({
+    parentSessionID: parent.sessionID,
+    name: `worker-${index + 1}`,
+    text: "执行任务",
+    mode: "one_shot",
+  })))
+  if (!runtime.waitForChildren) throw new Error("协调器未提供 waitForChildren")
+  await runtime.waitForChildren(parent.sessionID)
+
+  const entries = await runtime.list(parent.sessionID)
+  expect(entries).toHaveLength(30)
+  expect(entries.every((entry) => entry.settlement?.status === "delivered")).toBe(true)
+})
+
 test("cancelling a collection wait does not cancel the child", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const parent = await sessions.create({ directory: "/tmp/nexum-integration", name: "parent" })

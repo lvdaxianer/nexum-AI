@@ -971,8 +971,13 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   }
 
   async function waitForChildren(parentSessionID: string): Promise<void> {
-    while ((await options.store.list(parentSessionID)).some((entry) => entry.status === "starting" || entry.status === "running")) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 250))
+    const deadline = Date.now() + 5_000
+    while (Date.now() < deadline) {
+      const waiting = (await options.store.list(parentSessionID)).some((entry) =>
+        entry.status === "starting" || entry.status === "running" || (entry.result !== undefined && entry.settlement?.status !== "delivered"),
+      )
+      if (!waiting) break
+      await new Promise<void>((resolve) => setTimeout(resolve, Math.min(250, deadline - Date.now())))
     }
     orchestratingParents.delete(parentSessionID)
   }
@@ -1013,7 +1018,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       const entry = await options.store.get(childSessionID)
       if (!entry) throw subagentError("child_not_found", "子 Session 不存在", childSessionID)
       if (isNexumSubagentTerminalStatus(entry.status)) return entry
-      await options.runner.cancel(childSessionID)
+      void options.runner.cancel(childSessionID).then(() => undefined, () => undefined)
       return await finalizeEntry(entry, entry.lastExecutionID ?? randomUUID(), "cancelled", "cancelled", undefined, {})
     },
     close: closeSubagent,

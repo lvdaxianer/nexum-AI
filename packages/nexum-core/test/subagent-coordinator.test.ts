@@ -1180,6 +1180,33 @@ test("finalizes a silent child when cancellation does not return", async () => {
   })
 })
 
+test("returns explicit cancellation while the runner cancel is pending", async () => {
+  const fixture = createFixture()
+  const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const coordinator = createNexumSubagentCoordinator({
+    store: fixture.store,
+    messageStore: fixture.messageStore,
+    events: { publish: async (event) => { fixture.events.push(event as RuntimeEvent) } },
+    runner: {
+      ...fixture.runner,
+      async run(input) {
+        await fixture.sessions.setStatus(input.sessionID, "running")
+        await new Promise<void>(() => undefined)
+        return (await fixture.sessions.get(input.sessionID))!
+      },
+      async cancel() {
+        await new Promise<void>(() => undefined)
+        return (await fixture.sessions.get(parent.sessionID))!
+      },
+    },
+  })
+
+  const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "slow", text: "取消慢任务", mode: "continuable" })
+  await waitForStatus(coordinator, receipt.childSessionID, "running")
+  await expect(withTimeout(coordinator.cancel(receipt.childSessionID), 50)).resolves.toMatchObject({ status: "cancelled" })
+  expect((await coordinator.get(receipt.childSessionID))?.status).toBe("cancelled")
+})
+
 async function waitForStatus(store: { get: (childSessionID: string) => Promise<NexumSubagentEntry | undefined> }, childSessionID: string, status: NexumSubagentEntry["status"]): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     if ((await store.get(childSessionID))?.status === status) return

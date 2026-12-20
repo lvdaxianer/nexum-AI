@@ -59,6 +59,25 @@ test("validates a complete requirement orchestration result", () => {
   expect(parseRequirementOrchestrationResult(result)).toEqual(result)
 })
 
+test("accepts a thirty-delegation orchestration result", () => {
+  const tasks = Array.from({ length: 30 }, (_, index) => ({
+    ...result.tasks[0]!,
+    id: `task-${index + 1}`,
+    title: `独立任务 ${index + 1}`,
+  }))
+  const delegations = tasks.map((task, index) => ({
+    ...result.delegations[0]!,
+    id: `delegation-${index + 1}`,
+    name: `子代理 ${index + 1}`,
+    taskIDs: [task.id],
+  }))
+
+  expect(parseRequirementOrchestrationResult({ ...result, tasks, delegations })).toMatchObject({
+    tasks: { length: 30 },
+    delegations: { length: 30 },
+  })
+})
+
 test("rejects invalid task dependencies", () => {
   expect(() => parseRequirementOrchestrationResult({
     ...result,
@@ -415,10 +434,22 @@ test("injects orchestration context into the main Coding Loop without persisting
     source: createRequirementOrchestrationPluginSource(),
   })
   const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  let pluginCalls = 0
   const model: ModelPort = {
     async *prompt(input) {
       prompts.push(input)
-      if (input.sessionID.startsWith("plugin:")) yield { type: "text", content: JSON.stringify(result) }
+      if (input.sessionID.startsWith("plugin:")) {
+        pluginCalls += 1
+        yield {
+          type: "text",
+          content: JSON.stringify(pluginCalls === 1 ? result : {
+            ...result,
+            shouldDecompose: false,
+            delegationStrategy: "single",
+            delegations: [],
+          }),
+        }
+      }
       yield { type: "completed" }
     },
   }
@@ -431,9 +462,50 @@ test("injects orchestration context into the main Coding Loop without persisting
 
   await runtime.prompt({ sessionID: session.sessionID, text: "实现一个复杂系统" })
 
-  expect(prompts).toHaveLength(2)
-  expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({ sourceID: "runtime:plugin:requirement-orchestration" }))
+  expect(prompts.some((prompt) => prompt.messages?.some((message) => message.role === "system" && message.sourceID === "runtime:plugin:requirement-orchestration"))).toBe(true)
   expect(await runtime.messageStore.load(session.sessionID)).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:plugin:requirement-orchestration" }))
+  await runtime.close()
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("submits the plugin plan to the orchestration executor", async () => {
+  const directory = await mkdtemp(`${tmpdir()}/nexum-requirement-orchestration-execution-`)
+  const registry = createNexumPluginRegistry({
+    source: createRequirementOrchestrationPluginSource(),
+  })
+  let pluginCalls = 0
+  const runtime = createEmbeddedRuntime({
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    maxSubagentConcurrentChildren: 2,
+    model: {
+      async *prompt(input) {
+        if (input.sessionID.startsWith("plugin:")) {
+          pluginCalls += 1
+          yield {
+            type: "text",
+            content: JSON.stringify(pluginCalls === 1 ? result : {
+              ...result,
+              shouldDecompose: false,
+              delegationStrategy: "single",
+              delegations: [],
+            }),
+          }
+          yield { type: "completed" }
+          return
+        }
+        yield { type: "text", content: "完成" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const session = await runtime.sessions.create({ directory })
+
+  await runtime.prompt({ sessionID: session.sessionID, text: "实现一个复杂系统" })
+  await Bun.sleep(100)
+  expect((await runtime.orchestrationExecutor.list(session.sessionID))[0]?.state).toBe("completed")
+  expect((await runtime.subagentCoordinator.list(session.sessionID)).length).toBe(1)
+
   await runtime.close()
   await rm(directory, { recursive: true, force: true })
 })
