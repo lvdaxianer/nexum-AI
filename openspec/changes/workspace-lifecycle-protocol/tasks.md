@@ -34,7 +34,7 @@
 
 - [x] 6.1 创建 Git Todo 端到端测试：创建任务、启动 Agent、提交修改、review-ready、integration、cleanup；验证：断言完整事件序列和真实 `git worktree list`
 - [x] 6.2 创建非 Git Todo 端到端测试：创建任务、独立目录修改、文件级 integration、cleanup；验证：断言与 Git 流程相同的协议事件和最终文件结果
-- [ ] 6.3 运行受影响包测试、类型检查、`bun run check` 和 `openspec validate workspace-lifecycle-protocol --strict`；验证：所有命令通过且集成分支包含所有已完成任务（待任务分支合并后在集成分支复跑根级检查）
+- [x] 6.3 运行受影响包测试、类型检查、`bun run check` 和 `openspec validate workspace-lifecycle-protocol --strict`；验证：所有命令通过且集成分支包含所有已完成任务
 
 ## Workflow follow-up
 
