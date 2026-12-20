@@ -456,6 +456,38 @@ export interface NexumExecutionStore {
   readonly deleteSession: (sessionID: string) => Promise<void>
 }
 
+/** Durable execution journal 中不可由其他事实推导出的事件类型。 */
+export type NexumExecutionJournalFactType =
+  | "execution.claimed"
+  | "execution.started"
+  | "execution.step.started"
+  | "execution.step.completed"
+  | "execution.completed"
+  | "execution.failed"
+  | "execution.cancelled"
+
+export interface NexumExecutionJournalEntry {
+  readonly journalID: string
+  readonly sessionID: string
+  readonly executionID: string
+  readonly sequence: number
+  readonly type: NexumExecutionJournalFactType
+  readonly occurredAt: string
+  readonly data?: Record<string, unknown>
+}
+
+export type NexumExecutionJournalAppendInput = Omit<NexumExecutionJournalEntry, "journalID" | "sequence" | "occurredAt"> & {
+  readonly journalID?: string
+  readonly occurredAt?: string
+}
+
+/** Durable execution facts 的追加与回放端口。 */
+export interface NexumExecutionJournalStore {
+  readonly append: (input: NexumExecutionJournalAppendInput) => Promise<NexumExecutionJournalEntry>
+  readonly list: (input?: { readonly sessionID?: string; readonly executionID?: string }) => Promise<readonly NexumExecutionJournalEntry[]>
+  readonly deleteSession: (sessionID: string) => Promise<void>
+}
+
 /** Prompt queue 中保存的用户输入快照；原始附件只在 admission 边界短暂存在。 */
 export interface NexumPromptQueueItem {
   readonly promptID: string
@@ -1030,6 +1062,7 @@ export interface NexumCodingLoopOptions {
   readonly loopHooks?: NexumLoopHookPort
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
   readonly executionStore?: NexumExecutionStore
+  readonly executionJournal?: NexumExecutionJournalStore
   readonly promptQueue?: NexumPromptQueueStore
   readonly tools?: readonly ModelToolDefinition[]
   readonly toolCatalog?: NexumToolCatalogResolver
@@ -1168,6 +1201,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let runModelBindings: NexumRunModelSnapshot | undefined
     let eventCount = 0
     const runID = executionID
+    const appendJournal = (type: NexumExecutionJournalFactType, data?: Record<string, unknown>) =>
+      options.executionJournal?.append({
+        sessionID: input.sessionID,
+        executionID,
+        type,
+        ...(data ? { data } : {}),
+      }).catch(() => undefined)
     let settled = false
     /** 本轮模型用量累计：随 run.usage 在结算时上报。 */
     let runPromptTokens = 0
@@ -1277,6 +1317,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       data: Record<string, unknown> | undefined,
       result: "completed" | "failed" | "cancelled" | "timeout",
     ) => {
+      await appendJournal(result === "completed" ? "execution.completed" : result === "cancelled" ? "execution.cancelled" : "execution.failed", result === "timeout" ? { errorCode: "timeout" } : undefined)
       if (contextualLifecycle) {
         const timeoutMs = normalizeTimeout(options.runTimeoutMs)
         const summaryData = {
@@ -1330,6 +1371,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (runModelSnapshot && options.modelRuntime) {
         runModel = await options.modelRuntime.resolve({ role: "llm", snapshot: runModelSnapshot })
       }
+      await appendJournal("execution.started")
       const agentMode = session.mode === "plan" ? "plan" : "build"
       let toolDefinitions: readonly ModelToolDefinition[] | undefined
 
@@ -1553,6 +1595,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               : {}),
         })
         prompt = createStepPrompt()
+        await appendJournal("execution.step.started", { step: step + 1 })
         const beforeCompaction = await runLoopHook({
           phase: "before.compaction",
           sessionID: input.sessionID,
@@ -1684,6 +1727,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 }
                 appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
                 await persist()
+                step += 1
+                await appendJournal("execution.step.completed", { step, finishReason: "completed" })
                 await beforeTerminal("completed")
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
@@ -1694,6 +1739,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               if (finalizing) {
                 appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
                 await persist()
+                step += 1
+                await appendJournal("execution.step.completed", { step, finishReason: "completed" })
                 await beforeTerminal("completed")
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
@@ -1952,6 +1999,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         }
 
         step += 1
+        await appendJournal("execution.step.completed", { step, finishReason: modelFinished ? "completed" : "continued" })
         if (continued) continue
         appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
         await persist()
@@ -2178,6 +2226,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           ...(taskStartedAt ? { taskStartedAt } : {}),
           ...(modelBindings ? { modelBindings: cloneNexumSessionModelBindings(modelBindings) } : {}),
         })
+        await options.executionJournal?.append({
+          sessionID: input.sessionID,
+          executionID,
+          type: "execution.claimed",
+          data: { mode: "mode" in input ? input.mode : "prompt" },
+        }).catch(() => undefined)
         return { session, input: executionInput }
       } catch (error) {
         if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)

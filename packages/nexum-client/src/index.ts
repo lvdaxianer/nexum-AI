@@ -38,6 +38,7 @@ import {
   type NexumSessionModelUpdateInput,
   type NexumSessionDeleteResult,
   type NexumExecutionRecovery,
+  type NexumExecutionJournal,
   type NexumSessionForkInput,
   type NexumSessionMessages,
   type NexumSessionPromptInput,
@@ -127,6 +128,7 @@ export type {
   NexumSessionDeleteResult,
   NexumSessionForkInput,
   NexumExecutionRecovery,
+  NexumExecutionJournal,
   NexumTaskTimingSummary,
   NexumSessionMessages,
   NexumSessionPromptInput,
@@ -375,6 +377,10 @@ export const Nexum = {
             list: () => request<readonly NexumSession[]>("/session"),
             state: (input: { readonly sessionID: string }) => request<NexumSessionState>(`/session/${encodeURIComponent(input.sessionID)}/state`),
             recovery: (input: { readonly sessionID: string }) => request<readonly NexumExecutionRecovery[]>(`/session/${encodeURIComponent(input.sessionID)}/recovery`),
+            journal: (input: { readonly sessionID: string; readonly executionID: string }) =>
+              experimentalRequest<NexumExecutionJournal>(
+                `/session/${encodeURIComponent(input.sessionID)}/executions/${encodeURIComponent(input.executionID)}/journal`,
+              ),
             messages: (input: {
               readonly sessionID: string
               readonly before?: number

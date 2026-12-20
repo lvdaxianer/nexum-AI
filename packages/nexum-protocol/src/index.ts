@@ -1263,6 +1263,29 @@ export type NexumExecutionRecovery = {
   readonly task?: NexumTaskTimingSummary
 }
 
+export type NexumExecutionJournalEntry = {
+  readonly journalID: string
+  readonly sessionID: string
+  readonly executionID: string
+  readonly sequence: number
+  readonly type:
+    | "execution.claimed"
+    | "execution.started"
+    | "execution.step.started"
+    | "execution.step.completed"
+    | "execution.completed"
+    | "execution.failed"
+    | "execution.cancelled"
+  readonly occurredAt: string
+  readonly data?: JsonObject
+}
+
+export type NexumExecutionJournal = {
+  readonly executionID: string
+  readonly sessionID: string
+  readonly entries: readonly NexumExecutionJournalEntry[]
+}
+
 export type NexumEvent<T extends NexumEventType = NexumEventType> = {
   readonly eventID: string
   readonly runID: string

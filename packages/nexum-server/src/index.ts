@@ -92,6 +92,7 @@ import {
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
+  type NexumExecutionJournalStore,
   type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
 } from "@nexum/core"
@@ -126,6 +127,7 @@ import {
   type NexumWorkflowToolCatalog,
   type NexumSubagentStartInput,
   type NexumTaskTimingSummary,
+  type NexumExecutionJournal,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -159,12 +161,14 @@ const NEXUM_FEATURES = [
   "locale",
   "mcp",
   "subagent",
+  "execution_journal",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
   { id: "tool", version: "1", status: "enabled", operations: ["execute"] },
   { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
   { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
+  { id: "execution_journal", version: "1", status: "enabled", operations: ["replay"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
   { id: "interaction", version: "1", status: "enabled", operations: ["request", "reply"] },
   {
@@ -554,6 +558,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   subagentCoordinator,
                   sessionTitleGenerator,
                   runtime.executionStore,
+                  runtime.executionJournal,
                   runtime.persistence.idempotencyStore,
                   runtime.modelSnapshotPort,
                   runtime.modelPools,
@@ -698,6 +703,7 @@ async function handleRequest(
   subagentCoordinator?: NexumSubagentCoordinator,
   sessionTitleGenerator?: NexumSessionTitleGenerator,
   executionStore?: NexumExecutionStore,
+  executionJournal?: NexumExecutionJournalStore,
   idempotencyStore?: NexumIdempotencyStore,
   modelSnapshotPort?: NexumModelSnapshotPort,
   modelPools?: NexumApplicationModelCatalog,
@@ -885,6 +891,18 @@ async function handleRequest(
   if (recoveryMatch) {
     if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
     return getSessionRecovery(decodeURIComponent(recoveryMatch[1]!), sessionService, executionStore, traceId)
+  }
+
+  const journalMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/executions/([^/]+)/journal$`))
+  if (journalMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return getExecutionJournal(
+      decodeURIComponent(journalMatch[1]!),
+      decodeURIComponent(journalMatch[2]!),
+      sessionService,
+      executionJournal,
+      traceId,
+    )
   }
 
   const continueMatch = url.pathname.match(/^\/api\/(?:nexum|experimental\/nexum)\/session\/([^/]+)\/continue$/)
@@ -4039,6 +4057,21 @@ async function getSessionRecovery(
     },
     traceId,
   )
+}
+
+/** 返回指定执行的 append-only journal，供客户端在重启后重建执行状态。 */
+async function getExecutionJournal(
+  sessionID: string,
+  executionID: string,
+  sessionService: NexumSessionService,
+  executionJournal: NexumExecutionJournalStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const entries = executionJournal
+    ? await executionJournal.list({ sessionID, executionID })
+    : []
+  return jsonResponse({ data: { executionID, sessionID, entries } satisfies NexumExecutionJournal }, traceId)
 }
 
 /** 将执行记录映射为恢复端点的 caller-safe 响应。 */
