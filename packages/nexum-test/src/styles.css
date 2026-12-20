@@ -1193,6 +1193,7 @@ input[readonly] {
 .mcp-summary-secondary span,
 .mcp-summary-line span,
 .mcp-row-meta span {
+  flex-shrink: 0;
   padding: 3px 6px;
   border: 1px solid #e1e8ed;
   border-radius: 999px;
@@ -1256,6 +1257,7 @@ input[readonly] {
 .mcp-row-meta span {
   color: #6c7d8f;
   font-size: 9px;
+  white-space: nowrap;
 }
 
 .mcp-row-head strong {
@@ -1596,6 +1598,15 @@ input[readonly] {
   background: #ffffff;
   box-shadow: -18px 0 44px rgba(16, 42, 67, 0.16);
   animation: drawer-in 240ms ease both;
+}
+
+.drawer-overlay.is-scoped {
+  position: absolute;
+}
+
+.drawer-content.is-scoped {
+  position: absolute;
+  width: min(340px, 100%);
 }
 
 .drawer-header {

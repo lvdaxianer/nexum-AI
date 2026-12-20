@@ -656,6 +656,17 @@ test("pages canonical session messages without exposing credential-shaped values
     attachments: [{ name: "screen.png", mime: "image/png", kind: "image", status: "parsed" }],
   })
   expect(JSON.stringify(firstBody.data.messages[2]?.message)).not.toContain("AQIDBA==")
+  const attachmentResponse = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/0`, server.url),
+  )
+  expect(attachmentResponse.status).toBe(200)
+  expect(await attachmentResponse.json()).toMatchObject({
+    data: { name: "screen.png", mime: "image/png", base64: "AQIDBA==" },
+  })
+  const missingAttachment = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/1`, server.url),
+  )
+  expect(missingAttachment.status).toBe(404)
   expect(firstBody.data.hasMore).toBe(true)
   expect(firstBody.data.nextBefore).toBe(4)
 

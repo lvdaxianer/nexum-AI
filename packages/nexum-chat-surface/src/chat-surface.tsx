@@ -104,6 +104,7 @@ export type ChatItem = {
   readonly skillIDs?: readonly string[]
   readonly attachmentName?: string
   readonly attachmentImageUrl?: string
+  readonly attachmentMessageIndex?: number
   readonly status: ChatStatus
   readonly localTime: string
   readonly eventType?: string
@@ -2492,7 +2493,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   const head = streakFollowerHead()
                   return head !== undefined && !expandedStreakIDs().has(head)
                 }
-                return <ChatItemView item={row.item()} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
+                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
               }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
@@ -2700,42 +2701,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
                     </Show>
                   </div>
                 </div>
-                  <Show when={permissionOpen()}>
-                    <div class="nexum-chat-policy-pop" role="dialog" aria-label={copy("policyDialog")}>
-                      <div class="nexum-chat-policy-head">
-                        <strong>{copy("policyQuestion")}</strong>
-                        <button type="button" class="nexum-chat-policy-close" aria-label={copy("close")} onClick={() => setPermissionOpen(false)}>✕</button>
-                      </div>
-                      <div class="nexum-chat-policy-list" role="radiogroup" aria-label={copy("policyDialog")}>
-                        <For each={permissionOptions()}>{(option) => (
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={permissionMode() === option.value}
-                            class="nexum-chat-policy-option"
-                            classList={{ "is-active": permissionMode() === option.value }}
-                            disabled={permissionBusy()}
-                            onClick={() => void applyPermissionMode(option.value)}
-                          >
-                            <span class="nexum-chat-policy-icon" aria-hidden="true">{option.icon}</span>
-                            <span class="nexum-chat-policy-copy">
-                              <strong>{option.label}</strong>
-                              <small>{option.description}</small>
-                            </span>
-                            <Show when={permissionMode() === option.value}>
-                              <span class="nexum-chat-policy-check" aria-hidden="true">✓</span>
-                            </Show>
-                          </button>
-                        )}</For>
-                      </div>
-                      <Show when={permissionExtraGrants() > 0}>
-                        <p class="nexum-chat-policy-extra">{copy("extraGrants", { count: permissionExtraGrants() })}</p>
-                      </Show>
-                      <Show when={permissionError()}>
-                        <p class="nexum-chat-policy-error" role="alert">{permissionError()}</p>
-                      </Show>
-                    </div>
-                  </Show>
               </Show>
             </div>
             <div class="nexum-chat-composer-entry">
@@ -2791,6 +2756,42 @@ export function ChatSurface(props: ChatSurfaceProps) {
               </Show>
               <button type="button" class="nexum-chat-primary is-send" aria-label={copy("send")} disabled={!props.sessionID || !prompt().trim() || busy() || fileBusy() || inputLocked() || Boolean(props.composerDisabledHint)} onClick={() => void sendPrompt()}>{busy() ? "…" : "↑"}</button>
             </div>
+            <Show when={permissionOpen()}>
+              <div class="nexum-chat-policy-pop" role="dialog" aria-label={copy("policyDialog")}>
+                <div class="nexum-chat-policy-head">
+                  <strong>{copy("policyQuestion")}</strong>
+                  <button type="button" class="nexum-chat-policy-close" aria-label={copy("close")} onClick={() => setPermissionOpen(false)}>✕</button>
+                </div>
+                <div class="nexum-chat-policy-list" role="radiogroup" aria-label={copy("policyDialog")}>
+                  <For each={permissionOptions()}>{(option) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={permissionMode() === option.value}
+                      class="nexum-chat-policy-option"
+                      classList={{ "is-active": permissionMode() === option.value }}
+                      disabled={permissionBusy()}
+                      onClick={() => void applyPermissionMode(option.value)}
+                    >
+                      <span class="nexum-chat-policy-icon" aria-hidden="true">{option.icon}</span>
+                      <span class="nexum-chat-policy-copy">
+                        <strong>{option.label}</strong>
+                        <small>{option.description}</small>
+                      </span>
+                      <Show when={permissionMode() === option.value}>
+                        <span class="nexum-chat-policy-check" aria-hidden="true">✓</span>
+                      </Show>
+                    </button>
+                  )}</For>
+                </div>
+                <Show when={permissionExtraGrants() > 0}>
+                  <p class="nexum-chat-policy-extra">{copy("extraGrants", { count: permissionExtraGrants() })}</p>
+                </Show>
+                <Show when={permissionError()}>
+                  <p class="nexum-chat-policy-error" role="alert">{permissionError()}</p>
+                </Show>
+              </div>
+            </Show>
           </div>
         </div>
       </div>
@@ -3046,7 +3047,39 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
   </Show>
 }
 
-function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; readonly messageIndex: number; readonly name: string; readonly locale?: string; readonly load: NonNullable<ChatProtocolAdapter["loadMessageAttachment"]>; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+  const [src, setSrc] = createSignal<string>()
+  let requestedKey = ""
+  createEffect(() => {
+    const key = `${props.sessionID}:${props.messageIndex}`
+    if (requestedKey === key) return
+    requestedKey = key
+    let active = true
+    void props.load({ sessionID: props.sessionID, messageIndex: props.messageIndex }).then((image) => {
+      if (active && image) setSrc(imageDataUrl(image))
+    })
+    onCleanup(() => { active = false })
+  })
+  return (
+    <Show
+      when={src()}
+      fallback={
+        <div class="nexum-chat-user-attachment" aria-label={chatSurfaceText(props.locale, "attachedFile", { name: props.name })}>
+          <span aria-hidden="true">📄</span> {chatSurfaceText(props.locale, "attachedFileLabel", { name: props.name })}
+        </div>
+      }
+    >
+      {(url) => (
+        <button type="button" class="nexum-chat-user-image" aria-label={`${chatSurfaceText(props.locale, "previewImage")}: ${props.name}`} title={props.name} onClick={() => props.onPreviewImage?.({ src: url(), name: props.name })}>
+          <img src={url()} alt={props.name} loading="lazy" />
+          <span>{props.name}</span>
+        </button>
+      )}
+    </Show>
+  )
+}
+
+function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
   return <Switch>
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
@@ -3060,7 +3093,10 @@ function ChatItemView(props: { readonly item: ChatItem; readonly isNew?: boolean
               </button>
             )}
           </Show>
-          <Show when={!props.item.attachmentImageUrl && props.item.attachmentName}>
+          <Show when={!props.item.attachmentImageUrl && props.item.attachmentMessageIndex !== undefined && props.sessionID && props.loadMessageAttachment}>
+            <HistoryAttachmentImage sessionID={props.sessionID!} messageIndex={props.item.attachmentMessageIndex!} name={props.item.attachmentName ?? ""} locale={props.locale} load={props.loadMessageAttachment!} onPreviewImage={props.onPreviewImage} />
+          </Show>
+          <Show when={!props.item.attachmentImageUrl && props.item.attachmentMessageIndex === undefined && props.item.attachmentName}>
             <div class="nexum-chat-user-attachment" aria-label={chatSurfaceText(props.locale, "attachedFile", { name: props.item.attachmentName ?? "" })}>
               <span aria-hidden="true">📄</span> {chatSurfaceText(props.locale, "attachedFileLabel", { name: props.item.attachmentName ?? "" })}
             </div>
@@ -3908,7 +3944,7 @@ export function historyItemsFromMessages(messages: NexumSessionMessages["message
       if (message.source === "runtime") {
         return [...items, { id: `history:runtime:${entry.index}`, kind: "status", title: "子代理结算", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0, markdown: true }]
       }
-      return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], message.attachments?.[0]?.name), at: 0 }]
+      return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], message.attachments?.[0]?.name), ...(message.attachments?.[0]?.kind === "image" ? { attachmentMessageIndex: entry.index } : {}), at: 0 }]
     }
     if (message.role === "assistant") {
       const next = [...items]

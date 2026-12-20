@@ -8,6 +8,7 @@ import {
   type NexumEnvelope,
   type NexumErrorPayload,
   type NexumEvent,
+  type NexumImageAttachment,
   type NexumModelConfig,
   type NexumModelConfigInput,
   type NexumModelDefinition,
@@ -367,6 +368,10 @@ export const Nexum = {
                 `/session/${encodeURIComponent(input.sessionID)}/messages${suffix}`,
               )
             },
+            attachment: (input: { readonly sessionID: string; readonly messageIndex: number; readonly attachmentIndex?: number }) =>
+              experimentalRequest<NexumImageAttachment>(
+                `/session/${encodeURIComponent(input.sessionID)}/messages/${input.messageIndex}/attachments/${input.attachmentIndex ?? 0}`,
+              ),
             update: (input: { readonly sessionID: string } & NexumSessionUpdateInput) =>
               request<NexumSession>(`/session/${encodeURIComponent(input.sessionID)}`, {
                 method: "PUT",

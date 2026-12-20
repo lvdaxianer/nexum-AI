@@ -189,6 +189,8 @@ export interface ChatProtocolAdapter {
   loadModelPools?(): Promise<NexumModelCatalog | undefined>
   /** 更新当前 Session 的模型绑定；成功后下一次运行使用新选择。 */
   updateSessionModels?(input: { readonly sessionID: ChatSessionID } & NexumSessionModelUpdateInput): Promise<NexumSession>
+  /** 按需读取历史消息中的图片附件；旧数据无内容或宿主不支持时返回 undefined。 */
+  loadMessageAttachment?(input: { readonly sessionID: ChatSessionID; readonly messageIndex: number }): Promise<NexumImageAttachment | undefined>
   /** 读取当前父 Session 的子代理目录。 */
   listSubagents?(parentSessionID: ChatSessionID): Promise<readonly ChatSubagentCatalogItem[]>
   /** 读取一个子代理的安全详情。 */
@@ -305,6 +307,13 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
       } satisfies NexumModelCatalog
     },
     updateSessionModels: (input) => readData(client.experimental.nexum.session.models(input)),
+    loadMessageAttachment: async (input) => {
+      try {
+        return await readData(client.experimental.nexum.session.attachment({ sessionID: input.sessionID, messageIndex: input.messageIndex }))
+      } catch {
+        return undefined
+      }
+    },
     listSubagents: async (parentSessionID) => {
       const result = await readData(client.experimental.nexum.subagent.list({ parentSessionID }))
       return result.subagents

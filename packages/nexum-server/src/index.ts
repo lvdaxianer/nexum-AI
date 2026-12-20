@@ -773,6 +773,21 @@ async function handleRequest(
     return listSessionMessages(url, decodeURIComponent(messagesMatch[1]!), sessionService, eventHub, messageStore, traceId)
   }
 
+  const attachmentMatch = url.pathname.match(/^\/api\/experimental\/nexum\/session\/([^/]+)\/messages\/(\d+)\/attachments\/(\d+)$/)
+  if (attachmentMatch) {
+    if (request.method !== "GET") {
+      return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    }
+    return getSessionMessageAttachment(
+      decodeURIComponent(attachmentMatch[1]!),
+      Number(attachmentMatch[2]),
+      Number(attachmentMatch[3]),
+      sessionService,
+      messageStore,
+      traceId,
+    )
+  }
+
   const forkMatch = url.pathname.match(/^\/api\/(?:nexum|experimental\/nexum)\/session\/([^/]+)\/fork$/)
   if (forkMatch) {
     if (request.method !== "POST") {
@@ -2617,6 +2632,31 @@ async function listSessionMessages(
     lastSequence: eventHub.lastSequence(sessionID),
     ...(start > 0 ? { nextBefore: start } : {}),
   }
+  return jsonResponse({ data }, traceId)
+}
+
+/** 按需读取单条用户消息的图片附件；公共历史列表仍只返回脱敏摘要。 */
+async function getSessionMessageAttachment(
+  sessionID: string,
+  messageIndex: number,
+  attachmentIndex: number,
+  sessionService: NexumSessionService,
+  messageStore: MessageStore,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) {
+    return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  }
+  if (!Number.isSafeInteger(messageIndex) || !Number.isSafeInteger(attachmentIndex)) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "附件索引必须是非负整数", traceId)
+  }
+  const message = (await messageStore.load(sessionID))[messageIndex]
+  if (!message) return errorResponse(404, "NEXUM_MESSAGE_NOT_FOUND", "消息不存在", traceId)
+  const attachment = message.role === "user" ? message.attachments?.[attachmentIndex] : undefined
+  if (!attachment || !("base64" in attachment)) {
+    return errorResponse(404, "NEXUM_ATTACHMENT_NOT_FOUND", "附件内容不存在", traceId)
+  }
+  const data: NexumImageAttachment = { name: attachment.name, mime: attachment.mime, base64: attachment.base64 }
   return jsonResponse({ data }, traceId)
 }
 

@@ -137,7 +137,7 @@ test("ChatSurface summarizes image attachments from canonical history without re
     { index: 1, message: { role: "user", content: "请描述图片", attachments: [{ name: "diagram.png", mime: "image/png", kind: "image", status: "parsed" }] } },
   ])
 
-  expect(items[0]).toMatchObject({ kind: "user", content: "请描述图片", attachmentName: "diagram.png" })
+  expect(items[0]).toMatchObject({ kind: "user", content: "请描述图片", attachmentName: "diagram.png", attachmentMessageIndex: 1 })
   expect(items[0]?.content).not.toContain("c2Vuc2l0aXZl")
 })
 

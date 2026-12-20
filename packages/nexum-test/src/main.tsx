@@ -2567,6 +2567,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
             onSkillUpdated={scheduleSkillReload}
             footerExtras={
               <Drawer
+                scoped
                 title="MCP Servers"
                 description="Runtime 统一管理当前可用的 MCP 连接；禁用 Global MCP 会影响全部 Session。"
                 open={mcpDrawerOpen()}

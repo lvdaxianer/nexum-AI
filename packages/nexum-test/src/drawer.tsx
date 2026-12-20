@@ -12,6 +12,8 @@ type DrawerProps = {
   triggerTitle?: string
   /** 追加到抽屉面板根节点的类名，用于需要更宽工作区的表单。 */
   contentClass?: string
+  /** 为 true 时不挂载到视口 Portal，遮罩与面板限定在最近的定位父容器内。 */
+  scoped?: boolean
   trigger: JSXElement
   children: JSXElement
 }
@@ -33,23 +35,41 @@ export function Drawer(props: DrawerProps) {
       <Trigger class={props.triggerClass ?? "drawer-trigger"} title={props.triggerTitle}>
         {props.trigger}
       </Trigger>
-      <Portal>
-        <Overlay class="drawer-overlay" />
-        <Content class={`drawer-content ${props.contentClass ?? ""}`}>
-          <div class="drawer-header">
-            <div>
-              <Title class="drawer-title">{props.title}</Title>
-              <Show when={props.description}>
-                <Description class="drawer-description">{props.description}</Description>
-              </Show>
-            </div>
-            <button class="drawer-close" type="button" aria-label="关闭抽屉" onClick={() => changeOpen(false)}>
-              ✕
-            </button>
-          </div>
-          <div class="drawer-body">{props.children}</div>
-        </Content>
-      </Portal>
+      <Show
+        when={props.scoped}
+        fallback={
+          <Portal>
+            <Overlay class="drawer-overlay" />
+            <DrawerPanel contentClass={props.contentClass} title={props.title} description={props.description} onClose={() => changeOpen(false)}>
+              {props.children}
+            </DrawerPanel>
+          </Portal>
+        }
+      >
+        <Overlay class="drawer-overlay is-scoped" />
+        <DrawerPanel scoped contentClass={props.contentClass} title={props.title} description={props.description} onClose={() => changeOpen(false)}>
+          {props.children}
+        </DrawerPanel>
+      </Show>
     </Root>
+  )
+}
+
+function DrawerPanel(props: { title: string; description?: string; contentClass?: string; scoped?: boolean; onClose: () => void; children: JSXElement }) {
+  return (
+    <Content class={`drawer-content ${props.scoped ? "is-scoped" : ""} ${props.contentClass ?? ""}`}>
+      <div class="drawer-header">
+        <div>
+          <Title class="drawer-title">{props.title}</Title>
+          <Show when={props.description}>
+            <Description class="drawer-description">{props.description}</Description>
+          </Show>
+        </div>
+        <button class="drawer-close" type="button" aria-label="关闭抽屉" onClick={props.onClose}>
+          ✕
+        </button>
+      </div>
+      <div class="drawer-body">{props.children}</div>
+    </Content>
   )
 }
