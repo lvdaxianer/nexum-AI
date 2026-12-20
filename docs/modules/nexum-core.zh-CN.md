@@ -62,6 +62,17 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 
 Core 是领域层，不依赖 Persistence、Application、Server、Client 或任何 UI 包。Application 负责组合 Core 端口；Integrations 和 Persistence 分别提供外部系统与存储适配。
 
+## Agent Fleet 合成性能门禁
+
+Core 提供隔离的 FakeAdapter/Fake Inbox workload，不创建真实 Session、不读取凭证，也不启动外部 Provider。默认门禁覆盖 4 个 Workspace、每个 Workspace 4 个 Session，并输出事件发布、Store 通知、无变化通知、无效事件、无效唤醒、重复消费、耗时和每 Chat 常驻内存。
+
+```bash
+bun run --cwd packages/nexum-core test test/agent-fleet-performance.test.ts
+bun run --cwd packages/nexum-core perf:fleet
+```
+
+`perf:fleet` 只输出一行 JSON：`PASS` 对应退出码 `0`，阈值超限为 `FAIL(1)`，关键指标缺失为 `INCOMPLETE(2)`。CI 在事件、Inbox、调度或 SSE 热路径变更时应运行该命令，并将 JSON 作为构建产物保存；缺失指标绝不能被当作 PASS。
+
 ## 修改同步清单
 
 - 修改端口或稳定错误码：同步 [`@nexum/protocol`](nexum-protocol.zh-CN.md)、API 文档和 Application 适配器。
