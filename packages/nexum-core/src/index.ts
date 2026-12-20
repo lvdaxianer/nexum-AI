@@ -456,6 +456,44 @@ export interface NexumExecutionStore {
   readonly deleteSession: (sessionID: string) => Promise<void>
 }
 
+/** Prompt queue 中保存的用户输入快照；原始附件只在 admission 边界短暂存在。 */
+export interface NexumPromptQueueItem {
+  readonly promptID: string
+  readonly executionID: string
+  readonly sessionID: string
+  readonly text: string
+  readonly status: "queued" | "steered" | "delivering" | "delivered" | "cancelled" | "completed" | "failed"
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly requestId?: string
+  readonly traceId?: string
+  readonly workflowId?: string
+  readonly skills?: readonly NexumSkillReference[]
+  readonly attachments?: readonly ModelImageAttachment[]
+  readonly toolCatalog?: NexumToolCatalog
+  readonly errorCode?: string
+}
+
+/** Prompt queue 的写入输入。 */
+export type NexumPromptQueueEnqueueInput = Omit<NexumPromptQueueItem, "promptID" | "status" | "createdAt" | "updatedAt"> & {
+  readonly promptID?: string
+  readonly status?: Extract<NexumPromptQueueItem["status"], "queued" | "steered">
+}
+
+/** Durable Prompt admission 的最小存储端口。 */
+export interface NexumPromptQueueStore {
+  readonly list: (sessionID: string) => Promise<readonly NexumPromptQueueItem[]>
+  readonly get: (promptID: string) => Promise<NexumPromptQueueItem | undefined>
+  readonly enqueue: (input: NexumPromptQueueEnqueueInput) => Promise<NexumPromptQueueItem>
+  /** 原子领取下一个待交付 Prompt；queued/steered 才能被领取。 */
+  readonly claimNext: (sessionID: string) => Promise<NexumPromptQueueItem | undefined>
+  readonly update: (promptID: string, input: {
+    readonly status: NexumPromptQueueItem["status"]
+    readonly errorCode?: string
+  }) => Promise<NexumPromptQueueItem>
+  readonly deleteSession: (sessionID: string) => Promise<void>
+}
+
 /** Nexum Session 的状态类型。 */
 export type NexumSessionStatus = SessionRecord["status"]
 
@@ -992,6 +1030,7 @@ export interface NexumCodingLoopOptions {
   readonly loopHooks?: NexumLoopHookPort
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
   readonly executionStore?: NexumExecutionStore
+  readonly promptQueue?: NexumPromptQueueStore
   readonly tools?: readonly ModelToolDefinition[]
   readonly toolCatalog?: NexumToolCatalogResolver
   readonly contextCompaction?: ContextCompactionPort
@@ -1043,6 +1082,9 @@ export interface NexumCodingLoop {
   readonly continueStart?: (sessionID: string, context?: NexumExecutionContext) => Promise<NexumCodingLoopContinueStart>
   readonly continue?: (sessionID: string) => Promise<SessionRecord>
   readonly cancel: (sessionID: string) => Promise<SessionRecord>
+  readonly listPrompts?: (sessionID: string) => Promise<readonly NexumPromptQueueItem[]>
+  readonly steer?: (input: NexumPromptQueueEnqueueInput) => Promise<NexumPromptQueueItem>
+  readonly cancelPrompt?: (promptID: string) => Promise<NexumPromptQueueItem>
   readonly recover?: () => Promise<readonly NexumExecutionRecord[]>
 }
 
@@ -1056,7 +1098,13 @@ type NexumCodingLoopStartInput =
 
 /** 用于在 HTTP admission 与异步执行之间保持同一 Session 的运行占用。 */
 export type NexumCodingLoopStart =
-  | { readonly accepted: true; readonly admission: Promise<SessionRecord>; readonly promise: Promise<SessionRecord> }
+  | {
+      readonly accepted: true
+      readonly admission: Promise<SessionRecord>
+      readonly promise: Promise<SessionRecord>
+      readonly queued?: boolean
+      readonly promptID?: string
+    }
   | { readonly accepted: false }
 
 /**
@@ -1085,6 +1133,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     options.toolTimeoutMs === 0 ? undefined : (normalizeTimeout(options.toolTimeoutMs) ?? DEFAULT_TOOL_TIMEOUT_MS)
   const messageStore = options.messageStore
   const activeRuns = new Map<string, ActiveRun>()
+  const queuedWaiters = new Map<string, { readonly resolve: (session: SessionRecord) => void; readonly reject: (error: unknown) => void }>()
+  const queueDrainPromises = new Map<string, Promise<void>>()
   const continuationAdmissions = new Set<string>()
   const sessionSequences = new Map<string, number>()
   const sessionSequenceSeeds = new Map<string, Promise<void>>()
@@ -1970,7 +2020,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       throw error
     } finally {
       if (runState.timeoutTimer) clearTimeout(runState.timeoutTimer)
-      if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
+      if (activeRuns.get(input.sessionID) === runState) {
+        activeRuns.delete(input.sessionID)
+        void drainPromptQueue(input.sessionID).catch(() => undefined)
+      }
     }
   }
   const settleExecution = async (
@@ -1988,8 +2041,87 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       lastMessage && (lastMessage.role === "user" || lastMessage.role === "tool") && lastMessage.content.trim(),
     )
   }
+  const settleQueuedPrompt = (promptID: string, session?: SessionRecord, error?: unknown): void => {
+    const waiter = queuedWaiters.get(promptID)
+    if (!waiter) return
+    queuedWaiters.delete(promptID)
+    if (error !== undefined) {
+      waiter.reject(error)
+      return
+    }
+    if (session) waiter.resolve(session)
+  }
+  const drainPromptQueue = async (sessionID: string): Promise<void> => {
+    if (!options.promptQueue || activeRuns.has(sessionID) || queueDrainPromises.has(sessionID)) return
+    const drain = (async () => {
+      if (activeRuns.has(sessionID)) return
+      const item = await options.promptQueue!.claimNext(sessionID)
+      if (!item) return
+      const current = await options.promptQueue!.get(item.promptID)
+      if (!current || current.status === "cancelled") {
+        settleQueuedPrompt(item.promptID, undefined, new NexumRunError("cancelled", "Prompt 已取消", sessionID))
+        return
+      }
+      const started = start({
+        sessionID,
+        text: item.text,
+        executionID: item.executionID,
+        ...(item.skills ? { skills: item.skills } : {}),
+        ...(item.attachments ? { attachments: item.attachments } : {}),
+        ...(item.requestId ? { requestId: item.requestId } : {}),
+        ...(item.traceId ? { traceId: item.traceId } : {}),
+        ...(item.workflowId ? { workflowId: item.workflowId } : {}),
+        ...(item.toolCatalog ? { toolCatalog: item.toolCatalog } : {}),
+      })
+      if (!started.accepted) {
+        await options.promptQueue!.update(item.promptID, { status: item.status === "steered" ? "steered" : "queued" })
+        return
+      }
+      await options.promptQueue!.update(item.promptID, { status: "delivered" })
+      void started.promise.then(
+        async (session) => {
+          await options.promptQueue!.update(item.promptID, {
+            status: session.status === "failed" ? "failed" : session.status === "cancelled" ? "cancelled" : "completed",
+          })
+          settleQueuedPrompt(item.promptID, session)
+        },
+        async (error) => {
+          await options.promptQueue!.update(item.promptID, { status: "failed", errorCode: error instanceof Error ? error.name : "NEXUM_PROMPT_FAILED" })
+          settleQueuedPrompt(item.promptID, undefined, error)
+        },
+      )
+    })()
+    queueDrainPromises.set(sessionID, drain)
+    await drain.finally(() => {
+      if (queueDrainPromises.get(sessionID) === drain) queueDrainPromises.delete(sessionID)
+    })
+  }
   const start = (input: NexumCodingLoopStartInput): NexumCodingLoopStart => {
-    if (activeRuns.has(input.sessionID)) return { accepted: false }
+    if (activeRuns.has(input.sessionID)) {
+      if (!options.promptQueue || "mode" in input) return { accepted: false }
+      const promptID = crypto.randomUUID()
+      const executionID = input.executionID ?? crypto.randomUUID()
+      const queuedPromise = new Promise<SessionRecord>((resolve, reject) => queuedWaiters.set(promptID, { resolve, reject }))
+      const enqueue = options.promptQueue.enqueue({
+        promptID,
+        executionID,
+        sessionID: input.sessionID,
+        text: input.text,
+        ...(input.skills ? { skills: input.skills } : {}),
+        ...(input.attachments ? { attachments: input.attachments } : {}),
+        ...(input.toolCatalog ? { toolCatalog: input.toolCatalog } : {}),
+        ...(input.requestId ? { requestId: input.requestId } : {}),
+        ...(input.traceId ? { traceId: input.traceId } : {}),
+        ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+      })
+      const admission = enqueue.then(async () => {
+        const session = await options.sessions.get(input.sessionID)
+        if (!session) throw new NexumSessionError("session_not_found", "Session 不存在", input.sessionID)
+        return session
+      })
+      void admission.catch((error) => settleQueuedPrompt(promptID, undefined, error))
+      return { accepted: true, queued: true, promptID, admission, promise: queuedPromise }
+    }
     const executionID = input.executionID ?? crypto.randomUUID()
     const runState: ActiveRun = {
       controller: new AbortController(),
@@ -2061,7 +2193,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     runState.promise = promise
     const cleanup = () => {
       if (runState.timeoutTimer) clearTimeout(runState.timeoutTimer)
-      if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
+      if (activeRuns.get(input.sessionID) === runState) {
+        activeRuns.delete(input.sessionID)
+        void drainPromptQueue(input.sessionID).catch(() => undefined)
+      }
     }
     void promise.then(cleanup, cleanup)
     return { accepted: true, admission, promise }
@@ -2119,6 +2254,15 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         await options.permission.cancel?.(sessionID)
         await active.promise?.catch(() => undefined)
       }
+      const queuedPrompts = await options.promptQueue?.list(sessionID) ?? []
+      await Promise.all(
+        queuedPrompts
+          .filter((prompt) => prompt.status === "queued" || prompt.status === "steered" || prompt.status === "delivering")
+          .map(async (prompt) => {
+            await options.promptQueue!.update(prompt.promptID, { status: "cancelled" })
+            settleQueuedPrompt(prompt.promptID, undefined, new NexumRunError("cancelled", "Session 已取消", sessionID))
+          }),
+      )
       const latest = await options.sessions.get(sessionID)
       if (!latest) {
         throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
@@ -2127,6 +2271,26 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         return options.sessions.setStatus(sessionID, "cancelled")
       }
       return latest
+    },
+    listPrompts(sessionID) {
+      if (!options.promptQueue) return Promise.resolve([])
+      return options.promptQueue.list(sessionID)
+    },
+    async steer(input) {
+      if (!options.promptQueue) throw new NexumSessionError("invalid_update", "Prompt queue 尚未配置", input.sessionID)
+      const item = await options.promptQueue.enqueue({
+        ...input,
+        status: "steered",
+        executionID: input.executionID ?? crypto.randomUUID(),
+      })
+      if (!activeRuns.has(input.sessionID)) void drainPromptQueue(input.sessionID).catch(() => undefined)
+      return item
+    },
+    async cancelPrompt(promptID) {
+      if (!options.promptQueue) throw new NexumSessionError("invalid_update", "Prompt queue 尚未配置")
+      const item = await options.promptQueue.update(promptID, { status: "cancelled" })
+      settleQueuedPrompt(promptID, undefined, new NexumRunError("cancelled", "Prompt 已取消", item.sessionID))
+      return item
     },
     recover() {
       if (recoveryPromise) return recoveryPromise

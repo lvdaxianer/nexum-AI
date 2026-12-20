@@ -23,6 +23,7 @@ import {
   type NexumCodingLoopTerminalReason,
   type NexumInteractionStore,
   type NexumExecutionStore,
+  type NexumPromptQueueStore,
   type NexumModelConfigStore,
   type NexumModelAdapterRegistry,
   type NexumModelProtocolRegistry,
@@ -115,6 +116,7 @@ import {
   createFileMcpServerConfigStore,
 } from "@nexum/persistence-file"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
+import { createInMemoryPromptQueueStore } from "@nexum/persistence-memory"
 import { createSqlitePersistence } from "@nexum/persistence-sqlite"
 import { createPostgresPersistence } from "@nexum/persistence-postgres"
 import type { FilePersistenceOptions } from "@nexum/persistence-file"
@@ -243,6 +245,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly sessionStore?: SessionStore
   readonly messageStore?: MessageStore
   readonly executionStore?: NexumExecutionStore
+  readonly promptQueueStore?: NexumPromptQueueStore
   readonly subagentStore?: NexumSubagentStore
   readonly interactionStore?: NexumInteractionStore
   readonly eventHub?: NexumEventHub
@@ -321,6 +324,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly providerCatalog: NexumProviderCatalogPort
   readonly codingLoop: NexumCodingLoop
   readonly executionStore: NexumExecutionStore
+  readonly promptQueueStore: NexumPromptQueueStore
   readonly localFunctions: NexumLocalFunctionRegistry
   readonly sessionToolRuntime: NexumSessionToolRuntime
   readonly sessionSkillRuntime: NexumSessionSkillRuntime
@@ -350,6 +354,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const persistence = options.persistence ?? createMemoryPersistence({ locale: options.locale })
   const localeStore: NexumLocaleStore = options.localeStore ?? persistence.localeStore
   const executionStore = options.executionStore ?? persistence.executionStore
+  const promptQueueStore = options.promptQueueStore ?? persistence.promptQueueStore ?? createInMemoryPromptQueueStore()
   let cleanupSessionArtifacts: ((sessionID: string) => Promise<void>) | undefined
   const rawSessions = options.sessions ?? createNexumSessionService({
     store: options.sessionStore ?? persistence.sessionStore,
@@ -571,6 +576,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     events: pluginEvents,
     messageStore,
     executionStore,
+    promptQueue: promptQueueStore,
     isRecoveryAllowed: (sessionID: string) => isSessionRecoveryAllowed(sessionID, sessions, persistence.subagentStore),
     tools: tools.definitions,
     toolCatalog: sessionToolCatalog,
@@ -703,6 +709,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     providerCatalog,
     codingLoop: coordinatedLoop,
     executionStore,
+    promptQueueStore,
     localFunctions,
     sessionToolRuntime,
     sessionSkillRuntime,
@@ -833,6 +840,7 @@ export function createLocalRuntime(options: NexumRuntimeOptions = {}): NexumDefa
     mcpConfigFile: options.mcpConfigFile,
     mcpCredentialFile: options.mcpCredentialFile,
     executionFile: options.executionFile,
+    promptQueueFile: options.promptQueueFile,
     subagentFile: options.subagentFile,
     sessionToolBindingFile: options.sessionToolBindingFile,
     localeFile: options.localeFile,

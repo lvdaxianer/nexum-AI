@@ -42,6 +42,7 @@ import {
   type NexumSessionMessages,
   type NexumSessionPromptInput,
   type NexumSessionPromptResponse,
+  type NexumPromptQueueItem,
   type NexumSessionUpdateInput,
   type NexumSessionState,
   type NexumSkillDeleteResult,
@@ -130,6 +131,7 @@ export type {
   NexumSessionMessages,
   NexumSessionPromptInput,
   NexumSessionPromptResponse,
+  NexumPromptQueueItem,
   NexumSessionUpdateInput,
   NexumSessionState,
   NexumWorkflowToolCatalog,
@@ -269,6 +271,25 @@ export const Nexum = {
       capabilities: () => request<NexumCapabilities>("/capabilities"),
       session: {
         prompt: promptSession,
+        prompts: (input: { readonly sessionID: string }) =>
+          request<readonly NexumPromptQueueItem[]>(`/session/${encodeURIComponent(input.sessionID)}/prompts`),
+        steer: (input: { readonly sessionID: string; readonly text: string; readonly promptID?: string } & Pick<NexumSessionPromptInput, "skills" | "attachments" | "workflowId" | "toolCatalog">) =>
+          request<NexumPromptQueueItem>(`/session/${encodeURIComponent(input.sessionID)}/steer`, {
+            method: "POST",
+            body: JSON.stringify({
+              text: input.text,
+              ...(input.promptID !== undefined ? { promptID: input.promptID } : {}),
+              ...(input.skills ? { skills: input.skills } : {}),
+              ...(input.attachments ? { attachments: input.attachments } : {}),
+              ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+              ...(input.toolCatalog ? { toolCatalog: input.toolCatalog } : {}),
+            }),
+          }),
+        cancelPrompt: (input: { readonly sessionID: string; readonly promptID: string }) =>
+          request<NexumPromptQueueItem>(
+            `/session/${encodeURIComponent(input.sessionID)}/prompt/${encodeURIComponent(input.promptID)}/cancel`,
+            { method: "POST" },
+          ),
         messages: messagesSession,
         fork: forkSession,
         continue: continueSession,
