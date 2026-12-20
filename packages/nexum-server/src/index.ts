@@ -80,6 +80,7 @@ import {
   type NexumIdempotencyStore,
   type NexumIdempotencyRecord,
   type NexumInteractionStore,
+  type NexumInteractionRecord,
   type McpPort,
   type McpOAuthControlPort,
   type McpRegistry,
@@ -136,6 +137,7 @@ import {
   type NexumGoal as NexumProtocolGoal,
   type NexumCapabilityManifest as NexumProtocolCapabilityManifest,
   type NexumSessionCapabilityPin as NexumProtocolSessionCapabilityPin,
+  type NexumInteraction as NexumProtocolInteraction,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -170,6 +172,7 @@ const NEXUM_FEATURES = [
   "mcp",
   "subagent",
   "execution_journal",
+  "transport_recovery",
   "goal",
   "capability_manifest",
 ] as const
@@ -179,6 +182,7 @@ const NEXUM_CAPABILITIES = [
   { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
   { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
   { id: "execution_journal", version: "1", status: "enabled", operations: ["replay"] },
+  { id: "transport_recovery", version: "1", status: "enabled", operations: ["event.replay", "cursor.recover", "interaction.list"] },
   { id: "goal", version: "1", status: "enabled", operations: ["create", "list", "get", "pause", "resume", "replace", "verify", "cancel"] },
   { id: "capability_manifest", version: "1", status: "enabled", operations: ["list", "register", "pin"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
@@ -932,6 +936,24 @@ async function handleRequest(
       executionJournal,
       traceId,
     )
+  }
+
+  const eventReplayMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/events$`))
+  if (eventReplayMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return replaySessionEvents(
+      decodeURIComponent(eventReplayMatch[1]!),
+      url,
+      sessionService,
+      eventHub,
+      traceId,
+    )
+  }
+
+  const interactionListMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/interactions$`))
+  if (interactionListMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listSessionInteractions(decodeURIComponent(interactionListMatch[1]!), sessionService, interactionStore, traceId)
   }
 
   const goalMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/goals(?:/([^/]+)(?:/(pause|resume|replace|verify|cancel))?)?$`))
@@ -3814,6 +3836,86 @@ function cancelRunErrorResponse(error: NexumRunError, traceId: string): Response
   return errorResponse(409, "NEXUM_SESSION_CANCEL_CONFLICT", "Session 当前状态不允许取消", traceId)
 }
 
+/** 通过稳定 sequence cursor 返回有限事件页，供 Web、CLI、ACP 在 SSE 之外做快照同步。 */
+async function replaySessionEvents(
+  sessionID: string,
+  url: URL,
+  sessionService: NexumSessionService,
+  eventHub: NexumEventHub,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const afterSequence = parseMessagePageParameter(url.searchParams.get("afterSequence"), undefined)
+  const limit = parseMessagePageParameter(url.searchParams.get("limit"), 100)
+  if (url.searchParams.has("afterSequence") && afterSequence === undefined) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "afterSequence 必须是非负整数", traceId)
+  }
+  if (url.searchParams.has("limit") && (limit === undefined || limit < 1)) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "limit 必须是正整数", traceId)
+  }
+  const oldestSequence = await eventHub.oldestSequence?.(sessionID)
+  const latestSequence = eventHub.lastSequence(sessionID)
+  if (afterSequence !== undefined && oldestSequence !== undefined && afterSequence < oldestSequence - 1) {
+    return errorResponse(410, "NEXUM_EVENT_CURSOR_EXPIRED", "事件游标已过期，请通过 authoritative snapshot 重建状态", traceId, {
+      cursor: { oldestSequence, latestSequence },
+      snapshot: {
+        state: `/api/nexum/session/${encodeURIComponent(sessionID)}/state`,
+        messages: `/api/experimental/nexum/session/${encodeURIComponent(sessionID)}/messages`,
+      },
+    })
+  }
+  const events = (await eventHub.replay(sessionID, afterSequence === undefined ? undefined : { afterSequence })).slice(0, limit)
+  const nextSequence = (events.at(-1)?.sequence ?? afterSequence ?? 0) + 1
+  return jsonResponse({
+    data: {
+      events,
+      cursor: { oldestSequence: oldestSequence ?? 0, latestSequence },
+      nextSequence,
+      hasMore: nextSequence <= latestSequence,
+    },
+  }, traceId)
+}
+
+/** 返回 Session 的统一交互快照，保留稳定 requestID 供 Permission/Question reply 复用。 */
+async function listSessionInteractions(
+  sessionID: string,
+  sessionService: NexumSessionService,
+  interactionStore: NexumInteractionStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const interactions = (await interactionStore?.list() ?? [])
+    .filter((record) => record.sessionID === sessionID)
+    .map(toProtocolInteraction)
+  return jsonResponse({ data: interactions }, traceId)
+}
+
+function toProtocolInteraction(record: NexumInteractionRecord): NexumProtocolInteraction {
+  if (record.kind === "permission") {
+    return {
+      requestID: record.requestID,
+      sessionID: record.sessionID,
+      kind: record.kind,
+      status: record.status,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      action: record.action,
+      resource: record.resource,
+      ...(record.reason === undefined ? {} : { reason: record.reason }),
+    }
+  }
+  return {
+    requestID: record.requestID,
+    sessionID: record.sessionID,
+    kind: record.kind,
+    status: record.status,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    toolCallID: record.toolCallID,
+    questions: record.questions,
+  }
+}
+
 /** 将指定 Session 的运行事件转换为 SSE 响应。 */
 async function streamEvents(
   sessionID: string,
@@ -3833,7 +3935,13 @@ async function streamEvents(
   const cursor = afterSequence ?? sequenceFromEventID(afterEventID, sessionID)
   const oldestSequence = await eventHub.oldestSequence?.(sessionID)
   if (cursor !== undefined && oldestSequence !== undefined && cursor < oldestSequence - 1) {
-    return errorResponse(410, "NEXUM_EVENT_CURSOR_EXPIRED", "事件游标已过期，请通过 Session state 和 messages 重建状态", traceId)
+    return errorResponse(410, "NEXUM_EVENT_CURSOR_EXPIRED", "事件游标已过期，请通过 authoritative snapshot 重建状态", traceId, {
+      cursor: { oldestSequence, latestSequence: eventHub.lastSequence(sessionID) },
+      snapshot: {
+        state: `/api/nexum/session/${encodeURIComponent(sessionID)}/state`,
+        messages: `/api/experimental/nexum/session/${encodeURIComponent(sessionID)}/messages`,
+      },
+    })
   }
 
   const encoder = new TextEncoder()
@@ -5696,12 +5804,13 @@ function jsonResponse(body: object, traceId: string, includeMeta = true): Respon
  * @author lvdaxianer@yeah.net
  * @date 2026-11-19
  */
-function errorResponse(status: number, errorCode: string, message: string, traceId: string): Response {
+function errorResponse(status: number, errorCode: string, message: string, traceId: string, data?: Record<string, unknown>): Response {
   return Response.json(
     {
       errorCode,
       message,
       traceId,
+      ...(data ? { data } : {}),
       meta: {
         protocolVersion: NEXUM_PROTOCOL_VERSION,
         traceId,

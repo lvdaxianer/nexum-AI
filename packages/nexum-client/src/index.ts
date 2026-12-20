@@ -8,6 +8,7 @@ import {
   type NexumEnvelope,
   type NexumErrorPayload,
   type NexumEvent,
+  type NexumEventCursor,
   type NexumImageAttachment,
   type NexumModelConfig,
   type NexumModelConfigInput,
@@ -25,6 +26,7 @@ import {
   type NexumPermissionPolicyRuleInput,
   type NexumPermissionPolicyRuleUpdate,
   type NexumQuestion,
+  type NexumInteraction,
   type NexumRolePrompt,
   type NexumRolePromptInput,
   type NexumResponse,
@@ -185,6 +187,7 @@ export type {
 export type { NexumMcpTransport, NexumMcpErrorSummary } from "@nexum/protocol"
 
 export type { NexumInteractionRecovery } from "@nexum/protocol"
+export type { NexumInteraction } from "@nexum/protocol"
 
 export type NexumFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
@@ -390,6 +393,20 @@ export const Nexum = {
             list: () => request<readonly NexumSession[]>("/session"),
             state: (input: { readonly sessionID: string }) => request<NexumSessionState>(`/session/${encodeURIComponent(input.sessionID)}/state`),
             recovery: (input: { readonly sessionID: string }) => request<readonly NexumExecutionRecovery[]>(`/session/${encodeURIComponent(input.sessionID)}/recovery`),
+            interactions: (input: { readonly sessionID: string }) =>
+              experimentalRequest<readonly NexumInteraction[]>(`/session/${encodeURIComponent(input.sessionID)}/interactions`),
+            replayEvents: (input: { readonly sessionID: string; readonly afterSequence?: number; readonly limit?: number }) => {
+              const query = new URLSearchParams()
+              if (input.afterSequence !== undefined) query.set("afterSequence", String(input.afterSequence))
+              if (input.limit !== undefined) query.set("limit", String(input.limit))
+              const suffix = query.size > 0 ? `?${query.toString()}` : ""
+              return experimentalRequest<{
+                readonly events: readonly NexumEvent[]
+                readonly cursor: NexumEventCursor
+                readonly nextSequence: number
+                readonly hasMore: boolean
+              }>(`/session/${encodeURIComponent(input.sessionID)}/events${suffix}`)
+            },
             capabilityPins: (input: { readonly sessionID: string }) => experimentalRequest<readonly NexumSessionCapabilityPin[]>(`/session/${encodeURIComponent(input.sessionID)}/capabilities`),
             pinCapability: (input: { readonly sessionID: string; readonly capabilityID: string }) =>
               experimentalRequest<NexumSessionCapabilityPin>(`/session/${encodeURIComponent(input.sessionID)}/capabilities/${encodeURIComponent(input.capabilityID)}`, { method: "POST" }),
