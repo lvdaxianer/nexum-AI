@@ -26,7 +26,7 @@
 
 ## 7. Integration verification
 
-- [ ] 7.1 在 `agent-runtime` 集成分支完成六项能力的跨包回归、OpenSpec 验证、计划一致性审计、代码审查和安全/可靠性审计；运行受影响 package 测试、根目录 `bun run check`，确认 `feature-model-pools` 无变更且所有任务提交都已合并到 `agent-runtime`。
+- [x] 7.1 在 `agent-runtime` 集成分支完成六项能力的跨包回归、OpenSpec 验证、计划一致性审计、代码审查和安全/可靠性审计；运行受影响 package 测试、根目录 `bun run check`，确认 `feature-model-pools` 无变更且所有任务提交都已合并到 `agent-runtime`。
 
 ## Workflow follow-up
 
