@@ -6,7 +6,7 @@ import type {
   RequirementTaskPriority,
 } from "./types.ts"
 
-const MAX_TASK_COUNT = 24
+const MAX_TASK_COUNT = 64
 const MAX_TEXT_LENGTH = 4_000
 const COMPLEXITIES: readonly RequirementOrchestrationResult["complexity"][] = ["low", "medium", "high"]
 const PRIORITIES: readonly RequirementTaskPriority[] = ["low", "medium", "high", "critical"]

@@ -84,6 +84,47 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   await runtime.close()
 })
 
+test("waits for all thirty child settlements before completing the parent", async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  const runtime = createEmbeddedRuntime({
+    maxSubagentConcurrentChildren: 30,
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          yield { type: "text", content: "子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls <= 30) {
+          yield {
+            type: "tool-call",
+            toolCallID: `call_child_${parentModelCalls}`,
+            toolName: "subagent",
+            toolInput: { name: `worker-${parentModelCalls}`, text: "执行子任务", mode: "one_shot" },
+          }
+          return
+        }
+        yield { type: "text", content: "30 个子任务已汇总" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排 30 个子任务" })).resolves.toMatchObject({ status: "completed" })
+
+  const children = await runtime.subagentCoordinator.list(parent.sessionID)
+  expect(children).toHaveLength(30)
+  expect(children.every((child) => child.status === "completed" && child.activityState === "closed")).toBe(true)
+  expect(children.every((child) => child.settlement?.status === "delivered")).toBe(true)
+  expect((await runtime.messageStore.load(parent.sessionID)).filter((message) => "source" in message && message.source === "runtime")).toHaveLength(30)
+  await runtime.close()
+})
+
 test("does not mark a parent completed before an uncollected child settles", async () => {
   let parentSessionID = ""
   let parentModelCalls = 0
@@ -115,6 +156,42 @@ test("does not mark a parent completed before an uncollected child settles", asy
   expect(Date.now() - startedAt).toBeGreaterThanOrEqual(40)
   await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
     { status: "completed", activityState: "closed", result: { summary: "子任务完成" } },
+  ])
+  await runtime.close()
+})
+
+test("does not release a parent while a long child is still running", { timeout: 10_000 }, async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  const childDelayMs = 5_200
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, childDelayMs))
+          yield { type: "text", content: "长子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls === 1) {
+          yield { type: "tool-call", toolCallID: "call_long_child", toolName: "subagent", toolInput: { name: "long-worker", text: "执行长任务", mode: "one_shot" } }
+          return
+        }
+        yield { type: "text", content: "父任务已完成" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+  const startedAt = Date.now()
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始长子任务编排" })).resolves.toMatchObject({ status: "completed" })
+
+  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(childDelayMs)
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
+    { status: "completed", activityState: "closed", result: { summary: "长子任务完成" } },
   ])
   await runtime.close()
 })
