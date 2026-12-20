@@ -1622,6 +1622,16 @@ export type NexumExecutionJournalEntry = {
     | "execution.completed"
     | "execution.failed"
     | "execution.cancelled"
+    | "orchestration.plan.accepted"
+    | "orchestration.delegation.started"
+    | "orchestration.delegation.completed"
+    | "orchestration.delegation.failed"
+    | "orchestration.delegation.cancelled"
+    | "orchestration.workspace.integrated"
+    | "orchestration.workspace.cleaned"
+    | "orchestration.plan.completed"
+    | "orchestration.plan.failed"
+    | "orchestration.plan.cancelled"
   readonly occurredAt: string
   readonly data?: JsonObject
 }

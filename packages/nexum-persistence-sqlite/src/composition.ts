@@ -21,6 +21,8 @@ import {
   createSqliteSessionToolBindingStore,
   createSqliteSubagentStore,
 } from "./store.ts"
+import { createSqliteOrchestrationStore } from "./orchestration-store.ts"
+import { createSqliteExecutionJournalStore } from "./execution-journal-store.ts"
 import { createSqliteLocaleStore } from "./locale-store.ts"
 import { readRecords, writeRecord } from "./records.ts"
 
@@ -45,6 +47,7 @@ function composeSqlitePersistence(database: NexumSqliteDatabase, initialLocale: 
     databasePath: database.databasePath,
     close: database.close,
     executionStore: createSqliteExecutionStore(database.database),
+    executionJournal: createSqliteExecutionJournalStore(database.database),
     idempotencyStore: createSqliteIdempotencyStore(database.database),
     sessionStore: createSqliteSessionStore(database.database),
     localeStore: createSqliteLocaleStore(database.database, initialLocale),
@@ -63,9 +66,10 @@ function composeSqlitePersistence(database: NexumSqliteDatabase, initialLocale: 
     mcpCredentialStore: createSqliteMcpCredentialStore(database.database),
     subagentStore: createSqliteSubagentStore(database.database),
     workspaceLifecycle: createSqliteWorkspaceLifecycleStores(database.database),
+    orchestrationStore: createSqliteOrchestrationStore(database.database),
     atomicDelete: async (sessionID) => {
       database.transaction(() => {
-        database.database.query("DELETE FROM nexum_record WHERE (namespace IN ('session', 'message') AND record_key = $sessionID) OR (namespace IN ('interaction', 'execution', 'session-tool-binding', 'session-skill-binding', 'skill-metadata', 'subagent') AND (record_key = $sessionID OR json_extract(payload, '$.sessionID') = $sessionID OR json_extract(payload, '$.parentSessionID') = $sessionID OR record_key LIKE 'session:' || $sessionID || ':%'))").run({ $sessionID: sessionID })
+        database.database.query("DELETE FROM nexum_record WHERE (namespace IN ('session', 'message') AND record_key = $sessionID) OR (namespace IN ('interaction', 'execution', 'session-tool-binding', 'session-skill-binding', 'skill-metadata', 'subagent', 'orchestration', 'execution-journal', 'workspace-attempt', 'workspace-workspace') AND (record_key = $sessionID OR json_extract(payload, '$.sessionID') = $sessionID OR json_extract(payload, '$.parentSessionID') = $sessionID OR json_extract(payload, '$.execution.parentExecution.sessionID') = $sessionID OR record_key LIKE 'session:' || $sessionID || ':%'))").run({ $sessionID: sessionID })
         void eventHub.delete(sessionID)
       })
     },

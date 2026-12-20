@@ -95,8 +95,12 @@ export {
   type NexumOrchestrationStrategy,
   type NexumOrchestrationTask,
   type NexumOrchestrationWorktreePolicy,
+  type NexumOrchestrationDelegationStatus,
+  type NexumOrchestrationExecution,
+  type NexumOrchestrationExecutionState,
   validateNexumOrchestrationPlan,
 } from "./orchestration-plan.js"
+export type { NexumOrchestrationExecutionRecord, NexumOrchestrationStore } from "./orchestration-store.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
@@ -483,6 +487,16 @@ export type NexumExecutionJournalFactType =
   | "execution.completed"
   | "execution.failed"
   | "execution.cancelled"
+  | "orchestration.plan.accepted"
+  | "orchestration.delegation.started"
+  | "orchestration.delegation.completed"
+  | "orchestration.delegation.failed"
+  | "orchestration.delegation.cancelled"
+  | "orchestration.workspace.integrated"
+  | "orchestration.workspace.cleaned"
+  | "orchestration.plan.completed"
+  | "orchestration.plan.failed"
+  | "orchestration.plan.cancelled"
 
 export interface NexumExecutionJournalEntry {
   readonly journalID: string

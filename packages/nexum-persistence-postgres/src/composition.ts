@@ -20,6 +20,8 @@ import { createPostgresSessionSkillBindingStore } from "./session-skill-binding-
 import { createPostgresSessionToolBindingStore } from "./session-tool-binding-store.ts"
 import { createPostgresIdempotencyStore } from "./idempotency-store.ts"
 import { createPostgresWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
+import { createPostgresOrchestrationStore } from "./orchestration-store.ts"
+import { createPostgresExecutionJournalStore } from "./execution-journal-store.ts"
 
 export interface PostgresPersistenceOptions extends PostgresDatabaseOptions { readonly locale?: NexumLocale }
 
@@ -41,6 +43,7 @@ export async function createPostgresPersistence(options: PostgresPersistenceOpti
     await eventHub.ready?.()
     return {
       executionStore: createPostgresExecutionStore(database),
+      executionJournal: createPostgresExecutionJournalStore(database),
       idempotencyStore: createPostgresIdempotencyStore(database),
       sessionStore: createPostgresSessionStore(database),
       messageStore: createPostgresMessageStore(database),
@@ -59,6 +62,7 @@ export async function createPostgresPersistence(options: PostgresPersistenceOpti
       mcpCredentialStore: createPostgresMcpCredentialStore(database),
       subagentStore: createPostgresSubagentStore(database),
       workspaceLifecycle: createPostgresWorkspaceLifecycleStores(database),
+      orchestrationStore: createPostgresOrchestrationStore(database),
       atomicDelete: (sessionID) => atomicDeletePostgresSession(database, sessionID),
       close: database.close,
     }

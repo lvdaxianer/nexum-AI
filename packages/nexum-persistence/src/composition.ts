@@ -24,6 +24,7 @@ import type {
   NexumSessionToolBindingStore,
   NexumSubagentStore,
   NexumWorkspaceLifecycleStores,
+  NexumOrchestrationStore,
   SessionStore,
 } from "@nexum/core"
 import { createFileInteractionStore, createInMemoryInteractionStore } from "./interaction-store.ts"
@@ -54,6 +55,7 @@ import { createFileSubagentStore, createInMemorySubagentStore } from "./subagent
 import { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
 import { createFileCapabilityManifestStore, createInMemoryCapabilityManifestStore } from "./capability-manifest-store.ts"
 import { createFileWorkspaceLifecycleStores, createInMemoryWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
+import { createFileOrchestrationStore, createInMemoryOrchestrationStore } from "./orchestration-store.ts"
 
 /** Runtime 需要的完整持久化能力组合。 */
 export interface NexumPersistence {
@@ -80,6 +82,7 @@ export interface NexumPersistence {
   readonly mcpCredentialStore: McpCredentialStore
   readonly subagentStore: NexumSubagentStore
   readonly workspaceLifecycle?: NexumWorkspaceLifecycleStores
+  readonly orchestrationStore?: NexumOrchestrationStore
   readonly atomicDelete?: (sessionID: string) => Promise<void>
 }
 
@@ -109,6 +112,7 @@ export interface FilePersistenceOptions {
   readonly localeFile?: string
   readonly subagentFile?: string
   readonly workspaceLifecycleFile?: string
+  readonly orchestrationFile?: string
   readonly locale?: NexumLocale
 }
 
@@ -161,6 +165,7 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
     }),
     subagentStore: createFileSubagentStore({ filePath: options.subagentFile ?? join(directory, "subagents.json") }),
     workspaceLifecycle: createFileWorkspaceLifecycleStores({ filePath: options.workspaceLifecycleFile ?? join(directory, "workspace-lifecycle.json") }),
+    orchestrationStore: createFileOrchestrationStore({ filePath: options.orchestrationFile ?? join(directory, "orchestration.json") }),
   }
 }
 
@@ -197,5 +202,6 @@ export function createMemoryPersistence(options: { readonly locale?: NexumLocale
     mcpCredentialStore: createInMemoryMcpCredentialStore(),
     subagentStore: createInMemorySubagentStore(),
     workspaceLifecycle: createInMemoryWorkspaceLifecycleStores(),
+    orchestrationStore: createInMemoryOrchestrationStore(),
   }
 }

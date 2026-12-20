@@ -40,6 +40,7 @@ ChatSurface 渲染。[MP4 版本](docs/assets/readme/subagent-demo.mp4)。
 - **工具与 Skill 按需加载** — 基于 Skill 的 Function Calling 懒加载:Session 级工具目录;MCP、HTTP、本地
   JavaScript 函数共用同一个 `NexumToolBinding` 契约;一等 Plugin 扩展包
   带生命周期 Hook,并内置需求编排 Plugin。
+- **可恢复的编排生命周期** — Plugin 分析结果以校验后的计划交给 Runtime，Runtime 创建隔离的子 Session，持久化 child receipt 与 workspace 状态，重启后幂等恢复；完成的工作默认停在 review-ready，只有显式 integrate 或 cleanup 才会改变 workspace。
 - **模型自由** — HTTP 热更新运行时模型注册表;图片与文档走两段式
   多模态解析。
 - **一个包,所有形态** — `npm install nexum-ai` 后,既可以把

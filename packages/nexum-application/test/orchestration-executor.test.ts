@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import type {
+  NexumOrchestrationExecution,
   NexumOrchestrationPlan,
   NexumSubagentEntry,
   NexumSubagentActivationReceipt,
@@ -8,6 +9,8 @@ import type {
   NexumSubagentStartInput,
 } from "@nexum/core"
 import { createNexumOrchestrationExecutor } from "../src/orchestration-executor.ts"
+import { createInMemoryExecutionJournalStore } from "@nexum/persistence-memory"
+import { createInMemoryOrchestrationStore } from "@nexum/persistence-memory"
 
 const plan: NexumOrchestrationPlan = {
   schemaVersion: "1",
@@ -44,6 +47,7 @@ function createCoordinator(
   calls: NexumSubagentStartInput[],
   collect?: () => Promise<NexumSubagentResult>,
   cancel?: () => Promise<NexumSubagentEntry>,
+  workspaceCalls: string[] = [],
 ) {
   const receipt: NexumSubagentActivationReceipt = {
     parentSessionID: "session-1",
@@ -85,7 +89,47 @@ function createCoordinator(
     },
     collect: collectResult,
     cancel: cancelChild,
-  } satisfies Pick<NexumSubagentCoordinator, "spawn" | "fork" | "collect" | "cancel">
+    integrateWorkspace: async () => {
+      workspaceCalls.push("integrate")
+      return {
+      parentSessionID: "session-1",
+      childSessionID: "child-1",
+      name: "后端 Agent",
+      mode: "one_shot" as const,
+      status: "completed" as const,
+      depth: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      workspace: {
+        workspaceID: "workspace-1",
+        path: "/tmp/workspace-1",
+        lifecycleStatus: "integrated" as const,
+        cleanupStatus: "active" as const,
+        reference: "refs/heads/child-1",
+      },
+      }
+    },
+    cleanupWorkspace: async () => {
+      workspaceCalls.push("cleanup")
+      return {
+      parentSessionID: "session-1",
+      childSessionID: "child-1",
+      name: "后端 Agent",
+      mode: "one_shot" as const,
+      status: "completed" as const,
+      depth: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      workspace: {
+        workspaceID: "workspace-1",
+        path: "/tmp/workspace-1",
+        lifecycleStatus: "cleaned" as const,
+        cleanupStatus: "cleaned" as const,
+        reference: "refs/heads/child-1",
+      },
+      }
+    },
+  } satisfies Pick<NexumSubagentCoordinator, "spawn" | "fork" | "collect" | "cancel" | "integrateWorkspace" | "cleanupWorkspace">
 }
 
 test("submits a valid plan and starts a root delegation without a model tool call", async () => {
@@ -260,4 +304,140 @@ test("reports cancellation failure without pretending the plan was cancelled", a
     state: "running",
     delegations: [{ state: "running" }],
   })
+})
+
+test("exposes explicit workspace integration and cleanup lifecycle actions", async () => {
+  const calls: NexumSubagentStartInput[] = []
+  const workspaceCalls: string[] = []
+  const executor = createNexumOrchestrationExecutor({ coordinator: createCoordinator(calls, undefined, undefined, workspaceCalls) })
+
+  await executor.submit(plan)
+  const integrated = await executor.integrate(plan.planID, "delegation-1")
+  const cleaned = await executor.cleanup(plan.planID, "delegation-1")
+
+  expect(workspaceCalls).toEqual(["integrate", "cleanup"])
+  expect(integrated.delegations[0]).toMatchObject({ workspaceID: "workspace-1", workspaceStatus: "integrated" })
+  expect(cleaned.delegations[0]).toMatchObject({ workspaceID: "workspace-1", workspaceStatus: "cleaned" })
+})
+
+test("restores a durable plan and observes an accepted child after executor restart", async () => {
+  const journal = createInMemoryExecutionJournalStore()
+  const store = createInMemoryOrchestrationStore()
+  const firstCalls: NexumSubagentStartInput[] = []
+  const first = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(firstCalls, () => new Promise<NexumSubagentResult>(() => {})),
+    journal,
+    store,
+  })
+
+  await first.submit(plan)
+
+  const secondCalls: NexumSubagentStartInput[] = []
+  const second = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(secondCalls),
+    journal,
+    store,
+  })
+  await second.recover()
+
+  await expect(second.get(plan.planID)).resolves.toMatchObject({
+    planID: plan.planID,
+    delegations: [{ childSessionID: "child-1" }],
+  })
+  expect(secondCalls).toHaveLength(0)
+  await second.close()
+})
+
+test("retries a running delegation without a child receipt using the same idempotency key", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const execution: NexumOrchestrationExecution = {
+    planID: plan.planID,
+    parentExecution: plan.parentExecution,
+    strategy: plan.strategy,
+    state: "running",
+    plan,
+    delegations: [{ id: "delegation-1", state: "running", idempotencyKey: "plan-1:delegation-1" }],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+  await store.claim({ planID: plan.planID, fingerprint: JSON.stringify(plan), execution })
+  const calls: NexumSubagentStartInput[] = []
+  const executor = createNexumOrchestrationExecutor({ coordinator: createCoordinator(calls), store })
+
+  await executor.recover()
+
+  expect(calls).toHaveLength(1)
+  expect(calls[0]?.idempotencyKey).toBe("plan-1:delegation-1")
+})
+
+test("ignores a late child result after the parent plan was cancelled", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const calls: NexumSubagentStartInput[] = []
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(calls, () => deferred.promise),
+  })
+
+  await executor.submit(plan)
+  await executor.cancel(plan.planID)
+  deferred.resolve({
+    resultID: "late-result",
+    parentSessionID: "session-1",
+    childSessionID: "child-1",
+    executionID: "child-execution-1",
+    status: "completed",
+    completedAt: new Date().toISOString(),
+    version: 1,
+  })
+  await new Promise<void>((resolve) => queueMicrotask(resolve))
+
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "cancelled",
+    delegations: [{ state: "cancelled" }],
+  })
+})
+
+test("restores workspace lifecycle state from the durable execution snapshot", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const calls: NexumSubagentStartInput[] = []
+  const first = createNexumOrchestrationExecutor({ coordinator: createCoordinator(calls), store })
+  await first.submit(plan)
+  await first.integrate(plan.planID, "delegation-1")
+
+  const second = createNexumOrchestrationExecutor({ coordinator: createCoordinator([]), store })
+  await expect(second.get(plan.planID)).resolves.toMatchObject({
+    delegations: [{ workspaceID: "workspace-1", workspaceStatus: "integrated", workspaceReference: "refs/heads/child-1" }],
+  })
+})
+
+test("removes a Session's orchestration snapshot and journal without reviving it", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const journal = createInMemoryExecutionJournalStore()
+  const executor = createNexumOrchestrationExecutor({ coordinator: createCoordinator([]), store, journal })
+  await executor.submit(plan)
+  await executor.deleteSession("session-1")
+
+  await expect(store.list()).resolves.toHaveLength(0)
+  await expect(journal.list({ sessionID: "session-1" })).resolves.toHaveLength(0)
+  await expect(executor.get(plan.planID)).resolves.toBeUndefined()
+})
+
+test("single-flights concurrent recovery calls per executor", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const execution: NexumOrchestrationExecution = {
+    planID: plan.planID,
+    parentExecution: plan.parentExecution,
+    strategy: plan.strategy,
+    state: "validated",
+    plan,
+    delegations: [{ id: "delegation-1", state: "queued", idempotencyKey: "plan-1:delegation-1" }],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+  await store.claim({ planID: plan.planID, fingerprint: JSON.stringify(plan), execution })
+  const calls: NexumSubagentStartInput[] = []
+  const executor = createNexumOrchestrationExecutor({ coordinator: createCoordinator(calls), store })
+
+  await Promise.all([executor.recover(), executor.recover()])
+
+  expect(calls).toHaveLength(1)
 })

@@ -14,12 +14,12 @@
 
 ## 3. 生命周期、workspace 与恢复
 
-- [ ] 3.1 持久化编排事件、child receipt、失败和取消状态，支持 Runtime 重启后的幂等恢复。
-- [ ] 3.2 将 Git worktree/非 Git 隔离目录状态接入 delegation 生命周期，默认进入 review-ready，不自动合并主分支。
-- [ ] 3.3 补充冲突、重试、迟到事件、workspace cleanup 和父 Session 终态测试。
+- [x] 3.1 持久化编排事件、child receipt、失败和取消状态，支持 Runtime 重启后的幂等恢复。
+- [x] 3.2 将 Git worktree/非 Git 隔离目录状态接入 delegation 生命周期，默认进入 review-ready，不自动合并主分支。
+- [x] 3.3 补充冲突、重试、迟到事件、workspace cleanup 和父 Session 终态测试。
 
 ## 4. 集成验收与交付
 
-- [ ] 4.1 完成必要的多语言运行时状态/编排展示和文档更新。
-- [ ] 4.2 运行受影响包 tests、`bun run check`、OpenSpec verify 和真实工作台浏览器验证。
-- [ ] 4.3 完成最终审计、OpenSpec 归档、分支合并、worktree 清理和 `git push`。
+- [x] 4.1 完成必要的多语言运行时状态/编排展示和文档更新。
+- [x] 4.2 运行受影响包 tests、`bun run check`、OpenSpec verify 和真实工作台浏览器验证。
+- [x] 4.3 完成最终审计、OpenSpec 归档、分支合并、worktree 清理和 `git push`。
