@@ -636,6 +636,40 @@ function MarkdownView(props: { readonly content: string; readonly class?: string
   return <div class={props.class}><For each={blocks()}>{(html) => <div class="nexum-chat-markdown-block" innerHTML={html} />}</For></div>
 }
 
+const ATTACHMENT_DERIVED_RE = /<attachment-derived-content>([\s\S]*?)<\/attachment-derived-content>/
+
+/** 把用户消息正文切成普通段落与附件解析块，解析块默认折叠展示。 */
+function splitAttachmentDerived(content: string): { readonly text: string; readonly derived: boolean }[] {
+  const segments: { text: string; derived: boolean }[] = []
+  let rest = content
+  while (rest.length > 0) {
+    const match = ATTACHMENT_DERIVED_RE.exec(rest)
+    if (!match) {
+      segments.push({ text: rest, derived: false })
+      break
+    }
+    if (match.index > 0) segments.push({ text: rest.slice(0, match.index), derived: false })
+    segments.push({ text: match[1] ?? "", derived: true })
+    rest = rest.slice(match.index + match[0].length)
+  }
+  return segments
+}
+
+function AttachmentDerivedBlock(props: { readonly content: string; readonly locale?: string }) {
+  const [expanded, setExpanded] = createSignal(false)
+  return (
+    <div class="nexum-chat-derived" classList={{ "is-expanded": expanded() }}>
+      <button type="button" class="nexum-chat-derived-toggle" aria-expanded={expanded()} onClick={() => setExpanded((value) => !value)}>
+        <span class="nexum-chat-derived-caret" aria-hidden="true">▸</span>
+        {chatSurfaceText(props.locale, "attachmentDerivedTitle")}
+      </button>
+      <Show when={expanded()}>
+        <div class="nexum-chat-derived-body"><MarkdownView content={props.content} /></div>
+      </Show>
+    </div>
+  )
+}
+
 /** 流式边输出边排版：空行已分隔的稳定块按缓存 HTML 渲染，只有仍在增长的
     尾块按纯文本渲染；尾块跨空行提交后转为 Markdown 块，每帧不整篇重解析。 */
 function LiveMarkdownView(props: { readonly content: string; readonly class?: string }) {
@@ -3100,7 +3134,14 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
         <div class="nexum-chat-user-bubble">
-          <MarkdownView content={props.item.content ?? ""} />
+          <For each={splitAttachmentDerived(props.item.content ?? "")}>{(segment) => (
+            <Show
+              when={segment.derived}
+              fallback={<MarkdownView content={segment.text} />}
+            >
+              <AttachmentDerivedBlock content={segment.text} locale={props.locale} />
+            </Show>
+          )}</For>
           <Show when={props.item.attachmentViews && props.item.attachmentViews.length > 0}>
             <div class="nexum-chat-user-attachments" classList={{ "is-compact": props.item.attachmentViews!.length > 1 }}>
               <For each={props.item.attachmentViews}>{(attachment) => (
