@@ -25,6 +25,7 @@ import {
   type NexumExecutionStore,
   type NexumExecutionJournalStore,
   type NexumGoalStore,
+  type NexumCapabilityManifestStore,
   type NexumPromptQueueStore,
   type NexumModelConfigStore,
   type NexumModelAdapterRegistry,
@@ -124,6 +125,7 @@ import { createMemoryPersistence } from "@nexum/persistence-memory"
 import { createInMemoryPromptQueueStore } from "@nexum/persistence-memory"
 import { createInMemoryExecutionJournalStore } from "@nexum/persistence-memory"
 import { createInMemoryGoalStore } from "@nexum/persistence-memory"
+import { createInMemoryCapabilityManifestStore } from "@nexum/persistence-memory"
 import { createSqlitePersistence } from "@nexum/persistence-sqlite"
 import { createPostgresPersistence } from "@nexum/persistence-postgres"
 import type { FilePersistenceOptions } from "@nexum/persistence-file"
@@ -254,6 +256,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly executionStore?: NexumExecutionStore
   readonly executionJournal?: NexumExecutionJournalStore
   readonly goalStore?: NexumGoalStore
+  readonly capabilityManifestStore?: NexumCapabilityManifestStore
   readonly promptQueueStore?: NexumPromptQueueStore
   readonly subagentStore?: NexumSubagentStore
   readonly subagentWorkspaceManager?: NexumSubagentWorkspaceManager
@@ -336,6 +339,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly executionStore: NexumExecutionStore
   readonly executionJournal: NexumExecutionJournalStore
   readonly goalStore: NexumGoalStore
+  readonly capabilityManifestStore: NexumCapabilityManifestStore
   readonly promptQueueStore: NexumPromptQueueStore
   readonly localFunctions: NexumLocalFunctionRegistry
   readonly sessionToolRuntime: NexumSessionToolRuntime
@@ -368,6 +372,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const executionStore = options.executionStore ?? persistence.executionStore
   const executionJournal = options.executionJournal ?? persistence.executionJournal ?? createInMemoryExecutionJournalStore()
   const goalStore = options.goalStore ?? persistence.goalStore ?? createInMemoryGoalStore()
+  const capabilityManifestStore = options.capabilityManifestStore ?? persistence.capabilityManifestStore ?? createInMemoryCapabilityManifestStore()
   const promptQueueStore = options.promptQueueStore ?? persistence.promptQueueStore ?? createInMemoryPromptQueueStore()
   let cleanupSessionArtifacts: ((sessionID: string) => Promise<void>) | undefined
   const rawSessions = options.sessions ?? createNexumSessionService({
@@ -593,6 +598,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     executionStore,
     executionJournal,
     goalStore,
+    capabilityManifestStore,
     promptQueue: promptQueueStore,
     isRecoveryAllowed: (sessionID: string) => isSessionRecoveryAllowed(sessionID, sessions, persistence.subagentStore),
     tools: tools.definitions,
@@ -728,6 +734,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     executionStore,
     executionJournal,
     goalStore,
+    capabilityManifestStore,
     promptQueueStore,
     localFunctions,
     sessionToolRuntime,
@@ -862,6 +869,7 @@ export function createLocalRuntime(options: NexumRuntimeOptions = {}): NexumDefa
     executionJournalFile: options.executionJournalFile,
     promptQueueFile: options.promptQueueFile,
     goalFile: options.goalFile,
+    capabilityManifestFile: options.capabilityManifestFile,
     subagentFile: options.subagentFile,
     sessionToolBindingFile: options.sessionToolBindingFile,
     localeFile: options.localeFile,

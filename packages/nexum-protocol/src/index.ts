@@ -864,6 +864,29 @@ export type NexumGoalCreateInput = {
   readonly successCriteria: readonly string[]
 }
 
+export type NexumCapabilityManifest = {
+  readonly capabilityID: string
+  readonly kind: "skill" | "plugin" | "mcp"
+  readonly name: string
+  readonly version: string
+  readonly source: string
+  readonly digest: string
+  readonly capabilities: readonly string[]
+  readonly declaredPermissions: readonly string[]
+  readonly trust: "builtin" | "verified" | "local" | "unknown" | "blocked"
+  readonly status: "ready" | "review_required" | "unavailable" | "blocked"
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumSessionCapabilityPin = {
+  readonly sessionID: string
+  readonly capabilityID: string
+  readonly manifestDigest: string
+  readonly status: "active" | "review_required" | "unavailable"
+  readonly updatedAt: string
+}
+
 export type NexumSessionModelInput = {
   readonly modelID: string
 }

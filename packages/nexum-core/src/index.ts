@@ -3455,6 +3455,7 @@ export type {
 export type { MemoryItem, MemoryPort, MemoryQuery } from "./memory.js"
 export { NEXUM_GOAL_STATUSES } from "./goal.js"
 export type { NexumGoal, NexumGoalCreateInput, NexumGoalStatus, NexumGoalStore, NexumGoalVerification } from "./goal.js"
+export type { NexumCapabilityKind, NexumCapabilityManifest, NexumCapabilityManifestStore, NexumCapabilityManifestStatus, NexumCapabilityTrust, NexumSessionCapabilityPin } from "./capability-manifest.js"
 export {
   NEXUM_SUBAGENT_MODES,
   NEXUM_SUBAGENT_STATUSES,

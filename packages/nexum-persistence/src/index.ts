@@ -17,6 +17,8 @@ export { createFilePromptQueueStore, createInMemoryPromptQueueStore } from "./pr
 export type { FilePromptQueueStoreOptions } from "./prompt-queue-store.ts"
 export { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
 export type { FileGoalStoreOptions } from "./goal-store.ts"
+export { createFileCapabilityManifestStore, createInMemoryCapabilityManifestStore } from "./capability-manifest-store.ts"
+export type { FileCapabilityManifestStoreOptions } from "./capability-manifest-store.ts"
 export { createFileSessionToolBindingStore, createInMemorySessionToolBindingStore } from "./session-tool-binding-store.ts"
 export type { FileSessionToolBindingStoreOptions } from "./session-tool-binding-store.ts"
 export { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"

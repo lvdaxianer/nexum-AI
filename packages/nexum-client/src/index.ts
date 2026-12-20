@@ -36,6 +36,8 @@ import {
   type NexumSessionGoalModeInput,
   type NexumGoal,
   type NexumGoalCreateInput,
+  type NexumCapabilityManifest,
+  type NexumSessionCapabilityPin,
   type NexumSessionModelInput,
   type NexumSessionModelUpdateInput,
   type NexumSessionDeleteResult,
@@ -127,6 +129,8 @@ export type {
   NexumSessionGoalModeInput,
   NexumGoal,
   NexumGoalCreateInput,
+  NexumCapabilityManifest,
+  NexumSessionCapabilityPin,
   NexumSessionModelInput,
   NexumSessionModelUpdateInput,
   NexumSessionDeleteResult,
@@ -315,6 +319,11 @@ export const Nexum = {
       },
       experimental: {
         nexum: {
+          capabilities: {
+            list: () => experimentalRequest<readonly NexumCapabilityManifest[]>('/capabilities/manifests'),
+            register: (input: Omit<NexumCapabilityManifest, "createdAt" | "updatedAt">) =>
+              experimentalRequest<NexumCapabilityManifest>('/capabilities/manifests', { method: "POST", body: JSON.stringify(input) }),
+          },
           locale: {
             get: () => experimentalRequest<NexumLocaleResponse>("/locale"),
             update: (input: NexumLocaleInput) =>
@@ -381,6 +390,9 @@ export const Nexum = {
             list: () => request<readonly NexumSession[]>("/session"),
             state: (input: { readonly sessionID: string }) => request<NexumSessionState>(`/session/${encodeURIComponent(input.sessionID)}/state`),
             recovery: (input: { readonly sessionID: string }) => request<readonly NexumExecutionRecovery[]>(`/session/${encodeURIComponent(input.sessionID)}/recovery`),
+            capabilityPins: (input: { readonly sessionID: string }) => experimentalRequest<readonly NexumSessionCapabilityPin[]>(`/session/${encodeURIComponent(input.sessionID)}/capabilities`),
+            pinCapability: (input: { readonly sessionID: string; readonly capabilityID: string }) =>
+              experimentalRequest<NexumSessionCapabilityPin>(`/session/${encodeURIComponent(input.sessionID)}/capabilities/${encodeURIComponent(input.capabilityID)}`, { method: "POST" }),
             goals: (input: { readonly sessionID: string }) => experimentalRequest<readonly NexumGoal[]>(`/session/${encodeURIComponent(input.sessionID)}/goals`),
             goal: (input: { readonly sessionID: string; readonly goalID: string }) =>
               experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}`),

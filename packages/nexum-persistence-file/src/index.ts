@@ -34,6 +34,8 @@ export { createFileExecutionJournalStore } from "@nexum/persistence/internal/exe
 export type { FileExecutionJournalStoreOptions } from "@nexum/persistence/internal/execution-journal-store"
 export { createFileGoalStore } from "@nexum/persistence/internal/goal-store"
 export type { FileGoalStoreOptions } from "@nexum/persistence/internal/goal-store"
+export { createFileCapabilityManifestStore } from "@nexum/persistence/internal/capability-manifest-store"
+export type { FileCapabilityManifestStoreOptions } from "@nexum/persistence/internal/capability-manifest-store"
 export { createFileIdempotencyStore, NexumIdempotencyStoreError } from "@nexum/persistence/internal/idempotency-store"
 export type { FileIdempotencyStoreOptions } from "@nexum/persistence/internal/idempotency-store"
 export { createFileSkillRegistrationStore } from "@nexum/persistence/internal/skill-registration-store"
