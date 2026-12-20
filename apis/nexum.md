@@ -1337,6 +1337,48 @@ boundary consumer.
 The endpoint is experimental and requires the same server authentication as
 other non-public runtime endpoints.
 
+## Experimental Diff Review feedback
+
+`POST /api/experimental/nexum/review-feedback` accepts a line-level review
+comment only when it is bound to an existing `targetTaskID` or
+`targetSessionID`. The request must identify the reviewed file, `baseRevision`,
+`headRevision`, `startLine`, `endLine`, `side` (`base` or `head`), and comment
+body. The server stores the original location and creates a pending delivery
+record with idempotency key `review-feedback:<feedbackID>`.
+
+```json
+{
+  "feedbackID": "review-42",
+  "targetTaskID": "task-review",
+  "filePath": "packages/app/src/index.ts",
+  "baseRevision": "abc123",
+  "headRevision": "def456",
+  "startLine": 20,
+  "endLine": 22,
+  "side": "head",
+  "body": "请处理这个分支。",
+  "context": "该分支来自 pull request 的新增代码。"
+}
+```
+
+The initial feedback status is `active`. Later runtime stages may mark it
+`stale` or `ambiguous` when a new diff cannot uniquely map the original
+location, or `resolved` when the bound Agent reports it handled the feedback.
+Repeated `feedbackID` submissions return `duplicate: true` and do not create a
+second feedback or delivery record. The endpoint never creates an implicit
+Session or Task.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200` | — | Feedback accepted or safely deduplicated |
+| `400` | `NEXUM_REVIEW_FEEDBACK_INVALID` | Missing target, file/revision, line range, side, or body |
+| `404` | `NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND` | Bound Task or Session does not exist |
+| `409` | `NEXUM_REVIEW_FEEDBACK_CONFLICT` | Same feedback ID was used with different content |
+| `503` | `NEXUM_REVIEW_FEEDBACK_NOT_CONFIGURED` | Server has no Review Feedback Store port |
+
+The endpoint is experimental and requires the same server authentication as
+other non-public runtime endpoints.
+
 ### HTTP Agent wire contract
 
 `HttpAgentAdapter` sends a `POST` to the registered endpoint with

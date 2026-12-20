@@ -41,6 +41,7 @@ import {
   NexumSubagentError,
   NexumAgentRegistryError,
   NexumAgentTriggerError,
+  NexumAgentReviewFeedbackError,
   McpError,
   canCancelSessionStatus,
   nexumAnyToolAction,
@@ -91,6 +92,7 @@ import {
   type NexumAgentAdapter,
   type NexumAgentRegistry,
   type NexumAgentTriggerIntake,
+  type NexumAgentReviewFeedbackStore,
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
@@ -114,6 +116,7 @@ import {
   NEXUM_AGENT_AVAILABILITY_STATUSES,
   NEXUM_AGENT_CAPABILITIES,
   NEXUM_AGENT_ROLES,
+  NEXUM_REVIEW_FEEDBACK_SIDES,
   type AgentCapability,
   type AgentAvailabilityStatus,
   type AgentDescriptor,
@@ -123,6 +126,8 @@ import {
   type AgentRegistrationInput,
   type AgentRole,
   type AgentTriggerInput,
+  type AgentReviewFeedbackInput,
+  type ReviewFeedbackSide,
   type NexumLocaleResponse,
   type NexumPromptProfile,
   type NexumAttachmentSummary,
@@ -171,6 +176,7 @@ const NEXUM_FEATURES = [
   "mcp",
   "subagent",
   "agent_trigger",
+  "review_feedback",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
@@ -178,6 +184,7 @@ const NEXUM_CAPABILITIES = [
   { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
   { id: "interaction", version: "1", status: "enabled", operations: ["request", "reply"] },
+  { id: "review_feedback", version: "1", status: "experimental", operations: ["create"] },
   {
     id: "session",
     version: "1",
@@ -277,6 +284,8 @@ export interface NexumServerOptions {
   readonly agentAdapters?: readonly NexumAgentAdapter[]
   /** 外部 webhook/intake 端口；规则和目标 Task 由上层组合注入。 */
   readonly agentTriggerIntake?: NexumAgentTriggerIntake
+  /** 外部 Review 反馈端口；定位校验与存储由 Core 组合注入。 */
+  readonly agentReviewFeedbackStore?: NexumAgentReviewFeedbackStore
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
   readonly permissionBroker?: NexumPermissionBroker
   /**
@@ -409,6 +418,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const subagentCoordinator = runtime.subagentCoordinator
   const agentRegistry = options.agentRegistry ?? runtime.agentRegistry
   const agentTriggerIntake = options.agentTriggerIntake
+  const agentReviewFeedbackStore = options.agentReviewFeedbackStore
   const sessionTitleGenerator = options.sessionTitleGenerator ?? runtime.sessionTitleGenerator
   await codingLoop.recover?.()
   const mcp = options.mcp ?? runtime.mcp
@@ -468,6 +478,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   mcpRuntime,
                   agentRegistry,
                   agentTriggerIntake,
+                  agentReviewFeedbackStore,
                   requestId,
                   traceId,
                   options.sseHeartbeatMs,
@@ -613,6 +624,7 @@ async function handleRequest(
   mcpRuntime?: NexumMcpRuntime,
   agentRegistry?: NexumAgentRegistry,
   agentTriggerIntake?: NexumAgentTriggerIntake,
+  agentReviewFeedbackStore?: NexumAgentReviewFeedbackStore,
   requestId?: string,
   requestTraceId?: string,
   sseHeartbeatMs?: number,
@@ -663,6 +675,11 @@ async function handleRequest(
   if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/triggers`) {
     if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     return ingestAgentTrigger(request, agentTriggerIntake, traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/review-feedback`) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return createReviewFeedback(request, agentReviewFeedbackStore, traceId)
   }
 
   const agentMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/agents/([^/]+)(?:/(health))?$`))
@@ -1979,6 +1996,87 @@ function agentTriggerErrorResponse(error: unknown, traceId: string): Response {
     invalid_event: "NEXUM_TRIGGER_INVALID_REQUEST",
     unknown_task: "NEXUM_TRIGGER_TARGET_NOT_FOUND",
     duplicate_rule: "NEXUM_TRIGGER_DUPLICATE_RULE",
+  } as const
+  return errorResponse(statuses[error.code], codes[error.code], error.message, traceId)
+}
+
+async function createReviewFeedback(
+  request: Request,
+  store: NexumAgentReviewFeedbackStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!store) return errorResponse(503, "NEXUM_REVIEW_FEEDBACK_NOT_CONFIGURED", "Review Feedback Store 尚未配置", traceId)
+  const input = parseReviewFeedbackInput(await readJsonRequest(request))
+  if (!input) return errorResponse(400, "NEXUM_REVIEW_FEEDBACK_INVALID", "Review 反馈必须包含目标、文件、revision、行区间和正文", traceId)
+  try {
+    return jsonResponse({ data: await store.create(input) }, traceId)
+  } catch (error) {
+    return reviewFeedbackErrorResponse(error, traceId)
+  }
+}
+
+function parseReviewFeedbackInput(value: unknown): AgentReviewFeedbackInput | undefined {
+  if (!isRecord(value)) return undefined
+  if (
+    typeof value.feedbackID !== "string" ||
+    !isSafeTriggerID(value.feedbackID) ||
+    !isOptionalTriggerString(value.targetTaskID) ||
+    !isOptionalTriggerString(value.targetSessionID) ||
+    (value.targetTaskID === undefined && value.targetSessionID === undefined) ||
+    typeof value.filePath !== "string" ||
+    value.filePath.length === 0 ||
+    value.filePath.length > 1024 ||
+    typeof value.baseRevision !== "string" ||
+    value.baseRevision.length === 0 ||
+    value.baseRevision.length > 256 ||
+    typeof value.headRevision !== "string" ||
+    value.headRevision.length === 0 ||
+    value.headRevision.length > 256 ||
+    typeof value.startLine !== "number" ||
+    typeof value.endLine !== "number" ||
+    !Number.isInteger(value.startLine) ||
+    !Number.isInteger(value.endLine) ||
+    typeof value.side !== "string" ||
+    !NEXUM_REVIEW_FEEDBACK_SIDES.includes(value.side as ReviewFeedbackSide) ||
+    typeof value.body !== "string" ||
+    value.body.trim().length === 0 ||
+    value.body.length > 32_000 ||
+    (value.context !== undefined && (typeof value.context !== "string" || value.context.length > 32_000)) ||
+    (value.createdAt !== undefined && (typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt)))) ||
+    (value.metadata !== undefined && !isAgentMetadata(value.metadata))
+  ) return undefined
+  return {
+    feedbackID: value.feedbackID,
+    ...(typeof value.targetTaskID === "string" ? { targetTaskID: value.targetTaskID } : {}),
+    ...(typeof value.targetSessionID === "string" ? { targetSessionID: value.targetSessionID } : {}),
+    filePath: value.filePath,
+    baseRevision: value.baseRevision,
+    headRevision: value.headRevision,
+    startLine: value.startLine,
+    endLine: value.endLine,
+    side: value.side as ReviewFeedbackSide,
+    body: value.body,
+    ...(typeof value.context === "string" ? { context: value.context } : {}),
+    ...(typeof value.createdAt === "string" ? { createdAt: value.createdAt } : {}),
+    ...(isAgentMetadata(value.metadata) ? { metadata: value.metadata } : {}),
+  }
+}
+
+function reviewFeedbackErrorResponse(error: unknown, traceId: string): Response {
+  if (!(error instanceof NexumAgentReviewFeedbackError)) {
+    return errorResponse(500, "NEXUM_REVIEW_FEEDBACK_FAILED", "Review 反馈处理失败", traceId)
+  }
+  const statuses = {
+    invalid_feedback: 400,
+    duplicate_feedback: 409,
+    unknown_task: 404,
+    unknown_session: 404,
+  } as const
+  const codes = {
+    invalid_feedback: "NEXUM_REVIEW_FEEDBACK_INVALID",
+    duplicate_feedback: "NEXUM_REVIEW_FEEDBACK_CONFLICT",
+    unknown_task: "NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND",
+    unknown_session: "NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND",
   } as const
   return errorResponse(statuses[error.code], codes[error.code], error.message, traceId)
 }
