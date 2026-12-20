@@ -5465,7 +5465,11 @@ function logRequestFailure(
 ): void {
   const requestLogger = logger ?? createNexumLogger()
   const path = new URL(request.url).pathname
-  const failureCode = error instanceof NexumRunError
+  const expectedCapabilityRejection = error instanceof NexumModelResolutionError &&
+    (error.code === "file_unsupported" || error.code === "multimodal_unsupported")
+  const failureCode = expectedCapabilityRejection
+    ? "NEXUM_MULTIMODAL_UNSUPPORTED"
+    : error instanceof NexumRunError
     ? error.code === "timeout"
       ? "NEXUM_RUN_TIMEOUT"
       : error.code === "cancelled"
@@ -5479,7 +5483,7 @@ function logRequestFailure(
       ? `NEXUM_SESSION_${error.code.toUpperCase()}`
       : "NEXUM_INTERNAL_ERROR"
   const failureFingerprint = `sha256:${createHash("sha256").update(JSON.stringify({ failureCode, method: request.method, path })).digest("hex")}`
-  requestLogger.error("nexum.request_failed", {
+  const fields = {
     requestId,
     traceId,
     method: request.method,
@@ -5487,7 +5491,12 @@ function logRequestFailure(
     failureCode,
     failureFingerprint,
     errorName: error instanceof Error ? error.name : "UnknownError",
-  })
+  }
+  if (expectedCapabilityRejection) {
+    requestLogger.warn("nexum.request_failed", fields)
+    return
+  }
+  requestLogger.error("nexum.request_failed", fields)
 }
 
 /**

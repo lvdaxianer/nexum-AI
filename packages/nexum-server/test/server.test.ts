@@ -33,6 +33,7 @@ import {
 } from "@nexum/persistence-memory"
 import { createEmbeddedRuntime, createNexumQuestionPort } from "@nexum/application"
 import { createNexumEventHub } from "../src/events.ts"
+import { createNexumLogger } from "../src/logger.ts"
 import { startNexumServer, type NexumServer } from "../src/index.ts"
 
 const FORBIDDEN_SURFACE_PACKAGES = ["@nexum/surfaces"]
@@ -2651,6 +2652,7 @@ test("rejects image admission when no configured multimodal model can interpret 
     model: "text-model",
     credential: "secret",
   })
+  const logLines: string[] = []
   const runtime = createEmbeddedRuntime({
     modelConfig,
     model: {
@@ -2659,7 +2661,7 @@ test("rejects image admission when no configured multimodal model can interpret 
       },
     },
   })
-  const server = await startNexumServer({ port: 0, runtime })
+  const server = await startNexumServer({ port: 0, runtime, logger: createNexumLogger({ write: (line) => logLines.push(line) }) })
   servers.push(server)
 
   const created = await fetch(new URL("/api/nexum/session", server.url), {
@@ -2698,6 +2700,14 @@ test("rejects image admission when no configured multimodal model can interpret 
     message: "当前模型不支持通用文件附件",
   })
   expect((await runtime.sessionService.get(session.data.id))?.status).toBe("idle")
+
+  const failureLogs = logLines
+    .map((line) => JSON.parse(line) as { readonly event?: string; readonly level?: string; readonly failureCode?: string })
+    .filter((line) => line.event === "nexum.request_failed")
+  expect(failureLogs.map((line) => ({ level: line.level, failureCode: line.failureCode }))).toEqual([
+    { level: "WARN", failureCode: "NEXUM_MULTIMODAL_UNSUPPORTED" },
+    { level: "WARN", failureCode: "NEXUM_MULTIMODAL_UNSUPPORTED" },
+  ])
 })
 
 test("configures and selects a multimodal model through the experimental registry API", async () => {
