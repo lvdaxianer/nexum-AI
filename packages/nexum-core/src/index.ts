@@ -72,7 +72,9 @@ export {
 } from "./agent-review-feedback.ts"
 export type {
   NexumAgentReviewFeedbackCreateResult,
+  NexumAgentReviewFeedbackDeliveryResult,
   NexumAgentReviewFeedbackErrorCode,
+  NexumAgentReviewFeedbackPromptAdmission,
   NexumAgentReviewFeedbackStore,
   NexumAgentReviewFeedbackStoreOptions,
 } from "./agent-review-feedback.ts"

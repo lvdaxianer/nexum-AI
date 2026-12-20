@@ -134,6 +134,6 @@ test("exports task coordination states, strategies and inbox message states", ()
     "cancelled",
   ])
   expect(NEXUM_AGENT_DISPATCH_STRATEGIES).toEqual(["single", "race", "ensemble"])
-  expect(NEXUM_AGENT_INBOX_MESSAGE_TYPES).toEqual(["ask", "reply", "dependency-ready", "control"])
+  expect(NEXUM_AGENT_INBOX_MESSAGE_TYPES).toEqual(["ask", "reply", "dependency-ready", "control", "review-feedback"])
   expect(NEXUM_AGENT_INBOX_MESSAGE_STATUSES).toEqual(["pending", "processing", "acked", "failed"])
 })

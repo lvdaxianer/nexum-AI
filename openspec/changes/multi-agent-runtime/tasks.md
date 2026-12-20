@@ -69,7 +69,7 @@
 ## 12. Diff Review 反馈与行号重映射
 
 - [x] 12.1 定义 review_feedback、feedback delivery 和 review 状态协议，绑定文件、base/head revision、行区间、side 和 feedback ID；验证缺失定位信息会被拒绝，并完成 REST API 文档。
-- [ ] 12.2 将结构化反馈投递到 Session Inbox/Prompt admission，并映射到 ChatSurface review 面板；验证重复 feedback ID 只处理一次且 Agent 能收到结构化上下文。
+- [x] 12.2 将结构化反馈投递到 Session Inbox/Prompt admission，并映射到 ChatSurface review 面板；验证重复 feedback ID 只处理一次且 Agent 能收到结构化上下文。
 - [ ] 12.3 实现基于 diff 文本和上下文的行号重映射，区分 active、stale、ambiguous；验证删除行和多候选映射不会静默指向错误行。
 
 ## 13. Fleet 性能门禁与集成验证

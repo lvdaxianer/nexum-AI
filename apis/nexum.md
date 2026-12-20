@@ -1361,12 +1361,23 @@ record with idempotency key `review-feedback:<feedbackID>`.
 }
 ```
 
-The initial feedback status is `active`. Later runtime stages may mark it
-`stale` or `ambiguous` when a new diff cannot uniquely map the original
-location, or `resolved` when the bound Agent reports it handled the feedback.
-Repeated `feedbackID` submissions return `duplicate: true` and do not create a
-second feedback or delivery record. The endpoint never creates an implicit
-Session or Task.
+The initial feedback status is `active`. When the injected Core Store has a
+Durable Inbox or prompt-admission port, creation also performs one bounded
+delivery attempt. Task targets become a `review-feedback` Inbox message;
+Session targets use prompt admission. Delivery changes to `delivered` only
+after the port accepts the structured payload, and a failed attempt remains
+visible with `status: failed` for retry. Later runtime stages may mark the
+feedback `stale` or `ambiguous` when a new diff cannot uniquely map the
+original location, or `resolved` when the bound Agent reports it handled the
+feedback. Repeated `feedbackID` submissions return `duplicate: true` and do
+not create a second feedback or delivery record. The endpoint never creates an
+implicit Session or Task.
+
+The Core Store can publish `review.feedback.created`,
+`review.feedback.delivered`, `review.feedback.delivery.failed`, and
+`review.feedback.status.changed` events. ChatSurface consumes these events as
+review-panel records and does not need to parse the Agent's natural-language
+prompt.
 
 | Status | Error code | Meaning |
 | --- | --- | --- |
