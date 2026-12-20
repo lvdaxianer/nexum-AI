@@ -313,10 +313,43 @@ export type NexumSubagentWorkspace = {
   readonly workspaceID: string
   readonly path: string
   readonly reference?: string
+  readonly backend?: "git" | "filesystem"
+  readonly sourceDirectory?: string
+  readonly branch?: string
   readonly baselineRevision?: string
+  readonly lifecycleStatus?: NexumWorkspaceStatus
   readonly cleanupStatus: "active" | "cleaned" | "failed"
   readonly cleanedAt?: string
   readonly cleanupFailureCode?: string
+}
+
+export type NexumTodoCreateRequest = {
+  readonly title: string
+  readonly description?: string
+  readonly providerRef?: {
+    readonly provider: string
+    readonly repository?: string
+    readonly externalID: string
+    readonly url?: string
+  }
+  readonly sessionID?: string
+  readonly requestID?: string
+}
+
+export type NexumTodoCreateResponse = {
+  readonly workItem: NexumWorkItem
+  readonly mission: NexumMission
+  readonly attempt: NexumExecutionAttempt
+}
+
+export type NexumWorkItemDetail = NexumWorkItem & {
+  readonly missions: readonly (NexumMission & { readonly attempts: readonly (NexumExecutionAttempt & { readonly workspaces: readonly NexumWorkspace[] })[] })[]
+}
+
+export type NexumWorkspaceDetail = NexumWorkspace & {
+  readonly attempt?: NexumExecutionAttempt
+  readonly mission?: NexumMission
+  readonly workItem?: NexumWorkItem
 }
 
 export type NexumSubagentCatalogItem = {
@@ -512,6 +545,66 @@ export type NexumWorkItemKind = (typeof NEXUM_WORK_ITEM_KINDS)[number]
 
 export const NEXUM_WORK_ITEM_STATUSES = ["backlog", "ready", "in_progress", "blocked", "review", "completed", "cancelled"] as const
 export type NexumWorkItemStatus = (typeof NEXUM_WORK_ITEM_STATUSES)[number]
+
+export type NexumProviderRef = {
+  readonly provider: string
+  readonly repository?: string
+  readonly externalID: string
+  readonly url?: string
+}
+
+export type NexumWorkItem = {
+  readonly workItemID: string
+  readonly requestID?: string
+  readonly kind: NexumWorkItemKind
+  readonly title: string
+  readonly description?: string
+  readonly providerRef?: NexumProviderRef
+  readonly status: NexumWorkItemStatus
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumMission = {
+  readonly missionID: string
+  readonly requestID?: string
+  readonly workItemID: string
+  readonly objective: string
+  readonly status: "pending" | "ready" | "running" | "review" | "completed" | "failed" | "cancelled" | "blocked"
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumExecutionAttempt = {
+  readonly attemptID: string
+  readonly requestID?: string
+  readonly missionID: string
+  readonly workspaceID?: string
+  readonly sessionID?: string
+  readonly status: "requested" | "provisioning" | "running" | "completed" | "failed" | "cancelled" | "conflicted" | "recovery_waiting"
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly failureCode?: string
+}
+
+export type NexumWorkspace = {
+  readonly workspaceID: string
+  readonly requestID?: string
+  readonly backend: NexumWorkspaceBackend
+  readonly path: string
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID: string
+  readonly sessionID?: string
+  readonly baselineRevision?: string
+  readonly branch?: string
+  readonly status: NexumWorkspaceStatus
+  readonly cleanupStatus: "active" | "blocked" | "cleaned" | "failed"
+  readonly integrationRevision?: string
+  readonly failureCode?: string
+  readonly createdAt: string
+  readonly updatedAt: string
+}
 
 export type NexumWorkspaceLifecycleEventData = {
   readonly workItemID: string
