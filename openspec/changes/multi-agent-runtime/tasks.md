@@ -25,8 +25,8 @@
 
 ## 5. Codex Adapter
 
-- [ ] 5.1 实现 Codex app-server 启动、JSON-RPC 请求/通知读取和 Provider Session binding；验证 scripted Codex fixture 能完成 initialize、thread/start、turn 和结构化事件。
-- [ ] 5.2 将 Codex agent message、tool、plan、command output、diff、question 和 turn completion 映射到统一 AgentEvent；验证文本增量、工具状态、审批和结果回传 tests 通过。
+- [x] 5.1 实现 Codex app-server 启动、JSON-RPC 请求/通知读取和 Provider Session binding；验证 scripted Codex fixture 能完成 initialize、thread/start、turn 和结构化事件。
+- [x] 5.2 将 Codex agent message、tool、plan、command output、diff、question 和 turn completion 映射到统一 AgentEvent；验证文本增量、工具状态、审批和结果回传 tests 通过。
 - [ ] 5.3 实现 Codex thread resume/fork、最后接受 turn 记录和失败恢复；验证进程重启不重复 prompt，resume 失败时使用 checkpoint 创建新会话。
 
 ## 6. Claude Adapter
