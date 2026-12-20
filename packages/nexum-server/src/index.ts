@@ -95,6 +95,9 @@ import {
   type NexumExecutionJournalStore,
   type NexumGoal,
   type NexumGoalStore,
+  type NexumCapabilityManifest,
+  type NexumCapabilityManifestStore,
+  type NexumSessionCapabilityPin,
   type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
 } from "@nexum/core"
@@ -131,6 +134,8 @@ import {
   type NexumTaskTimingSummary,
   type NexumExecutionJournal,
   type NexumGoal as NexumProtocolGoal,
+  type NexumCapabilityManifest as NexumProtocolCapabilityManifest,
+  type NexumSessionCapabilityPin as NexumProtocolSessionCapabilityPin,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -166,6 +171,7 @@ const NEXUM_FEATURES = [
   "subagent",
   "execution_journal",
   "goal",
+  "capability_manifest",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
@@ -174,6 +180,7 @@ const NEXUM_CAPABILITIES = [
   { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
   { id: "execution_journal", version: "1", status: "enabled", operations: ["replay"] },
   { id: "goal", version: "1", status: "enabled", operations: ["create", "list", "get", "pause", "resume", "replace", "verify", "cancel"] },
+  { id: "capability_manifest", version: "1", status: "enabled", operations: ["list", "register", "pin"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
   { id: "interaction", version: "1", status: "enabled", operations: ["request", "reply"] },
   {
@@ -565,6 +572,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   runtime.executionStore,
                   runtime.executionJournal,
                   runtime.goalStore,
+                  runtime.capabilityManifestStore,
                   runtime.persistence.idempotencyStore,
                   runtime.modelSnapshotPort,
                   runtime.modelPools,
@@ -711,6 +719,7 @@ async function handleRequest(
   executionStore?: NexumExecutionStore,
   executionJournal?: NexumExecutionJournalStore,
   goalStore?: NexumGoalStore,
+  capabilityManifestStore?: NexumCapabilityManifestStore,
   idempotencyStore?: NexumIdempotencyStore,
   modelSnapshotPort?: NexumModelSnapshotPort,
   modelPools?: NexumApplicationModelCatalog,
@@ -776,6 +785,19 @@ async function handleRequest(
     if (request.method === "GET") return getLocale(localeStore, traceId)
     if (request.method === "PUT") return updateLocale(request, localeStore, traceId)
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 PUT 请求", traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/capabilities/manifests`) {
+    if (request.method === "GET") return listCapabilityManifests(capabilityManifestStore, traceId)
+    if (request.method === "POST") return registerCapabilityManifest(request, capabilityManifestStore, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
+  }
+
+  const capabilityPinMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/capabilities(?:/([^/]+))?$`))
+  if (capabilityPinMatch) {
+    if (request.method === "GET" && !capabilityPinMatch[2]) return listSessionCapabilityPins(decodeURIComponent(capabilityPinMatch[1]!), sessionService, capabilityManifestStore, traceId)
+    if (request.method === "POST" && capabilityPinMatch[2]) return pinSessionCapability(decodeURIComponent(capabilityPinMatch[1]!), decodeURIComponent(capabilityPinMatch[2]), sessionService, capabilityManifestStore, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Capability pin 操作方法不匹配", traceId)
   }
 
   if (url.pathname === "/api/nexum/plugins") {
@@ -4163,6 +4185,60 @@ async function handleGoalRequest(
 function toPublicGoal(goal: NexumGoal): NexumProtocolGoal {
   return goal
 }
+
+async function listCapabilityManifests(store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  return jsonResponse({ data: (await store.list()).map(toPublicCapabilityManifest) }, traceId)
+}
+
+async function registerCapabilityManifest(request: Request, store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  if (!isRecord(payload) || !["skill", "plugin", "mcp"].includes(String(payload.kind)) || typeof payload.capabilityID !== "string" || typeof payload.name !== "string" || typeof payload.version !== "string" || typeof payload.source !== "string" || typeof payload.digest !== "string" || !Array.isArray(payload.capabilities) || !Array.isArray(payload.declaredPermissions)) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "Capability manifest 字段不完整", traceId)
+  }
+  const now = new Date().toISOString()
+  const manifest: NexumCapabilityManifest = {
+    capabilityID: payload.capabilityID,
+    kind: payload.kind as NexumCapabilityManifest["kind"],
+    name: payload.name,
+    version: payload.version,
+    source: payload.source,
+    digest: payload.digest,
+    capabilities: payload.capabilities.filter((item): item is string => typeof item === "string"),
+    declaredPermissions: payload.declaredPermissions.filter((item): item is string => typeof item === "string"),
+    trust: payload.trust === "builtin" || payload.trust === "verified" || payload.trust === "local" || payload.trust === "blocked" ? payload.trust : "unknown",
+    status: payload.status === "ready" || payload.status === "blocked" || payload.status === "unavailable" ? payload.status : "review_required",
+    createdAt: now,
+    updatedAt: now,
+  }
+  return jsonResponse({ data: toPublicCapabilityManifest(await store.upsert(manifest)) }, traceId)
+}
+
+async function listSessionCapabilityPins(sessionID: string, sessionService: NexumSessionService, store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  return jsonResponse({ data: (await store.listPins(sessionID)).map(toPublicSessionCapabilityPin) }, traceId)
+}
+
+async function pinSessionCapability(sessionID: string, capabilityID: string, sessionService: NexumSessionService, store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  const manifest = await store.get(capabilityID)
+  if (!manifest) return errorResponse(404, "NEXUM_CAPABILITY_NOT_FOUND", "Capability manifest 不存在", traceId)
+  const status = manifest.trust === "blocked" || manifest.status === "blocked" ? "unavailable" : manifest.trust === "unknown" || manifest.status !== "ready" ? "review_required" : "active"
+  const pin: NexumSessionCapabilityPin = {
+    sessionID,
+    capabilityID,
+    manifestDigest: manifest.digest,
+    status,
+    updatedAt: new Date().toISOString(),
+  }
+  return jsonResponse({ data: toPublicSessionCapabilityPin(await store.pin(pin)) }, traceId)
+}
+
+function toPublicCapabilityManifest(manifest: NexumCapabilityManifest): NexumProtocolCapabilityManifest { return manifest }
+function toPublicSessionCapabilityPin(pin: NexumSessionCapabilityPin): NexumProtocolSessionCapabilityPin { return pin }
 
 /** 将执行记录映射为恢复端点的 caller-safe 响应。 */
 function toPublicExecutionRecovery(record: NexumExecutionRecord) {
