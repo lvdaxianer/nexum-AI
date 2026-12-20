@@ -621,7 +621,14 @@ test("pages canonical session messages without exposing credential-shaped values
     },
     { role: "system", sourceID: "context:summary", content: "Context summary:\n已完成目录检查" },
     { role: "system", sourceID: "runtime:default-role", content: "内部角色提示词：必须隐藏" },
-    { role: "user", content: "最新 Prompt", attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }] },
+    {
+      role: "user",
+      content: "最新 Prompt",
+      attachments: [
+        { name: "screen.png", mime: "image/png", base64: "AQIDBA==" },
+        { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" },
+      ],
+    },
   ])
   const server = await startNexumServer({ port: 0, sessionService, messageStore, eventHub })
   servers.push(server)
@@ -653,9 +660,13 @@ test("pages canonical session messages without exposing credential-shaped values
   })
   expect(firstBody.data.messages[2]?.message).toMatchObject({
     role: "user",
-    attachments: [{ name: "screen.png", mime: "image/png", kind: "image", status: "parsed" }],
+    attachments: [
+      { name: "screen.png", mime: "image/png", kind: "image", status: "parsed" },
+      { name: "notes.txt", mime: "text/plain", kind: "document", status: "parsed" },
+    ],
   })
   expect(JSON.stringify(firstBody.data.messages[2]?.message)).not.toContain("AQIDBA==")
+  expect(JSON.stringify(firstBody.data.messages[2]?.message)).not.toContain("bm90ZXM=")
   const attachmentResponse = await fetch(
     new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/0`, server.url),
   )
@@ -663,8 +674,22 @@ test("pages canonical session messages without exposing credential-shaped values
   expect(await attachmentResponse.json()).toMatchObject({
     data: { name: "screen.png", mime: "image/png", base64: "AQIDBA==" },
   })
-  const missingAttachment = await fetch(
+  const defaultAttachmentResponse = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments`, server.url),
+  )
+  expect(defaultAttachmentResponse.status).toBe(200)
+  expect(await defaultAttachmentResponse.json()).toMatchObject({
+    data: { name: "screen.png", mime: "image/png", base64: "AQIDBA==" },
+  })
+  const secondAttachmentResponse = await fetch(
     new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/1`, server.url),
+  )
+  expect(secondAttachmentResponse.status).toBe(200)
+  expect(await secondAttachmentResponse.json()).toMatchObject({
+    data: { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" },
+  })
+  const missingAttachment = await fetch(
+    new URL(`/api/experimental/nexum/session/${session.sessionID}/messages/6/attachments/2`, server.url),
   )
   expect(missingAttachment.status).toBe(404)
   expect(firstBody.data.hasMore).toBe(true)
@@ -1093,13 +1118,58 @@ test("validates and forwards bounded image attachments in a prompt", async () =>
   expect(prompts[0]?.requestId).toEqual(expect.any(String))
   expect(prompts[0]?.traceId).toEqual(expect.any(String))
 
-  const rejected = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
+  const mixed = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: "请描述图片", attachments: [{ ...image, mime: "image/svg+xml" }] }),
+    body: JSON.stringify({
+      text: "请处理混合附件",
+      attachments: [image, { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" }],
+    }),
   })
-  expect(rejected.status).toBe(400)
-  expect(await rejected.json()).toMatchObject({ errorCode: "NEXUM_INVALID_REQUEST" })
+  expect(mixed.status).toBe(200)
+  expect(prompts[1]?.attachments).toEqual([image, { name: "notes.txt", mime: "text/plain", base64: "bm90ZXM=" }])
+})
+
+test("rejects invalid attachment batches before Coding Loop admission or message persistence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-server-attachment-validation-"))
+  temporaryDirectories.push(directory)
+  const sessionService = createNexumSessionService()
+  const messageStore = createInMemoryMessageStore()
+  const session = await sessionService.create({ directory })
+  const prompts: NexumCodingLoopInput[] = []
+  const server = await startNexumServer({
+    port: 0,
+    sessionService,
+    messageStore,
+    codingLoop: {
+      async run(input) {
+        prompts.push(input)
+        return sessionService.setStatus(input.sessionID, "completed")
+      },
+      async cancel(sessionID) {
+        return sessionService.setStatus(sessionID, "cancelled")
+      },
+    },
+  })
+  servers.push(server)
+  const post = (attachments: readonly unknown[]) => fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "校验附件", attachments }),
+  })
+  const tooMany = await post(Array.from({ length: 16 }, (_, index) => ({ name: `${index}.txt`, mime: "text/plain", base64: "AQ==" })))
+  const tooLarge = await post([{ name: "large.bin", mime: "application/octet-stream", base64: "A".repeat(4 * 1024 * 1024 * 7) }])
+  const malformed = await post([{ name: "bad.bin", mime: "application/octet-stream", base64: "not-base64" }])
+  const invalidName = await post([{ name: "../bad.bin", mime: "application/octet-stream", base64: "AQ==" }])
+  const invalidMime = await post([{ name: "bad.bin", mime: "not-a-mime", base64: "AQ==" }])
+
+  expect(tooMany.status).toBe(400)
+  expect(tooLarge.status).toBe(400)
+  expect(malformed.status).toBe(400)
+  expect(invalidName.status).toBe(400)
+  expect(invalidMime.status).toBe(400)
+  expect(prompts).toHaveLength(0)
+  expect(await messageStore.load(session.sessionID)).toEqual([])
 })
 
 test("forwards only text-consistent structured Skill references", async () => {

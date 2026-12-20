@@ -172,10 +172,10 @@ export interface NexumToolCatalog {
   readonly traceId?: string
 }
 
-/** 模型输入中的图片附件；由 Provider 适配器转换为目标协议。 */
+/** 模型输入中的附件；由 Provider 适配器转换为目标协议。 */
 export interface ModelImageAttachment {
   readonly name: string
-  readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+  readonly mime: string
   readonly base64: string
 }
 

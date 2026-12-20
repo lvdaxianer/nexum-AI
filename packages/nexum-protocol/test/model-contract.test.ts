@@ -6,6 +6,8 @@ import {
 } from "../src/index.ts"
 import type {
   NexumErrorCode,
+  NexumAttachment,
+  NexumAttachmentRead,
   NexumAttachmentSummary,
   NexumImageAttachment,
   NexumImageAttachmentSummary,
@@ -75,6 +77,31 @@ test("keeps attachment Base64 in prompt input and out of history summaries", () 
   expect(JSON.stringify(interpretation)).not.toContain("AQIDBA==")
   expect(summaryHasBase64).toBe(false)
   expect(interpretationHasBase64).toBe(false)
+})
+
+test("accepts an ordered mixed attachment batch and keeps legacy image callers assignable", () => {
+  const attachments = Array.from({ length: 15 }, (_, index): NexumAttachment => ({
+    name: index % 2 === 0 ? `image-${index}.png` : `notes-${index}.txt`,
+    mime: index % 2 === 0 ? "image/png" : "text/plain",
+    base64: "AQID",
+  }))
+  const prompt: NexumSessionPromptInput = { text: "按顺序处理附件", attachments }
+  const legacy: NexumImageAttachment = { name: "legacy.png", mime: "image/png", base64: "AQIDBA==" }
+  const legacyPrompt: NexumSessionPromptInput = { text: "兼容旧调用", attachments: [legacy] }
+  const summaries: readonly NexumAttachmentSummary[] = attachments.map((attachment) => ({
+    name: attachment.name,
+    mime: attachment.mime,
+    kind: attachment.mime.startsWith("image/") ? "image" : "document",
+    status: "parsed",
+  }))
+  const read: NexumAttachmentRead = attachments[1]!
+
+  expect(prompt.attachments).toEqual(attachments)
+  expect(legacyPrompt.attachments).toEqual([legacy])
+  expect(summaries).toHaveLength(15)
+  expect(summaries.map((summary) => summary.name)).toEqual(attachments.map((attachment) => attachment.name))
+  expect(read).toEqual(attachments[1])
+  expect(JSON.stringify(summaries)).not.toContain("AQID")
 })
 
 test("publishes stable multimodal protocol error codes", () => {

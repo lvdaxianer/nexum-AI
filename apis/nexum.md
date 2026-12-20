@@ -20,7 +20,7 @@ as ordered SSE frames.
 | Route group | Endpoints documented in this module |
 | --- | --- |
 | Health and discovery | Health, capabilities, model, model registry, role prompt, experimental locale |
-| Session | List/create, update/delete, mode, goal mode, state, prompt, cancel, events, messages, continue |
+| Session | List/create, update/delete, mode, goal mode, state, prompt, cancel, events, messages, indexed attachment reads, continue |
 | Human interaction | Permission requests, policy rules, Questions |
 | Skills | Global list, detail, register, refresh, validate, activate, unregister, remove source, and Session bindings |
 | MCP | Registration, connection control, catalogs, OAuth |
@@ -447,7 +447,7 @@ action and refresh the Session list after success.
 
 | Method | Path | Body | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/nexum/session/{sessionID}/prompt` | `{ "text": "...", "skills": [...], "attachments": [...] }` | Admit and run user input with Skills and image attachments |
+| `POST` | `/api/nexum/session/{sessionID}/prompt` | `{ "text": "...", "skills": [...], "attachments": [...] }` | Admit and run user input with Skills and ordered mixed attachments |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` | empty | Cancel the active run |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/continue` | `{}` | Continue from a recoverable User/Tool boundary |
 | `GET` | `/api/nexum/session/{sessionID}/events` | `afterSequence` query | Subscribe to SSE |
@@ -567,16 +567,36 @@ are not returned.
 Each reference may include `namespace`, whose value is `global` or `session`.
 When provided, the Runtime resolves the Skill only from that namespace; omitting
 it preserves the legacy current-Session-first resolution for older clients.
-`attachments` is optional and accepts up to 4 image objects. Each object requires
-`name`, one of `image/png`, `image/jpeg`, `image/gif`, or `image/webp`, and
-canonical Base64 in `base64`. The total decoded image size is limited to 20 MiB;
-the multimodal prompt JSON body is limited to 32 MiB. ChatSurface parses Markdown,
+`attachments` is optional and accepts an ordered array of at most 15 objects.
+Each object requires a safe non-empty `name` of at most 255 characters without
+`/` or `\\`, a syntactically valid non-empty MIME type, and canonical Base64 in
+`base64`. Any valid MIME type is accepted at this boundary; there is no
+extension or MIME allowlist. The total decoded raw attachment size is limited
+to 20 MiB, and the multimodal prompt JSON body is limited to 32 MiB.
+ChatSurface parses Markdown,
 plain text, PDF, and DOCX files in the browser and sends extracted text through
 `text`; PDF embedded images are intentionally not processed in this flow.
 The server validates that each `mention.start`/`mention.end` range is a valid
 UTF-16 range in `text` and that `text.slice(start, end) === mention.text`.
 The server never scans ordinary text for `@skill`, so an omitted or empty
 `skills` list means no Skill activation.
+
+Request headers: `Content-Type: application/json` is required, `Accept:
+application/json` is optional, and `Authorization: Bearer <ACCESS_TOKEN>` is
+required for non-loopback deployments. Request cookies are not applicable. The
+request body fields are:
+
+| Field | Type | Required | Constraint | Meaning |
+| --- | --- | --- | --- | --- |
+| `text` | string | yes | Non-empty after trimming | Current user task |
+| `skills` | array<object> | no | Structured references whose ranges match `text` | Prompt-scoped Skills |
+| `attachments` | array<object> | no | 0-15 items; decoded Base64 total at most 20 MiB | Ordered attachment batch |
+| `attachments[].name` | string | yes when item exists | 1-255 characters; no `/` or `\\` | Safe original filename |
+| `attachments[].mime` | string | yes when item exists | Valid `type/subtype`; no allowlist | Attachment MIME type |
+| `attachments[].base64` | string | yes when item exists | Canonical non-empty Base64 | Raw attachment content |
+
+Unknown top-level attachment fields are rejected. Validation occurs before
+Coding Loop admission and before the user message can be persisted.
 
 ```http
 POST /api/nexum/session/{sessionID}/prompt
@@ -594,6 +614,10 @@ Content-Type: application/json
     "name": "architecture.png",
     "mime": "image/png",
     "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+  }, {
+    "name": "notes.txt",
+    "mime": "text/plain",
+    "base64": "bm90ZXM="
   }]
 }
 ```
@@ -619,6 +643,49 @@ accepted task; the response body does not contain the final model answer:
 Invalid Skill metadata returns `400` with `NEXUM_INVALID_REQUEST`. The
 `taskStartedAt` value is the server admission timestamp, after the request has
 passed Session admission and immediately before the first execution claim.
+
+The prompt response is `200 OK`, has `Content-Type: application/json`, and does
+not set cookies. Example:
+
+```json
+{
+  "data": { "status": "accepted", "executionID": "exec_01" },
+  "meta": { "protocolVersion": "nexum.runtime.v1", "traceId": "trace_prompt_001" }
+}
+```
+
+Attachment validation failures are rejected before Coding Loop admission or
+message persistence and return `400 Bad Request`:
+
+```json
+{
+  "errorCode": "NEXUM_INVALID_REQUEST",
+  "message": "attachments 最多支持 15 个附件",
+  "traceId": "trace_prompt_002"
+}
+```
+
+The same `NEXUM_INVALID_REQUEST` code covers an empty/path-shaped filename, an
+invalid MIME or Base64 value, more than 15 attachments, and a decoded total
+larger than 20 MiB. The message is caller-safe Chinese text; clients should
+branch on `errorCode` and correct the corresponding input.
+
+#### Complete Prompt example
+
+```bash
+curl --request POST \
+  'http://127.0.0.1:4097/api/nexum/session/session_01/prompt' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+  --data '{
+    "text": "请按顺序总结这些附件",
+    "attachments": [
+      {"name":"architecture.png","mime":"image/png","base64":"AQID"},
+      {"name":"notes.txt","mime":"text/plain","base64":"bm90ZXM="}
+    ]
+  }'
+```
 
 ## Permission and Question
 
@@ -804,6 +871,8 @@ must be encoded as path segments.
 | `DELETE` | `/api/nexum/skills/{id}` |
 | `DELETE` | `/api/nexum/skills/{id}/source` |
 | `GET` | `/api/experimental/nexum/session/{sessionID}/messages` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/messages/{messageIndex}/attachments` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/messages/{messageIndex}/attachments/{attachmentIndex}` |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/continue` |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/fork` |
 | `GET` | `/api/experimental/nexum/mcp` |
@@ -1065,9 +1134,78 @@ Query parameters:
 The response is `NexumSessionMessages` with `messages`, `total`, `hasMore`, and
 an optional `snapshotID`. Load `state()` first, load the initial history, then
 subscribe to events from `state.lastSequence`. A custom UI should follow this
-same order when switching Sessions. User history messages may include image
-`attachments`; clients should render the attachment name and type as a summary,
-not the Base64 payload.
+same order when switching Sessions. User history messages may include ordered
+mixed `attachments`; clients should render the attachment name, MIME, kind, and
+status as a summary, not the Base64 payload or a server path.
+
+### `GET /api/experimental/nexum/session/{sessionID}/messages/{messageIndex}/attachments[/{attachmentIndex}]`
+
+Read one historical attachment on demand. `attachmentIndex` is an optional path
+parameter and defaults to `0`, preserving the legacy single-image caller. The
+endpoint returns only the selected attachment's name, MIME, and Base64 content;
+the paginated history endpoint never inlines Base64.
+
+#### Request
+
+| Item | Contract |
+| --- | --- |
+| Method | `GET` |
+| Path parameters | `sessionID`: Session ID; `messageIndex`: zero-based history index; `attachmentIndex`: optional zero-based attachment index, default `0` |
+| Query parameters | Not applicable |
+| Request body | Not applicable |
+| Request headers | `Accept: application/json` optional; Bearer authentication follows the Server deployment policy |
+| Request cookies | Not applicable |
+
+```http
+GET /api/experimental/nexum/session/session_01/messages/6/attachments/1
+Accept: application/json
+```
+
+#### Success response
+
+The response is `200 OK` with `Content-Type: application/json` and no response
+cookie:
+
+```json
+{
+  "data": {
+    "name": "notes.txt",
+    "mime": "text/plain",
+    "base64": "bm90ZXM="
+  },
+  "meta": {
+    "protocolVersion": "nexum.runtime.v1",
+    "traceId": "trace_attachment_001"
+  }
+}
+```
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `data.name` | string | yes | Original safe filename |
+| `data.mime` | string | yes | Validated MIME type supplied with the attachment |
+| `data.base64` | string | yes | Selected attachment content only, encoded as canonical Base64 |
+
+#### Errors
+
+| HTTP status | `errorCode` | Trigger and caller action |
+| --- | --- | --- |
+| `400` | `NEXUM_INVALID_REQUEST` | A path index is not a non-negative safe integer; correct the URL |
+| `404` | `NEXUM_SESSION_NOT_FOUND` | Session does not exist; refresh the Session list |
+| `404` | `NEXUM_MESSAGE_NOT_FOUND` | History message index does not exist; reload history |
+| `404` | `NEXUM_ATTACHMENT_NOT_FOUND` | Attachment index is out of range or the selected message has no readable content |
+
+Errors use the stable envelope and do not include Base64 from another
+attachment, filesystem paths, credentials, or stack traces.
+
+#### Complete example
+
+```bash
+curl --request GET \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/session_01/messages/6/attachments/1' \
+  --header 'Accept: application/json' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+```
 
 ## Run control details
 
