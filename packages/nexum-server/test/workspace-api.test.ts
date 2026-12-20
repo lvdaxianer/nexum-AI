@@ -22,7 +22,7 @@ test("creates and reads a todo work item through the experimental lifecycle API"
     id: "workspace_lifecycle",
     version: "1",
     status: "enabled",
-    operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get"],
+    operations: ["todo.create", "work_item.list", "work_item.get", "workspace.get", "workspace.integrate", "workspace.cleanup"],
   })
 
   const created = await fetch(new URL("/api/experimental/nexum/work-items/todo", server.url), {
