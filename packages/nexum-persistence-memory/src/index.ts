@@ -14,6 +14,7 @@ export { createInMemoryPermissionPolicyStore } from "@nexum/persistence/internal
 export { createNexumRolePromptStore } from "@nexum/persistence/internal/role-prompt"
 export { createInMemorySessionStore } from "@nexum/persistence/internal/session-store"
 export { createInMemoryExecutionStore } from "@nexum/persistence/internal/execution-store"
+export { createInMemoryPromptQueueStore } from "@nexum/persistence/internal/prompt-queue-store"
 export { createInMemoryIdempotencyStore } from "@nexum/persistence/internal/idempotency-store"
 export { createInMemorySkillRegistrationStore } from "@nexum/persistence/internal/skill-registration-store"
 export { createInMemorySessionToolBindingStore } from "@nexum/persistence/internal/session-tool-binding-store"

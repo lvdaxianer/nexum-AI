@@ -9,6 +9,7 @@ import type {
   NexumInteractionStore,
   NexumIdempotencyStore,
   NexumExecutionStore,
+  NexumPromptQueueStore,
   NexumLocale,
   NexumLocaleStore,
   NexumModelConfigStore,
@@ -39,6 +40,7 @@ import { createFileSkillRegistrationStore, createInMemorySkillRegistrationStore 
 import { createFileSkillMetadataStore, createInMemorySkillMetadataStore } from "./skill-metadata-store.ts"
 import { createNexumEventHub, type NexumEventHub } from "./events.ts"
 import { createFileExecutionStore, createInMemoryExecutionStore } from "./execution-store.ts"
+import { createFilePromptQueueStore, createInMemoryPromptQueueStore } from "./prompt-queue-store.ts"
 import { createFileIdempotencyStore, createInMemoryIdempotencyStore } from "./idempotency-store.ts"
 import { createFileSessionToolBindingStore, createInMemorySessionToolBindingStore } from "./session-tool-binding-store.ts"
 import { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"
@@ -48,6 +50,7 @@ import { createFileSubagentStore, createInMemorySubagentStore } from "./subagent
 /** Runtime 需要的完整持久化能力组合。 */
 export interface NexumPersistence {
   readonly executionStore: NexumExecutionStore
+  readonly promptQueueStore?: NexumPromptQueueStore
   readonly idempotencyStore: NexumIdempotencyStore
   readonly sessionStore: SessionStore
   readonly messageStore: MessageStore
@@ -84,6 +87,7 @@ export interface FilePersistenceOptions {
   readonly mcpConfigFile?: string
   readonly mcpCredentialFile?: string
   readonly executionFile?: string
+  readonly promptQueueFile?: string
   readonly idempotencyFile?: string
   readonly sessionToolBindingFile?: string
   readonly sessionSkillBindingFile?: string
@@ -104,6 +108,7 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
   const directory = options.dataDirectory ?? join(process.cwd(), ".nexum")
   return {
     executionStore: createFileExecutionStore({ filePath: options.executionFile ?? join(directory, "executions.json") }),
+    promptQueueStore: createFilePromptQueueStore({ filePath: options.promptQueueFile ?? join(directory, "prompt-queue.json") }),
     idempotencyStore: createFileIdempotencyStore({ filePath: options.idempotencyFile ?? join(directory, "idempotency.json") }),
     sessionStore: createFileSessionStore({ filePath: options.sessionFile ?? join(directory, "sessions.json") }),
     messageStore: createFileMessageStore({ filePath: options.messageFile ?? join(directory, "messages.json") }),
@@ -150,6 +155,7 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
 export function createMemoryPersistence(options: { readonly locale?: NexumLocale } = {}): NexumPersistence {
   return {
     executionStore: createInMemoryExecutionStore(),
+    promptQueueStore: createInMemoryPromptQueueStore(),
     idempotencyStore: createInMemoryIdempotencyStore(),
     sessionStore: createInMemorySessionStore(),
     messageStore: createInMemoryMessageStore(),

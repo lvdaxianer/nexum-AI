@@ -92,6 +92,7 @@ import {
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
+  type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
 } from "@nexum/core"
 import {
@@ -145,6 +146,7 @@ const NEXUM_FEATURES = [
   "provider_catalog",
   "session",
   "prompt",
+  "prompt_queue",
   "prompt_idempotency",
   "permission",
   "permission_policy",
@@ -162,6 +164,7 @@ const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
   { id: "tool", version: "1", status: "enabled", operations: ["execute"] },
   { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
+  { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
   { id: "interaction", version: "1", status: "enabled", operations: ["request", "reply"] },
   {
@@ -244,6 +247,131 @@ function createSkillUpdatePublisher(
       })
     })
   }
+}
+
+async function listPromptQueue(
+  sessionID: string,
+  sessionService: NexumSessionService,
+  codingLoop: NexumCodingLoop | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!codingLoop?.listPrompts) return jsonResponse({ data: [] }, traceId)
+  return jsonResponse({ data: (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) }, traceId)
+}
+
+async function steerPrompt(
+  request: Request,
+  sessionID: string,
+  sessionService: NexumSessionService,
+  codingLoop: NexumCodingLoop | undefined,
+  eventHub: NexumEventHub,
+  traceId: string,
+  requestId?: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!codingLoop?.steer) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "Prompt queue 尚未配置", traceId)
+  const payload = await readJsonRequest(request, MAX_PROMPT_JSON_BODY_BYTES)
+  if (!isRecord(payload) || typeof payload.text !== "string" || payload.text.trim() === "") {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "text 必须是非空字符串", traceId)
+  }
+  const attachments = parseAttachments(payload.attachments, traceId)
+  if (attachments instanceof Response) return attachments
+  const skills = parseSkillReferences(payload.text, payload.skills, traceId)
+  if (skills instanceof Response) return skills
+  const toolCatalog = parseWorkflowToolCatalog(payload.toolCatalog, traceId)
+  if (toolCatalog instanceof Response) return toolCatalog
+  const promptID = payload.promptID === undefined ? undefined : parseCorrelationValue(payload.promptID)
+  if (payload.promptID !== undefined && !promptID) return errorResponse(400, "NEXUM_INVALID_REQUEST", "promptID 无效", traceId)
+  try {
+    const item = await codingLoop.steer({
+      ...(promptID ? { promptID } : {}),
+      sessionID,
+      executionID: randomUUID(),
+      text: payload.text,
+      ...(skills ? { skills } : {}),
+      ...(attachments ? { attachments } : {}),
+      ...(requestId ? { requestId } : {}),
+      ...(traceId ? { traceId } : {}),
+      ...(typeof payload.workflowId === "string" ? { workflowId: payload.workflowId } : {}),
+      ...(toolCatalog ? { toolCatalog: { ...toolCatalog, traceId } } : {}),
+    })
+    await publishPromptQueueEvent(eventHub, item, "prompt.steered", traceId, requestId)
+    return jsonResponse({ data: toPublicPromptQueueItem(item) }, traceId)
+  } catch (error) {
+    return promptQueueErrorResponse(error, traceId)
+  }
+}
+
+async function cancelQueuedPrompt(
+  sessionID: string,
+  promptID: string,
+  sessionService: NexumSessionService,
+  codingLoop: NexumCodingLoop | undefined,
+  eventHub: NexumEventHub,
+  traceId: string,
+  requestId?: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!codingLoop?.cancelPrompt) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "Prompt queue 尚未配置", traceId)
+  try {
+    const item = await codingLoop.cancelPrompt(promptID)
+    if (item.sessionID !== sessionID) return errorResponse(404, "NEXUM_PROMPT_NOT_FOUND", "Prompt 不存在", traceId)
+    await publishPromptQueueEvent(eventHub, item, "prompt.cancelled", traceId, requestId)
+    return jsonResponse({ data: toPublicPromptQueueItem(item) }, traceId)
+  } catch (error) {
+    return promptQueueErrorResponse(error, traceId)
+  }
+}
+
+function toPublicPromptQueueItem(item: NexumPromptQueueItem) {
+  return {
+    promptID: item.promptID,
+    executionID: item.executionID,
+    sessionID: item.sessionID,
+    text: item.text,
+    status: item.status,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    ...(item.requestId ? { requestId: item.requestId } : {}),
+    ...(item.traceId ? { traceId: item.traceId } : {}),
+    ...(item.workflowId ? { workflowId: item.workflowId } : {}),
+    ...(item.errorCode ? { errorCode: item.errorCode } : {}),
+  }
+}
+
+async function publishPromptQueueEvent(
+  eventHub: NexumEventHub,
+  item: NexumPromptQueueItem,
+  type: string,
+  traceId: string,
+  requestId?: string,
+): Promise<void> {
+  await eventHub.append({
+    eventID: randomUUID(),
+    runID: item.executionID,
+    sessionID: item.sessionID,
+    type,
+    occurredAt: new Date().toISOString(),
+    ...(requestId ? { requestId } : {}),
+    ...(traceId ? { traceId } : {}),
+    data: {
+      promptID: item.promptID,
+      executionID: item.executionID,
+      status: item.status,
+      ...(item.errorCode ? { errorCode: item.errorCode } : {}),
+    },
+  })
+}
+
+function promptQueueErrorResponse(error: unknown, traceId: string): Response {
+  if (error instanceof NexumSessionError && error.code === "session_not_found") {
+    return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  }
+  if (error instanceof NexumRunError && error.code === "cancelled") {
+    return errorResponse(409, "NEXUM_RUN_CANCELLED", "Prompt 已取消", traceId)
+  }
+  return errorResponse(404, "NEXUM_PROMPT_NOT_FOUND", "Prompt 不存在", traceId)
 }
 
 /** Nexum Service 的监听配置。 */
@@ -983,6 +1111,32 @@ async function handleRequest(
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     }
     return createPrompt(request, decodeURIComponent(promptMatch[1]!), sessionService, messageStore, eventHub, sessionTitleGenerator, codingLoop, executionStore, idempotencyStore, traceId, requestId, logger)
+  }
+
+  const promptListMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompts$/)
+  if (promptListMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listPromptQueue(decodeURIComponent(promptListMatch[1]!), sessionService, codingLoop, traceId)
+  }
+
+  const steerMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/steer$/)
+  if (steerMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return steerPrompt(request, decodeURIComponent(steerMatch[1]!), sessionService, codingLoop, eventHub, traceId, requestId)
+  }
+
+  const promptCancelMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompt\/([^/]+)\/cancel$/)
+  if (promptCancelMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return cancelQueuedPrompt(
+      decodeURIComponent(promptCancelMatch[1]!),
+      decodeURIComponent(promptCancelMatch[2]!),
+      sessionService,
+      codingLoop,
+      eventHub,
+      traceId,
+      requestId,
+    )
   }
 
   const stateMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/state$/)
@@ -2894,11 +3048,10 @@ async function createPrompt(
     if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_NOT_FOUND")
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  if (latestSession.status === "running") {
+  if (latestSession.status === "running" && !codingLoop.start) {
     if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_RUN_CONFLICT")
     return errorResponse(409, "NEXUM_SESSION_RUN_CONFLICT", "Session 当前正在运行，请等待本轮完成后再提交", traceId)
   }
-
   const shouldGenerateTitle = sessionTitleGenerator && sessionService.updateGeneratedName
     ? await canGenerateSessionTitle(latestSession, messageStore)
     : false
@@ -2936,13 +3089,18 @@ async function createPrompt(
       ? taskTimingFromExecution(await executionStore?.get(idempotency.executionID))
       : await latestTaskTiming(sessionID, executionStore)
     const accepted = {
-      status: "accepted" as const,
+      status: started.queued ? "queued" as const : "accepted" as const,
+      ...(started.promptID ? { promptID: started.promptID } : {}),
       ...(idempotency
         ? { executionID: idempotency.executionID }
         : task
           ? { executionID: task.executionID }
           : {}),
       ...(task ? { task } : {}),
+    }
+    if (started.queued && started.promptID) {
+      const queued = (await codingLoop.listPrompts?.(sessionID))?.find((item) => item.promptID === started.promptID)
+      if (queued) await publishPromptQueueEvent(eventHub, queued, "prompt.queued", traceId, requestId)
     }
     if (shouldGenerateTitle) startSessionTitleGeneration({ sessionID, text: payload.text, sessionService, eventHub, sessionTitleGenerator, logger })
     if (idempotency) {
@@ -3854,6 +4012,7 @@ async function getSessionState(
         pendingPermissions,
         pendingQuestions,
         recoveryRequired,
+        queuedPrompts: codingLoop?.listPrompts ? (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) : [],
         ...(task ? { task } : {}),
         lastSequence: eventHub.lastSequence(sessionID),
       },

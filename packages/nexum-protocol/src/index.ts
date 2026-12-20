@@ -88,6 +88,12 @@ export const NEXUM_EVENT_TYPES = [
   "session.started",
   "session.name.updated",
   "session.model.changed",
+  "prompt.queued",
+  "prompt.steered",
+  "prompt.cancelled",
+  "prompt.delivered",
+  "prompt.completed",
+  "prompt.failed",
   "run.started",
   "assistant.thinking",
   "assistant.reasoning",
@@ -157,6 +163,29 @@ export type NexumReasoningEventData = {
 
 export type NexumTextEventData = {
   readonly content: string
+}
+
+export type NexumPromptQueueStatus = "queued" | "steered" | "delivering" | "delivered" | "cancelled" | "completed" | "failed"
+
+export type NexumPromptQueueItem = {
+  readonly promptID: string
+  readonly executionID: string
+  readonly sessionID: string
+  readonly text: string
+  readonly status: NexumPromptQueueStatus
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly requestId?: string
+  readonly traceId?: string
+  readonly workflowId?: string
+  readonly errorCode?: string
+}
+
+export type NexumPromptQueueEventData = {
+  readonly promptID: string
+  readonly executionID: string
+  readonly status: NexumPromptQueueStatus
+  readonly errorCode?: string
 }
 
 export type NexumPluginModelReasoningUnavailableReason = "not_returned" | "provider_suppressed" | "provider_unsupported"
@@ -497,6 +526,12 @@ export type NexumPluginLifecycleEventData = {
 }
 
 export type NexumEventDataByType = {
+  "prompt.queued": NexumPromptQueueEventData
+  "prompt.steered": NexumPromptQueueEventData
+  "prompt.cancelled": NexumPromptQueueEventData
+  "prompt.delivered": NexumPromptQueueEventData
+  "prompt.completed": NexumPromptQueueEventData
+  "prompt.failed": NexumPromptQueueEventData
   "session.name.updated": NexumSessionNameUpdatedEventData
   "session.model.changed": NexumSessionModelChangedEventData
   "skill.updated": NexumSkillRegistryUpdateEventData
@@ -919,7 +954,8 @@ export type NexumSessionPromptInput = {
 }
 
 export type NexumSessionPromptResponse = {
-  readonly status: "accepted" | "completed" | "failed" | "cancelled"
+  readonly status: "accepted" | "queued" | "completed" | "failed" | "cancelled"
+  readonly promptID?: string
   readonly executionID?: string
   readonly idempotent?: boolean
   readonly task?: NexumTaskTimingSummary
@@ -1206,6 +1242,7 @@ export type NexumSessionState = {
   readonly canCancel: boolean
   readonly pendingPermissions: readonly NexumPermission[]
   readonly pendingQuestions: readonly NexumQuestion[]
+  readonly queuedPrompts?: readonly NexumPromptQueueItem[]
   /** Older clients may omit this field; current Runtime always returns it. */
   readonly recoveryRequired?: readonly NexumInteractionRecovery[]
   readonly task?: NexumTaskTimingSummary
