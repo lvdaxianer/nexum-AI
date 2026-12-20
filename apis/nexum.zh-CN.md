@@ -1179,3 +1179,30 @@ bun run --cwd packages/nexum-test dev
 ```
 
 客户端实现详见 [`@nexum/client`](../packages/nexum-client/README.md)。
+
+## 实验性 Workspace 生命周期
+
+`workspace_lifecycle` capability 提供与 Git 或文件系统无关的 Todo、WorkItem、
+Mission、Attempt 和 Workspace 记录。使用前先通过 `GET /api/nexum/capabilities`
+发现能力及操作。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | 创建幂等 Todo，并生成 Mission/Attempt |
+| `GET` | `/api/experimental/nexum/work-items` | 查询 WorkItem 列表 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | 查询 WorkItem、Mission、Attempt 和 Workspace 详情 |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | 查询 Workspace 及其关联记录 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 集成已完成的子代理 Workspace |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 安全清理已完成的子代理 Workspace |
+
+Todo 请求支持 `title`、可选 `description`、`sessionID` 和 provider-neutral 的
+`providerRef`（`provider`、`externalID`，以及可选 `repository`、`url`）。使用
+`Idempotency-Key` 或 `requestID` 重试时会返回首次创建的记录。响应继续使用
+`{ data, meta }` envelope，并保留 `meta.traceId`。
+
+集成和清理复用 Subagent Coordinator 的状态门禁；重复调用幂等。运行中的
+child、dirty/conflicted Workspace 或无法确认归属的资源会返回稳定错误，不会
+静默删除现场。现有 `GET /api/nexum/session/{sessionID}/events` SSE 会发送
+`subagent.workspace.integration.completed`、`subagent.workspace.integration.conflicted`、
+`subagent.workspace.cleanup.completed` 和 `subagent.workspace.cleanup.failed`，并保留
+request/trace 关联。

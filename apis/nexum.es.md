@@ -1310,3 +1310,29 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## Ciclo de vida experimental del Workspace
+
+La capability `workspace_lifecycle` ofrece registros neutrales respecto a Git o
+al sistema de archivos: Todo, WorkItem, Mission, Attempt y Workspace. Consulta
+`GET /api/nexum/capabilities` antes de usar sus operaciones.
+
+| Método | Ruta | Propósito |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | Crear un Todo idempotente y sus Mission/Attempt |
+| `GET` | `/api/experimental/nexum/work-items` | Listar WorkItems |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | Leer WorkItem y sus recursos relacionados |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Leer Workspace y sus recursos relacionados |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | Integrar el Workspace de un child terminado |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | Limpiar de forma segura un Workspace terminado |
+
+Todo acepta `title`, `description` opcional, `sessionID` y un `providerRef` neutral
+al proveedor. `Idempotency-Key` o `requestID` hacen que los reintentos devuelvan
+los registros originales. Las respuestas mantienen el envelope `{ data, meta }` y
+`meta.traceId`.
+
+La integración y la limpieza reutilizan las puertas de estado del Subagent
+Coordinator y son idempotentes. Un child en ejecución, un Workspace dirty/conflicted
+o una propiedad desconocida devuelve un error estable y conserva el Workspace.
+El SSE existente `GET /api/nexum/session/{sessionID}/events` transporta los eventos
+de integración, conflicto y limpieza con correlación request/trace.

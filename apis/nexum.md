@@ -1662,3 +1662,33 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## Experimental workspace lifecycle
+
+The `workspace_lifecycle` capability exposes provider-neutral Todo, WorkItem,
+Mission, Attempt, and Workspace records. Discover its operations from
+`GET /api/nexum/capabilities` before using them.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | Create an idempotent Todo and its Mission/Attempt records |
+| `GET` | `/api/experimental/nexum/work-items` | List WorkItems |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | Read a WorkItem with Missions, Attempts, and Workspaces |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Read a Workspace and its related records |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | Integrate a completed child workspace |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | Clean up a completed child workspace safely |
+
+Todo creation accepts `title`, optional `description`, `sessionID`, and a
+provider-neutral `providerRef` (`provider`, `externalID`, optional `repository`
+and `url`). `Idempotency-Key` or `requestID` makes retries return the original
+records. Responses use the normal `{ data, meta }` envelope and preserve
+`meta.traceId`.
+
+Integration and cleanup reuse the Subagent Coordinator's state gates. Repeated
+calls are idempotent; a running child, dirty workspace, conflict, or unknown
+ownership returns a stable conflict/error response and retains the workspace.
+The existing `GET /api/nexum/session/{sessionID}/events` SSE stream carries
+`subagent.workspace.integration.completed`,
+`subagent.workspace.integration.conflicted`,
+`subagent.workspace.cleanup.completed`, and
+`subagent.workspace.cleanup.failed` events with request/trace correlation.
