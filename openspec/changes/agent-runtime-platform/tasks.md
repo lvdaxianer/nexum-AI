@@ -6,7 +6,7 @@
 
 ## 2. Durable execution journal
 
-- [ ] 2.1 在现有 EventSink、EventHub 和 ExecutionStore 之上实现版本化 durable fact journal、replay projection、corruption handling 和 safe-boundary recovery；覆盖重启恢复、幂等 terminal settlement、旧版本迁移和敏感字段过滤测试，并验证 `bun run check` 的相关包检查通过。
+- [x] 2.1 在现有 EventSink、EventHub 和 ExecutionStore 之上实现版本化 durable fact journal、replay projection、corruption handling 和 safe-boundary recovery；覆盖重启恢复、幂等 terminal settlement、旧版本迁移和敏感字段过滤测试，并验证 `bun run check` 的相关包检查通过。
 
 ## 3. 子代理 workspace 隔离
 

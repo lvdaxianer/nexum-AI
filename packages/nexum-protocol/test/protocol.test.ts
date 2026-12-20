@@ -334,6 +334,7 @@ test("publishes typed reasoning events in the protocol contract", () => {
     "session.started",
     "session.name.updated",
     "session.model.changed",
+    "prompt.submitted",
     "prompt.queued",
     "prompt.steered",
     "prompt.cancelled",

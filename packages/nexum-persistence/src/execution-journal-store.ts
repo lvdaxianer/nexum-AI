@@ -5,8 +5,19 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import type {
   NexumExecutionJournalEntry,
+  NexumExecutionJournalFactType,
   NexumExecutionJournalStore,
 } from "@nexum/core"
+
+export class NexumExecutionJournalStoreError extends Error {
+  constructor(
+    readonly code: "invalid_file",
+    message: string,
+  ) {
+    super(message)
+    this.name = "NexumExecutionJournalStoreError"
+  }
+}
 
 export interface FileExecutionJournalStoreOptions {
   readonly filePath: string
@@ -105,8 +116,7 @@ async function readJournalFile(filePath: string): Promise<Map<string, NexumExecu
     throw error
   })
   if (text === undefined) return new Map()
-  const payload = JSON.parse(text) as unknown
-  if (!isStoredJournalFile(payload)) throw new Error("Execution journal 文件格式无效")
+  const payload = parseJournalFile(text)
   return new Map(payload.entries.map((entry) => [entry.journalID, entry]))
 }
 
@@ -118,10 +128,48 @@ async function persistJournalFile(filePath: string, records: Map<string, NexumEx
   await rename(temporaryPath, filePath)
 }
 
-function isStoredJournalFile(value: unknown): value is StoredJournalFile {
+function parseJournalFile(text: string): StoredJournalFile {
+  let value: unknown
+  try {
+    value = JSON.parse(text) as unknown
+  } catch {
+    throw new NexumExecutionJournalStoreError("invalid_file", "Execution journal 文件格式无效")
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new NexumExecutionJournalStoreError("invalid_file", "Execution journal 文件格式无效")
+  const record = value as Record<string, unknown>
+  const version = record.version === undefined ? 0 : record.version
+  if (version !== 0 && version !== 1) throw new NexumExecutionJournalStoreError("invalid_file", "Execution journal 版本不受支持")
+  if (!Array.isArray(record.entries) || !record.entries.every(isJournalEntry)) {
+    throw new NexumExecutionJournalStoreError("invalid_file", "Execution journal 文件格式无效")
+  }
+  return { version: 1, entries: record.entries }
+}
+
+function isJournalEntry(value: unknown): value is NexumExecutionJournalEntry {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
-  return record.version === 1 && Array.isArray(record.entries)
+  return typeof record.journalID === "string" && record.journalID.length > 0
+    && typeof record.sessionID === "string" && record.sessionID.length > 0
+    && typeof record.executionID === "string" && record.executionID.length > 0
+    && Number.isInteger(record.sequence) && (record.sequence as number) > 0
+    && typeof record.type === "string" && isJournalFactType(record.type)
+    && typeof record.occurredAt === "string" && record.occurredAt.length > 0
+    && (record.data === undefined || (typeof record.data === "object" && record.data !== null && !Array.isArray(record.data)))
+}
+
+function isJournalFactType(value: string): value is NexumExecutionJournalFactType {
+  return value === "execution.claimed"
+    || value === "execution.started"
+    || value === "execution.step.started"
+    || value === "execution.step.completed"
+    || value === "execution.tool.completed"
+    || value === "execution.permission.resolved"
+    || value === "execution.compaction.started"
+    || value === "execution.compaction.completed"
+    || value === "execution.compaction.failed"
+    || value === "execution.completed"
+    || value === "execution.failed"
+    || value === "execution.cancelled"
 }
 
 function isMissingFile(error: unknown): boolean {
