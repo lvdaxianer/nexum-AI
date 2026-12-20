@@ -37,9 +37,9 @@
 
 ## 7. DeepSeek Adapter
 
-- [ ] 7.1 实现 DeepSeek Harness ACP handshake、session prompt 和 ACP update 读取；验证 scripted ACP fixture 的 session 建立和事件归一化。
-- [ ] 7.2 映射 DeepSeek 文本、工具、问题、计划、模型/effort 和错误事件；验证模型路由和不支持能力的稳定错误测试通过。
-- [ ] 7.3 实现 DeepSeek session resume/close 和外部认证失败处理；验证认证错误不进入事件正文或日志，且会话可安全重试。
+- [x] 7.1 实现 DeepSeek Harness ACP handshake、session prompt 和 ACP update 读取；验证 scripted ACP fixture 的 session 建立和事件归一化。
+- [x] 7.2 映射 DeepSeek 文本、工具、问题、计划、模型/effort 和错误事件；验证模型路由和不支持能力的稳定错误测试通过。
+- [x] 7.3 实现 DeepSeek session resume/close 和外部认证失败处理；验证认证错误不进入事件正文或日志，且会话可安全重试。
 
 ## 8. Agent 角色、能力、评分与模型路由
 

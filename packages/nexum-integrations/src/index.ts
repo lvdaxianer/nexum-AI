@@ -39,6 +39,23 @@ export type {
   ClaudeStreamJsonMessage,
   ClaudeStreamJsonStdioTransportOptions,
 } from "./claude-agent.ts"
+export {
+  createDeepSeekAcpStdioTransport,
+  createDeepSeekAcpStdioTransportFactory,
+  createDeepSeekAgentAdapter,
+  DeepSeekAgentError,
+} from "./deepseek-agent.ts"
+export type {
+  DeepSeekAcpNotification,
+  DeepSeekAcpStdioTransportOptions,
+  DeepSeekAcpTransport,
+  DeepSeekAgentAdapter,
+  DeepSeekAgentAdapterOptions,
+  DeepSeekAgentSession,
+  DeepSeekAgentStartInput,
+  DeepSeekAgentTransportFactory,
+  DeepSeekAgentTransportFactoryOptions,
+} from "./deepseek-agent.ts"
 export { createHttpAgentAdapter } from "./http-agent.ts"
 export type {
   HttpAgentAdapter,
