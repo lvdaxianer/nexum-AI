@@ -47,6 +47,9 @@ export interface NexumSubagentWorkspace {
   readonly workspaceID: string
   readonly path: string
   readonly reference?: string
+  readonly backend?: "git" | "filesystem"
+  readonly sourceDirectory?: string
+  readonly branch?: string
   readonly baselineRevision?: string
   readonly cleanupStatus: NexumSubagentWorkspaceCleanupStatus
   readonly cleanedAt?: string
@@ -56,6 +59,7 @@ export interface NexumSubagentWorkspace {
 /** 子代理 workspace 的创建与幂等清理端口。 */
 export interface NexumSubagentWorkspaceManager {
   readonly create: (input: { readonly parentSessionID: string; readonly childSessionID: string; readonly parentDirectory: string }) => Promise<NexumSubagentWorkspace>
+  readonly integrate?: (workspace: NexumSubagentWorkspace) => Promise<NexumSubagentWorkspace>
   readonly cleanup: (workspace: NexumSubagentWorkspace) => Promise<NexumSubagentWorkspace>
 }
 
