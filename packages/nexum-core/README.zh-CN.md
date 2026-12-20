@@ -36,3 +36,5 @@ Core 只定义运行规则和端口，不直接选择数据库、HTTP 框架或 
 主要边界包括模型流式输出、工具与 Host、Session 生命周期、权限决策、反问、上下文压缩、Skill 注册/调用和运行事件。Session 持久化 `plan | build` Agent 模式；Plan 模式只允许读取项目或写入相对路径 `.nexum/plans/`，Core 会在 PermissionPort 之前拒绝其他工具调用。所有工具执行都应经过宿主边界和 Permission；不要在 Surface 中复制 Coding Loop。
 
 仓库内开发：`bun test --cwd packages/nexum-core`、`bun run --cwd packages/nexum-core typecheck`。
+
+Agent Fleet 性能门禁：`bun run --cwd packages/nexum-core perf:fleet`。该命令只使用 FakeAdapter 和隔离内存 Store，输出机器可读的 `PASS(0)`、`FAIL(1)` 或 `INCOMPLETE(2)` 结果，不触碰真实凭证或 Provider。

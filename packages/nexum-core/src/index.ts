@@ -72,6 +72,18 @@ export {
 } from "./agent-review-feedback.ts"
 export { remapNexumAgentReviewFeedback } from "./agent-review-remap.ts"
 export type { NexumAgentReviewRemapInput } from "./agent-review-remap.ts"
+export {
+  evaluateNexumAgentFleetGate,
+  formatNexumAgentFleetGateResult,
+  runNexumAgentFleetGate,
+  runNexumAgentFleetWorkload,
+} from "./agent-fleet-performance.ts"
+export type {
+  NexumAgentFleetPerformanceGateResult,
+  NexumAgentFleetPerformanceMetrics,
+  NexumAgentFleetPerformanceThresholds,
+  NexumAgentFleetWorkloadOptions,
+} from "./agent-fleet-performance.ts"
 export type {
   NexumAgentReviewFeedbackCreateResult,
   NexumAgentReviewFeedbackDeliveryResult,

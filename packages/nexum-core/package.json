@@ -10,6 +10,7 @@
   },
   "scripts": {
     "test": "bun test",
+    "perf:fleet": "bun run script/agent-fleet-perf.ts",
     "smoke:real": "bun run script/real-model-smoke.ts",
     "typecheck": "tsc6 --noEmit",
     "typecheck:tsc": "tsc6 --noEmit"
