@@ -194,6 +194,13 @@ export type NexumTextEventData = {
 
 export type NexumPromptQueueStatus = "queued" | "steered" | "delivering" | "delivered" | "cancelled" | "completed" | "failed"
 
+export type NexumWorkItemCorrelation = {
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID: string
+  readonly workspaceID: string
+}
+
 export type NexumPromptQueueItem = {
   readonly promptID: string
   readonly executionID: string
@@ -213,6 +220,7 @@ export type NexumPromptQueueEventData = {
   readonly executionID: string
   readonly status: NexumPromptQueueStatus
   readonly errorCode?: string
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumPluginModelReasoningUnavailableReason = "not_returned" | "provider_suppressed" | "provider_unsupported"
@@ -265,10 +273,12 @@ export type NexumTaskTimingSummary = {
   readonly taskStartedAt?: string
   readonly taskCompletedAt?: string
   readonly taskElapsedMs?: number
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumRunStartedEventData = {
   readonly task?: NexumTaskTimingSummary
+  readonly correlation?: NexumWorkItemCorrelation
   /** 本次 Run admission 时冻结的双模型快照；旧事件可省略。 */
   readonly modelBindings?: NexumRunModelSnapshot
 }
@@ -282,6 +292,7 @@ export type NexumRunSettledEventData = {
   readonly eventCount?: number
   readonly terminalState?: string
   readonly task?: NexumTaskTimingSummary
+  readonly correlation?: NexumWorkItemCorrelation
   /** 本次 Run 终结时使用的冻结双模型快照；旧事件可省略。 */
   readonly modelBindings?: NexumRunModelSnapshot
 }
@@ -410,6 +421,7 @@ export type NexumSubagentEventData = {
   readonly lastEventAt?: string
   readonly activityState?: NexumSubagentActivityState
   readonly closedAt?: string
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumSubagentClosedEventData = Omit<NexumSubagentEventData, "status"> & {
@@ -422,6 +434,7 @@ export type NexumSubagentResultReadyEventData = {
   readonly executionID: string
   readonly resultID: string
   readonly status: Extract<NexumSubagentStatus, "completed" | "failed" | "cancelled" | "inactive">
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumSubagentPermissionDecision = "allow_once" | "allow_always" | "deny"

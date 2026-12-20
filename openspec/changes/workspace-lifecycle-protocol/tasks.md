@@ -4,7 +4,7 @@
 
 - [x] 1.1 在 Core 定义 provider-neutral 的 WorkItem、Mission、ExecutionAttempt、Workspace、ProviderRef、生命周期状态、稳定错误码和状态转换规则；验证：新增 Core 单元测试覆盖合法转换、非法转换和终态不可逆约束
 - [x] 1.2 在 Protocol 定义 WorkItem/Workspace 快照、生命周期事件、事件数据映射和 capability 操作；验证：Protocol 测试确认事件集合、数据结构和 correlation 字段完整且可序列化
-- [ ] 1.3 将 workspace、attempt、mission 和 workItem correlation 加入既有事件摘要；验证：事件测试确认 parent/child/session/workspace ID 不串线
+- [x] 1.3 将 workspace、attempt、mission 和 workItem correlation 加入既有事件摘要；验证：事件测试确认 parent/child/session/workspace ID 不串线
 
 ## 2. 持久化与统一生命周期服务
 
