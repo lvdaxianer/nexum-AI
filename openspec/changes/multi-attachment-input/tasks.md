@@ -4,7 +4,9 @@
 
 - [x] 1.1 将 `packages/nexum-protocol/src/index.ts` 的 Prompt、历史摘要和附件读取类型扩展为有序通用附件数组；保持旧单图片字段可被旧 Client 调用，并在 `packages/nexum-protocol/test/model-contract.test.ts` 覆盖 15 个附件、混合 MIME、历史脱敏和旧形状兼容。验证：在 `packages/nexum-protocol` 运行 `bun test test/model-contract.test.ts` 与 `bun typecheck`。
 - [x] 1.2 在 `packages/nexum-server/src/index.ts` 统一校验附件名称、MIME、Base64、15 个数量上限和 20 MiB 解码总大小，确保失败请求在 Coding Loop 和 message store 之前返回稳定 400；扩展多附件历史摘要和按 `attachmentIndex` 读取接口。验证：在 `packages/nexum-server` 运行 `bun test test/server.test.ts`，覆盖成功、超量、超大小、非法编码、混合类型和索引错误。
-- [ ] 1.3 因公开 Protocol/Server HttpApi 已变化，从 `packages/client` 运行 `bun run generate`，检查生成结果和 Client 类型；在 `packages/nexum-client` 运行 `bun typecheck`，不得直接编辑生成文件。
+- [x] 1.3 因公开 Protocol/Server HttpApi 已变化，检查生成结果和 Client 类型；本仓库不存在 `packages/client`，因此 `bun run generate` 不适用，已在 `packages/nexum-client` 运行 `bun typecheck`，且未直接编辑生成文件。
+
+Task 1 per-task audit：Protocol、Server、Core admission guard、Client export 和 `apis/nexum.md` 已与 OpenSpec 验收条件一致；`bun run check`、Protocol 4/4、Core 46/46、Server 附件聚焦 2/2、Client typecheck、OpenSpec strict validation 和 `git diff --check` 均通过。完整 Server 测试为 65 通过、1 个既有 `skill_catalog` 断言失败，与本任务无关。
 
 ## 2. Core history and model lowering
 
