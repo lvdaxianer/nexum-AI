@@ -8,7 +8,7 @@
 
 ## 2. 持久化与统一生命周期服务
 
-- [ ] 2.1 增加 WorkItem、Mission、ExecutionAttempt 和 Workspace Store 端口及内存实现，支持幂等读取、更新和恢复；验证：Store 测试覆盖重复写入、重启快照和不存在资源错误
+- [x] 2.1 增加 WorkItem、Mission、ExecutionAttempt 和 Workspace Store 端口及内存实现，支持幂等读取、更新和恢复；验证：Store 测试覆盖重复写入、重启快照和不存在资源错误
 - [ ] 2.2 实现统一 Workspace lifecycle service，负责 provision、inspect、complete、integrate、cleanup 的状态门禁和事件发布；验证：Core/Application 测试覆盖完整状态流和非法操作拒绝
 - [ ] 2.3 用内置 `todo` 创建 WorkItem 并生成 Mission/Attempt；验证：后端测试能创建 Todo 并得到稳定 ID、初始状态和关联事件
 

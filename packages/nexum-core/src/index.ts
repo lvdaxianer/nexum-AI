@@ -3586,6 +3586,26 @@ export type {
   NexumWorkspaceStatus,
 } from "./workspace-lifecycle.js"
 export {
+  NexumWorkspaceLifecycleStoreError,
+} from "./workspace-lifecycle-store.js"
+export type {
+  NexumExecutionAttemptCreateInput,
+  NexumExecutionAttemptStore,
+  NexumExecutionAttemptUpdateInput,
+  NexumMissionCreateInput,
+  NexumMissionStore,
+  NexumMissionUpdateInput,
+  NexumWorkItemCreateInput,
+  NexumWorkItemStore,
+  NexumWorkItemUpdateInput,
+  NexumWorkspaceCreateInput,
+  NexumWorkspaceLifecycleSnapshot,
+  NexumWorkspaceLifecycleStoreErrorCode,
+  NexumWorkspaceLifecycleStores,
+  NexumWorkspaceStore,
+  NexumWorkspaceUpdateInput,
+} from "./workspace-lifecycle-store.js"
+export {
   normalizeNexumHostResource,
   type HostPort,
   type HostReadInput,

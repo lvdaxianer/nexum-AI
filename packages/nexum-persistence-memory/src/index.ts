@@ -25,3 +25,4 @@ export { createInMemorySessionSkillBindingStore } from "@nexum/persistence/inter
 export { createInMemorySkillMetadataStore } from "@nexum/persistence/internal/skill-metadata-store"
 export { createInMemoryLocaleStore } from "@nexum/persistence/internal/locale-store"
 export { createInMemorySubagentStore } from "@nexum/persistence/internal/subagent-store"
+export { createInMemoryWorkspaceLifecycleStores } from "@nexum/persistence"
