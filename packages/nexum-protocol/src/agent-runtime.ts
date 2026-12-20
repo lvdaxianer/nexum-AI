@@ -66,6 +66,9 @@ export const NEXUM_AGENT_DISPATCH_STATUSES = [
 /** 多 Agent 执行策略。 */
 export const NEXUM_AGENT_DISPATCH_STRATEGIES = ["single", "race", "ensemble"] as const
 
+/** Agent 选择失败时允许的回退策略。 */
+export const NEXUM_AGENT_SELECTION_FALLBACK_POLICIES = ["none", "best_eligible"] as const
+
 /** Provider Session binding 的生命周期状态。 */
 export const NEXUM_AGENT_BINDING_STATUSES = ["active", "disconnected", "closed", "unavailable"] as const
 
@@ -115,6 +118,7 @@ export type AgentTransport = (typeof NEXUM_AGENT_TRANSPORTS)[number]
 export type AgentTaskStatus = (typeof NEXUM_AGENT_TASK_STATUSES)[number]
 export type AgentDispatchStatus = (typeof NEXUM_AGENT_DISPATCH_STATUSES)[number]
 export type AgentDispatchStrategy = (typeof NEXUM_AGENT_DISPATCH_STRATEGIES)[number]
+export type AgentSelectionFallbackPolicy = (typeof NEXUM_AGENT_SELECTION_FALLBACK_POLICIES)[number]
 export type AgentBindingStatus = (typeof NEXUM_AGENT_BINDING_STATUSES)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
@@ -175,6 +179,93 @@ export type AgentRequirements = {
   readonly requiredCapabilities: readonly AgentCapability[]
   readonly preferredRoles?: readonly AgentRole[]
   readonly preferredCapabilities?: readonly AgentCapability[]
+}
+
+/** 任务路由使用的要求集合，保留与 AgentRequirements 相同的协议形状。 */
+export type AgentTaskRequirements = AgentRequirements
+
+/** 任务选择时使用的策略配置。 */
+export type AgentSelectionPolicy = {
+  readonly fallback?: AgentSelectionFallbackPolicy
+  readonly allowDegraded?: boolean
+  readonly weights?: AgentScoreWeights
+}
+
+/** 选择评分各因素的权重。 */
+export type AgentScoreWeights = {
+  readonly role?: number
+  readonly capability?: number
+  readonly successRate?: number
+  readonly latency?: number
+  readonly retryRate?: number
+  readonly cost?: number
+  readonly preference?: number
+}
+
+/** 按角色、任务类型和项目维度记录 Agent 性能。 */
+export type AgentPerformanceDimensions = {
+  readonly agentID: string
+  readonly role: AgentRole
+  readonly taskType?: string
+  readonly projectID?: string
+}
+
+/** 一次 Agent 执行的可聚合性能记录。 */
+export type AgentPerformanceRecord = AgentPerformanceDimensions & {
+  readonly outcome: "success" | "failure"
+  readonly latencyMs: number
+  readonly retries: number
+  readonly costScore?: number
+}
+
+/** Selector 使用的性能快照。 */
+export type AgentPerformanceSnapshot = AgentPerformanceDimensions & {
+  readonly sampleCount: number
+  readonly successRate: number
+  readonly averageLatencyMs: number
+  readonly retryRate: number
+  readonly costScore?: number
+}
+
+/** 单个候选 Agent 的可解释评分。 */
+export type AgentScore = {
+  readonly agentID: string
+  readonly total: number
+  readonly factors: {
+    readonly role: number
+    readonly capability: number
+    readonly successRate: number
+    readonly latency: number
+    readonly retryRate: number
+    readonly cost: number
+    readonly preference: number
+  }
+  readonly reasons: readonly string[]
+}
+
+/** Selector 对候选 Agent 的硬过滤和评分结果。 */
+export type AgentSelectionCandidate = {
+  readonly agentID: string
+  readonly eligible: boolean
+  readonly score?: AgentScore
+  readonly rejectionReason?: string
+}
+
+/** Agent 选择的最终结果和解释信息。 */
+export type AgentSelectionResult = {
+  readonly selected: AgentDescriptor
+  readonly score: AgentScore
+  readonly candidates: readonly AgentSelectionCandidate[]
+  readonly reason: string
+  readonly fallbackUsed: boolean
+}
+
+/** Router 模型可以提出但不能直接执行的结构化路由意图。 */
+export type AgentRouteProposal = {
+  readonly agentID?: string
+  readonly role?: AgentRole
+  readonly requiredCapabilities?: readonly AgentCapability[]
+  readonly reason?: string
 }
 
 /** 一次逻辑工作；它不等同于某个厂商的会话。 */

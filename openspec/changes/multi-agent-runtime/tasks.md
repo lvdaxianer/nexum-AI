@@ -43,9 +43,9 @@
 
 ## 8. Agent 角色、能力、评分与模型路由
 
-- [ ] 8.1 定义 TaskRequirements、AgentScore、SelectionPolicy 和可解释选择结果；验证角色、能力、认证、权限和健康状态先过滤再评分。
-- [ ] 8.2 实现 Router 模型输出的结构化解析、Runtime 校验、用户显式选择优先级和 fallback；验证模型提出不可用 Agent 时不得绕过约束。
-- [ ] 8.3 增加按角色/任务类型/项目维度记录成功率、耗时、重试率的评分端口；验证两个 coding Agent 的选择结果包含稳定原因且默认只启动一个 Agent。
+- [x] 8.1 定义 TaskRequirements、AgentScore、SelectionPolicy 和可解释选择结果；验证角色、能力、认证、权限和健康状态先过滤再评分。
+- [x] 8.2 实现 Router 模型输出的结构化解析、Runtime 校验、用户显式选择优先级和 fallback；验证模型提出不可用 Agent 时不得绕过约束。
+- [x] 8.3 增加按角色/任务类型/项目维度记录成功率、耗时、重试率的评分端口；验证两个 coding Agent 的选择结果包含稳定原因且默认只启动一个 Agent。
 
 ## 9. Task DAG、Dispatch 与 Durable Inbox 协作
 
