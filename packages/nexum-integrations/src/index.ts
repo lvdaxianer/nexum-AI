@@ -23,6 +23,14 @@ export type {
   CodexAppServerStdioTransportOptions,
   CodexAppServerTransport,
 } from "./codex-agent.ts"
+export { createHttpAgentAdapter } from "./http-agent.ts"
+export type {
+  HttpAgentAdapter,
+  HttpAgentAdapterOptions,
+  HttpAgentCredential,
+  HttpAgentSession,
+  HttpAgentStartInput,
+} from "./http-agent.ts"
 export { createChatCompletionsModelPort, createChatCompletionsProtocol } from "./model-adapters/chat-completions.ts"
 export type { ChatCompletionsModelPortOptions } from "./model-adapters/chat-completions.ts"
 export {

@@ -1291,3 +1291,22 @@ current Agent Protocol version when omitted. Endpoints may use `http` or
 health endpoint reports the descriptor's current Registry status and a
 `checkedAt` timestamp; it is not a network probe until the HTTP adapter is
 enabled.
+
+### HTTP Agent wire contract
+
+`HttpAgentAdapter` sends a `POST` to the registered endpoint with
+`Content-Type: application/json` and `Accept: text/event-stream, application/json`.
+Every logical delivery carries the same `X-Nexum-Request-Id`,
+`Idempotency-Key`, and `X-Nexum-Agent-Protocol: nexum.agent.v1` across bounded
+retries. The JSON body contains `operation` (`start`, `resume`, or `recover`),
+the task/dispatch/session identifiers, `text`, `attempt`, and the same
+`idempotencyKey`.
+
+The response may be SSE, NDJSON, or JSON. Each event must contain a known
+`type` and structured `data`; SSE `id` or `sourceEventID` is the delivery key.
+The adapter drops repeated delivery keys after reconnect, injects the local
+Task/Dispatch/Agent association, and emits one terminal event. A response that
+ends before a terminal event is retried within the configured finite retry
+budget. Authentication, timeout, rate-limit, protocol, and connectivity
+failures become stable `AgentAdapterError` codes without forwarding upstream
+response bodies.

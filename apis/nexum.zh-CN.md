@@ -1158,3 +1158,18 @@ bun run --cwd packages/nexum-test dev
 Agent Protocol 版本。endpoint 只能使用 `http` 或 `https`，不能包含用户信息、查询
 参数或片段。健康接口返回 Registry 中的描述状态和 `checkedAt` 时间戳；在 HTTP
 适配器启用前，它不会主动探测远端网络。
+
+### HTTP Agent 线协议
+
+`HttpAgentAdapter` 会向注册 endpoint 发送 `POST`，请求头使用
+`Content-Type: application/json`、`Accept: text/event-stream, application/json`。
+同一次逻辑投递的有限重试会复用 `X-Nexum-Request-Id`、`Idempotency-Key` 和
+`X-Nexum-Agent-Protocol: nexum.agent.v1`。JSON 请求体包含 `operation`（`start`、
+`resume` 或 `recover`）、Task/Dispatch/Provider Session 标识、`text`、`attempt` 和
+同值的 `idempotencyKey`。
+
+响应可以是 SSE、NDJSON 或 JSON。每个事件必须包含已知的 `type` 和结构化 `data`；
+SSE 的 `id` 或 `sourceEventID` 作为 delivery key。适配器会在断线恢复后丢弃重复
+delivery，重新注入本地 Task/Dispatch/Agent 关联，并只产生一个终态事件。响应在终态
+前结束时，会在有限重试预算内重试。认证失败、超时、限流、协议错误和连接错误都会
+映射为稳定的 `AgentAdapterError`，不会把远端响应体转发给用户。
