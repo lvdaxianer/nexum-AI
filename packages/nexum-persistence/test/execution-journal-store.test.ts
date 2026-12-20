@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createFileExecutionJournalStore, createInMemoryExecutionJournalStore } from "../src/execution-journal-store.ts"
@@ -34,4 +34,25 @@ test("replays journal entries after reopening the file store", async () => {
   expect(await reopened.list({ sessionID: "session-file", executionID: "execution-file" })).toMatchObject([
     { journalID: "journal-file", sequence: 1, type: "execution.claimed" },
   ])
+})
+
+test("migrates an old-version journal and rejects corrupt journal data safely", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-execution-journal-migration-"))
+  directories.push(directory)
+  const filePath = join(directory, "execution-journal.json")
+  await writeFile(filePath, JSON.stringify({ version: 0, entries: [{
+    journalID: "legacy-journal",
+    sessionID: "legacy-session",
+    executionID: "legacy-execution",
+    sequence: 1,
+    type: "execution.started",
+    occurredAt: "2026-01-01T00:00:00.000Z",
+  }] }))
+
+  const migrated = createFileExecutionJournalStore({ filePath })
+  await expect(migrated.list({ executionID: "legacy-execution" })).resolves.toMatchObject([{ journalID: "legacy-journal" }])
+
+  await writeFile(filePath, "not-json")
+  const corrupt = createFileExecutionJournalStore({ filePath })
+  await expect(corrupt.list()).rejects.toMatchObject({ code: "invalid_file" })
 })

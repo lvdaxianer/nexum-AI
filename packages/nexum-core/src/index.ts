@@ -462,6 +462,11 @@ export type NexumExecutionJournalFactType =
   | "execution.started"
   | "execution.step.started"
   | "execution.step.completed"
+  | "execution.tool.completed"
+  | "execution.permission.resolved"
+  | "execution.compaction.started"
+  | "execution.compaction.completed"
+  | "execution.compaction.failed"
   | "execution.completed"
   | "execution.failed"
   | "execution.cancelled"
@@ -1202,13 +1207,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let runModelBindings: NexumRunModelSnapshot | undefined
     let eventCount = 0
     const runID = executionID
-    const appendJournal = (type: NexumExecutionJournalFactType, data?: Record<string, unknown>) =>
-      options.executionJournal?.append({
+    const appendJournal = async (type: NexumExecutionJournalFactType, data?: Record<string, unknown>): Promise<void> => {
+      await options.executionJournal?.append({
         sessionID: input.sessionID,
         executionID,
         type,
         ...(data ? { data } : {}),
       }).catch(() => undefined)
+    }
     let settled = false
     /** 本轮模型用量累计：随 run.usage 在结算时上报。 */
     let runPromptTokens = 0
@@ -1610,7 +1616,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         })
         await refreshLoopHookRuntime(beforeCompaction)
         if (beforeCompaction?.runtimeMessages?.length) prompt = createStepPrompt()
-        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel)
+        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel, appendJournal)
         if (compaction.compacted) {
           // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
           canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
@@ -1655,7 +1661,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               publish,
               async (error) => {
                 if (retryCompacted || !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent)) return
-                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel)
+                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
                 if (!recovered.compacted) return
                 retryCompacted = true
                 canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
@@ -1839,6 +1845,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     output: result.output,
                   })
                   await publish("tool.completed", { toolCallID, ok: false, errorCode: result.errorCode, status: result.status })
+                  await appendJournal("execution.tool.completed", {
+                    toolCallID,
+                    ok: false,
+                    errorCode: result.errorCode,
+                    status: result.status,
+                  })
                   appendCanonical([{ role: "tool", toolCallID, content: result.output }])
                   continue
                 }
@@ -1859,8 +1871,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   effect = await options.permission.evaluate(request)
                 } catch (error) {
                   stopObserving?.()
+                  await appendJournal("execution.permission.resolved", { toolCallID, outcome: "error" })
                   throw error
                 }
+                await appendJournal("execution.permission.resolved", { toolCallID, outcome: effect })
                 if (effect !== "allow") {
                   stopObserving?.()
                   if (contextualLifecycle) await publish("tool.completed", { toolCallID, ok: false, errorCode: "permission_denied", status: "failed" })
@@ -1919,6 +1933,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                         status: cancelled ? "cancelled" : "failed",
                       })
                     }
+                    await appendJournal("execution.tool.completed", {
+                      toolCallID,
+                      ok: false,
+                      errorCode: cancelled ? "cancelled" : "tool_failed",
+                      status: cancelled ? "cancelled" : "failed",
+                    })
                     throw error
                   }
                 } finally {
@@ -1954,6 +1974,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     ...(result.status ? { status: result.status } : {}),
                   })
                 }
+                await appendJournal("execution.tool.completed", {
+                  toolCallID,
+                  ok: result.ok,
+                  ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+                  ...(result.status ? { status: result.status } : {}),
+                })
                 appendCanonical([{ role: "tool", toolCallID, content: result.output }])
                 if (result.status === "cancelled") throw new NexumCancellationError()
               }
@@ -1983,7 +2009,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           } catch (error) {
             if (!isContextOverflowError(error) || overflowCompacted || !options.contextCompaction) throw error
             overflowCompacted = true
-            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel)
+            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
             if (!recovered.compacted) throw error
             canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
             await persist()
@@ -2933,6 +2959,7 @@ async function compactMessagesIfNeeded(
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
   force = false,
   model = options.model,
+  appendJournal?: (type: NexumExecutionJournalFactType, data?: Record<string, unknown>) => Promise<void>,
 ): Promise<{ messages: ModelMessage[]; compacted: boolean }> {
   const compaction = options.contextCompaction
   const threshold = normalizeCompactionThreshold(options, prompt.modelSnapshot, model)
@@ -2956,8 +2983,20 @@ async function compactMessagesIfNeeded(
     breakdown: estimate.breakdown,
     ...(force ? { reason: "context_overflow" } : {}),
   })
-  const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
-  return { messages: compacted, compacted: true }
+  await appendJournal?.("execution.compaction.started", {
+    estimatedTokens: estimate.inputTokens,
+    ...(force ? { reason: "context_overflow" } : {}),
+  })
+  try {
+    const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
+    await appendJournal?.("execution.compaction.completed", { messageCount: compacted.length })
+    return { messages: compacted, compacted: true }
+  } catch (error) {
+    await appendJournal?.("execution.compaction.failed", {
+      errorCode: error instanceof Error ? error.name : "compaction_failed",
+    })
+    throw error
+  }
 }
 
 /**

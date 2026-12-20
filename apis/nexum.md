@@ -172,6 +172,7 @@ supported: create a new Session after changing the global locale.
 | `PUT` | `/api/nexum/session/{sessionID}/goal-mode` | Enable or disable automatic approval of ask-only permissions |
 | `DELETE` | `/api/nexum/session/{sessionID}` | Delete Session history and runtime records |
 | `GET` | `/api/nexum/session/{sessionID}/state` | Read status, pending interactions, and event cursor |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/executions/{executionID}/journal` | Replay the append-only durable execution facts |
 | `GET` | `/api/nexum/session/{sessionID}/skills` | List this Session's Skill bindings |
 | `POST` | `/api/nexum/session/{sessionID}/skills` | Add a private Skill by `name`, optionally copying a local source by `path` |
 | `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Read one Session Skill binding |
@@ -741,6 +742,38 @@ processed sequence. Common event types include `assistant.text`,
 `session.completed/failed/cancelled`. The name event carries `{ name,
 updatedAt }` and is emitted after the first accepted Prompt when the Session
 still has its default name; manual names and later Prompts are preserved.
+
+## Durable execution journal
+
+```http
+GET /api/experimental/nexum/session/{sessionID}/executions/{executionID}/journal
+Accept: application/json
+```
+
+The response is a caller-safe replay projection. Entries are ordered by their
+per-execution `sequence` and contain `journalID`, `sessionID`, `executionID`,
+`type`, `occurredAt`, and optional redacted `data`:
+
+```json
+{
+  "data": {
+    "sessionID": "session_01",
+    "executionID": "exec_01",
+    "entries": [
+      { "journalID": "journal_01", "sequence": 1, "type": "execution.claimed", "occurredAt": "2026-12-10T09:00:00.000Z" },
+      { "journalID": "journal_02", "sequence": 2, "type": "execution.permission.resolved", "occurredAt": "2026-12-10T09:00:01.000Z", "data": { "toolCallID": "call_01", "outcome": "allow" } },
+      { "journalID": "journal_03", "sequence": 3, "type": "execution.tool.completed", "occurredAt": "2026-12-10T09:00:02.000Z", "data": { "toolCallID": "call_01", "ok": true } }
+    ]
+  }
+}
+```
+
+Supported fact types include admission/start/step facts, permission and tool
+outcomes, `execution.compaction.started/completed/failed`, and terminal
+settlement facts. Tool output, credentials, raw permission resources, and other
+sensitive values are never written to the journal. A missing Session returns
+`404 NEXUM_SESSION_NOT_FOUND`; an unavailable journal is treated as an empty
+replay projection so clients can fall back to the execution snapshot.
 
 ## Skills and MCP
 
