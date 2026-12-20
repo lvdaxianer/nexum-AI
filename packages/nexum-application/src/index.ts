@@ -110,6 +110,7 @@ export { createNexumMcpProviderResolver }
 export { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
 export { createNexumWorkspaceLifecycleService } from "./workspace-lifecycle.ts"
 export { createNexumFilesystemWorkspaceProvider } from "./workspace-provider.ts"
+export { createNexumGitWorkspaceProvider } from "./workspace-provider.ts"
 export type { NexumWorkspaceProvider } from "@nexum/core"
 export type {
   NexumTodoCreateInput,
