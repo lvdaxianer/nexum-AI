@@ -2,9 +2,13 @@ import { expect, test } from "bun:test"
 import { utils, write } from "xlsx"
 import {
   ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_COUNT,
   ATTACHMENT_LIMITS,
   createClipboardImageFile,
+  createClipboardImageFiles,
   parseAttachmentFile,
+  validateAttachmentBatch,
   validateAttachmentFile,
 } from "../src/attachment-context.ts"
 
@@ -30,12 +34,33 @@ test("ignores text-only clipboard items and keeps a valid image beside text", ()
   expect(withText?.type).toBe("image/jpeg")
 })
 
-test("keeps unsupported pasted images visible to the existing attachment validator", async () => {
+test("keeps every image item from a multi-image clipboard in order", () => {
+  const first = new File([Uint8Array.of(1)], "first.png", { type: "image/png" })
+  const second = new File([Uint8Array.of(2)], "second.jpeg", { type: "image/jpeg" })
+  const files = createClipboardImageFiles([
+    { kind: "file", type: "image/png", getAsFile: () => first },
+    { kind: "string", type: "text/plain", getAsFile: () => null },
+    { kind: "file", type: "image/jpeg", getAsFile: () => second },
+  ])
+
+  expect(files.map((file) => file.name)).toEqual(["first.png", "second.jpeg"])
+})
+
+test("keeps arbitrary pasted images as generic attachments", async () => {
   const source = new File([Uint8Array.of(5)], "clipboard.bmp", { type: "image/bmp" })
   const result = createClipboardImageFile([{ kind: "file", type: "image/bmp", getAsFile: () => source }])
 
   expect(result?.name).toBe("pasted-image")
-  await expect(parseAttachmentFile(result!)).rejects.toThrow("不支持的附件类型")
+  await expect(parseAttachmentFile(result!)).resolves.toEqual({ kind: "file", name: "pasted-image", mime: "image/bmp", base64: "BQ==" })
+})
+
+test("keeps unknown binary files as safe generic attachments", async () => {
+  await expect(parseAttachmentFile(new File([Uint8Array.of(0, 255, 1)], "archive.bin", { type: "application/octet-stream" }))).resolves.toEqual({
+    kind: "file",
+    name: "archive.bin",
+    mime: "application/octet-stream",
+    base64: "AP8B",
+  })
 })
 
 test("parses plain text into a text attachment context", async () => {
@@ -90,16 +115,22 @@ test("keeps images as bounded Base64 media instead of text", async () => {
   expect(result).toEqual({ kind: "image", name: "pixel.png", mime: "image/png", base64: "AQIDBA==" })
 })
 
-test("validates accepted types and size limits before parsing", () => {
-  expect(ATTACHMENT_ACCEPT).toContain(".pdf")
-  expect(ATTACHMENT_ACCEPT).toContain(".csv")
-  expect(ATTACHMENT_ACCEPT).toContain(".xlsx")
-  expect(ATTACHMENT_ACCEPT).toContain("image/png")
+test("accepts arbitrary types and validates the 20 MiB per-file ceiling", () => {
+  expect(ATTACHMENT_ACCEPT).toBe("*/*")
+  expect(ATTACHMENT_MAX_COUNT).toBe(15)
+  expect(ATTACHMENT_MAX_BYTES).toBe(20 * 1024 * 1024)
   expect(validateAttachmentFile({ name: "report.pdf", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "sales.csv", size: ATTACHMENT_LIMITS.tableBytes })).toBeUndefined()
-  expect(validateAttachmentFile({ name: "sales.xlsx", size: ATTACHMENT_LIMITS.tableBytes + 1 })).toContain("不能超过")
-  expect(validateAttachmentFile({ name: "report.doc", size: 1 })).toContain("不支持")
-  expect(validateAttachmentFile({ name: "large.png", size: ATTACHMENT_LIMITS.imageBytes + 1 })).toContain("不能超过")
+  expect(validateAttachmentFile({ name: "sales.xlsx", size: ATTACHMENT_MAX_BYTES })).toBeUndefined()
+  expect(validateAttachmentFile({ name: "report.doc", size: 1 })).toBeUndefined()
+  expect(validateAttachmentFile({ name: "large.png", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("不能超过 20 MB")
+})
+
+test("validates attachment batch count and raw byte total", () => {
+  const files = Array.from({ length: ATTACHMENT_MAX_COUNT }, (_, index) => ({ name: `file-${index}.bin`, size: 1 }))
+  expect(validateAttachmentBatch(files)).toBeUndefined()
+  expect(validateAttachmentBatch([...files, { name: "too-many.bin", size: 1 }])).toContain("最多选择 15 个")
+  expect(validateAttachmentBatch([{ name: "large-a.bin", size: ATTACHMENT_MAX_BYTES / 2 }, { name: "large-b.bin", size: ATTACHMENT_MAX_BYTES / 2 + 1 }])).toContain("20 MB")
 })
 
 test("returns stable errors for empty and malformed tables", async () => {

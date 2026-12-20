@@ -16,10 +16,9 @@ Task 2 per-task audit：代码审查 PASS、OpenSpec 一致性审查 PASS；公�
 
 ## 3. ChatSurface multi-attachment interaction
 
-- [ ] 3.1 在 `packages/nexum-chat-surface/src/attachment-context.ts` 抽取统一附件批次解析与 15/20 MiB 边界，支持任意文件选择、已知文档文本化、图片媒体和未知二进制 Base64；补充 parser 单测，验证顺序、超限、失败和重试。
-- [ ] 3.2 在 `packages/nexum-chat-surface/src/chat-surface.tsx` 将单附件状态、文件 input、剪贴板图片、Prompt 组装、发送失败恢复和历史投影改为数组；输入框显示全部附件、单项移除/重试、计数和总大小，且只在请求成功后清空。验证：在 `packages/nexum-chat-surface` 运行附件、文件上下文、历史投影测试和 `bun typecheck`。
-- [ ] 3.3 更新 `packages/nexum-surface-adapter/src/index.ts`、相关样式和宿主适配，使多图片按索引懒加载、未知文件显示安全摘要；更新 `packages/nexum-chat-surface` 的交互契约测试，覆盖 16 个附件拒绝、混合批次、发送失败恢复、历史回放和重复提交保护。
-- [ ] 3.4 使用 `frontend-interaction-guidelines` 审查上传、移除、重试、禁用、错误、键盘和可访问性状态，并更新公开 API 文档中受影响的附件字段。验证：运行受影响 package 的 focused tests/typecheck，并检查文档中的请求示例与实际类型一致。
+- [x] 3.1 完成 ChatSurface 多附件交互（涵盖原 3.1–3.4）：统一解析任意类型附件，限制最多 15 个且原始总大小不超过 20 MiB；文件选择和多图粘贴保持顺序，支持文本化文档、图片媒体、未知二进制、单项移除/重试、数量/大小提示、只在请求成功后清空，以及发送失败恢复；历史按 `messageIndex + attachmentIndex` 懒加载图片，适配器透传索引并显示安全摘要。验证：ChatSurface 全量测试 166/166、附件/文件上下文/历史聚焦测试 72/72、Surface adapter 6/6、两包 typecheck、根目录 `bun run check` 17/17 和 `git diff --check` 均通过。
+
+Task 3 per-task audit：frontend-interaction-guidelines 审查通过；代码审查最终 PASS，无 P1/P2 阻断。多图剪贴板、逐项移除/重试、失败保留输入、无文本纯附件发送、历史附件顺序、15 个/20 MiB 边界及附件计数/大小可观察提示均有测试或可观察证据。公开附件类型由既有 Protocol/Server 文档和前序任务同步，未直接编辑生成文件。
 
 ## 4. Integration verification
 

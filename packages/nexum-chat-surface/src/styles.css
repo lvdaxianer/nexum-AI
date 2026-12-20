@@ -3289,6 +3289,26 @@
   font-size: var(--nexum-chat-fs-meta);
 }
 
+.nexum-chat-file-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.nexum-chat-file-summary {
+  flex: 0 0 100%;
+  color: var(--nexum-chat-muted);
+  font-size: var(--nexum-chat-fs-meta);
+}
+
+.nexum-chat-user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .nexum-chat-file-chip {
   display: inline-flex;
   align-items: center;
