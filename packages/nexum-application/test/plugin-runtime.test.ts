@@ -271,6 +271,38 @@ test("runs loop hooks in priority order and isolates a failed hook", async () =>
   ])
 })
 
+test("keeps the first orchestration plan when hooks return conflicting plans", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-plugin-plan-conflict-"))
+  directories.push(root)
+  const entry = join(root, "index.ts")
+  await writeFile(entry, `export default {
+  async mount() {
+    return {
+      capabilities: ["task-analysis"],
+      loopHooks: [
+        { id: "first", priority: 0, phases: ["prompt.received"], async handle() { return { orchestrationPlan: { planID: "plan-first" } } } },
+        { id: "second", priority: 1, phases: ["prompt.received"], async handle() { return { orchestrationPlan: { planID: "plan-second" } } } },
+      ],
+      async unmount() {},
+    }
+  },
+}`)
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: root, entryPath: entry, manifest: loopHookManifest }] },
+  })
+  const runtime = createNexumPluginRuntime({ registry })
+  await runtime.activate({ sessionID: "session-1", pluginID: "orchestrator", source: "automatic" })
+
+  await expect(runtime.runLoopHooks({ phase: "prompt.received", sessionID: "session-1" })).resolves.toMatchObject({
+    orchestrationPlan: { planID: "plan-first" },
+  })
+  await expect(runtime.listDiagnostics()).resolves.toContainEqual({
+    code: "plugin_loop_hook_failed",
+    pluginID: "orchestrator",
+    sessionID: "session-1",
+  })
+})
+
 test("creates a no-tool model port for Plugin analysis", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-port-"))
   directories.push(directory)

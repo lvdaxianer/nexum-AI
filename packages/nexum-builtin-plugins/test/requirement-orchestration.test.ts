@@ -17,6 +17,7 @@ import {
   createRequirementOrchestrationPluginSource,
   requirementOrchestrationPlugin,
 } from "../src/requirement-orchestration/index.ts"
+import { REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT } from "../src/requirement-orchestration/constants.ts"
 
 const result = {
   version: "1" as const,
@@ -101,10 +102,13 @@ test("formats only actionable orchestration context for the main model", () => {
   expect(prompt).toContain("验收：接口可被测试")
   expect(prompt).toContain("SubAgent 编排指令")
   expect(prompt).toContain("backend-agent")
-  expect(prompt).toContain("主模型必须根据以上编排启动 SubAgent")
-  expect(prompt).toContain("按委派依赖拓扑分批调度")
-  expect(prompt).toContain("无响应时按相同任务重试一次")
-  expect(prompt).toContain("不得只输出计划或把未完成委派标记为完成")
+  expect(prompt).toContain("Runtime 编排执行器将按以上 plan 调度委派")
+  expect(prompt).toContain("当前消息只用于说明计划")
+  expect(prompt).not.toContain("主模型必须根据以上编排启动 SubAgent")
+  expect(prompt).not.toContain("启动前将每个委派")
+  expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).toContain("供 Runtime 编排执行器消费")
+  expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).toContain("当前只负责分析和交接")
+  expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).not.toContain("主模型会执行")
   expect(prompt).toContain("请先完成核心模块设计")
   expect(prompt).not.toContain("undefined")
 })
@@ -134,6 +138,7 @@ test("analyzes the prompt and returns a non-persistent runtime message", async (
   const output = await mount.loopHooks[0]!.handle({
     phase: "prompt.received",
     sessionID: "session-1",
+    executionID: "execution-1",
     text: "实现一个跨模块的复杂系统",
     messages: [{ role: "user", content: "实现一个跨模块的复杂系统" }],
   }) as { runtimeMessages: readonly { role: string; sourceID?: string; content?: string }[] }
@@ -142,6 +147,33 @@ test("analyzes the prompt and returns a non-persistent runtime message", async (
   expect(calls[0]?.messages).toHaveLength(2)
   expect(output.runtimeMessages[0]?.sourceID).toBe("runtime:plugin:requirement-orchestration")
   expect(output.runtimeMessages[0]?.content).toContain("task-1")
+})
+
+test("returns a typed orchestration plan with the runtime message", async () => {
+  const runtime = createNexumPluginRuntime({
+    registry: createNexumPluginRegistry({ source: createRequirementOrchestrationPluginSource() }),
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    model: async () => ({
+      async *stream() {
+        yield { type: "text", content: JSON.stringify(result) }
+        yield { type: "completed" }
+      },
+      complete: async () => ({ text: JSON.stringify(result) }),
+    }),
+  })
+
+  await expect(runtime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-1",
+    text: "实现一个复杂系统",
+  })).resolves.toMatchObject({
+    runtimeMessages: [{ sourceID: "runtime:plugin:requirement-orchestration" }],
+    orchestrationPlan: {
+      parentExecution: { sessionID: "session-1", executionID: "execution-1" },
+      strategy: "parallel-by-domain",
+    },
+  })
 })
 
 test("does not inject context for a simple requirement", async () => {
@@ -166,6 +198,27 @@ test("does not inject context for a simple requirement", async () => {
     sessionID: "session-1",
     text: "查看一个文件",
   })).resolves.toBeUndefined()
+})
+
+test("does not return an orchestration plan for a simple requirement", async () => {
+  const runtime = createNexumPluginRuntime({
+    registry: createNexumPluginRegistry({ source: createRequirementOrchestrationPluginSource() }),
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    model: async () => ({
+      async *stream() {
+        yield { type: "text", content: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }
+        yield { type: "completed" }
+      },
+      complete: async () => ({ text: JSON.stringify({ ...result, shouldDecompose: false, delegationStrategy: "single", delegations: [] }) }),
+    }),
+  })
+
+  await expect(runtime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-1",
+    text: "查看一个文件",
+  })).resolves.toEqual({})
 })
 
 test("skips orchestration for short low-risk prompts", async () => {
@@ -351,6 +404,7 @@ test("loads the orchestration plugin through the in-process registry", async () 
   await expect(runtime.runLoopHooks({
     phase: "prompt.received",
     sessionID: "session-1",
+    executionID: "execution-1",
     text: "实现一个复杂系统",
   })).resolves.toMatchObject({ runtimeMessages: [{ sourceID: "runtime:plugin:requirement-orchestration" }] })
 })

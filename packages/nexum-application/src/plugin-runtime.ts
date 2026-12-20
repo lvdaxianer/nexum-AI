@@ -398,6 +398,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
   ): Promise<NexumLoopHookResult> {
     let currentInput = input
     let runtimeMessages: ModelMessage[] = []
+    let orchestrationPlan: NexumLoopHookResult["orchestrationPlan"]
     let modelPrompt = input.modelPrompt
     let toolRequest = input.toolRequest
     for (const active of hooks) {
@@ -405,6 +406,12 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
         const result = await active.hook.handle(currentInput)
         if (!result) continue
         runtimeMessages = [...runtimeMessages, ...(result.runtimeMessages ?? [])]
+        if (result.orchestrationPlan) {
+          if (!orchestrationPlan) orchestrationPlan = result.orchestrationPlan
+          else if (orchestrationPlan.planID !== result.orchestrationPlan.planID) {
+            diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID })
+          }
+        }
         modelPrompt = result.modelPrompt ?? modelPrompt
         toolRequest = result.toolRequest ?? toolRequest
         currentInput = {
@@ -419,6 +426,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
     }
     return {
       ...(runtimeMessages.length > 0 ? { runtimeMessages } : {}),
+      ...(orchestrationPlan ? { orchestrationPlan } : {}),
       ...(modelPrompt ? { modelPrompt } : {}),
       ...(toolRequest ? { toolRequest } : {}),
     }
