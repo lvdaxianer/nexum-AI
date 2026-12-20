@@ -47,10 +47,14 @@ export function createNexumFilesystemWorkspaceProvider(): NexumWorkspaceProvider
       )
       if (conflicts.length > 0) return { status: "conflicted", failureCode: "workspace_conflict" }
       await applyWorkspaceChanges(record.baseline, source, workspace, record.workspaceDirectory, input.sourceDirectory)
-      return { status: "integrated", integrationRevision: `manifest:${manifestDigest(await createManifest(input.sourceDirectory))}` }
+      const baseline = await createManifest(input.sourceDirectory)
+      records.set(input.workspaceID, { ...record, baseline })
+      return { status: "integrated", integrationRevision: `manifest:${manifestDigest(baseline)}` }
     },
     async cleanup(input) {
-      if (!records.has(input.workspaceID)) return cleaned.has(input.workspaceID) ? { status: "cleaned" } : { status: "failed", failureCode: "workspace_not_found" }
+      const record = records.get(input.workspaceID)
+      if (!record) return cleaned.has(input.workspaceID) ? { status: "cleaned" } : { status: "failed", failureCode: "workspace_not_found" }
+      if (manifestDigest(await createManifest(record.workspaceDirectory)) !== manifestDigest(record.baseline)) return { status: "failed", failureCode: "workspace_dirty" }
       try {
         await rm(input.workspaceDirectory, { recursive: true, force: true })
         records.delete(input.workspaceID)
@@ -101,6 +105,7 @@ export function createNexumGitWorkspaceProvider(): NexumWorkspaceProvider {
     async cleanup(input) {
       const record = records.get(input.workspaceID)
       if (!record) return cleaned.has(input.workspaceID) ? { status: "cleaned" } : { status: "failed", failureCode: "workspace_not_found" }
+      if ((await runGit(record.workspaceDirectory, ["status", "--porcelain"])).trim()) return { status: "failed", failureCode: "workspace_dirty" }
       const mergedBranches = await runGit(record.sourceDirectory, ["branch", "--merged", "HEAD"])
       if (!mergedBranches.split("\n").some((line) => line.replace(/^[*+ ]+/, "").trim() === record.branch)) {
         return { status: "failed", failureCode: "branch_not_merged" }

@@ -3557,6 +3557,7 @@ export type {
   NexumSubagentWorkspace,
   NexumSubagentWorkspaceCleanupStatus,
   NexumSubagentWorkspaceManager,
+  NexumSubagentWorkspaceControlInput,
 } from "./subagent.js"
 export { createNexumSubagentCoordinator } from "./subagent-coordinator.js"
 export type { NexumSubagentCoordinatorOptions } from "./subagent-coordinator.js"

@@ -22,7 +22,7 @@
 
 - [x] 4.1 让 Subagent Coordinator 通过统一 Workspace lifecycle service 启动 child Session，并保存新的 workspace 快照，同时兼容旧目录 workspace 数据；验证：既有 subagent 测试与新增 Git/filesystem child 测试同时通过
 - [x] 4.2 调整 child 终态处理，任务完成后进入 `awaiting_review`，不自动 cleanup；验证：测试确认 child completion 后 workspace 仍存在且发布 review-ready 事件
-- [ ] 4.3 接入显式 integration 和 cleanup 操作，保持幂等并阻止 dirty/conflicted workspace 被静默删除；验证：测试覆盖成功合并、冲突保留和重启恢复
+- [x] 4.3 接入显式 integration 和 cleanup 操作，保持幂等并阻止 dirty/conflicted workspace 被静默删除；验证：测试覆盖成功合并、冲突保留和重启恢复
 
 ## 5. Server / Protocol 控制面
 

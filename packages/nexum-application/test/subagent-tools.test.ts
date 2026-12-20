@@ -49,6 +49,8 @@ test("registers subagent tools and returns an async-safe activation receipt", as
     get: async () => undefined,
     cancel: async () => { throw new Error("not used") },
     closeChildren: async () => undefined,
+    integrateWorkspace: async () => { throw new Error("not used") },
+    cleanupWorkspace: async () => { throw new Error("not used") },
     flushSettlements: async () => undefined,
     collect: async () => ({
       resultID: "child_fork:execution_fork",

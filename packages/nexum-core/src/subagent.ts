@@ -260,6 +260,8 @@ export interface NexumSubagentCoordinator {
   readonly flushSettlements: (parentSessionID: string) => Promise<void>
   /** 父代理作用域内幂等关闭 child 运行实例，不删除持久化历史。 */
   readonly close?: (input: { readonly parentSessionID: string; readonly childSessionID: string }) => Promise<NexumSubagentCloseReceipt>
+  readonly integrateWorkspace: (input: NexumSubagentWorkspaceControlInput) => Promise<NexumSubagentEntry>
+  readonly cleanupWorkspace: (input: NexumSubagentWorkspaceControlInput) => Promise<NexumSubagentEntry>
   readonly collect: (input: {
     readonly parentSessionID: string
     readonly childSessionID: string
@@ -277,6 +279,12 @@ export interface NexumSubagentCoordinator {
     readonly decision: NexumPermissionDecision
   }) => Promise<NexumPermissionDecision>
   readonly recover: () => Promise<readonly NexumSubagentEntry[]>
+}
+
+/** 子代理 workspace 的显式集成或清理控制输入。 */
+export interface NexumSubagentWorkspaceControlInput extends NexumExecutionContext {
+  readonly parentSessionID: string
+  readonly childSessionID: string
 }
 
 /** 子代理运行实例关闭回执。 */

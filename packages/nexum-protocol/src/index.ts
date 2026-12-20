@@ -151,6 +151,10 @@ export const NEXUM_EVENT_TYPES = [
   "subagent.inactive",
   "subagent.result.ready",
   "subagent.review.ready",
+  "subagent.workspace.integration.completed",
+  "subagent.workspace.integration.conflicted",
+  "subagent.workspace.cleanup.completed",
+  "subagent.workspace.cleanup.failed",
   "subagent.permission.requested",
   "subagent.permission.resolved",
   "subagent.heartbeat",
@@ -448,6 +452,18 @@ export type NexumSubagentReviewReadyEventData = {
   readonly correlation?: NexumWorkItemCorrelation
 }
 
+export type NexumSubagentWorkspaceEventData = {
+  readonly parentSessionID: string
+  readonly childSessionID: string
+  readonly workspaceID: string
+  readonly workspaceStatus: NexumWorkspaceStatus
+  readonly cleanupStatus: "active" | "cleaned" | "failed"
+  readonly branch?: string
+  readonly baselineRevision?: string
+  readonly failureCode?: string
+  readonly correlation?: NexumWorkItemCorrelation
+}
+
 export type NexumSubagentPermissionDecision = "allow_once" | "allow_always" | "deny"
 
 export type NexumSubagentPermissionRequest = NexumPermission & {
@@ -685,6 +701,10 @@ export type NexumEventDataByType = {
   "subagent.inactive": NexumSubagentEventData
   "subagent.result.ready": NexumSubagentResultReadyEventData
   "subagent.review.ready": NexumSubagentReviewReadyEventData
+  "subagent.workspace.integration.completed": NexumSubagentWorkspaceEventData
+  "subagent.workspace.integration.conflicted": NexumSubagentWorkspaceEventData
+  "subagent.workspace.cleanup.completed": NexumSubagentWorkspaceEventData
+  "subagent.workspace.cleanup.failed": NexumSubagentWorkspaceEventData
   "subagent.permission.requested": NexumSubagentPermissionRequestedEventData
   "subagent.permission.resolved": NexumSubagentPermissionResolvedEventData
   "subagent.heartbeat": NexumSubagentEventData
