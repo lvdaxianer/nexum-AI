@@ -108,6 +108,15 @@ import {
 } from "./session-skill-runtime.ts"
 export { createNexumMcpProviderResolver }
 export { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
+export { createNexumWorkspaceLifecycleService } from "./workspace-lifecycle.ts"
+export type {
+  NexumTodoCreateInput,
+  NexumTodoCreation,
+  NexumWorkspaceLifecycleEvent,
+  NexumWorkspaceLifecycleService,
+  NexumWorkspaceLifecycleServiceOptions,
+  NexumWorkspaceRequestInput,
+} from "./workspace-lifecycle.ts"
 export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProviderResolver } from "./mcp-provider.ts"
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions } from "./session-tool-runtime.ts"
