@@ -17,6 +17,7 @@ export {
 } from "./stores.ts"
 export { createPostgresSessionToolBindingStore } from "./session-tool-binding-store.ts"
 export { createPostgresSessionSkillBindingStore } from "./session-skill-binding-store.ts"
+export { createPostgresWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
 export { NexumPostgresPersistenceError } from "./errors.ts"
 export type { NexumPostgresPersistenceErrorCode } from "./errors.ts"
 export { NEXUM_POSTGRES_SESSION_SKILL_BINDING_SCHEMA } from "./schema.ts"

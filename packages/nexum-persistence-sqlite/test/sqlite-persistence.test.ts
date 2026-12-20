@@ -155,6 +155,36 @@ test("persists runtime records across database reopen", async () => {
   second.close()
 })
 
+test("persists workspace lifecycle aggregates across database reopen", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-sqlite-workspace-"))
+  directories.push(directory)
+  const databasePath = join(directory, "runtime.db")
+  const first = await createSqlitePersistence({ databasePath })
+
+  const workItem = await first.workspaceLifecycle!.workItems.create({ kind: "todo", title: "SQLite 持久化 Todo" })
+  const mission = await first.workspaceLifecycle!.missions.create({ workItemID: workItem.workItemID, objective: workItem.title })
+  const attempt = await first.workspaceLifecycle!.attempts.create({ missionID: mission.missionID })
+  const workspace = await first.workspaceLifecycle!.workspaces.create({
+    backend: "git",
+    path: join(directory, "workspace"),
+    workItemID: workItem.workItemID,
+    missionID: mission.missionID,
+    attemptID: attempt.attemptID,
+    branch: "nexum/todo",
+  })
+  first.close()
+
+  const reopened = await createSqlitePersistence({ databasePath })
+
+  expect(await reopened.workspaceLifecycle!.snapshot()).toEqual({
+    workItems: [workItem],
+    missions: [mission],
+    attempts: [attempt],
+    workspaces: [workspace],
+  })
+  reopened.close()
+})
+
 test("keeps recovery waiting non-terminal and serializes duplicate settles across connections", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-sqlite-execution-timing-"))
   directories.push(directory)

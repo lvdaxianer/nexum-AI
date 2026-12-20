@@ -53,7 +53,7 @@ import { createFileLocaleStore, createInMemoryLocaleStore } from "./locale-store
 import { createFileSubagentStore, createInMemorySubagentStore } from "./subagent-store.ts"
 import { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
 import { createFileCapabilityManifestStore, createInMemoryCapabilityManifestStore } from "./capability-manifest-store.ts"
-import { createInMemoryWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
+import { createFileWorkspaceLifecycleStores, createInMemoryWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
 
 /** Runtime 需要的完整持久化能力组合。 */
 export interface NexumPersistence {
@@ -108,6 +108,7 @@ export interface FilePersistenceOptions {
   readonly sessionSkillBindingFile?: string
   readonly localeFile?: string
   readonly subagentFile?: string
+  readonly workspaceLifecycleFile?: string
   readonly locale?: NexumLocale
 }
 
@@ -159,6 +160,7 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
       filePath: options.mcpCredentialFile ?? join(directory, "mcp-credentials.json"),
     }),
     subagentStore: createFileSubagentStore({ filePath: options.subagentFile ?? join(directory, "subagents.json") }),
+    workspaceLifecycle: createFileWorkspaceLifecycleStores({ filePath: options.workspaceLifecycleFile ?? join(directory, "workspace-lifecycle.json") }),
   }
 }
 
