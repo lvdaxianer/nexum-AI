@@ -23,6 +23,7 @@ import type {
   NexumSessionSkillBindingStore,
   NexumSessionToolBindingStore,
   NexumSubagentStore,
+  NexumWorkspaceLifecycleStores,
   SessionStore,
 } from "@nexum/core"
 import { createFileInteractionStore, createInMemoryInteractionStore } from "./interaction-store.ts"
@@ -52,6 +53,7 @@ import { createFileLocaleStore, createInMemoryLocaleStore } from "./locale-store
 import { createFileSubagentStore, createInMemorySubagentStore } from "./subagent-store.ts"
 import { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
 import { createFileCapabilityManifestStore, createInMemoryCapabilityManifestStore } from "./capability-manifest-store.ts"
+import { createInMemoryWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
 
 /** Runtime 需要的完整持久化能力组合。 */
 export interface NexumPersistence {
@@ -77,6 +79,7 @@ export interface NexumPersistence {
   readonly mcpConfigStore: McpServerConfigStore
   readonly mcpCredentialStore: McpCredentialStore
   readonly subagentStore: NexumSubagentStore
+  readonly workspaceLifecycle?: NexumWorkspaceLifecycleStores
   readonly atomicDelete?: (sessionID: string) => Promise<void>
 }
 
@@ -191,5 +194,6 @@ export function createMemoryPersistence(options: { readonly locale?: NexumLocale
     mcpConfigStore: createInMemoryMcpServerConfigStore(),
     mcpCredentialStore: createInMemoryMcpCredentialStore(),
     subagentStore: createInMemorySubagentStore(),
+    workspaceLifecycle: createInMemoryWorkspaceLifecycleStores(),
   }
 }
