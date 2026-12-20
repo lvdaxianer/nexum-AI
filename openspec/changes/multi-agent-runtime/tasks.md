@@ -56,9 +56,9 @@
 
 ## 10. Provider Session 恢复与 checkpoint
 
-- [ ] 10.1 持久化 AgentBinding、providerSessionId、lastAcceptedInputID、lastSettledTurnID 和 checkpoint，并与现有 execution claim 关联；验证恢复不创建重复用户消息。
-- [ ] 10.2 实现 continue、resume、clean retry、provider switch 和 race 的恢复策略；验证同一 Provider 优先 resume，切换厂商使用结构化摘要。
-- [ ] 10.3 增加恢复故障和 attempt budget 测试，确保 Provider Session 丢失时状态可见且不会伪造完成；验证 `packages/nexum-core` 和相关 persistence tests 通过。
+- [x] 10.1 持久化 AgentBinding、providerSessionId、lastAcceptedInputID、lastSettledTurnID 和 checkpoint，并与现有 execution claim 关联；验证恢复不创建重复用户消息。
+- [x] 10.2 实现 continue、resume、clean retry、provider switch 和 race 的恢复策略；验证同一 Provider 优先 resume，切换厂商使用结构化摘要。
+- [x] 10.3 增加恢复故障和 attempt budget 测试，确保 Provider Session 丢失时状态可见且不会伪造完成；验证 `packages/nexum-core` 和相关 persistence tests 通过。
 
 ## 11. Webhook、状态触发与 reactive wakeup
 
