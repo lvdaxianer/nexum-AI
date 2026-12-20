@@ -84,6 +84,19 @@ export type {
   NexumLoopHookPort,
   NexumLoopHookResult,
 } from "./loop-hook.js"
+export {
+  NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION,
+  type NexumOrchestrationDelegation,
+  type NexumOrchestrationDelegationState,
+  type NexumOrchestrationParentExecution,
+  type NexumOrchestrationPlan,
+  type NexumOrchestrationPlanSchemaVersion,
+  type NexumOrchestrationPlanState,
+  type NexumOrchestrationStrategy,
+  type NexumOrchestrationTask,
+  type NexumOrchestrationWorktreePolicy,
+  validateNexumOrchestrationPlan,
+} from "./orchestration-plan.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"

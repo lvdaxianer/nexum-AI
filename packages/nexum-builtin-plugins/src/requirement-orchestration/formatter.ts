@@ -23,8 +23,8 @@ export function formatRequirementOrchestrationPrompt(result: RequirementOrchestr
     formatDelegations(result),
     `执行建议：${result.executionPrompt}`,
     result.shouldDecompose
-      ? "主模型必须根据以上编排启动 SubAgent，而不是只输出计划；按委派依赖拓扑分批调度，只并发执行当前无未完成依赖的委派，避免一次性启动全部委派导致运行时过载。启动前将每个委派的任务、范围、依赖、交付物和验收标准传给对应 SubAgent；等待每个委派返回真实结果后再推进依赖委派，遇到超时或无响应时按相同任务重试一次，仍失败则由主模型接管并记录原因；所有委派收敛后由主模型汇总、验证并继续完成主任务，不得只输出计划或把未完成委派标记为完成。"
-      : "当前需求不需要拆分，不要启动 SubAgent，直接完成需求。",
+      ? "Runtime 编排执行器将按以上 plan 调度委派；当前消息只用于说明计划，主模型不应把它当作执行结果。"
+      : "当前需求不需要拆分，Runtime 不生成编排计划，主模型直接完成需求。",
   ].filter((line) => line.length > 0).join("\n")
 }
 
@@ -78,7 +78,7 @@ function formatTasks(result: RequirementOrchestrationResult): string {
 }
 
 /**
- * 格式化主模型必须执行的 SubAgent 委派计划。
+ * 格式化供主模型理解的 SubAgent 委派计划说明。
  *
  * @param result - 已完成校验的需求编排结果
  * @returns 委派指令文本

@@ -12,6 +12,7 @@ import type {
   ToolRequest,
   ToolResult,
 } from "./index.js"
+import type { NexumOrchestrationPlan } from "./orchestration-plan.js"
 
 /** Coding Loop 可以暴露给扩展的安全生命周期边界。 */
 export type NexumLoopHookPhase =
@@ -45,6 +46,7 @@ export interface NexumLoopHookInput {
 /** Loop Hook 可以返回的非持久化运行时补丁。 */
 export interface NexumLoopHookResult {
   readonly runtimeMessages?: readonly ModelMessage[]
+  readonly orchestrationPlan?: NexumOrchestrationPlan
   readonly modelPrompt?: ModelPrompt
   readonly toolRequest?: ToolRequest
 }

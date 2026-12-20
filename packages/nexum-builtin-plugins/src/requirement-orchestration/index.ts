@@ -5,7 +5,12 @@ import type {
   NexumPluginMountContext,
 } from "@nexum/application"
 import { createNexumInProcessPluginSource } from "@nexum/application"
-import type { NexumLoopHookInput, NexumPluginManifest } from "@nexum/core"
+import {
+  NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION,
+  validateNexumOrchestrationPlan,
+  type NexumLoopHookInput,
+  type NexumPluginManifest,
+} from "@nexum/core"
 import {
   REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS,
   REQUIREMENT_ORCHESTRATION_PURPOSE,
@@ -74,7 +79,7 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
         const hasComplexitySignal = REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS.some((signal) => text.includes(signal))
         if (isShortPrompt && !hasComplexitySignal) return undefined
         const result = await analyzeRequirement(context, input)
-        return createRuntimePatch(result)
+        return createRuntimePatch(result, input)
       },
     }],
     unmount: async () => undefined,
@@ -109,18 +114,31 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
  * 将复杂需求分析结果转换成 Loop 临时上下文。
  *
  * @param result - 已校验的需求编排结果
- * @returns 要注入当前 Loop 的临时运行时消息
+ * @param input - 当前 Loop 的执行身份
+ * @returns 要注入当前 Loop 的临时运行时消息和结构化计划
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
-function createRuntimePatch(result: RequirementOrchestrationResult) {
+function createRuntimePatch(result: RequirementOrchestrationResult, input: NexumLoopHookInput) {
   if (!result.shouldDecompose) return undefined
+  if (!input.executionID) throw new Error("复杂需求缺少 executionID")
+  const orchestrationPlan = validateNexumOrchestrationPlan({
+    schemaVersion: NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION,
+    planID: `plan:${encodeURIComponent(JSON.stringify([input.sessionID, input.executionID]))}`,
+    parentExecution: { sessionID: input.sessionID, executionID: input.executionID },
+    strategy: result.delegationStrategy,
+    worktreePolicy: "isolated",
+    state: "proposed",
+    tasks: result.tasks,
+    delegations: result.delegations.map((delegation) => ({ ...delegation, state: "queued" })),
+  })
   return {
     runtimeMessages: [{
       role: "system" as const,
       sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
       content: formatRequirementOrchestrationPrompt(result),
     }],
+    orchestrationPlan,
   }
 }
 
