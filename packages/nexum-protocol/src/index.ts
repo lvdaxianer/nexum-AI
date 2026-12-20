@@ -150,6 +150,7 @@ export const NEXUM_EVENT_TYPES = [
   "subagent.cancelled",
   "subagent.inactive",
   "subagent.result.ready",
+  "subagent.review.ready",
   "subagent.permission.requested",
   "subagent.permission.resolved",
   "subagent.heartbeat",
@@ -437,6 +438,16 @@ export type NexumSubagentResultReadyEventData = {
   readonly correlation?: NexumWorkItemCorrelation
 }
 
+export type NexumSubagentReviewReadyEventData = {
+  readonly parentSessionID: string
+  readonly childSessionID: string
+  readonly executionID: string
+  readonly resultID: string
+  readonly workspaceID: string
+  readonly workspaceStatus: "awaiting_review"
+  readonly correlation?: NexumWorkItemCorrelation
+}
+
 export type NexumSubagentPermissionDecision = "allow_once" | "allow_always" | "deny"
 
 export type NexumSubagentPermissionRequest = NexumPermission & {
@@ -673,6 +684,7 @@ export type NexumEventDataByType = {
   "subagent.cancelled": NexumSubagentEventData
   "subagent.inactive": NexumSubagentEventData
   "subagent.result.ready": NexumSubagentResultReadyEventData
+  "subagent.review.ready": NexumSubagentReviewReadyEventData
   "subagent.permission.requested": NexumSubagentPermissionRequestedEventData
   "subagent.permission.resolved": NexumSubagentPermissionResolvedEventData
   "subagent.heartbeat": NexumSubagentEventData

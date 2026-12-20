@@ -9,6 +9,7 @@
 
 import type { NexumExecutionContext, NexumSessionService, SessionRecord } from "./index.js"
 import type { NexumPermissionDecision, NexumPermissionRequest } from "./permission.js"
+import type { NexumWorkspaceStatus } from "./workspace-lifecycle.js"
 
 /** 本期支持的本地子代理模式。 */
 export const NEXUM_SUBAGENT_MODES = ["continuable", "one_shot"] as const
@@ -51,6 +52,7 @@ export interface NexumSubagentWorkspace {
   readonly sourceDirectory?: string
   readonly branch?: string
   readonly baselineRevision?: string
+  readonly lifecycleStatus?: NexumWorkspaceStatus
   readonly cleanupStatus: NexumSubagentWorkspaceCleanupStatus
   readonly cleanedAt?: string
   readonly cleanupFailureCode?: string

@@ -44,7 +44,8 @@ test("runs the parent Tool to child Session to parent summary event and catalog 
   expect(result.ok).toBe(true)
   expect(catalog[0]).toMatchObject({ childSessionID: receipt.childSessionID, status: "completed", taskPreview: "检查代码" })
   expect(child?.sessionID).toBe(receipt.childSessionID)
-  expect(events.map((event) => event.type)).toEqual(["subagent.started", "subagent.completed", "subagent.result.ready"])
+  expect(events.map((event) => event.type)).toEqual(["subagent.started", "subagent.completed", "subagent.review.ready", "subagent.result.ready"])
+  expect(events[2]?.data).toMatchObject({ workspaceStatus: "awaiting_review" })
   expect(events.every((event) => event.sessionID === parent.sessionID)).toBe(true)
   expect(await messageStore.load(parent.sessionID)).toMatchObject([
     { role: "user", source: "runtime", sourceID: expect.stringContaining("runtime:subagent-settlement:") },

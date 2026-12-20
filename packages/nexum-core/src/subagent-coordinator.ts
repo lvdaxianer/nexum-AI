@@ -128,11 +128,12 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     if (activeChildren.length >= maxConcurrentChildren) throw subagentError("session_busy", "父 Session 的子代理并发数已达到上限")
 
     const childSessionID = randomUUID()
-    const workspace = await workspaceManager.create({
+    const createdWorkspace = await workspaceManager.create({
       parentSessionID: input.parentSessionID,
       childSessionID,
       parentDirectory: parent.directory,
     })
+    const workspace = { ...createdWorkspace, lifecycleStatus: createdWorkspace.lifecycleStatus ?? "active" as const }
     let child: SessionRecord | undefined
     let entryPersisted = false
     try {
@@ -338,7 +339,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       .map((session) => session.sessionID)
       .map((childSessionID) => options.store.get(childSessionID))
     const entries = (await Promise.all(candidates)).filter((entry): entry is NexumSubagentEntry => Boolean(entry))
-    await Promise.all(entries.filter((entry) => isNexumSubagentTerminalStatus(entry.status) && entry.workspace && entry.workspace.cleanupStatus !== "cleaned").map((entry) => cleanupWorkspace(entry)))
+    await Promise.all(entries.filter((entry) => isNexumSubagentTerminalStatus(entry.status) && entry.workspace && entry.workspace.cleanupStatus !== "cleaned" && entry.workspace.lifecycleStatus !== "awaiting_review").map((entry) => cleanupWorkspace(entry)))
     const activeEntries = entries.filter((entry) => entry.status === "starting" || entry.status === "running")
     activeEntries.forEach((entry) => orchestratingParents.add(entry.parentSessionID))
     const recovered = await activeEntries.reduce<Promise<readonly NexumSubagentEntry[]>>(
@@ -567,7 +568,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     if ((current.lastExecutionID && current.lastExecutionID !== executionID) || isNexumSubagentTerminalStatus(current.status)) return current
     const completedAt = new Date().toISOString()
     const result = await buildResult(current, executionID, status, failureCode, completedAt, baselineMessageCount)
-    const workspace = await cleanupWorkspace(current)
+    const workspace = status === "completed" ? markWorkspaceAwaitingReview(current.workspace) : await cleanupWorkspace(current)
     const settled: NexumSubagentEntry = {
       ...current,
       status,
@@ -584,6 +585,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     pendingPermissions.delete(current.childSessionID)
     await options.store.update(current.childSessionID, settled)
     await publishLifecycle(`subagent.${status}`, settled, context)
+    if (status === "completed") await publishReviewReady(settled, context)
     await deliverSettlement(settled).catch(() => undefined)
     await publishResultReady(settled, context)
     if (settled.mode === "one_shot") {
@@ -772,6 +774,30 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       await options.store.update(entry.childSessionID, { ...current, workspace, updatedAt: new Date().toISOString() })
     }
     return workspace
+  }
+
+  function markWorkspaceAwaitingReview(workspace: NexumSubagentWorkspace | undefined): NexumSubagentWorkspace | undefined {
+    if (!workspace) return undefined
+    return { ...workspace, lifecycleStatus: "awaiting_review" }
+  }
+
+  async function publishReviewReady(entry: NexumSubagentEntry, context: NexumExecutionContext): Promise<void> {
+    if (!entry.result || !entry.workspace) return
+    await publishEvent({
+      type: "subagent.review.ready",
+      sessionID: entry.parentSessionID,
+      requestId: context.requestId,
+      traceId: context.traceId,
+      workflowId: context.workflowId,
+      data: {
+        parentSessionID: entry.parentSessionID,
+        childSessionID: entry.childSessionID,
+        executionID: entry.result.executionID,
+        resultID: entry.result.resultID,
+        workspaceID: entry.workspace.workspaceID,
+        workspaceStatus: entry.workspace.lifecycleStatus,
+      },
+    })
   }
 
   async function assertParentAdmission(parentSessionID: string, admissionEpoch: number, signal?: AbortSignal): Promise<void> {
