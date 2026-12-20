@@ -849,14 +849,16 @@ test("returns a stable JSON error when the session store fails during a request"
       return undefined
     },
     async list() {
-      throw new Error("internal session store details")
+      throw new Error("authorization=Bearer secret-token internal session store details")
     },
     async save() {},
     async delete() {},
   }
+  const logLines: string[] = []
   const server = await startNexumServer({
     port: 0,
     sessionService: createNexumSessionService({ store: sessionStore }),
+    logger: createNexumLogger({ write: (line) => logLines.push(line) }),
   })
   servers.push(server)
 
@@ -871,6 +873,20 @@ test("returns a stable JSON error when the session store fails during a request"
   expect(response.status).toBe(500)
   expect(body).toMatchObject({ errorCode: "NEXUM_INTERNAL_ERROR", message: "Nexum Service 暂时不可用" })
   expect(JSON.stringify(body)).not.toContain("internal session store details")
+  const failureLog = logLines
+    .map((line) => JSON.parse(line) as { readonly event?: string; readonly level?: string; readonly failureCode?: string; readonly error?: { readonly name?: string; readonly message?: string; readonly stack?: string } })
+    .find((line) => line.event === "nexum.request_failed")
+  expect(failureLog).toMatchObject({
+    level: "ERROR",
+    failureCode: "NEXUM_INTERNAL_ERROR",
+    errorName: "Error",
+    error: {
+      name: "Error",
+      message: "authorization=Bearer [REDACTED] internal session store details",
+      stack: expect.stringContaining("Error: authorization=Bearer [REDACTED] internal session store details"),
+    },
+  })
+  expect(JSON.stringify(failureLog)).not.toContain("secret-token")
 })
 
 test("refuses to start with a corrupt persistent session file", async () => {

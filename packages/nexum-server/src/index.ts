@@ -5496,7 +5496,7 @@ function logRequestFailure(
     requestLogger.warn("nexum.request_failed", fields)
     return
   }
-  requestLogger.error("nexum.request_failed", fields)
+  requestLogger.error("nexum.request_failed", fields, error)
 }
 
 /**
