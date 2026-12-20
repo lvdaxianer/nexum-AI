@@ -11,6 +11,8 @@ import {
 } from "@nexum/protocol"
 import { randomUUID } from "node:crypto"
 import type { NexumAgentInboxStore } from "./agent-inbox.js"
+import { remapNexumAgentReviewFeedback } from "./agent-review-remap.js"
+import type { NexumAgentReviewRemapInput } from "./agent-review-remap.js"
 
 export type NexumAgentReviewFeedbackErrorCode =
   | "invalid_feedback"
@@ -43,6 +45,8 @@ export type NexumAgentReviewFeedbackDeliveryResult = {
   readonly delivery: AgentReviewFeedbackDelivery
 }
 
+export type NexumAgentReviewFeedbackRemapInput = Omit<NexumAgentReviewRemapInput, "feedback"> & { readonly feedbackID: string }
+
 export type NexumAgentReviewFeedbackPromptAdmission = (
   sessionID: string,
   input: { readonly feedback: AgentReviewFeedback; readonly delivery: AgentReviewFeedbackDelivery },
@@ -64,7 +68,13 @@ export interface NexumAgentReviewFeedbackStore {
   readonly snapshot: () => readonly AgentReviewFeedback[]
   readonly deliverySnapshot: () => readonly AgentReviewFeedbackDelivery[]
   readonly deliver: (feedbackID: string) => Promise<NexumAgentReviewFeedbackDeliveryResult>
+  readonly remap: (input: NexumAgentReviewFeedbackRemapInput) => NexumAgentReviewFeedbackRemapResult
   readonly setStatus: (feedbackID: string, status: ReviewFeedbackStatus) => AgentReviewFeedback
+}
+
+export type NexumAgentReviewFeedbackRemapResult = {
+  readonly feedback: AgentReviewFeedback
+  readonly mapping: ReturnType<typeof remapNexumAgentReviewFeedback>
 }
 
 export function createNexumAgentReviewFeedbackStore(options: NexumAgentReviewFeedbackStoreOptions = {}): NexumAgentReviewFeedbackStore {
@@ -178,6 +188,25 @@ export function createNexumAgentReviewFeedbackStore(options: NexumAgentReviewFee
     snapshot: () => [...feedback.values()].map(cloneFeedback),
     deliverySnapshot: () => [...deliveries.values()].map((delivery) => ({ ...delivery })),
     deliver,
+    remap: (input) => {
+      const current = feedback.get(input.feedbackID)
+      const delivery = deliveries.get(input.feedbackID)
+      if (!current || !delivery) throw new NexumAgentReviewFeedbackError("invalid_feedback", "feedback 不存在", input.feedbackID)
+      const mapping = remapNexumAgentReviewFeedback({ ...input, feedback: current })
+      const updated = mapping.status === "active" && mapping.mapped
+        ? {
+            ...current,
+            startLine: mapping.mapped.startLine,
+            endLine: mapping.mapped.endLine,
+            headRevision: input.newRevision,
+            status: "active" as const,
+            updatedAt: new Date(now()).toISOString(),
+          }
+        : { ...current, status: mapping.status, updatedAt: new Date(now()).toISOString() }
+      feedback.set(input.feedbackID, updated)
+      publish("review.feedback.status.changed", updated, delivery)
+      return { feedback: cloneFeedback(updated), mapping }
+    },
     setStatus: (feedbackID, status) => {
       if (!NEXUM_REVIEW_FEEDBACK_STATUSES.includes(status)) throw new NexumAgentReviewFeedbackError("invalid_feedback", "Review 状态无效", feedbackID)
       const current = feedback.get(feedbackID)

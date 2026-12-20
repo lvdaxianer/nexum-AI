@@ -1390,6 +1390,14 @@ prompt.
 The endpoint is experimental and requires the same server authentication as
 other non-public runtime endpoints.
 
+When a new file revision is available, Core remaps a feedback location using
+the old/new file text and optional context. A unique block match produces an
+`active` mapping and updates the current line range to the new revision. No
+match produces `stale`; more than one candidate produces `ambiguous`. Both
+non-active outcomes retain the original revision and line range, and expose
+the candidate list so a reviewer or Agent can resolve the location explicitly.
+The runtime never silently selects one of several matching lines.
+
 ### HTTP Agent wire contract
 
 `HttpAgentAdapter` sends a `POST` to the registered endpoint with
