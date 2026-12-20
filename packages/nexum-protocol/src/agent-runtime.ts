@@ -85,6 +85,15 @@ export const NEXUM_AGENT_RECOVERY_ACTIONS = ["resume", "continue", "clean_retry"
 /** 外部触发器区分有人动作与状态变化，过滤规则对两者采用不同字段。 */
 export const NEXUM_AGENT_TRIGGER_KINDS = ["actor_action", "state_change"] as const
 
+/** Diff Review 反馈只能绑定到明确的 diff 侧。 */
+export const NEXUM_REVIEW_FEEDBACK_SIDES = ["base", "head"] as const
+
+/** Review 反馈在代码变化或 Agent 处理后的可见状态。 */
+export const NEXUM_REVIEW_FEEDBACK_STATUSES = ["active", "stale", "ambiguous", "resolved"] as const
+
+/** 反馈进入 Session/Task 消息边界后的投递状态。 */
+export const NEXUM_REVIEW_FEEDBACK_DELIVERY_STATUSES = ["pending", "delivered", "failed"] as const
+
 /** Agent 事件类型；适配器必须把厂商事件归一化到这些值。 */
 export const NEXUM_AGENT_EVENT_TYPES = [
   "agent.started",
@@ -137,6 +146,9 @@ export type AgentInboxMessageStatus = (typeof NEXUM_AGENT_INBOX_MESSAGE_STATUSES
 export type AgentBindingStatus = (typeof NEXUM_AGENT_BINDING_STATUSES)[number]
 export type AgentRecoveryAction = (typeof NEXUM_AGENT_RECOVERY_ACTIONS)[number]
 export type AgentTriggerKind = (typeof NEXUM_AGENT_TRIGGER_KINDS)[number]
+export type ReviewFeedbackSide = (typeof NEXUM_REVIEW_FEEDBACK_SIDES)[number]
+export type ReviewFeedbackStatus = (typeof NEXUM_REVIEW_FEEDBACK_STATUSES)[number]
+export type ReviewFeedbackDeliveryStatus = (typeof NEXUM_REVIEW_FEEDBACK_DELIVERY_STATUSES)[number]
 export type AgentEventType = (typeof NEXUM_AGENT_EVENT_TYPES)[number]
 export type AgentAdapterErrorCode = (typeof NEXUM_AGENT_ADAPTER_ERROR_CODES)[number]
 
@@ -403,6 +415,42 @@ export type AgentTriggerRule = {
   readonly targetTaskID: string
   readonly targetAgentID: string
   readonly reactiveWakeup: boolean
+}
+
+/** 创建行级 Review 反馈的输入；定位必须绑定到 base/head revision。 */
+export type AgentReviewFeedbackInput = {
+  readonly feedbackID: string
+  readonly targetTaskID?: string
+  readonly targetSessionID?: string
+  readonly filePath: string
+  readonly baseRevision: string
+  readonly headRevision: string
+  readonly startLine: number
+  readonly endLine: number
+  readonly side: ReviewFeedbackSide
+  readonly body: string
+  readonly context?: string
+  readonly createdAt?: string
+  readonly metadata?: AgentMetadata
+}
+
+/** 反馈的持久化视图；原始位置始终保留，便于 stale/ambiguous 展示。 */
+export type AgentReviewFeedback = AgentReviewFeedbackInput & {
+  readonly status: ReviewFeedbackStatus
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+/** 反馈进入 Agent 消息边界的幂等投递记录。 */
+export type AgentReviewFeedbackDelivery = {
+  readonly feedbackID: string
+  readonly targetTaskID?: string
+  readonly targetSessionID?: string
+  readonly idempotencyKey: string
+  readonly status: ReviewFeedbackDeliveryStatus
+  readonly attempt: number
+  readonly deliveredAt?: string
+  readonly failureCode?: string
 }
 
 /** Agent 产生的可引用结果，不要求把大块内容放入事件。 */

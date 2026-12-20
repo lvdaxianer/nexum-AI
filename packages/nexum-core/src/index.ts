@@ -66,6 +66,16 @@ export {
   createNexumAgentTriggerIntake,
   NexumAgentTriggerError,
 } from "./agent-trigger.ts"
+export {
+  createNexumAgentReviewFeedbackStore,
+  NexumAgentReviewFeedbackError,
+} from "./agent-review-feedback.ts"
+export type {
+  NexumAgentReviewFeedbackCreateResult,
+  NexumAgentReviewFeedbackErrorCode,
+  NexumAgentReviewFeedbackStore,
+  NexumAgentReviewFeedbackStoreOptions,
+} from "./agent-review-feedback.ts"
 export type {
   NexumAgentTriggerErrorCode,
   NexumAgentTriggerIntake,
