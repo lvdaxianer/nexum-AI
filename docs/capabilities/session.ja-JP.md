@@ -93,6 +93,21 @@ selects an item, update the selected ID and pass it to Chat Surface:
 Chat Surface reloads `state` and `messages`, then subscribes to `events` from
 the correct sequence. A custom UI should perform the same three operations.
 
+## Goal object lifecycle
+
+Goal objects are persisted long-running task records and are separate from the
+Session `goalMode` permission-policy switch. A Goal has a stable `goalID`,
+objective, success criteria, progress, execution identity, lifecycle status,
+and verification evidence. Supported statuses are `created`, `active`,
+`paused`, `blocked`, `completed`, `failed`, and `cancelled`.
+
+Use the experimental Goal routes to create, inspect, update, pause, resume,
+replace, verify, or cancel a Goal. Pause, resume, replace, and cancel accept an
+`Idempotency-Key`; retries replay the original result and do not create a second
+execution or change a terminal Goal. A failed verification keeps the Goal
+blocked with a caller-safe summary; model text alone does not complete
+a Goal.
+
 ## Recovery and lifecycle
 
 Prompt input is admitted durably before execution. A restart can therefore

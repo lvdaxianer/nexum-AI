@@ -146,6 +146,18 @@ prompt({ sessionID, text })
    文本、工具、权限、Question 和终态事件
 ```
 
+### Goal object 生命周期
+
+Goal object 是持久化的长任务记录，与 Session 的 `goalMode` Permission 策略开关
+分离。每个 Goal 拥有稳定的 `goalID`、objective、success criteria、progress、
+execution identity、生命周期状态和 verification evidence。状态包括 `created`、
+`active`、`paused`、`blocked`、`completed`、`failed` 和 `cancelled`。
+
+调用方可以通过实验性 Goal 路由创建、查询、更新、pause、resume、replace、verify
+和 cancel。pause、resume、replace、cancel 支持 `Idempotency-Key`；网络重试会回放
+原结果，不会创建第二次 execution，也不会改变已终态 Goal。验证失败时 Goal 保持
+blocked，并返回 caller-safe 摘要；模型文本本身不能直接完成 Goal。
+
 ## 4. 生命周期
 
 Core 只允许以下状态转移：
