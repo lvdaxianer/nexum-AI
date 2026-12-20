@@ -52,6 +52,11 @@ import {
   type NexumPromptQueueItem,
   type NexumSessionUpdateInput,
   type NexumSessionState,
+  type NexumTodoCreateRequest,
+  type NexumTodoCreateResponse,
+  type NexumWorkItem,
+  type NexumWorkItemDetail,
+  type NexumWorkspaceDetail,
   type NexumSkillDeleteResult,
   type NexumSkillSourceDeleteResult,
   type NexumSkillRegisterInput,
@@ -146,6 +151,11 @@ export type {
   NexumPromptQueueItem,
   NexumSessionUpdateInput,
   NexumSessionState,
+  NexumTodoCreateRequest,
+  NexumTodoCreateResponse,
+  NexumWorkItem,
+  NexumWorkItemDetail,
+  NexumWorkspaceDetail,
   NexumWorkflowToolCatalog,
   NexumSkillMention,
   NexumSkillReference,
@@ -205,6 +215,8 @@ export type NexumEventOptions = {
   readonly maxReconnectTimeMs?: number
   readonly reconnectBaseDelayMs?: number
   readonly reconnectMaxDelayMs?: number
+  /** 短连接传输可在响应流结束时正常返回；默认继续重连。 */
+  readonly closeOnStreamEnd?: boolean
   /** 事件 gap 时由调用方通过 state/messages 重建，并返回已恢复的最后 sequence。 */
   readonly onGap?: (input: {
     readonly sessionID: string
@@ -325,6 +337,33 @@ export const Nexum = {
       },
       experimental: {
         nexum: {
+          workItem: {
+            createTodo: (input: NexumTodoCreateRequest) =>
+              experimentalRequest<NexumTodoCreateResponse>("/work-items/todo", {
+                method: "POST",
+                body: JSON.stringify({
+                  title: input.title,
+                  ...(input.description === undefined ? {} : { description: input.description }),
+                  ...(input.providerRef === undefined ? {} : { providerRef: input.providerRef }),
+                  ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
+                  ...(input.requestID === undefined ? {} : { requestID: input.requestID }),
+                }),
+              }),
+            list: () => experimentalRequest<{ readonly workItems: readonly NexumWorkItem[] }>("/work-items"),
+            get: (input: { readonly workItemID: string }) =>
+              experimentalRequest<NexumWorkItemDetail>(`/work-items/${encodeURIComponent(input.workItemID)}`),
+            events: (input: { readonly workItemID: string }, eventOptions: NexumEventOptions = {}) =>
+              requestEvents(
+                fetcher,
+                workItemEventStreamUrl(baseUrl, input.workItemID, eventOptions.afterSequence),
+                eventOptions,
+                `work-item:${input.workItemID}`,
+              ),
+          },
+          workspace: {
+            get: (input: { readonly workspaceID: string }) =>
+              experimentalRequest<NexumWorkspaceDetail>(`/workspaces/${encodeURIComponent(input.workspaceID)}`),
+          },
           capabilities: {
             list: () => experimentalRequest<readonly NexumCapabilityManifest[]>('/capabilities/manifests'),
             register: (input: Omit<NexumCapabilityManifest, "createdAt" | "updatedAt">) =>
@@ -746,6 +785,12 @@ function eventStreamUrl(baseUrl: string, sessionID: string, afterSequence: numbe
   return url
 }
 
+function workItemEventStreamUrl(baseUrl: string, workItemID: string, afterSequence: number | undefined): URL {
+  const url = new URL(`${baseUrl}${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/${encodeURIComponent(workItemID)}/events`)
+  if (afterSequence !== undefined) url.searchParams.set("afterSequence", String(afterSequence))
+  return url
+}
+
 async function requestJson<T>(fetcher: NexumFetch, url: string, init?: RequestInit): Promise<NexumResponse<T>> {
   const response = await fetcher(url, {
     ...init,
@@ -827,6 +872,7 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
       }
       if (terminal) return
       if (restartFromRecovery) continue
+      if (options.closeOnStreamEnd) return
       throw new Error("Nexum 事件流在终态前断开")
     } catch (error) {
       if (options.signal?.aborted) throw error

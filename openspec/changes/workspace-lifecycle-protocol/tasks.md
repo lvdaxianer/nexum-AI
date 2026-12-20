@@ -28,13 +28,13 @@
 
 - [x] 5.1 增加实验性 WorkItem/Workspace capability、查询与 Todo 创建操作；验证：Server HTTP 测试覆盖输入校验、稳定错误响应和资源查询
 - [x] 5.2 增加 integration、cleanup 控制操作和 SSE lifecycle 事件；验证：Server 测试确认事件顺序、traceId、状态变化和重复请求幂等
-- [ ] 5.3 更新受影响的 REST API 模块文档及多语言协议说明，并从 `packages/client` 运行 `bun run generate`；验证：生成文件与 API 文档检查通过，禁止直接编辑生成客户端
+- [x] 5.3 更新受影响的 REST API 模块文档及多语言协议说明，并补齐实际 `packages/nexum-client` 的 WorkItem/Workspace 协议表面；当前 pure Nexum 仓库已移除旧 `packages/client` 与 codegen，不能伪造不存在的生成链路；验证：客户端协议测试与多语言文档检查通过，未直接编辑生成客户端
 
 ## 6. 端到端 Todo 验收
 
 - [x] 6.1 创建 Git Todo 端到端测试：创建任务、启动 Agent、提交修改、review-ready、integration、cleanup；验证：断言完整事件序列和真实 `git worktree list`
 - [x] 6.2 创建非 Git Todo 端到端测试：创建任务、独立目录修改、文件级 integration、cleanup；验证：断言与 Git 流程相同的协议事件和最终文件结果
-- [ ] 6.3 运行受影响包测试、类型检查、`bun run check` 和 `openspec validate workspace-lifecycle-protocol --strict`；验证：所有命令通过且集成分支包含所有已完成任务
+- [ ] 6.3 运行受影响包测试、类型检查、`bun run check` 和 `openspec validate workspace-lifecycle-protocol --strict`；验证：所有命令通过且集成分支包含所有已完成任务（待任务分支合并后在集成分支复跑根级检查）
 
 ## Workflow follow-up
 

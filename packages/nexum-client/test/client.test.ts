@@ -233,6 +233,50 @@ test("uses the experimental subagent catalog and control endpoints", async () =>
   expect(await requests[1]?.json()).toMatchObject({ kind: "spawn", name: "worker", text: "inspect" })
 })
 
+test("exposes the protocol-neutral WorkItem and Workspace lifecycle surface", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      if (request.url.endsWith("/events")) {
+        return new Response(
+          `id: event_1\ndata: ${JSON.stringify({
+            eventID: "event_1",
+            runID: "workspace-lifecycle:work-item-001",
+            type: "work-item.created",
+            sessionID: "work-item:work-item-001",
+            sequence: 1,
+            occurredAt: "2026-12-20T00:00:00.000Z",
+            data: { workItemID: "work-item-001", kind: "todo", status: "backlog" },
+          })}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        )
+      }
+      return Response.json({ data: request.method === "GET" ? { workItems: [] } : { workItem: { workItemID: "work-item-001" } }, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_work_item" } })
+    },
+  })
+
+  await client.experimental.nexum.workItem.createTodo({ title: "验证生命周期" })
+  await client.experimental.nexum.workItem.list()
+  await client.experimental.nexum.workItem.get({ workItemID: "work-item-001" })
+  await client.experimental.nexum.workspace.get({ workspaceID: "workspace-001" })
+  const events = []
+  for await (const event of client.experimental.nexum.workItem.events({ workItemID: "work-item-001" }, { closeOnStreamEnd: true })) {
+    events.push(event)
+  }
+
+  expect(events[0]?.type).toBe("work-item.created")
+  expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
+    "POST /api/experimental/nexum/work-items/todo",
+    "GET /api/experimental/nexum/work-items",
+    "GET /api/experimental/nexum/work-items/work-item-001",
+    "GET /api/experimental/nexum/workspaces/workspace-001",
+    "GET /api/experimental/nexum/work-items/work-item-001/events",
+  ])
+})
+
 test("sends structured Skill references without inferring them from text", async () => {
   const requests: Request[] = []
   const client = Nexum.make({

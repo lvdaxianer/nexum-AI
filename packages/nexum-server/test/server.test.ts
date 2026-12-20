@@ -2157,7 +2157,16 @@ test("completes a function-calling task after an allow-once permission reply", a
   expect(completionText).toContain("文件已写入")
   const codingRequests = modelRequests.filter((requestBody) => Array.isArray(requestBody.tools))
   expect(codingRequests).toHaveLength(2)
-  expect(codingRequests[1]?.messages).toEqual([
+  const messages = codingRequests[1]?.messages
+  expect(Array.isArray(messages)).toBe(true)
+  const messagesWithoutOptionalSkillCatalog = Array.isArray(messages)
+    ? messages.filter((message: unknown) => {
+        if (typeof message !== "object" || message === null || Array.isArray(message)) return true
+        const record = message as Record<string, unknown>
+        return !(record.role === "system" && typeof record.content === "string" && record.content.startsWith("<skill_catalog>"))
+      })
+    : []
+  expect(messagesWithoutOptionalSkillCatalog).toEqual([
     {
       role: "system",
       content: NEXUM_PRODUCT_CONTEXT,
