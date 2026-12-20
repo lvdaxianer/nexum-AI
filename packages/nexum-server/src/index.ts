@@ -57,6 +57,7 @@ import {
   type NexumModelOutputModality,
   type NexumModelProtocolRegistry,
   type NexumModelSnapshotPort,
+  type NexumModelSnapshot,
   type NexumModelCapability,
   type NexumModelType,
   type NexumPermissionBroker,
@@ -764,7 +765,7 @@ async function handleRequest(
     if (request.method !== "POST") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     }
-    return continueSession(request, decodeURIComponent(continueMatch[1]!), sessionService, codingLoop, idempotencyStore, traceId, requestId, logger)
+    return continueSession(request, decodeURIComponent(continueMatch[1]!), sessionService, codingLoop, modelSnapshotPort, eventHub, idempotencyStore, traceId, requestId, logger)
   }
 
   const messagesMatch = url.pathname.match(/^\/api\/(?:nexum|experimental\/nexum)\/session\/([^/]+)\/messages$/)
@@ -982,7 +983,7 @@ async function handleRequest(
     if (request.method !== "POST") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     }
-    return createPrompt(request, decodeURIComponent(promptMatch[1]!), sessionService, messageStore, eventHub, sessionTitleGenerator, codingLoop, executionStore, idempotencyStore, traceId, requestId, logger)
+    return createPrompt(request, decodeURIComponent(promptMatch[1]!), sessionService, messageStore, eventHub, sessionTitleGenerator, codingLoop, modelSnapshotPort, executionStore, idempotencyStore, traceId, requestId, logger)
   }
 
   const stateMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/state$/)
@@ -2846,6 +2847,7 @@ async function createPrompt(
   eventHub: NexumEventHub,
   sessionTitleGenerator: NexumSessionTitleGenerator | undefined,
   codingLoop: NexumCodingLoop | undefined,
+  modelSnapshotPort: NexumModelSnapshotPort | undefined,
   executionStore: NexumExecutionStore | undefined,
   idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
@@ -2898,9 +2900,10 @@ async function createPrompt(
     if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_RUN_CONFLICT")
     return errorResponse(409, "NEXUM_SESSION_RUN_CONFLICT", "Session 当前正在运行，请等待本轮完成后再提交", traceId)
   }
+  const compatibleSession = await migrateLegacySessionModels(latestSession, sessionID, sessionService, modelSnapshotPort, eventHub)
 
   const shouldGenerateTitle = sessionTitleGenerator && sessionService.updateGeneratedName
-    ? await canGenerateSessionTitle(latestSession, messageStore)
+    ? await canGenerateSessionTitle(compatibleSession, messageStore)
     : false
 
   const input = {
@@ -3321,6 +3324,8 @@ async function continueSession(
   sessionID: string,
   sessionService: NexumSessionService,
   codingLoop: NexumCodingLoop | undefined,
+  modelSnapshotPort: NexumModelSnapshotPort | undefined,
+  eventHub: NexumEventHub,
   idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
   requestId: string | undefined,
@@ -3364,12 +3369,87 @@ async function continueSession(
     if (idempotency) await settleContinueIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_RUN_CONFLICT")
     return errorResponse(409, "NEXUM_SESSION_RUN_CONFLICT", "Session 当前正在运行，请等待本轮完成后再继续", traceId)
   }
+  await migrateLegacySessionModels(latestSession, sessionID, sessionService, modelSnapshotPort, eventHub)
   if (codingLoop.canContinue && !(await codingLoop.canContinue(sessionID))) {
     if (idempotency) await settleContinueIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_NOT_CONTINUABLE")
     return errorResponse(409, "NEXUM_SESSION_NOT_CONTINUABLE", "Session 没有可继续的上下文", traceId)
   }
 
   return startContinue(request, codingLoop, sessionID, traceId, requestId, workflowId, logger, idempotency)
+}
+
+/**
+ * 兼容旧版同 ID 覆盖模型配置留下的 Session 快照，并保持缺失模型继续失败。
+ *
+ * @param session - 当前 Session
+ * @param sessionID - Session ID
+ * @param sessionService - Session 持久化服务
+ * @param modelSnapshotPort - 模型快照解析端口
+ * @param eventHub - Session 事件总线
+ * @returns 迁移后的 Session，未发生迁移时返回原 Session
+ * @author lvdaxianer@yeah.net
+ */
+async function migrateLegacySessionModels(
+  session: SessionRecord,
+  sessionID: string,
+  sessionService: NexumSessionService,
+  modelSnapshotPort: NexumModelSnapshotPort | undefined,
+  eventHub: NexumEventHub,
+): Promise<SessionRecord> {
+  const previous = session.modelBindings ?? (session.modelSnapshot ? { llm: session.modelSnapshot } : undefined)
+  if (!previous || !modelSnapshotPort || !sessionService.updateModelBindings) return session
+
+  const llm = await migrateLegacySessionSnapshot(previous.llm, modelSnapshotPort)
+  const multimodal = previous.multimodal
+    ? await migrateLegacySessionSnapshot(previous.multimodal, modelSnapshotPort)
+    : undefined
+  if (!llm && !multimodal) return session
+
+  const next = await sessionService.updateModelBindings(sessionID, {
+    ...(llm ? { llm } : {}),
+    ...(multimodal ? { multimodal } : {}),
+  })
+  const current = next.modelBindings ?? (next.modelSnapshot ? { llm: next.modelSnapshot } : previous)
+  const changedRoles = [
+    ...(previous.llm.configDigest !== current.llm.configDigest || previous.llm.modelID !== current.llm.modelID ? ["llm" as const] : []),
+    ...(previous.multimodal?.configDigest !== current.multimodal?.configDigest || previous.multimodal?.modelID !== current.multimodal?.modelID ? ["multimodal" as const] : []),
+  ]
+  const sequence = eventHub.nextSequence ? await eventHub.nextSequence(sessionID) : eventHub.lastSequence(sessionID) + 1
+  await eventHub.publish({
+    eventID: randomUUID(),
+    type: "session.model.changed",
+    sessionID,
+    sequence,
+    occurredAt: new Date().toISOString(),
+    data: {
+      previous,
+      current,
+      changedRoles,
+      previousModelID: previous.llm.modelID,
+      modelID: current.llm.modelID,
+      configDigest: current.llm.configDigest,
+    },
+  })
+  return next
+}
+
+/**
+ * 按原模型 ID 捕获当前配置；模型不存在时返回 undefined，交由执行阶段报告不可用。
+ *
+ * @param snapshot - Session 中保存的模型快照
+ * @param modelSnapshotPort - 模型快照解析端口
+ * @returns 需要替换的当前快照，或 undefined
+ * @author lvdaxianer@yeah.net
+ */
+async function migrateLegacySessionSnapshot(
+  snapshot: NexumModelSnapshot,
+  modelSnapshotPort: NexumModelSnapshotPort,
+): Promise<NexumModelSnapshot | undefined> {
+  const resolved = await modelSnapshotPort.resolve(snapshot)
+  if (resolved.available) return undefined
+  const current = await modelSnapshotPort.capture(snapshot.modelID)
+  if (!current || current.configDigest === snapshot.configDigest) return undefined
+  return current
 }
 
 /**

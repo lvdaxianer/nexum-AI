@@ -356,6 +356,53 @@ test("captures a Session model snapshot and keeps it across default model change
   expect(eventHub.lastSequence(created.data.id)).toBe(1)
 })
 
+test("migrates a legacy Session snapshot when its model ID is reconfigured", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-server-model-compatibility-"))
+  temporaryDirectories.push(directory)
+  const modelConfig = createNexumModelConfigStore()
+  await modelConfig.update({
+    baseUrl: "https://model.example.com/v1",
+    model: "source-model",
+    credential: "secret",
+  })
+  const runtime = createEmbeddedRuntime({
+    modelConfig,
+    model: {
+      async *prompt() {
+        yield { type: "completed" }
+      },
+    },
+  })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+
+  const createdResponse = await fetch(new URL("/api/nexum/session", server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory }),
+  })
+  const created = (await createdResponse.json()) as { data: { id: string; modelSnapshot: { modelID: string; configDigest: string } } }
+  await modelConfig.update({
+    baseUrl: "https://model.example.com/v1",
+    model: "replacement-model",
+    credential: "secret",
+  })
+  const current = await runtime.modelSnapshotPort.capture(created.data.modelSnapshot.modelID)
+  const response = await fetch(new URL(`/api/nexum/session/${created.data.id}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "继续运行" }),
+  })
+  const migrated = await runtime.sessionService.get(created.data.id)
+
+  expect(createdResponse.status).toBe(200)
+  expect(response.status).toBe(200)
+  expect(current).toBeDefined()
+  expect(migrated?.modelSnapshot?.modelID).toBe(created.data.modelSnapshot.modelID)
+  expect(migrated?.modelSnapshot?.configDigest).toBe(current?.configDigest)
+  expect(migrated?.modelSnapshot?.configDigest).not.toBe(created.data.modelSnapshot.configDigest)
+})
+
 test("forks a session with independent identity and copied canonical history", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-server-fork-project-"))
   temporaryDirectories.push(directory)
