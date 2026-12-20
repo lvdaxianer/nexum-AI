@@ -135,3 +135,22 @@ Canonical user messages and their public history representation SHALL preserve t
 #### Scenario: 历史加载失败
 - **WHEN** 消息历史请求失败或事件流暂时断开
 - **THEN** 页面保留已展示的消息，显示可理解的恢复提示，并允许重新加载或重连
+
+### Requirement: Session history SHALL preserve ordered attachment summaries
+
+Canonical user messages and their public history representation SHALL preserve every submitted attachment's order, filename, MIME, kind and parse status without exposing raw content. Image content SHALL be readable by message index and attachment index.
+
+#### Scenario: Replay a mixed attachment message
+
+- **WHEN** a client loads history containing text, image and generic file attachments
+- **THEN** the user message contains all summaries in their original order and does not contain Base64 or server filesystem paths
+
+#### Scenario: Load a historical image by index
+
+- **WHEN** a client requests an existing image attachment by message and attachment index
+- **THEN** the service returns only that attachment's name, MIME and content
+
+#### Scenario: Reject an invalid attachment index
+
+- **WHEN** a client requests a missing message, negative index, or non-image attachment through the media endpoint
+- **THEN** the service returns a stable not-found or invalid-index error and does not expose unrelated message data

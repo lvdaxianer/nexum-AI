@@ -232,6 +232,40 @@ ChatSurface MUST preserve full uploaded text for model context while rendering t
 - **WHEN** the user reloads or re-enters a Session after a file-context Prompt has been accepted
 - **THEN** the history view shows the original question and attachment filename without showing the full file body in the user bubble
 
+### Requirement: ChatSurface SHALL support ordered mixed attachment batches
+
+ChatSurface SHALL let the user select or paste multiple files, preserve their order, accept arbitrary file types, and prepare text, image, and generic binary attachments locally. A batch SHALL contain at most 15 files and at most 20 MiB of original bytes. Prompt text and the prepared batch SHALL be preserved on failure and cleared only after request acceptance.
+
+#### Scenario: Select multiple mixed files
+
+- **WHEN** the user selects files within the batch limits
+- **THEN** the composer shows every file, keeps selection order, and sends normalized text plus image or generic binary attachments in that order
+
+#### Scenario: Reject an oversized batch
+
+- **WHEN** a selection would exceed 15 files or 20 MiB of original bytes
+- **THEN** ChatSurface rejects only the new selection, preserves the current prompt and accepted files, and shows the actionable count or size error
+
+#### Scenario: Prepare arbitrary file types
+
+- **WHEN** the user selects an unknown extension or MIME type
+- **THEN** ChatSurface keeps the file as a generic attachment instead of rejecting it for its type
+
+#### Scenario: Remove or retry one attachment
+
+- **WHEN** the user removes or retries one pending attachment
+- **THEN** only that attachment changes, while the remaining order and prompt text stay intact
+
+#### Scenario: Preserve a failed submission
+
+- **WHEN** attachment preparation or Prompt submission fails
+- **THEN** the affected error is visible, the prompt and attachment batch remain available, and the user can retry or remove without creating a duplicate submission
+
+#### Scenario: Paste multiple images
+
+- **WHEN** the composer clipboard contains multiple image items
+- **THEN** ChatSurface appends every image in clipboard order without inserting image data into the text value
+
 ### Requirement: ChatSurface SHALL handle Permission and Question interactions
 
 ChatSurface SHALL render pending Permission and Question requests from the Session state or ordered events and SHALL submit their decisions through the Protocol. A pending interaction SHALL remain actionable until it reaches a terminal result or the run is cancelled. When a visible child Session is waiting for a pending permission request in a wide ChatSurface layout, the live drawer SHALL also render the request action, resource, optional reason, and allow-once, allow-always, and deny controls. The pending child-permission list SHALL be reconciled from the initial child-permission query and ordered parent/child permission events. The controls SHALL remain actionable until the reply succeeds or the child is no longer pending. A failed child reply SHALL preserve the request and expose an actionable error.

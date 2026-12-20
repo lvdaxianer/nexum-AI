@@ -22,8 +22,9 @@ Task 3 per-task audit：frontend-interaction-guidelines 审查通过；代码审
 
 ## 4. Integration verification
 
-- [ ] 4.1 运行根目录 `bun run check`，再从 `packages/client` 运行 `bun run generate` 后确认工作树中的生成产物与 Protocol/Server 契约一致；从各受影响 package 运行完整 `bun test`，记录通过结果和任何既有环境告警。
-- [ ] 4.2 运行 `openspec validate multi-attachment-input --strict`，完成 plan-implementation consistency audit、code-review-spec、frontend-interaction-guidelines 和 per-task audit；确认所有验收场景均有测试或可观察证据。
+- [x] 4.1 完成最终集成验证（涵盖原 4.1–4.2）：根目录 `bun run check` 17/17 通过；`packages/nexum-chat-surface` 全量测试 166/166、`packages/nexum-surface-adapter` 全量测试 14/14 且均 typecheck 通过；`openspec validate multi-attachment-input --strict` 通过。仓库不存在 `packages/client`，因此 `bun run generate` 不适用；公开生成类型已在前序任务验证，未直接编辑生成文件。
+
+Task 4 per-task audit：plan-implementation consistency、code-review-spec、frontend-interaction-guidelines 和本任务审计均完成；既有 PDF.js 字体/对象索引告警不影响结果。delta specs 已逐项检查，准备同步到对应 main specs 后归档。
 
 ## Workflow follow-up
 
