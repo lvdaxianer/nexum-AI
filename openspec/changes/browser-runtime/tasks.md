@@ -19,8 +19,8 @@
 
 ## 4. Application and Agent Tool Bridge
 
-- [ ] 4.1 在 `packages/nexum-application/src/browser-runtime.ts` 组合 BrowserPort、BrowserController、Permission、Artifact 和 EventSink，并在 `packages/nexum-application/src/index.ts` 暴露可选 Browser Runtime 配置；运行 Application composition test 验证未配置 Browser 时现有 Runtime 行为不变。
-- [ ] 4.2 在 `packages/nexum-application/src/browser-tool-runtime.ts` 将 browser_snapshot、browser_navigate、browser_click、browser_fill、browser_press、browser_scroll、browser_wait 和 browser_screenshot 注册到 Session Tool Runtime；运行 `browser-tool-runtime.test.ts` 验证 Session 隔离、缺失能力拒绝和 Tool catalog 更新。
+- [x] 4.1 在 `packages/nexum-application/src/browser-runtime.ts` 组合 BrowserPort、BrowserController、Permission、Artifact 和 EventSink，并在 `packages/nexum-application/src/index.ts` 暴露可选 Browser Runtime 配置；运行 Application composition test 验证未配置 Browser 时现有 Runtime 行为不变。
+- [x] 4.2 在 `packages/nexum-application/src/browser-tool-runtime.ts` 将 browser_snapshot、browser_navigate、browser_click、browser_fill、browser_press、browser_scroll、browser_wait 和 browser_screenshot 注册到 Session Tool Runtime；运行 `browser-tool-runtime.test.ts` 验证 Session 隔离、缺失能力拒绝和 Tool catalog 更新。
 - [ ] 4.3 在 `packages/nexum-cli/src/commands/browser.ts` 增加面向外部 CLI Agent 的 JSON Browser 命令桥，复用 Browser Tool contract 而不直接暴露 Playwright；运行 CLI command tests 验证 snapshot → action → snapshot 的 JSON 输出和 stale error。
 
 ## 5. Event and ChatSurface Integration

@@ -29,9 +29,10 @@ import type { NexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 import type { NexumPluginRuntime } from "./plugin-runtime.ts"
 import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
 import type { NexumMcpRuntime } from "./index.ts"
+import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 
 /** POC 首期内置工具名称。 */
-export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect"
+export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot"
 
 export type NexumToolSource =
   | { readonly kind: "builtin" }
@@ -56,6 +57,7 @@ export interface NexumToolRegistryOptions {
   readonly localFunctions?: NexumLocalFunctionRegistry
   readonly pluginRuntime?: NexumPluginRuntime
   readonly subagent?: NexumSubagentCoordinator
+  readonly browser?: NexumBrowserToolRuntime
 }
 
 /** 内置工具注册表和统一执行端口。 */
@@ -121,6 +123,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ...(options.skillRegistry ? ["skill_registry" as const] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? ["mcp_registry" as const] : []),
     ...(options.subagent ? ["subagent" as const, "subagent_fork" as const] : []),
+    ...(options.browser ? options.browser.definitions.map((definition) => definition.name) : []),
   ]
   const builtinDefinitions: readonly ModelToolDefinition[] = [
     {
@@ -172,6 +175,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ...(options.skillRegistry ? [skillRegistryDefinition] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? [mcpRegistryDefinition] : []),
     ...(options.subagent ? [subagentDefinition, subagentForkDefinition] : []),
+    ...(options.browser?.definitions ?? []),
   ]
   const definitions: ModelToolDefinition[] = [...builtinDefinitions]
   const mcpBindings = new Map<string, { serverID: string; toolName: string; scope?: McpServerScope }>()
@@ -207,6 +211,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
         if (request.toolName === "shell") {
           return host.runShell({ directory: session.directory, command: request.input.command, signal: request.signal })
         }
+        if (options.browser?.definitions.some((definition) => definition.name === request.toolName)) return options.browser.execute(request)
         if (request.toolName === "skill_registry") {
           return options.skillRegistry
             ? executeSkillRegistryTool(options.skillRegistry, options.sessionSkillRuntime, request)

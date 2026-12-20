@@ -97,6 +97,10 @@ import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
 import { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
+import { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
+import { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 export type {
   NexumLocalForkAdapter,
@@ -111,6 +115,10 @@ export { createNexumMcpProviderResolver }
 export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProviderResolver } from "./mcp-provider.ts"
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions } from "./session-tool-runtime.ts"
+export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
+export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"
@@ -247,6 +255,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly skillInvocation?: NexumSkillInvocationPort
   readonly skillToolProviders?: readonly NexumSkillToolProvider[]
   readonly sessionToolRuntime?: NexumSessionToolRuntime
+  readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
   readonly sandbox?: NexumSandboxOptions
@@ -318,6 +327,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly executionStore: NexumExecutionStore
   readonly localFunctions: NexumLocalFunctionRegistry
   readonly sessionToolRuntime: NexumSessionToolRuntime
+  readonly browserRuntime?: NexumApplicationBrowserRuntime
   readonly sessionSkillRuntime: NexumSessionSkillRuntime
   readonly mcpReady?: Promise<void>
   readonly mcpConfigStore?: McpServerConfigStore
@@ -451,6 +461,15 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return committed
     },
   }
+  const browserRuntime = options.browser
+    ? createNexumApplicationBrowserRuntime({
+        ...options.browser,
+        events: options.browser.events ?? createNexumBrowserRuntimeEventSink(pluginEvents),
+      })
+    : undefined
+  const browserTools: NexumBrowserToolRuntime | undefined = browserRuntime
+    ? createNexumBrowserToolRuntime({ controller: browserRuntime.controller, sessions, backend: browserRuntime.backend.descriptor.backend })
+    : undefined
   let subagentLoop: NexumCodingLoop | undefined
   let forkSessionMetadata: ((sourceSessionID: string, targetSessionID: string) => Promise<void>) | undefined
   const subagentCoordinator = options.subagentCoordinator ?? createNexumSubagentRuntime({
@@ -491,6 +510,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     permission,
   })
   cleanupSessionArtifacts = async (sessionID: string) => {
+    await browserRuntime?.closeOwnerSession(sessionID)
     const ownedSkills = await skillsForSession(sessionID)
     await ownedSkills.reduce((pending, skill) => pending.then(() => sessionSkillRuntime.remove(sessionID, skill.id)), Promise.resolve())
     await persistence.sessionSkillBindingStore.delete(sessionID)
@@ -531,6 +551,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
+    ...(browserTools ? { browser: browserTools } : {}),
   })
   const sessionToolRuntime = options.sessionToolRuntime ?? createNexumSessionToolRuntime({
     registry: skills,
@@ -645,6 +666,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     close: async () => {
       web?.clearAll()
       webCatalogs.clear()
+      await browserTools?.close()
+      await browserRuntime?.close()
       await Promise.all([pluginRuntime.close(), closeRuntime()])
     },
   })
@@ -698,6 +721,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     executionStore,
     localFunctions,
     sessionToolRuntime,
+    ...(browserRuntime ? { browserRuntime } : {}),
     sessionSkillRuntime,
     persistence,
     modelSnapshotPort,
