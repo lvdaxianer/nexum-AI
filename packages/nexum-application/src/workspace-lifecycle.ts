@@ -61,6 +61,12 @@ export type NexumWorkspaceLifecycleService = {
 export function createNexumWorkspaceLifecycleService(options: NexumWorkspaceLifecycleServiceOptions): NexumWorkspaceLifecycleService {
   return {
     async createTodo(input) {
+      if (input.requestID) {
+        const existingWorkItem = await options.stores.workItems.getByRequestID(input.requestID)
+        const existingMission = await options.stores.missions.getByRequestID(`${input.requestID}:mission`)
+        const existingAttempt = await options.stores.attempts.getByRequestID(`${input.requestID}:attempt`)
+        if (existingWorkItem && existingMission && existingAttempt) return { workItem: existingWorkItem, mission: existingMission, attempt: existingAttempt }
+      }
       const workItem = await options.stores.workItems.create({
         kind: "todo",
         title: input.title,

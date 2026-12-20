@@ -21,7 +21,7 @@ import type {
   NexumWorkspaceUpdateInput,
 } from "@nexum/core"
 
-type LifecycleEntity = { readonly createdAt: string; readonly updatedAt: string }
+type LifecycleEntity = { readonly requestID?: string; readonly createdAt: string; readonly updatedAt: string }
 type RequestInput = { readonly requestID?: string }
 
 export function createInMemoryWorkspaceLifecycleStores(options: { readonly snapshot?: NexumWorkspaceLifecycleSnapshot } = {}): NexumWorkspaceLifecycleStores {
@@ -35,6 +35,7 @@ export function createInMemoryWorkspaceLifecycleStores(options: { readonly snaps
       title: input.title,
       ...(input.description ? { description: input.description } : {}),
       ...(input.providerRef ? { providerRef: input.providerRef } : {}),
+      ...(input.requestID ? { requestID: input.requestID } : {}),
       status: "backlog",
       createdAt: now,
       updatedAt: now,
@@ -48,6 +49,7 @@ export function createInMemoryWorkspaceLifecycleStores(options: { readonly snaps
       missionID: randomUUID(),
       workItemID: input.workItemID,
       objective: input.objective,
+      ...(input.requestID ? { requestID: input.requestID } : {}),
       status: "pending",
       createdAt: now,
       updatedAt: now,
@@ -60,6 +62,7 @@ export function createInMemoryWorkspaceLifecycleStores(options: { readonly snaps
     create: (input, now) => ({
       attemptID: randomUUID(),
       missionID: input.missionID,
+      ...(input.requestID ? { requestID: input.requestID } : {}),
       ...(input.workspaceID ? { workspaceID: input.workspaceID } : {}),
       ...(input.sessionID ? { sessionID: input.sessionID } : {}),
       status: "requested",
@@ -78,6 +81,7 @@ export function createInMemoryWorkspaceLifecycleStores(options: { readonly snaps
       workItemID: input.workItemID,
       missionID: input.missionID,
       attemptID: input.attemptID,
+      ...(input.requestID ? { requestID: input.requestID } : {}),
       ...(input.sessionID ? { sessionID: input.sessionID } : {}),
       ...(input.baselineRevision ? { baselineRevision: input.baselineRevision } : {}),
       ...(input.branch ? { branch: input.branch } : {}),
@@ -112,6 +116,9 @@ function createEntityStore<T extends LifecycleEntity, C extends RequestInput, U 
 }) {
   const records = new Map<string, T>((options.initial ?? []).map((record) => [options.id(record), { ...record }]))
   const requests = new Map<string, string>()
+  ;(options.initial ?? []).forEach((record) => {
+    if (record.requestID) requests.set(record.requestID, options.id(record))
+  })
 
   return {
     async create(input: C): Promise<T> {
@@ -127,6 +134,11 @@ function createEntityStore<T extends LifecycleEntity, C extends RequestInput, U 
     async get(id: string): Promise<T | undefined> {
       const record = records.get(id)
       return record ? cloneRecord(record) : undefined
+    },
+    async getByRequestID(requestID: string): Promise<T | undefined> {
+      const id = requests.get(requestID)
+      if (!id) return undefined
+      return cloneRecord(records.get(id)!)
     },
     async list(): Promise<readonly T[]> {
       return Array.from(records.values(), cloneRecord)

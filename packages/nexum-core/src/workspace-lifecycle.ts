@@ -43,6 +43,7 @@ export type NexumProviderRef = {
 
 export type NexumWorkItem = {
   readonly workItemID: string
+  readonly requestID?: string
   readonly kind: NexumWorkItemKind
   readonly title: string
   readonly description?: string
@@ -54,6 +55,7 @@ export type NexumWorkItem = {
 
 export type NexumMission = {
   readonly missionID: string
+  readonly requestID?: string
   readonly workItemID: string
   readonly objective: string
   readonly status: NexumMissionStatus
@@ -63,6 +65,7 @@ export type NexumMission = {
 
 export type NexumExecutionAttempt = {
   readonly attemptID: string
+  readonly requestID?: string
   readonly missionID: string
   readonly workspaceID?: string
   readonly sessionID?: string
@@ -74,6 +77,7 @@ export type NexumExecutionAttempt = {
 
 export type NexumWorkspace = {
   readonly workspaceID: string
+  readonly requestID?: string
   readonly backend: NexumWorkspaceBackend
   readonly path: string
   readonly workItemID: string
