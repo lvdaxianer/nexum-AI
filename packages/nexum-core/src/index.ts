@@ -22,6 +22,20 @@ import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 export {
+  createNexumAgentPerformanceStore,
+  createNexumAgentSelector,
+  parseNexumAgentRouteProposal,
+  NexumAgentSelectionError,
+} from "./agent-selector.ts"
+export type {
+  NexumAgentPerformanceQuery,
+  NexumAgentPerformanceStore,
+  NexumAgentSelectionErrorCode,
+  NexumAgentSelectionInput,
+  NexumAgentSelector,
+  NexumAgentSelectorOptions,
+} from "./agent-selector.ts"
+export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
   type NexumSkillRegistration,
