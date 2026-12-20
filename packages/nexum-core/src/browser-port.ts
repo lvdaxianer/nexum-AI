@@ -3,6 +3,7 @@ import type {
   BrowserActionResult,
   BrowserBackendDescriptor,
   BrowserDiagnosticInput,
+  BrowserDiagnostic,
   BrowserObservation,
   BrowserObserveInput,
   BrowserPage,
@@ -24,7 +25,7 @@ export type NexumBrowserBackend = {
   readonly closeSession: (sessionID: string) => Promise<void>
   readonly createPage: (
     session: BrowserSession,
-    input: BrowserPageCreateInput,
+    input: BrowserPageCreateInput & { readonly pageID: string },
   ) => Promise<Omit<BrowserPage, "id" | "browserSessionID">>
   readonly closePage?: (session: BrowserSession, page: BrowserPage) => Promise<void>
   readonly observe: (
@@ -41,7 +42,7 @@ export type NexumBrowserBackend = {
     session: BrowserSession,
     page: BrowserPage,
     input: BrowserDiagnosticInput,
-  ) => Promise<readonly unknown[]>
+  ) => Promise<readonly BrowserDiagnostic[]>
 }
 
 export type NexumBrowserPermissionRequest = {

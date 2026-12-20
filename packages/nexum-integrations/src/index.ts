@@ -95,3 +95,5 @@ export { DeepSeekSearchProvider, ExaSearchProvider, SearXNGSearchProvider, Tavil
 export type { NexumWebSearchProviderOptions, SearXNGSearchProviderOptions } from "./web-search.ts"
 export { HttpWebFetchProvider } from "./web-fetch.ts"
 export type { HttpWebFetchProviderOptions, NexumDNSLookup } from "./web-fetch.ts"
+export { createPlaywrightBrowserBackend } from "./playwright-browser.ts"
+export type { PlaywrightBrowserAdapterOptions, PlaywrightBrowserBackend } from "./playwright-browser.ts"

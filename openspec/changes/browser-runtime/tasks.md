@@ -13,9 +13,9 @@
 
 ## 3. Playwright Browser Adapter
 
-- [ ] 3.1 在 `packages/nexum-integrations/src/playwright-browser.ts` 实现 headed-local/headless-local Backend，完成 BrowserPort 到 Playwright Context/Page 的映射，并在 `packages/nexum-integrations/src/index.ts` 导出；运行 integrations typecheck 验证 Core 不出现 Playwright 类型依赖。
-- [ ] 3.2 使用本地测试 HTML fixture 编写 `packages/nexum-integrations/test/playwright-browser.test.ts`，覆盖 navigate、observe、click、fill、press、scroll、wait、screenshot 和 stale reference；运行该测试在 headless 模式下通过，headed 模式使用显式环境开关运行。
-- [ ] 3.3 在 Playwright Adapter 中加入 Console、基础 Network failure、DOM、Accessibility Tree 和 Screenshot Artifact capture，并验证响应体和凭证不会进入普通事件；运行 integrations diagnostics tests 验证事件只携带 Artifact reference。
+- [x] 3.1 在 `packages/nexum-integrations/src/playwright-browser.ts` 实现 headed-local/headless-local Backend，完成 BrowserPort 到 Playwright Context/Page 的映射，并在 `packages/nexum-integrations/src/index.ts` 导出；运行 integrations typecheck 验证 Core 不出现 Playwright 类型依赖。
+- [x] 3.2 使用本地测试 HTML fixture 编写 `packages/nexum-integrations/test/playwright-browser.test.ts`，覆盖 navigate、observe、click、fill、press、scroll、wait、screenshot 和 stale reference；运行该测试在 headless 模式下通过，headed 模式使用显式环境开关运行。
+- [x] 3.3 在 Playwright Adapter 中加入 Console、基础 Network failure、DOM、Accessibility Tree 和 Screenshot Artifact capture，并验证响应体和凭证不会进入普通事件；运行 integrations diagnostics tests 验证事件只携带 Artifact reference。
 
 ## 4. Application and Agent Tool Bridge
 

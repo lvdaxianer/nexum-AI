@@ -92,7 +92,7 @@ export function createNexumBrowserController(options: NexumBrowserControllerOpti
       assertOwner(session, caller)
       assertSessionReady(session)
       const pageID = createID("browser-page")
-      const created = await options.backend.createPage(session, input)
+      const created = await options.backend.createPage(session, { ...input, pageID })
       const page: BrowserPage = { ...created, id: pageID, browserSessionID: sessionID }
       pages.set(pageID, page)
       await events.page(session, page, "browser.page.created")

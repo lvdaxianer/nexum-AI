@@ -24,7 +24,8 @@
     "@modelcontextprotocol/sdk": "1.32.1",
     "@nexum/core": "workspace:*",
     "@nexum/protocol": "workspace:*",
-    "@nexum/web": "workspace:*"
+    "@nexum/web": "workspace:*",
+    "playwright": "1.60.0"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",
