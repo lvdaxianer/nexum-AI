@@ -367,19 +367,41 @@ async function publishPromptQueueEvent(
   traceId: string,
   requestId?: string,
 ): Promise<void> {
+  await publishPromptLifecycleEvent(eventHub, {
+    promptID: item.promptID,
+    executionID: item.executionID,
+    sessionID: item.sessionID,
+    status: item.status,
+    ...(item.errorCode ? { errorCode: item.errorCode } : {}),
+  }, type, traceId, requestId)
+}
+
+async function publishPromptLifecycleEvent(
+  eventHub: NexumEventHub,
+  input: {
+    readonly promptID: string
+    readonly executionID: string
+    readonly sessionID: string
+    readonly status: NexumPromptQueueItem["status"]
+    readonly errorCode?: string
+  },
+  type: string,
+  traceId: string,
+  requestId?: string,
+): Promise<void> {
   await eventHub.append({
     eventID: randomUUID(),
-    runID: item.executionID,
-    sessionID: item.sessionID,
+    runID: input.executionID,
+    sessionID: input.sessionID,
     type,
     occurredAt: new Date().toISOString(),
     ...(requestId ? { requestId } : {}),
     ...(traceId ? { traceId } : {}),
     data: {
-      promptID: item.promptID,
-      executionID: item.executionID,
-      status: item.status,
-      ...(item.errorCode ? { errorCode: item.errorCode } : {}),
+      promptID: input.promptID,
+      executionID: input.executionID,
+      status: input.status,
+      ...(input.errorCode ? { errorCode: input.errorCode } : {}),
     },
   })
 }
@@ -3138,11 +3160,14 @@ async function createPrompt(
   const shouldGenerateTitle = sessionTitleGenerator && sessionService.updateGeneratedName
     ? await canGenerateSessionTitle(latestSession, messageStore)
     : false
+  const promptID = randomUUID()
+  const executionID = idempotency?.executionID ?? randomUUID()
 
   const input = {
     sessionID,
+    promptID,
     text: payload.text,
-    ...(idempotency ? { executionID: idempotency.executionID } : {}),
+    executionID,
     ...(skills ? { skills } : {}),
     ...(attachments ? { attachments } : {}),
     ...(requestId ? { requestId } : {}),
@@ -3173,17 +3198,30 @@ async function createPrompt(
       : await latestTaskTiming(sessionID, executionStore)
     const accepted = {
       status: started.queued ? "queued" as const : "accepted" as const,
-      ...(started.promptID ? { promptID: started.promptID } : {}),
-      ...(idempotency
-        ? { executionID: idempotency.executionID }
-        : task
-          ? { executionID: task.executionID }
-          : {}),
+      promptID: started.promptID ?? promptID,
+      executionID,
       ...(task ? { task } : {}),
     }
-    if (started.queued && started.promptID) {
+    if (started.queued) {
       const queued = (await codingLoop.listPrompts?.(sessionID))?.find((item) => item.promptID === started.promptID)
-      if (queued) await publishPromptQueueEvent(eventHub, queued, "prompt.queued", traceId, requestId)
+      if (queued) {
+        await publishPromptLifecycleEvent(eventHub, { ...queued }, "prompt.submitted", traceId, requestId)
+        await publishPromptQueueEvent(eventHub, queued, "prompt.queued", traceId, requestId)
+      } else {
+        await publishPromptLifecycleEvent(eventHub, {
+          promptID: accepted.promptID,
+          executionID,
+          sessionID,
+          status: "queued",
+        }, "prompt.submitted", traceId, requestId)
+      }
+    } else {
+      await publishPromptLifecycleEvent(eventHub, {
+        promptID: accepted.promptID,
+        executionID,
+        sessionID,
+        status: "delivering",
+      }, "prompt.submitted", traceId, requestId)
     }
     if (shouldGenerateTitle) startSessionTitleGeneration({ sessionID, text: payload.text, sessionService, eventHub, sessionTitleGenerator, logger })
     if (idempotency) {
@@ -3204,15 +3242,21 @@ async function createPrompt(
   }
   if (shouldGenerateTitle) startSessionTitleGeneration({ sessionID, text: payload.text, sessionService, eventHub, sessionTitleGenerator, logger })
   const promise = codingLoop.run(input)
+  await publishPromptLifecycleEvent(eventHub, {
+    promptID,
+    executionID,
+    sessionID,
+    status: "delivering",
+  }, "prompt.submitted", traceId, requestId)
   if (idempotency) {
-    await settlePromptIdempotency(idempotency, "accepted", { status: "accepted", executionID: idempotency.executionID })
+    await settlePromptIdempotency(idempotency, "accepted", { status: "accepted", executionID, promptID })
     observePromptExecution(promise, idempotency)
-    return jsonResponse({ data: { status: "accepted", executionID: idempotency.executionID } }, traceId)
+    return jsonResponse({ data: { status: "accepted", executionID: idempotency.executionID, promptID } }, traceId)
   }
   void promise.catch(() => {
     void sessionService.setStatus(sessionID, "failed").catch(() => undefined)
   })
-  return jsonResponse({ data: { status: "accepted" } }, traceId)
+  return jsonResponse({ data: { status: "accepted", promptID } }, traceId)
 }
 
 type PromptIdempotency = {

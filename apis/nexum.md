@@ -448,6 +448,9 @@ action and refresh the Session list after success.
 | Method | Path | Body | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/api/nexum/session/{sessionID}/prompt` | `{ "text": "...", "skills": [...], "attachments": [...] }` | Admit and run user input with Skills and ordered mixed attachments |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` | — | List queued and completed Prompt lifecycle records |
+| `POST` | `/api/nexum/session/{sessionID}/steer` | `{ "text": "...", "promptID": "..." }` | Enqueue or safely steer a Prompt at a delivery boundary |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` | — | Cancel a queued Prompt before delivery |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` | empty | Cancel the active run |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/continue` | `{}` | Continue from a recoverable User/Tool boundary |
 | `GET` | `/api/nexum/session/{sessionID}/events` | `afterSequence` query | Subscribe to SSE |
@@ -634,6 +637,7 @@ accepted task; the response body does not contain the final model answer:
 {
   "data": {
     "status": "accepted",
+    "promptID": "prompt_01",
     "executionID": "exec_01",
     "task": {
       "executionID": "exec_01",
@@ -653,10 +657,26 @@ not set cookies. Example:
 
 ```json
 {
-  "data": { "status": "accepted", "executionID": "exec_01" },
+  "data": { "status": "accepted", "promptID": "prompt_01", "executionID": "exec_01" },
   "meta": { "protocolVersion": "nexum.runtime.v1", "traceId": "trace_prompt_001" }
 }
 ```
+
+Every accepted Prompt also includes a stable `data.promptID`, including direct
+admission and idempotent replay. The same ID is forwarded into runtime events
+and is safe for client deduplication. The first lifecycle event is
+`prompt.submitted`; queued admission then emits `prompt.queued`, while direct
+admission reports `status: "delivering"`. Later queue transitions use
+`prompt.steered`, `prompt.cancelled`, `prompt.delivered`, `prompt.completed`, or
+`prompt.failed`. Lifecycle event data always contains `promptID`,
+`executionID`, and the current queue status.
+
+When a Session is busy, `POST /steer` accepts a new Prompt or targets an
+existing queued `promptID`; it preserves queue order until a safe delivery
+boundary. `POST /prompt/{promptID}/cancel` is idempotent for an already
+cancelled item and returns the public Prompt record. Invalid IDs return
+`NEXUM_PROMPT_NOT_FOUND`; a busy or unavailable queue returns a caller-safe
+`NEXUM_SESSION_RUN_CONFLICT` or `NEXUM_RUNTIME_NOT_CONFIGURED` response.
 
 Attachment validation failures are rejected before Coding Loop admission or
 message persistence and return `400 Bad Request`:

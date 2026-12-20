@@ -88,6 +88,7 @@ export const NEXUM_EVENT_TYPES = [
   "session.started",
   "session.name.updated",
   "session.model.changed",
+  "prompt.submitted",
   "prompt.queued",
   "prompt.steered",
   "prompt.cancelled",
@@ -537,6 +538,7 @@ export type NexumPluginLifecycleEventData = {
 }
 
 export type NexumEventDataByType = {
+  "prompt.submitted": NexumPromptQueueEventData
   "prompt.queued": NexumPromptQueueEventData
   "prompt.steered": NexumPromptQueueEventData
   "prompt.cancelled": NexumPromptQueueEventData

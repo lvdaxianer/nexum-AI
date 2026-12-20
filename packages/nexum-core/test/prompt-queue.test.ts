@@ -34,6 +34,7 @@ test("queues a Prompt submitted while a Session is running and drains it in orde
   const first = loop.start!({ sessionID: session.sessionID, text: "first" })
   expect(first.accepted).toBe(true)
   if (!first.accepted) return
+  expect(first.promptID).toEqual(expect.any(String))
   await first.admission
   const second = loop.start!({ sessionID: session.sessionID, text: "second" })
   expect(second).toMatchObject({ accepted: true, queued: true })
@@ -51,6 +52,23 @@ test("queues a Prompt submitted while a Session is running and drains it in orde
   expect(await loop.listPrompts!(session.sessionID)).toEqual(expect.arrayContaining([
     expect.objectContaining({ text: "second", status: "completed" }),
   ]))
+})
+
+test("assigns a stable prompt ID to a direct Prompt admission", async () => {
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: "/tmp/nexum-prompt-direct-id" })
+  const loop = createNexumCodingLoop({
+    model: { async *prompt() { yield { type: "completed" } } },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore: createInMemoryMessageStore(),
+  })
+
+  const started = loop.start!({ sessionID: session.sessionID, text: "direct" })
+
+  expect(started).toMatchObject({ accepted: true, promptID: expect.any(String) })
 })
 
 test("cancelling a queued Prompt prevents delivery", async () => {
