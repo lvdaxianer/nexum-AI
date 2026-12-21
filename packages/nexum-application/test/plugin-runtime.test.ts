@@ -446,6 +446,11 @@ test("automatically dispatches a Plugin orchestration plan through Runtime", asy
 
   await runtime.prompt({ sessionID: session.sessionID, text: "构建一个复杂的系统" })
 
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const [child] = await runtime.subagentCoordinator.list(session.sessionID)
+    if (child?.status === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
   await expect(runtime.subagentCoordinator.list(session.sessionID)).resolves.toMatchObject([{
     name: "后端 Agent",
     status: "completed",

@@ -139,6 +139,9 @@ test("publishes stable multimodal protocol error codes", () => {
     "NEXUM_WORKSPACE_CONFLICT",
     "NEXUM_WORKSPACE_DIRTY",
     "NEXUM_WORKSPACE_NOT_FOUND",
+    "NEXUM_NOTIFICATION_NOT_FOUND",
+    "NEXUM_NOTIFICATION_FORBIDDEN",
+    "NEXUM_NOTIFICATION_PREFERENCE_INVALID",
   ])
   expect(unsupported).toBe("NEXUM_MULTIMODAL_UNSUPPORTED")
   expect(interpretationFailed).toBe("NEXUM_ATTACHMENT_INTERPRETATION_FAILED")

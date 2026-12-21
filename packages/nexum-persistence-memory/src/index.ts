@@ -17,6 +17,7 @@ export { createInMemoryExecutionStore } from "@nexum/persistence/internal/execut
 export { createInMemoryPromptQueueStore } from "@nexum/persistence/internal/prompt-queue-store"
 export { createInMemoryExecutionJournalStore } from "@nexum/persistence/internal/execution-journal-store"
 export { createInMemoryGoalStore } from "@nexum/persistence/internal/goal-store"
+export { createInMemoryNotificationStore } from "@nexum/persistence/internal/notification-store"
 export { createInMemoryCapabilityManifestStore } from "@nexum/persistence/internal/capability-manifest-store"
 export { createInMemoryIdempotencyStore } from "@nexum/persistence/internal/idempotency-store"
 export { createInMemorySkillRegistrationStore } from "@nexum/persistence/internal/skill-registration-store"

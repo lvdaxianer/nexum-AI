@@ -11,7 +11,7 @@ export interface NexumSqliteDatabase {
   readonly close: () => void
 }
 
-const SQLITE_SCHEMA_VERSION = 1
+const SQLITE_SCHEMA_VERSION = 2
 
 export async function openNexumSqliteDatabase(databasePath: string): Promise<NexumSqliteDatabase> {
   if (databasePath !== ":memory:") {
@@ -31,6 +31,7 @@ export async function openNexumSqliteDatabase(databasePath: string): Promise<Nex
   database.run("PRAGMA foreign_keys = ON")
   database.run("PRAGMA journal_mode = WAL")
   if (schemaVersion === 0) migrateToVersionOne(database)
+  if (schemaVersion <= 1) migrateToVersionTwo(database)
   await secureSqliteFiles(databasePath)
   return {
     database,
@@ -60,6 +61,45 @@ function migrateToVersionOne(database: Database): void {
   `)
   database.run("CREATE INDEX IF NOT EXISTS nexum_event_event_id ON nexum_event (event_id)")
   database.run("PRAGMA user_version = 1")
+}
+
+function migrateToVersionTwo(database: Database): void {
+  database.run(`
+    CREATE TABLE IF NOT EXISTS nexum_notification (
+      notification_id TEXT PRIMARY KEY,
+      recipient_id TEXT NOT NULL,
+      category TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      session_id TEXT,
+      source_type TEXT,
+      source_id TEXT,
+      dedupe_key TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      read_at TEXT
+    )
+  `)
+  database.run(
+    "CREATE INDEX IF NOT EXISTS nexum_notification_recipient_created ON nexum_notification (recipient_id, created_at DESC, notification_id DESC)",
+  )
+  database.run(
+    "CREATE INDEX IF NOT EXISTS nexum_notification_recipient_status ON nexum_notification (recipient_id, read_at, created_at DESC)",
+  )
+  database.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS nexum_notification_recipient_dedupe ON nexum_notification (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL",
+  )
+  database.run(`
+    CREATE TABLE IF NOT EXISTS nexum_notification_preference (
+      recipient_id TEXT PRIMARY KEY,
+      muted_categories TEXT NOT NULL,
+      muted_severities TEXT NOT NULL,
+      realtime_enabled INTEGER NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `)
+  database.run("PRAGMA user_version = 2")
 }
 
 async function secureSqliteFiles(databasePath: string): Promise<void> {

@@ -91,6 +91,17 @@ import {
   type NexumSubagentResult,
   type NexumSubagentPermissionRequest,
   type NexumSubagentPermissionDecision,
+  type NexumNotification,
+  type NexumNotificationCreateInput,
+  type NexumNotificationCreateResult,
+  type NexumNotificationListQuery,
+  type NexumNotificationPage,
+  type NexumNotificationUnreadCount,
+  type NexumNotificationPreference,
+  type NexumNotificationPreferenceUpdate,
+  type NexumNotificationMarkAllInput,
+  type NexumNotificationMarkAllResponse,
+  type NexumNotificationDeleteResponse,
 } from "@nexum/protocol"
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
@@ -199,6 +210,24 @@ export type { NexumMcpTransport, NexumMcpErrorSummary } from "@nexum/protocol"
 export type { NexumInteractionRecovery } from "@nexum/protocol"
 export type { NexumInteraction } from "@nexum/protocol"
 
+export type {
+  NexumNotification,
+  NexumNotificationCategory,
+  NexumNotificationSeverity,
+  NexumNotificationStatus,
+  NexumNotificationCreateInput,
+  NexumNotificationCreateResult,
+  NexumNotificationListQuery,
+  NexumNotificationPage,
+  NexumNotificationUnreadCount,
+  NexumNotificationPreference,
+  NexumNotificationPreferenceUpdate,
+  NexumNotificationMarkAllInput,
+  NexumNotificationMarkAllResponse,
+  NexumNotificationDeleteResponse,
+  NexumNotificationEventData,
+} from "@nexum/protocol"
+
 export type NexumFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 export type NexumClientOptions = {
@@ -296,6 +325,44 @@ export const Nexum = {
 
     return {
       capabilities: () => request<NexumCapabilities>("/capabilities"),
+      notifications: {
+        list: (query: NexumNotificationListQuery = {}) => {
+          const search = new URLSearchParams()
+          if (query.status !== undefined) search.set("status", query.status)
+          if (query.category !== undefined) search.set("category", query.category)
+          if (query.severity !== undefined) search.set("severity", query.severity)
+          if (query.sessionID !== undefined) search.set("sessionID", query.sessionID)
+          if (query.cursor !== undefined) search.set("cursor", query.cursor)
+          if (query.limit !== undefined) search.set("limit", String(query.limit))
+          const suffix = search.size > 0 ? `?${search.toString()}` : ""
+          return request<NexumNotificationPage>(`/notifications${suffix}`)
+        },
+        unreadCount: () => request<NexumNotificationUnreadCount>("/notifications/unread-count"),
+        preferences: () => request<NexumNotificationPreference>("/notifications/preferences"),
+        updatePreferences: (input: NexumNotificationPreferenceUpdate) =>
+          request<NexumNotificationPreference>("/notifications/preferences", {
+            method: "PUT",
+            body: JSON.stringify(input),
+          }),
+        create: (input: NexumNotificationCreateInput) =>
+          request<NexumNotificationCreateResult>("/notifications", {
+            method: "POST",
+            body: JSON.stringify(input),
+          }),
+        markRead: (notificationID: string) =>
+          request<NexumNotification>(`/notifications/${encodeURIComponent(notificationID)}/read`, { method: "POST" }),
+        markUnread: (notificationID: string) =>
+          request<NexumNotification>(`/notifications/${encodeURIComponent(notificationID)}/unread`, { method: "POST" }),
+        markAllRead: (input?: NexumNotificationMarkAllInput) =>
+          request<NexumNotificationMarkAllResponse>("/notifications/read-all", {
+            method: "POST",
+            ...(input === undefined ? {} : { body: JSON.stringify(input) }),
+          }),
+        remove: (notificationID: string) =>
+          request<NexumNotificationDeleteResponse>(`/notifications/${encodeURIComponent(notificationID)}`, {
+            method: "DELETE",
+          }),
+      },
       session: {
         prompt: promptSession,
         prompts: (input: { readonly sessionID: string }) =>

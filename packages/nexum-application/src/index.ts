@@ -26,6 +26,7 @@ import {
   type NexumExecutionStore,
   type NexumExecutionJournalStore,
   type NexumGoalStore,
+  type NexumNotificationStore,
   type NexumCapabilityManifestStore,
   type NexumPromptQueueStore,
   type NexumModelConfigStore,
@@ -111,6 +112,8 @@ import {
   createNexumSessionSkillRuntime,
   type NexumSessionSkillRuntime,
 } from "./session-skill-runtime.ts"
+import { createNotificationAwareEventHub, createNexumNotificationService } from "./notification-runtime.ts"
+import type { NexumNotificationService } from "./notification-runtime.ts"
 export { createNexumMcpProviderResolver }
 export { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
 export { createNexumWorkspaceLifecycleService } from "./workspace-lifecycle.ts"
@@ -131,6 +134,19 @@ export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionTool
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"
+export {
+  createNexumNotificationService,
+  createNotificationAwareEventHub,
+  mapRuntimeEventToNotification,
+} from "./notification-runtime.ts"
+export type {
+  NexumNotificationListInput,
+  NexumNotificationListener,
+  NexumNotificationMarkAllReadInput,
+  NexumNotificationReadAllResult,
+  NexumNotificationService,
+  NexumNotificationServiceOptions,
+} from "./notification-runtime.ts"
 import {
   createFilePersistence,
   createFilePermissionPolicyStore,
@@ -149,6 +165,7 @@ import type { FilePersistenceOptions } from "@nexum/persistence-file"
 import type { SqlitePersistenceOptions } from "@nexum/persistence-sqlite"
 import type { PostgresPersistenceOptions } from "@nexum/persistence-postgres"
 import type { NexumEventHub, NexumPersistence } from "@nexum/persistence"
+import { createInMemoryNotificationStore } from "@nexum/persistence"
 import { join } from "node:path"
 import {
   createLocalDirectoryValidator,
@@ -294,6 +311,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly subagentWorkspaceManager?: NexumSubagentWorkspaceManager
   readonly interactionStore?: NexumInteractionStore
   readonly eventHub?: NexumEventHub
+  readonly notificationStore?: NexumNotificationStore
+  readonly notificationService?: NexumNotificationService
   readonly permissionBroker?: NexumPermissionBroker
   readonly permissionPolicyStore?: NexumPermissionPolicyStore
   readonly questionPort?: NexumQuestionPort
@@ -360,6 +379,8 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly rolePrompt: NexumRolePromptStore
   readonly sessionService: NexumSessionService
   readonly eventHub: NexumEventHub
+  readonly notificationService: NexumNotificationService
+  readonly notificationStore: NexumNotificationStore
   readonly messageStore: MessageStore
   readonly interactionStore?: NexumInteractionStore
   readonly skillRegistry: NexumSkillRegistry
@@ -443,7 +464,10 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     : persistence.rolePrompt)
   const messageStore = options.messageStore ?? persistence.messageStore
   const interactionStore = options.interactionStore ?? persistence.interactionStore
-  const eventHub = options.eventHub ?? persistence.eventHub
+  const notificationStore = options.notificationStore ?? persistence.notificationStore ?? createInMemoryNotificationStore()
+  const notificationService = options.notificationService ?? createNexumNotificationService({ store: notificationStore })
+  const rawEventHub = options.eventHub ?? persistence.eventHub
+  const eventHub = createNotificationAwareEventHub(rawEventHub, notificationService)
   const permissionPolicyStore = options.permissionPolicyStore ?? (options.permissionPolicyFile
     ? createFilePermissionPolicyStore({ filePath: options.permissionPolicyFile })
     : persistence.permissionPolicyStore)
@@ -662,10 +686,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     shouldDeferRunTimeout: (sessionID: string) => subagentCoordinator.isOrchestrating(sessionID),
     isLongRunningTool: (request: ToolRequest) => request.toolName === "subagent_collect",
     beforeTerminal: async (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => {
-      if (input.reason === "completed") {
-        await subagentCoordinator.waitForChildren?.(input.sessionID)
-        return
-      }
+      // A completed execution only releases the model call; child settlement may still wake the parent.
+      if (input.reason === "completed") return
       if (input.reason === "timeout") return
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
     },
@@ -766,6 +788,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     rolePrompt,
     sessionService,
     eventHub,
+    notificationService,
+    notificationStore,
     messageStore,
     interactionStore,
     skillRegistry: skills,

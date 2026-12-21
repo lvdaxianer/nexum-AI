@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createNexumSubagentCoordinator, NexumRunError, type NexumSubagentCoordinator, type NexumSubagentEntry, type NexumSubagentRunner, type RuntimeEvent } from "../src/index.ts"
+import { createNexumSubagentCoordinator, NexumRunError, NexumSessionError, type NexumSubagentCoordinator, type NexumSubagentEntry, type NexumSubagentRunner, type RuntimeEvent } from "../src/index.ts"
 import { createInMemoryMessageStore } from "../../nexum-persistence/src/message-store.ts"
 import { createInMemorySubagentStore } from "../../nexum-persistence/src/subagent-store.ts"
 import { createNexumSessionService } from "./test-ports.ts"
@@ -92,6 +92,116 @@ test("continues a completed parent once after child settlement", async () => {
   expect(continuations).toBe(1)
   expect(continuationExecutionID).toBe(`runtime:subagent-continuation:${entry?.result?.resultID}`)
   expect(entry?.settlement?.continuationStatus).toBe("completed")
+})
+
+test("retries a settlement continuation after a transient session busy race", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  await sessions.setStatus(parent.sessionID, "running")
+  await sessions.setStatus(parent.sessionID, "completed")
+  let continuationAttempts = 0
+  const coordinator = createNexumSubagentCoordinator({
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    runner: {
+      sessions,
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async continue(sessionID) {
+        continuationAttempts += 1
+        if (continuationAttempts === 1) throw new NexumSessionError("session_busy", "Session 正在清理")
+        await sessions.setStatus(sessionID, "running")
+        return sessions.setStatus(sessionID, "completed")
+      },
+      async cancel(sessionID) { return (await sessions.get(sessionID))! },
+    },
+  })
+
+  const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "worker", text: "执行任务" })
+  await waitForStatus(store, receipt.childSessionID, "completed")
+  await waitForSettlementStatusEventually(coordinator, receipt.childSessionID, "completed")
+
+  expect(continuationAttempts).toBe(2)
+})
+
+test("serializes eight simultaneous settlement continuations", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  await sessions.setStatus(parent.sessionID, "running")
+  let continuations = 0
+  let activeContinuations = 0
+  let maxActiveContinuations = 0
+  const coordinator = createNexumSubagentCoordinator({
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    maxConcurrentChildren: 30,
+    runner: {
+      sessions,
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async continue(sessionID) {
+        if (activeContinuations > 0 || (await sessions.get(sessionID))?.status === "running") throw new NexumRunError("transport", "父 Session 正在继续执行")
+        continuations += 1
+        activeContinuations += 1
+        maxActiveContinuations = Math.max(maxActiveContinuations, activeContinuations)
+        await new Promise((resolve) => setTimeout(resolve, 2))
+        activeContinuations -= 1
+        return sessions.setStatus(sessionID, "completed")
+      },
+      async cancel(sessionID) { return (await sessions.get(sessionID))! },
+    },
+  })
+
+  const completedAt = new Date().toISOString()
+  await Array.from({ length: 8 }, (_, index) => index).reduce(async (previous, index) => {
+    await previous
+    const childSessionID = `child-${index + 1}`
+    await sessions.create({ sessionID: childSessionID, directory: "/tmp/nexum-parent", name: `worker-${index + 1}` })
+    await store.save({
+      parentSessionID: parent.sessionID,
+      childSessionID,
+      name: `worker-${index + 1}`,
+      mode: "one_shot",
+      status: "completed",
+      depth: 1,
+      createdAt: completedAt,
+      updatedAt: completedAt,
+      completedAt,
+      executionEpoch: 1,
+      attempt: 0,
+      missedAttempts: 0,
+      lastEventAt: completedAt,
+      activityState: "closed",
+      result: {
+        resultID: `result-${index + 1}`,
+        parentSessionID: parent.sessionID,
+        childSessionID,
+        executionID: `execution-${index + 1}`,
+        status: "completed",
+        summary: `复杂子任务 ${index + 1} 已完成`,
+        completedAt,
+        version: 1,
+      },
+    })
+  }, Promise.resolve())
+  await sessions.setStatus(parent.sessionID, "completed")
+  await coordinator.flushSettlements(parent.sessionID)
+
+  const children = await coordinator.list(parent.sessionID)
+  expect(continuations).toBe(8)
+  expect(maxActiveContinuations).toBe(1)
+  expect(children).toHaveLength(8)
+  expect(children.every((child) => child.settlement?.continuationStatus === "completed")).toBe(true)
 })
 
 test("does not hold the parent admission while continuing a settlement", async () => {
@@ -1265,6 +1375,18 @@ async function waitForSettlementStatus(
   for (let attempt = 0; attempt < 20; attempt += 1) {
     if ((await store.get(childSessionID))?.settlement?.continuationStatus === status) return
     await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+  throw new Error(`结算未进入 ${status}`)
+}
+
+async function waitForSettlementStatusEventually(
+  coordinator: NexumSubagentCoordinator,
+  childSessionID: string,
+  status: NonNullable<NexumSubagentEntry["settlement"]>["continuationStatus"],
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await coordinator.get(childSessionID))?.settlement?.continuationStatus === status) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
   }
   throw new Error(`结算未进入 ${status}`)
 }

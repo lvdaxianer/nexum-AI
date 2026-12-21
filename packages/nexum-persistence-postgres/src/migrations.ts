@@ -115,8 +115,39 @@ const SUBAGENT_SCHEMA_SQL = `
 `
 const SUBAGENT_SCHEMA_CHECKSUM = createHash("sha256").update(SUBAGENT_SCHEMA_SQL).digest("hex")
 
+/** 通知表用 TEXT 保存 ISO 时间字符串，保证与 Core 记录精确往返；排序依赖固定格式的字典序。 */
+const NOTIFICATION_SCHEMA_SQL = `
+  CREATE TABLE IF NOT EXISTS nexum_notification (
+    notification_id TEXT PRIMARY KEY,
+    recipient_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    session_id TEXT,
+    source_type TEXT,
+    source_id TEXT,
+    dedupe_key TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    read_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS nexum_notification_recipient_created ON nexum_notification (recipient_id, created_at DESC, notification_id DESC);
+  CREATE INDEX IF NOT EXISTS nexum_notification_recipient_status ON nexum_notification (recipient_id, read_at);
+  CREATE INDEX IF NOT EXISTS nexum_notification_session_id ON nexum_notification (session_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS nexum_notification_recipient_dedupe ON nexum_notification (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS nexum_notification_preference (
+    recipient_id TEXT PRIMARY KEY,
+    muted_categories JSONB NOT NULL,
+    muted_severities JSONB NOT NULL,
+    realtime_enabled BOOLEAN NOT NULL,
+    updated_at TEXT NOT NULL
+  )
+`
+const NOTIFICATION_SCHEMA_CHECKSUM = createHash("sha256").update(NOTIFICATION_SCHEMA_SQL).digest("hex")
+
 /** 当前适配器支持的 PostgreSQL schema 版本。 */
-export const POSTGRES_SCHEMA_VERSION = 3
+export const POSTGRES_SCHEMA_VERSION = 4
 
 /** 首版 PostgreSQL schema migration。 */
 const POSTGRES_MIGRATIONS = [{
@@ -128,9 +159,13 @@ const POSTGRES_MIGRATIONS = [{
   checksum: IDEMPOTENCY_SCHEMA_CHECKSUM,
   sql: IDEMPOTENCY_SCHEMA_SQL,
 }, {
-  version: POSTGRES_SCHEMA_VERSION,
+  version: 3,
   checksum: SUBAGENT_SCHEMA_CHECKSUM,
   sql: SUBAGENT_SCHEMA_SQL,
+}, {
+  version: POSTGRES_SCHEMA_VERSION,
+  checksum: NOTIFICATION_SCHEMA_CHECKSUM,
+  sql: NOTIFICATION_SCHEMA_SQL,
 }] as const
 
 interface MigrationRow {
