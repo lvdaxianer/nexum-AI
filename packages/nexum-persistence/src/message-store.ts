@@ -34,6 +34,10 @@ export function createInMemoryMessageStore(): MessageStore {
       sessions.set(sessionID, copyMessages([...current, message]))
       return true
     },
+    async upsert(sessionID, message) {
+      const current = sessions.get(sessionID) ?? []
+      sessions.set(sessionID, copyMessages(replaceBySourceID(current, message)))
+    },
     async delete(sessionID) {
       sessions.delete(sessionID)
     },
@@ -108,6 +112,20 @@ export function createFileMessageStore(options: FileMessageStoreOptions): Messag
         () => undefined,
       )
       return operation
+    },
+    async upsert(sessionID, message) {
+      const operation = writeQueue.then(async () => {
+        const sessions = new Map(await load())
+        const current = sessions.get(sessionID) ?? []
+        sessions.set(sessionID, copyMessages(replaceBySourceID(current, message)))
+        await persistMessageFile(options.filePath, sessions)
+        loaded = Promise.resolve(sessions)
+      })
+      writeQueue = operation.then(
+        () => undefined,
+        () => undefined,
+      )
+      await operation
     },
     async delete(sessionID) {
       const operation = writeQueue.then(async () => {
@@ -190,6 +208,14 @@ function hasSourceID(messages: readonly ModelMessage[], message: ModelMessage): 
   const sourceID = "sourceID" in message ? message.sourceID : undefined
   if (!sourceID) return false
   return messages.some((current) => "sourceID" in current && current.sourceID === sourceID)
+}
+
+function replaceBySourceID(messages: readonly ModelMessage[], message: ModelMessage): readonly ModelMessage[] {
+  const sourceID = "sourceID" in message ? message.sourceID : undefined
+  if (!sourceID) return [...messages, message]
+  const index = messages.findIndex((current) => "sourceID" in current && current.sourceID === sourceID)
+  if (index < 0) return [...messages, message]
+  return messages.map((current, currentIndex) => currentIndex === index ? message : current)
 }
 
 function isStoredMessageFile(value: unknown): value is StoredMessageFile {

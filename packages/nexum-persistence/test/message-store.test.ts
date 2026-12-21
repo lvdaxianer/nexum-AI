@@ -91,6 +91,40 @@ test("appends one runtime settlement message idempotently", async () => {
   await expect(createFileMessageStore({ filePath }).load("session_runtime")).resolves.toEqual([message])
 })
 
+test("replaces one source message without changing other canonical history", async () => {
+  const store = createInMemoryMessageStore()
+  const original: ModelMessage = {
+    role: "user",
+    source: "runtime",
+    sourceID: "runtime:subagent-settlement:parent-001",
+    content: "完成 1",
+  }
+  const updated: ModelMessage = { ...original, content: "完成 8" }
+  const other: ModelMessage = { role: "user", content: "父任务" }
+
+  await store.save("session_runtime", [other, original])
+  await store.upsert?.("session_runtime", updated)
+
+  await expect(store.load("session_runtime")).resolves.toEqual([other, updated])
+})
+
+test("persists source replacement across file store instances", async () => {
+  const filePath = await temporaryFilePath()
+  const store = createFileMessageStore({ filePath })
+  const original: ModelMessage = {
+    role: "user",
+    source: "runtime",
+    sourceID: "runtime:subagent-settlement:parent-002",
+    content: "完成 1",
+  }
+  const updated: ModelMessage = { ...original, content: "完成 30" }
+
+  await store.upsert?.("session_runtime", original)
+  await store.upsert?.("session_runtime", updated)
+
+  await expect(createFileMessageStore({ filePath }).load("session_runtime")).resolves.toEqual([updated])
+})
+
 test("persists every session to a fresh file store instance", async () => {
   const filePath = await temporaryFilePath()
   const store = createFileMessageStore({ filePath })

@@ -51,9 +51,66 @@ test("spawns one direct child and publishes a settled parent event", async () =>
   await expect(fixture.coordinator.collect({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })).resolves.toEqual(result)
   expect((await fixture.coordinator.list(parent.sessionID))).toHaveLength(1)
   expect(await fixture.messageStore.load(parent.sessionID)).toMatchObject([
-    { role: "user", source: "runtime", sourceID: `runtime:subagent-settlement:${result.resultID}` },
+    { role: "user", source: "runtime", sourceID: `runtime:subagent-settlement:${parent.sessionID}` },
   ])
   await expect(fixture.coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
+})
+
+test("keeps parent settlement history bounded when many long children settle", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const longSummary = "长".repeat(8_000)
+  const coordinator = createNexumSubagentCoordinator({
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    maxConcurrentChildren: 8,
+    runner: {
+      sessions,
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        await messageStore.append?.(input.sessionID, { role: "assistant", content: longSummary })
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async cancel(sessionID) { return (await sessions.get(sessionID))! },
+    },
+  })
+
+  const receipts = await Array.from({ length: 8 }, (_, index) => index).reduce(async (previous, index) => {
+    const receipts = await previous
+    const receipt = await coordinator.spawn({
+      parentSessionID: parent.sessionID,
+      name: `worker-${index + 1}`,
+      text: `执行任务 ${index + 1}`,
+      mode: "one_shot",
+    })
+    await waitForStatus(store, receipt.childSessionID, "completed")
+    return [...receipts, receipt]
+  }, Promise.resolve([] as Awaited<ReturnType<typeof coordinator.spawn>>[]))
+  const settledEntries = await coordinator.list(parent.sessionID)
+  expect(settledEntries.every((entry) => entry.status === "completed")).toBe(true)
+  await coordinator.flushSettlements(parent.sessionID)
+
+  let messages = await messageStore.load(parent.sessionID)
+  for (let attempt = 0; attempt < 100 && messages.length === 0; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    messages = await messageStore.load(parent.sessionID)
+  }
+  const settlements = messages.filter((message) => message.role === "user" && message.sourceID?.startsWith("runtime:subagent-settlement:"))
+  expect(settlements).toHaveLength(1)
+  const settlement = settlements[0]
+  if (!settlement) throw new Error("缺少父 Session 结算投影")
+  const settlementContent = settlement.content ?? ""
+  expect(settlementContent.length).toBeLessThan(5_000)
+  expect(settlementContent).toContain("8")
+
+  const result = await coordinator.collect({
+    parentSessionID: parent.sessionID,
+    childSessionID: receipts[0]!.childSessionID,
+  })
+  expect(result.summary).toHaveLength(longSummary.length)
 })
 
 test("queues direct child activations beyond the concurrency limit and drains them after settlement", async () => {
@@ -1166,6 +1223,19 @@ test("copies parent history for fork and enforces depth", async () => {
   await expect(forkCoordinator.spawn({ parentSessionID: child!.childSessionID, name: "nested", text: "too deep" })).rejects.toMatchObject({ code: "depth_exceeded" })
 })
 
+test("rejects nested subagents even when the configured depth allows them", async () => {
+  const fixture = createFixture()
+  const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const receipt = await fixture.coordinator.spawn({ parentSessionID: parent.sessionID, name: "worker", text: "执行一级任务" })
+
+  await waitForStatus(fixture.store, receipt.childSessionID, "completed")
+  await expect(fixture.coordinator.spawn({
+    parentSessionID: receipt.childSessionID,
+    name: "nested-worker",
+    text: "执行二级任务",
+  })).rejects.toMatchObject({ code: "depth_exceeded" })
+})
+
 test("recovers continuable children and settles the parent continuation", async () => {
   const fixture = createFixture()
   const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
@@ -1254,7 +1324,7 @@ test("recovers a terminal child with pending settlement after restart", async ()
 
   expect(continuations).toBe(1)
   expect((await coordinator.get(child.sessionID))?.settlement?.continuationStatus).toBe("completed")
-  expect(await messageStore.load(parent.sessionID)).toMatchObject([{ sourceID: `runtime:subagent-settlement:${result.resultID}` }])
+  expect(await messageStore.load(parent.sessionID)).toMatchObject([{ sourceID: `runtime:subagent-settlement:${parent.sessionID}` }])
 })
 
 test("marks children inactive when continuation is impossible or exhausted", async () => {
