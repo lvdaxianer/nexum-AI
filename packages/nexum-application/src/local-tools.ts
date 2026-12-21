@@ -582,7 +582,7 @@ const subagentParameters = {
 
 const subagentDelegationGuidance = "对于跨模块、可并行或需要独立验证的复杂任务，应主动委派"
 const subagentSettlementGuidance = "Runtime 会自动推送安全结算摘要；只剩等待时请结束当前回合，不要轮询或调用 collect"
-const subagentDescription = `启动一个独立的本地子代理处理任务。${subagentDelegationGuidance}；${subagentSettlementGuidance}`
+const subagentDescription = `启动一个独立的本地子代理处理任务。子代理是叶子执行单元，禁止再次调用 subagent 或 subagent_fork；${subagentDelegationGuidance}；${subagentSettlementGuidance}`
 
 const subagentDefinition: ModelToolDefinition = {
   name: "subagent",
@@ -592,7 +592,7 @@ const subagentDefinition: ModelToolDefinition = {
 
 const subagentForkDefinition: ModelToolDefinition = {
   name: "subagent_fork",
-  description: `从当前 Session 历史创建一个独立子代理。${subagentDelegationGuidance}；${subagentSettlementGuidance}`,
+  description: `从当前 Session 历史创建一个独立子代理。子代理是叶子执行单元，禁止再次调用 subagent 或 subagent_fork；${subagentDelegationGuidance}；${subagentSettlementGuidance}`,
   parameters: subagentParameters,
 }
 

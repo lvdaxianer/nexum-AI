@@ -37,6 +37,8 @@ import { isNexumSubagentTerminalStatus, NexumSubagentError } from "./subagent.js
 
 const MAX_SUBAGENT_PROMPT_LENGTH = 64_000
 const MAX_SUBAGENT_RESULT_LENGTH = 32_000
+const MAX_PARENT_SETTLEMENT_LENGTH = 4_000
+const MAX_PARENT_SETTLEMENT_REFERENCES = 8
 const SETTLEMENT_CONTINUATION_RETRY_DELAY_MS = 50
 
 /** 子代理协调器的容量和运行端口。 */
@@ -140,7 +142,10 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       }
     }
     const parentEntry = await options.store.get(input.parentSessionID)
-    const depth = (parentEntry?.depth ?? 0) + 1
+    if (parentEntry) {
+      throw subagentError("depth_exceeded", "子代理是叶子执行单元，不能再创建子代理")
+    }
+    const depth = 1
     if (depth > maxDepth) throw subagentError("depth_exceeded", "子代理嵌套深度已达到上限")
     const activeChildren = (await options.store.list(input.parentSessionID)).filter(
       (entry) => (entry.status === "starting" || entry.status === "running") && entry.activityState !== "queued",
@@ -728,11 +733,12 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         return startSettlementContinuation(current)
       }
       const notificationID = current.settlement?.notificationID ?? settlementNotificationID(current.result.resultID)
+      const entries = await options.store.list(current.parentSessionID)
       const message: ModelMessage = {
         role: "user",
         source: "runtime",
-        sourceID: notificationID,
-        content: settlementMessage(current),
+        sourceID: parentSettlementProjectionID(current.parentSessionID),
+        content: settlementMessage(current, entries),
       }
       await appendSettlementMessage(current.parentSessionID, message)
       const deliveredAt = new Date().toISOString()
@@ -874,14 +880,32 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   }
 
   async function appendSettlementMessage(parentSessionID: string, message: ModelMessage): Promise<void> {
+    if (options.messageStore.upsert) {
+      await options.messageStore.upsert(parentSessionID, message)
+      return
+    }
     if (options.messageStore.append) {
+      const current = await options.messageStore.load(parentSessionID)
+      const sourceID = "sourceID" in message ? message.sourceID : undefined
+      if (sourceID && [...current].some((item) => "sourceID" in item && item.sourceID === sourceID)) {
+        await options.messageStore.save(parentSessionID, current.map((item) =>
+          "sourceID" in item && item.sourceID === sourceID ? message : item,
+        ))
+        return
+      }
       await options.messageStore.append(parentSessionID, message)
       return
     }
     const current = await options.messageStore.load(parentSessionID)
     const sourceID = "sourceID" in message ? message.sourceID : undefined
-    if (sourceID && [...current].some((item) => "sourceID" in item && item.sourceID === sourceID)) return
-    await options.messageStore.save(parentSessionID, [...current, message])
+    if (!sourceID) {
+      await options.messageStore.save(parentSessionID, [...current, message])
+      return
+    }
+    const index = current.findIndex((item) => "sourceID" in item && item.sourceID === sourceID)
+    await options.messageStore.save(parentSessionID, index < 0
+      ? [...current, message]
+      : current.map((item, currentIndex) => currentIndex === index ? message : item))
   }
 
   async function cleanupWorkspace(entry: NexumSubagentEntry): Promise<NexumSubagentWorkspace | undefined> {
@@ -1278,15 +1302,26 @@ function settlementContinuationID(resultID: string): string {
   return `runtime:subagent-continuation:${resultID}`
 }
 
-function settlementMessage(entry: NexumSubagentEntry): string {
-  const result = entry.result
-  if (!result) return `子代理「${entry.name}」已结束，但结果尚未可用。`
-  if (result.status === "completed") {
-    return `子代理「${entry.name}」已完成。\n${result.summary ?? "结果已就绪；如需完整结果可调用 subagent_collect。"}`
-  }
-  if (result.status === "cancelled") return `子代理「${entry.name}」已取消。${result.failureCode ? ` 原因：${result.failureCode}。` : ""}`
-  if (result.status === "inactive") return `子代理「${entry.name}」已停止恢复。${result.failureCode ? ` 原因：${result.failureCode}。` : ""}`
-  return `子代理「${entry.name}」执行失败。${result.failureCode ? ` 原因：${result.failureCode}。` : ""}${result.summary ? `\n${result.summary}` : ""}`
+function parentSettlementProjectionID(parentSessionID: string): string {
+  return `runtime:subagent-settlement:${parentSessionID}`
+}
+
+function settlementMessage(current: NexumSubagentEntry, entries: readonly NexumSubagentEntry[]): string {
+  const allEntries = entries.some((entry) => entry.childSessionID === current.childSessionID) ? entries : [...entries, current]
+  const results = allEntries.filter((entry) => entry.result)
+  const completed = results.filter((entry) => entry.result?.status === "completed").length
+  const failed = results.filter((entry) => entry.result?.status === "failed").length
+  const cancelled = results.filter((entry) => entry.result?.status === "cancelled" || entry.result?.status === "inactive").length
+  const active = allEntries.filter((entry) => entry.status === "starting" || entry.status === "running").length
+  const references = results
+    .slice()
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+    .slice(0, MAX_PARENT_SETTLEMENT_REFERENCES)
+    .map((entry) => `${entry.name}:${entry.result!.status}:${entry.result!.resultID}${entry.result!.failureCode ? `:${entry.result!.failureCode}` : ""}`)
+  const header = `子代理结算进度：已结算 ${results.length}，完成 ${completed}，失败 ${failed}，取消/停止 ${cancelled}，进行中 ${active}。`
+  const referenceLine = references.length > 0 ? `\n最近结果引用：${references.join("；")}` : ""
+  const footer = "\n完整结果保留在子 Session；如需详情请按 resultID 调用 subagent_collect。"
+  return `${header}${referenceLine}${footer}`.slice(0, MAX_PARENT_SETTLEMENT_LENGTH)
 }
 
 function normalizeLimit(value: number | undefined, fallback: number): number {

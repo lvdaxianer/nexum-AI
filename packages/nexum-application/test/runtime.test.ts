@@ -127,7 +127,9 @@ test("lets child settlements wake the parent until all thirty children complete"
   expect(children).toHaveLength(30)
   expect(children.every((child) => child.status === "completed" && child.activityState === "closed")).toBe(true)
   expect(children.every((child) => child.settlement?.status === "delivered")).toBe(true)
-  expect((await runtime.messageStore.load(parent.sessionID)).filter((message) => "source" in message && message.source === "runtime")).toHaveLength(30)
+  const runtimeMessages = (await runtime.messageStore.load(parent.sessionID)).filter((message) => "source" in message && message.source === "runtime")
+  expect(runtimeMessages).toHaveLength(1)
+  expect(runtimeMessages[0]?.content ?? "").toContain("30")
   await runtime.close()
 })
 

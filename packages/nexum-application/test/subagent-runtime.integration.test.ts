@@ -114,6 +114,10 @@ test("keeps a pending settlement recoverable through idempotent collection", asy
       const sourceID = "sourceID" in message ? message.sourceID : undefined
       throw new Error(`通知失败：${sessionID}:${sourceID ?? "unknown"}`)
     },
+    async upsert(sessionID: string, message: Parameters<NonNullable<typeof backingStore.upsert>>[1]) {
+      const sourceID = "sourceID" in message ? message.sourceID : undefined
+      throw new Error(`通知失败：${sessionID}:${sourceID ?? "unknown"}`)
+    },
   }
   const runtime = createNexumSubagentRuntime({
     store: createInMemorySubagentStore(),
