@@ -490,6 +490,71 @@ test("continues again when another child settles during the first continuation",
   await runtime.close()
 })
 
+test("continues a goal parent again when one-shot children settle in separate phases", async () => {
+  let parentSessionID = ""
+  let firstChildSessionID = ""
+  let secondChildSessionID = ""
+  let releaseFirstChild!: () => void
+  let releaseSecondChild!: () => void
+  let releaseFirstContinuation!: () => void
+  let continuations = 0
+  const firstChildReleased = new Promise<void>((resolve) => { releaseFirstChild = resolve })
+  const secondChildReleased = new Promise<void>((resolve) => { releaseSecondChild = resolve })
+  const firstContinuationReleased = new Promise<void>((resolve) => { releaseFirstContinuation = resolve })
+  let runtime: ReturnType<typeof createEmbeddedRuntime>
+
+  const loop: NexumCodingLoop = {
+    async run(input) {
+      await runtime.sessions.setStatus(input.sessionID, "running")
+      if (input.sessionID === parentSessionID) {
+        const first = await runtime.subagentCoordinator.spawn({ parentSessionID, name: "first", text: "第一个子任务", mode: "one_shot" })
+        const second = await runtime.subagentCoordinator.spawn({ parentSessionID, name: "second", text: "第二个子任务", mode: "one_shot" })
+        firstChildSessionID = first.childSessionID
+        secondChildSessionID = second.childSessionID
+        return runtime.sessions.setStatus(input.sessionID, "completed")
+      }
+      let entry = await runtime.subagentCoordinator.get(input.sessionID)
+      for (let attempt = 0; !entry && attempt < 200; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        entry = await runtime.subagentCoordinator.get(input.sessionID)
+      }
+      await (entry?.name === "first" ? firstChildReleased : secondChildReleased)
+      await runtime.messageStore.append?.(input.sessionID, { role: "assistant", content: "子任务完成" })
+      return runtime.sessions.setStatus(input.sessionID, "completed")
+    },
+    async continue(sessionID) {
+      continuations += 1
+      await runtime.sessions.setStatus(sessionID, "running")
+      if (continuations === 1) {
+        await firstContinuationReleased
+      }
+      return runtime.sessions.setStatus(sessionID, "completed")
+    },
+    async cancel(sessionID) { return runtime.sessions.setStatus(sessionID, "cancelled") },
+  }
+
+  runtime = createEmbeddedRuntime({ codingLoop: loop })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+  await runtime.prompt({ sessionID: parent.sessionID, text: "开始" })
+  await waitForRuntimeSubagentStatus(runtime, firstChildSessionID, "running")
+  await waitForRuntimeSubagentStatus(runtime, secondChildSessionID, "running")
+
+  releaseFirstChild()
+  await waitForRuntimeSubagentStatus(runtime, firstChildSessionID, "completed")
+  await waitForRuntimeSettlementStatus(runtime, firstChildSessionID, "started")
+  releaseSecondChild()
+  await waitForRuntimeSettlementStatus(runtime, secondChildSessionID, "pending")
+  releaseFirstContinuation()
+
+  for (let attempt = 0; attempt < 200 && continuations < 2; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+
+  expect(continuations).toBe(2)
+  await waitForRuntimeSettlementStatus(runtime, firstChildSessionID, "completed")
+  await waitForRuntimeSettlementStatus(runtime, secondChildSessionID, "completed")
+  await runtime.close()
+})
+
 test("closes direct subagents when the parent coding loop fails", async () => {
   let parentSessionID = ""
   let childCancelled = false
@@ -1339,6 +1404,30 @@ test("streams reasoning deltas before visible text", async () => {
     { type: "completed", finishReason: "stop" },
   ])
 })
+
+async function waitForRuntimeSubagentStatus(
+  runtime: ReturnType<typeof createEmbeddedRuntime>,
+  childSessionID: string,
+  status: "running" | "completed",
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await runtime.subagentCoordinator.get(childSessionID))?.status === status) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(`子代理未进入 ${status}`)
+}
+
+async function waitForRuntimeSettlementStatus(
+  runtime: ReturnType<typeof createEmbeddedRuntime>,
+  childSessionID: string,
+  status: "pending" | "started" | "completed",
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await runtime.subagentCoordinator.get(childSessionID))?.settlement?.continuationStatus === status) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(`子代理结算未进入 ${status}`)
+}
 
 function createConnection(): McpConnection {
   return {

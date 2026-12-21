@@ -1469,7 +1469,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       const history = (await messageStore.load(input.sessionID)).map(sanitizeCanonicalMessage)
       const continuation = "mode" in input && (input.mode === "continue" || input.mode === "recovery")
       const lastMessage = history.at(-1)
-      if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool"))) {
+      if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool")) && !input.continuationHint?.trim()) {
         throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
       }
       const promptText = "mode" in input ? (input.continuationHint ?? lastMessage?.content ?? "") : input.text
@@ -2250,11 +2250,11 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     if (!options.executionStore) return
     await options.executionStore.settle(executionID, status, errorCode)
   }
-  const canContinue = async (sessionID: string) => {
+  const canContinue = async (sessionID: string, context?: NexumExecutionContext) => {
     const history = await messageStore.load(sessionID)
     const lastMessage = history.at(-1)
     return Boolean(
-      lastMessage && (lastMessage.role === "user" || lastMessage.role === "tool") && lastMessage.content.trim(),
+      context?.continuationHint?.trim() || (lastMessage && (lastMessage.role === "user" || lastMessage.role === "tool") && lastMessage.content.trim()),
     )
   }
   const settleQueuedPrompt = (promptID: string, session?: SessionRecord, error?: unknown): void => {
@@ -2455,7 +2455,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
       continuationAdmissions.add(sessionID)
       try {
-        if (!(await canContinue(sessionID))) return { accepted: false, reason: "not_continuable" }
+        if (!(await canContinue(sessionID, context))) return { accepted: false, reason: "not_continuable" }
         const started = start({ sessionID, mode: "continue", executionID: context?.executionID ?? crypto.randomUUID(), ...context })
         if (!started.accepted) return { accepted: false, reason: "session_busy" }
         return started

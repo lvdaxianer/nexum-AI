@@ -901,6 +901,40 @@ test("puts a settlement continuation hint at the end of the model context", asyn
   })
 })
 
+test("accepts a settlement continuation after an assistant terminal message", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-assistant-continuation-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [
+    { role: "user", content: "原始任务" },
+    { role: "assistant", content: "当前回合已完成，等待子任务" },
+  ])
+  await sessions.setStatus(session.sessionID, "running")
+  await sessions.setStatus(session.sessionID, "completed")
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  const started = await loop.continueStart!(session.sessionID, {
+    continuationHint: "子代理结算进度：已结算 1，完成 1，失败 0，取消/停止 0，进行中 0。",
+  })
+
+  expect(started.accepted).toBe(true)
+  if (!started.accepted) throw new Error("继续执行未被接受")
+  await started.promise
+})
+
 test("limits Plan mode tools and injects the current plan path", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-plan-tools-"))
   temporaryDirectories.push(directory)
