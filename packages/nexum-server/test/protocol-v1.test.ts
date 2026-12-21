@@ -189,6 +189,7 @@ test("exposes orchestration barrier state in the Session snapshot", async () => 
   } satisfies NexumOrchestrationExecution
   const executor: NexumOrchestrationExecutor = {
     submit: async () => execution,
+    reportWorkerDone: async () => execution,
     get: async () => execution,
     list: async (parentSessionID) => parentSessionID === session.sessionID ? [execution] : [],
     hasPending: async () => true,

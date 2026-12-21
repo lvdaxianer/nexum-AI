@@ -1644,6 +1644,7 @@ export type NexumExecutionJournalEntry = {
     | "execution.cancelled"
     | "orchestration.plan.accepted"
     | "orchestration.delegation.started"
+    | "orchestration.worker_done"
     | "orchestration.delegation.completed"
     | "orchestration.delegation.failed"
     | "orchestration.delegation.cancelled"
