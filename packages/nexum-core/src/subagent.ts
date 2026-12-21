@@ -154,6 +154,18 @@ export interface NexumSubagentResult {
   readonly version: 1
 }
 
+/** 子代理完成门禁的判定结果。拒绝时必须保留可恢复的失败原因。 */
+export interface NexumSubagentCompletionGateResult {
+  readonly accepted: boolean
+  readonly failureCode?: string
+}
+
+/** 子代理结算前的交付证据校验端口。 */
+export type NexumSubagentCompletionGate = (input: {
+  readonly entry: NexumSubagentEntry
+  readonly result: NexumSubagentResult
+}) => NexumSubagentCompletionGateResult | Promise<NexumSubagentCompletionGateResult>
+
 /** 父 Session 可见的 child 权限请求；不暴露 child 的完整事件或输入上下文。 */
 export interface NexumSubagentPermissionRequest extends NexumPermissionRequest {
   readonly parentSessionID: string

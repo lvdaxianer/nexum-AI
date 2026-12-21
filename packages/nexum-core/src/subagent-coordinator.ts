@@ -15,6 +15,7 @@ import type {
   PermissionRequestSnapshot,
   NexumSubagentActivationReceipt,
   NexumSubagentCloseReceipt,
+  NexumSubagentCompletionGate,
   NexumSubagentCoordinator,
   NexumSubagentEntry,
   NexumSubagentErrorCode,
@@ -56,6 +57,8 @@ export interface NexumSubagentCoordinatorOptions {
   /** Fork 子 Session 后复制 Session 私有 Skill、Tool 等运行时元数据。 */
   readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
   readonly workspaceManager?: NexumSubagentWorkspaceManager
+  /** 子代理报告 completed 前的交付证据门禁。 */
+  readonly completionGate?: NexumSubagentCompletionGate
 }
 
 /** 创建 Core 子代理协调器；激活只写入目录并异步运行，不阻塞父 Agent。 */
@@ -265,7 +268,18 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       } else if (result.status === "failed") {
         await finalizeEntry(running, input.executionID, "failed", undefined, baselineMessageCount, input.input)
       } else {
-        await finalizeEntry(running, input.executionID, "completed", undefined, baselineMessageCount, input.input)
+        const provisional = await buildResult(running, input.executionID, "completed", undefined, new Date().toISOString(), baselineMessageCount)
+        const gate = options.completionGate
+          ? await options.completionGate({ entry: running, result: provisional })
+          : { accepted: true }
+        await finalizeEntry(
+          running,
+          input.executionID,
+          gate.accepted ? "completed" : "failed",
+          gate.accepted ? undefined : gate.failureCode ?? "result_pending",
+          baselineMessageCount,
+          input.input,
+        )
       }
     } catch (error) {
       const parentReason = parentCloseReasons.get(running.childSessionID)
@@ -585,7 +599,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     if ((current.lastExecutionID && current.lastExecutionID !== executionID) || isNexumSubagentTerminalStatus(current.status)) return current
     const completedAt = new Date().toISOString()
     const result = await buildResult(current, executionID, status, failureCode, completedAt, baselineMessageCount)
-    const workspace = status === "completed" ? markWorkspaceAwaitingReview(current.workspace) : await cleanupWorkspace(current)
+    const workspace = status === "completed" || failureCode === "result_pending"
+      ? markWorkspaceAwaitingReview(current.workspace)
+      : await cleanupWorkspace(current)
     const settled: NexumSubagentEntry = {
       ...current,
       status,

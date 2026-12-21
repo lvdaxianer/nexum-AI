@@ -181,8 +181,10 @@ test("rebuilds continuation context from the original requirement after a child 
   }) as { runtimeMessages: readonly { content?: string }[]; orchestrationPlan?: unknown }
 
   expect(calls[0]?.messages.at(-1)?.content).toBe("实现一个跨模块的复杂系统")
-  expect(output.runtimeMessages[0]?.content).toContain("这是子任务结算后的父任务续跑")
+  expect(output.runtimeMessages[0]?.content).toContain("这是 Runtime 自动唤醒的子任务结算续跑")
   expect(output.runtimeMessages[0]?.content).toContain("只继续调度尚未完成的任务")
+  expect(output.runtimeMessages[0]?.content).toContain("没有提交、没有交付物或验收证据时，一律视为未完成")
+  expect(output.runtimeMessages[0]?.content).toContain("不能回复无需拆解")
   expect(output.orchestrationPlan).toBeUndefined()
 })
 
