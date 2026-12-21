@@ -14,6 +14,7 @@ import {
 import {
   REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS,
   REQUIREMENT_ORCHESTRATION_PURPOSE,
+  REQUIREMENT_ORCHESTRATION_REPAIR_PROMPT,
   REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD,
   REQUIREMENT_ORCHESTRATION_SOURCE_ID,
   REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT,
@@ -127,16 +128,23 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
         continue
       }
     }
-    if (streamedText) return parseRequirementOrchestrationResponse(responseText)
+    if (streamedText) {
+      try {
+        return parseRequirementOrchestrationResponse(responseText)
+      } catch {
+        // The analyzer gets one bounded repair attempt before the host isolates it.
+      }
+    }
     const response = await context.services.model.complete({
       purpose: REQUIREMENT_ORCHESTRATION_PURPOSE,
       messages: [
         { role: "system", content: REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT },
         { role: "user", content: text },
+        { role: "user", content: REQUIREMENT_ORCHESTRATION_REPAIR_PROMPT },
       ],
       ...(input.runID ? { runID: input.runID } : {}),
       ...(input.executionID ? { executionID: input.executionID } : {}),
-      signal: input.signal,
+      signal: controller.signal,
     })
     return parseRequirementOrchestrationResponse(response.text)
   } finally {

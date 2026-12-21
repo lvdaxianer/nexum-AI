@@ -2030,14 +2030,17 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (event.type === "model.attempt") {
       setStatus("running")
       setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "run.started" || event.type === "context.compaction.started") {
       setStatus("running")
       setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "model.retry") {
       setStatus("retrying")
       setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "run.settled") {
       const result = runResultFromEvent(data)
@@ -4503,7 +4506,7 @@ function statusLabel(value: SurfaceStatus | ChatStatus, locale?: string): string
  */
 export function shouldApplyChatStatusEvent(currentStatus: SurfaceStatus, eventType: string): boolean {
   if (!isTerminalSessionStatus(currentStatus)) return true
-  return isTerminalEventForSurface(eventType)
+  return isTerminalEventForSurface(eventType) || isActiveEventForSurface(eventType)
 }
 
 function isTerminalSessionStatus(value: string): boolean {
@@ -4512,6 +4515,10 @@ function isTerminalSessionStatus(value: string): boolean {
 
 function isTerminalEventForSurface(type: string): boolean {
   return type === "run.settled" || type === "run.timeout" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
+}
+
+function isActiveEventForSurface(type: string): boolean {
+  return type === "model.attempt" || type === "model.retry" || type === "run.started" || type === "context.compaction.started"
 }
 
 function isEventGapError(error: unknown): error is ChatProtocolError {

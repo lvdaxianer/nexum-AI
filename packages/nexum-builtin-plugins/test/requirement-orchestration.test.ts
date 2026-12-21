@@ -514,6 +514,37 @@ test("rejects invalid output so the host can isolate the hook", async () => {
   })).rejects.toThrow("需求编排模型返回的 JSON 无效")
 })
 
+test("repairs one invalid streamed plan before returning control to the host", async () => {
+  let completionCalls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: { model: {
+      async *stream() {
+        yield { type: "text", content: "不是 JSON" }
+        yield { type: "completed" }
+      },
+      async complete(input: NexumPluginModelInput) {
+        completionCalls += 1
+        expect(input.messages.at(-1)?.content).toContain("重新生成完整")
+        return { text: JSON.stringify(result) }
+      },
+    } },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  await expect(mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-1",
+    text: "请实现一个跨模块的复杂需求",
+  })).resolves.toMatchObject({ orchestrationPlan: { planID: expect.any(String) } })
+  expect(completionCalls).toBe(1)
+})
+
 test("fails open through the host runtime when orchestration output is invalid", async () => {
   const runtime = createNexumPluginRuntime({
     registry: createNexumPluginRegistry({ source: createRequirementOrchestrationPluginSource() }),

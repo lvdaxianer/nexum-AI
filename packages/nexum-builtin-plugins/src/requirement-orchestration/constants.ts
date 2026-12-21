@@ -50,3 +50,8 @@ export const REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT = `你是需求编排分析
 9. 每个 delegation 必须能落到至少一个 task；不要把所有工作笼统地放进一个 Agent，也不要拆出没有明确交付物的空 Agent。
 10. parallelizable 只在任务之间没有未完成依赖且可以独立交付时设为 true。
 11. 不要输出 Markdown，不要输出解释，只输出 JSON；先完成最小、完整、可校验的 JSON，再停止输出。`
+
+/**
+ * 需求编排首轮输出无法解析时的有界修复提示。
+ */
+export const REQUIREMENT_ORCHESTRATION_REPAIR_PROMPT = "上一轮输出未通过需求编排 JSON 契约。请重新生成完整、可校验的 JSON；不要复述原因，不要输出 Markdown 或解释，只输出 JSON。"

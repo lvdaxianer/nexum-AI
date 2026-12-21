@@ -18,6 +18,8 @@ test("routes active runs to steer unless the user asks for a read-only status", 
 test("does not let late non-terminal events resurrect a terminal session", () => {
   expect(shouldApplyChatStatusEvent("cancelled", "tool.result")).toBe(false)
   expect(shouldApplyChatStatusEvent("failed", "assistant.thinking")).toBe(false)
+  expect(shouldApplyChatStatusEvent("completed", "model.attempt")).toBe(true)
+  expect(shouldApplyChatStatusEvent("completed", "run.started")).toBe(true)
   expect(shouldApplyChatStatusEvent("cancelled", "session.cancelled")).toBe(true)
   expect(shouldApplyChatStatusEvent("running", "tool.result")).toBe(true)
 })
