@@ -1507,6 +1507,19 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             sourceID: "runtime:agent-mode",
           }]
         : []
+      const goalModePrompt = session.goalMode
+        ? await loadNexumPromptResource(
+            new URL("./prompts/goal-mode.txt", import.meta.url),
+            "目标模式：持续推进原始目标；阶段性计划、部分完成、等待中的工作或模型自称完成都不是终点。只有目标成功或不可恢复失败时才结束。",
+          )
+        : undefined
+      const goalModeMessages = goalModePrompt
+        ? [{
+            role: "system" as const,
+            content: goalModePrompt,
+            sourceID: "runtime:goal-mode",
+          }]
+        : []
       for (const message of productSystemMessages) {
         if (message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
@@ -1522,6 +1535,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       for (const message of agentModeMessages) {
         if (message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
+      for (const message of goalModeMessages) {
+        if (message.sourceID) temporarySourceIDs.add(message.sourceID)
+      }
       for (const message of skillSystemMessages) {
         if (message.role === "system" && message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
@@ -1529,7 +1545,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (message.role === "system" && message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
       const withTemporarySystemMessages = insertSystemMessages(
-        [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...skillSystemMessages, ...loopRuntimeMessages],
+        [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...goalModeMessages, ...skillSystemMessages, ...loopRuntimeMessages],
         history,
       )
       return restoreProjectContext(
@@ -3731,3 +3747,31 @@ export type {
   NexumRuntimeOptions,
   NexumRuntimeStatus,
 } from "./runtime.js"
+export {
+  NEXUM_NOTIFICATION_CATEGORIES,
+  NEXUM_NOTIFICATION_SEVERITIES,
+  NEXUM_NOTIFICATION_STATUSES,
+  NEXUM_NOTIFICATION_DEFAULT_RECIPIENT,
+  NEXUM_NOTIFICATION_DEFAULT_LIMIT,
+  NEXUM_NOTIFICATION_MAX_LIMIT,
+  NEXUM_NOTIFICATION_DEFAULT_PREFERENCE_UPDATED_AT,
+  NexumNotificationStoreError,
+} from "./notification.js"
+export type {
+  NexumNotification,
+  NexumNotificationCategory,
+  NexumNotificationCreateInput,
+  NexumNotificationCreateResult,
+  NexumNotificationEvent,
+  NexumNotificationEventType,
+  NexumNotificationFilter,
+  NexumNotificationPage,
+  NexumNotificationPreference,
+  NexumNotificationPreferenceUpdate,
+  NexumNotificationSeverity,
+  NexumNotificationStatus,
+  NexumNotificationStore,
+  NexumNotificationStoreErrorCode,
+  NexumNotificationStorePage,
+  NexumNotificationStoreQuery,
+} from "./notification.js"

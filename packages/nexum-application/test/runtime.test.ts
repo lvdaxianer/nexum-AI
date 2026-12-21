@@ -84,7 +84,7 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   await runtime.close()
 })
 
-test("waits for all thirty child settlements before completing the parent", async () => {
+test("lets child settlements wake the parent until all thirty children complete", async () => {
   let parentSessionID = ""
   let parentModelCalls = 0
   const runtime = createEmbeddedRuntime({
@@ -117,6 +117,10 @@ test("waits for all thirty child settlements before completing the parent", asyn
 
   await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排 30 个子任务" })).resolves.toMatchObject({ status: "completed" })
 
+  for (let attempt = 0; attempt < 200 && (await runtime.subagentCoordinator.list(parent.sessionID)).length < 30; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
   const children = await runtime.subagentCoordinator.list(parent.sessionID)
   expect(children).toHaveLength(30)
   expect(children.every((child) => child.status === "completed" && child.activityState === "closed")).toBe(true)
@@ -125,7 +129,7 @@ test("waits for all thirty child settlements before completing the parent", asyn
   await runtime.close()
 })
 
-test("does not mark a parent completed before an uncollected child settles", async () => {
+test("allows the parent run to complete before an uncollected child settles", async () => {
   let parentSessionID = ""
   let parentModelCalls = 0
   const runtime = createEmbeddedRuntime({
@@ -149,18 +153,21 @@ test("does not mark a parent completed before an uncollected child settles", asy
   })
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
-  const startedAt = Date.now()
-
   await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "completed" })
 
-  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(40)
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running", activityState: "active" }])
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const [child] = await runtime.subagentCoordinator.list(parent.sessionID)
+    if (child?.settlement?.continuationStatus === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
   await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
-    { status: "completed", activityState: "closed", result: { summary: "子任务完成" } },
+    { status: "completed", result: { summary: "子任务完成" }, settlement: { continuationStatus: "completed" } },
   ])
   await runtime.close()
 })
 
-test("does not release a parent while a long child is still running", { timeout: 10_000 }, async () => {
+test("releases the parent run while a long child is still running", { timeout: 10_000 }, async () => {
   let parentSessionID = ""
   let parentModelCalls = 0
   const childDelayMs = 5_200
@@ -185,11 +192,11 @@ test("does not release a parent while a long child is still running", { timeout:
   })
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
-  const startedAt = Date.now()
-
   await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始长子任务编排" })).resolves.toMatchObject({ status: "completed" })
 
-  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(childDelayMs)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running" }])
+  await new Promise((resolve) => setTimeout(resolve, childDelayMs + 20))
   await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
     { status: "completed", activityState: "closed", result: { summary: "长子任务完成" } },
   ])
@@ -548,7 +555,9 @@ test("uses an injected persistence composition for embedded runtime stores", asy
   expect(runtime.sessionService).toBeDefined()
   expect(runtime.messageStore).toBe(persistence.messageStore)
   expect(runtime.interactionStore).toBe(persistence.interactionStore)
-  expect(runtime.eventHub).toBe(persistence.eventHub)
+  if (runtime.notificationStore !== persistence.notificationStore) throw new Error("notification store injection was not preserved")
+  expect(runtime.notificationService).toBeDefined()
+  expect(runtime.eventHub).toBeDefined()
   expect(runtime.modelConfig).toBe(persistence.modelConfig)
   expect(runtime.sessionSkillRuntime).toBeDefined()
   await runtime.close()

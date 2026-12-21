@@ -19,6 +19,8 @@ export { createFilePromptQueueStore, createInMemoryPromptQueueStore } from "./pr
 export type { FilePromptQueueStoreOptions } from "./prompt-queue-store.ts"
 export { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
 export type { FileGoalStoreOptions } from "./goal-store.ts"
+export { createFileNotificationStore, createInMemoryNotificationStore } from "./notification-store.ts"
+export type { FileNotificationStoreOptions } from "./notification-store.ts"
 export { createFileCapabilityManifestStore, createInMemoryCapabilityManifestStore } from "./capability-manifest-store.ts"
 export type { FileCapabilityManifestStoreOptions } from "./capability-manifest-store.ts"
 export { createFileInteractionStore, createInMemoryInteractionStore } from "./interaction-store.ts"

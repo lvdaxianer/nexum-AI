@@ -32,6 +32,9 @@ export const NEXUM_WORKSPACE_INVALID_TRANSITION = "NEXUM_WORKSPACE_INVALID_TRANS
 export const NEXUM_WORKSPACE_CONFLICT = "NEXUM_WORKSPACE_CONFLICT" as const
 export const NEXUM_WORKSPACE_DIRTY = "NEXUM_WORKSPACE_DIRTY" as const
 export const NEXUM_WORKSPACE_NOT_FOUND = "NEXUM_WORKSPACE_NOT_FOUND" as const
+export const NEXUM_NOTIFICATION_NOT_FOUND = "NEXUM_NOTIFICATION_NOT_FOUND" as const
+export const NEXUM_NOTIFICATION_FORBIDDEN = "NEXUM_NOTIFICATION_FORBIDDEN" as const
+export const NEXUM_NOTIFICATION_PREFERENCE_INVALID = "NEXUM_NOTIFICATION_PREFERENCE_INVALID" as const
 export const NEXUM_ERROR_CODES = [
   NEXUM_MULTIMODAL_UNSUPPORTED,
   NEXUM_ATTACHMENT_INTERPRETATION_FAILED,
@@ -61,6 +64,9 @@ export const NEXUM_ERROR_CODES = [
   NEXUM_WORKSPACE_CONFLICT,
   NEXUM_WORKSPACE_DIRTY,
   NEXUM_WORKSPACE_NOT_FOUND,
+  NEXUM_NOTIFICATION_NOT_FOUND,
+  NEXUM_NOTIFICATION_FORBIDDEN,
+  NEXUM_NOTIFICATION_PREFERENCE_INVALID,
 ] as const
 
 export type NexumErrorCode = (typeof NEXUM_ERROR_CODES)[number]
@@ -1661,3 +1667,118 @@ export type NexumModelProbe = {
 }
 
 export type NexumResponse<T> = NexumEnvelope<T>
+
+/** 通知中心（Notification Center）协议契约；见 docs/superpowers/plans/2026-12-21-notification-center.md 第 2.3 节。 */
+export const NEXUM_NOTIFICATION_CATEGORIES = ["session", "subagent", "workspace", "plugin", "system"] as const
+export type NexumNotificationCategory = (typeof NEXUM_NOTIFICATION_CATEGORIES)[number]
+export const NEXUM_NOTIFICATION_SEVERITIES = ["info", "success", "warning", "error"] as const
+export type NexumNotificationSeverity = (typeof NEXUM_NOTIFICATION_SEVERITIES)[number]
+export const NEXUM_NOTIFICATION_STATUSES = ["unread", "read"] as const
+export type NexumNotificationStatus = (typeof NEXUM_NOTIFICATION_STATUSES)[number]
+export const NEXUM_NOTIFICATION_DEFAULT_RECIPIENT = "local" as const
+export const NEXUM_NOTIFICATION_RECIPIENT_HEADER = "x-nexum-recipient" as const
+export const NEXUM_NOTIFICATION_DEFAULT_LIMIT = 20 as const
+export const NEXUM_NOTIFICATION_MAX_LIMIT = 100 as const
+/** 通知 SSE 端点的事件类型；与 NEXUM_EVENT_TYPES 相互独立，不并入运行时事件枚举。 */
+export const NEXUM_NOTIFICATION_EVENT_TYPES = [
+  "notification.created",
+  "notification.updated",
+  "notification.deleted",
+  "notification.read_all",
+] as const
+export type NexumNotificationEventType = (typeof NEXUM_NOTIFICATION_EVENT_TYPES)[number]
+
+export type NexumNotification = {
+  readonly notificationID: string
+  readonly recipientID: string
+  readonly category: NexumNotificationCategory
+  readonly severity: NexumNotificationSeverity
+  readonly title: string
+  readonly body: string
+  readonly sessionID?: string
+  readonly sourceType?: string
+  readonly sourceID?: string
+  readonly dedupeKey?: string
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly readAt?: string
+}
+
+export type NexumNotificationCreateInput = {
+  readonly recipientID?: string
+  readonly category: NexumNotificationCategory
+  readonly severity: NexumNotificationSeverity
+  readonly title: string
+  readonly body: string
+  readonly sessionID?: string
+  readonly sourceType?: string
+  readonly sourceID?: string
+  readonly dedupeKey?: string
+}
+
+export type NexumNotificationCreateResult = {
+  /** 偏好抑制（mutedCategories/mutedSeverities）时为 null。 */
+  readonly notification: NexumNotification | null
+  readonly suppressed: boolean
+}
+
+export type NexumNotificationListQuery = {
+  readonly status?: NexumNotificationStatus
+  readonly category?: NexumNotificationCategory
+  readonly severity?: NexumNotificationSeverity
+  readonly sessionID?: string
+  readonly cursor?: string
+  readonly limit?: number
+}
+
+export type NexumNotificationPage = {
+  readonly items: readonly NexumNotification[]
+  readonly nextCursor?: string
+  readonly unreadCount: number
+  /** 满足筛选条件的记录总数，不受 cursor/limit 影响。 */
+  readonly total: number
+}
+
+export type NexumNotificationUnreadCount = {
+  readonly unreadCount: number
+}
+
+export type NexumNotificationPreference = {
+  readonly recipientID: string
+  readonly mutedCategories: readonly NexumNotificationCategory[]
+  readonly mutedSeverities: readonly NexumNotificationSeverity[]
+  readonly realtimeEnabled: boolean
+  readonly updatedAt: string
+}
+
+export type NexumNotificationPreferenceUpdate = {
+  readonly mutedCategories?: readonly NexumNotificationCategory[]
+  readonly mutedSeverities?: readonly NexumNotificationSeverity[]
+  readonly realtimeEnabled?: boolean
+}
+
+export type NexumNotificationMarkAllInput = {
+  readonly category?: NexumNotificationCategory
+  readonly severity?: NexumNotificationSeverity
+  readonly sessionID?: string
+}
+
+export type NexumNotificationMarkAllResponse = {
+  readonly updated: number
+  readonly unreadCount: number
+}
+
+export type NexumNotificationDeleteResponse = {
+  readonly notificationID: string
+  readonly deleted: boolean
+}
+
+/** 通知 SSE 事件 data；4 类事件共用，未使用的字段省略。 */
+export type NexumNotificationEventData = {
+  readonly recipientID?: string
+  readonly notification?: NexumNotification
+  readonly notificationID?: string
+  readonly updated?: number
+  readonly unreadCount: number
+  readonly occurredAt: string
+}

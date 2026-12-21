@@ -104,6 +104,45 @@ test("injects the one-product context into every model call without naming a con
   expect(await sessions.get(session.sessionID)).toBeDefined()
 })
 
+test("injects a temporary goal-mode execution contract without persisting it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-goal-mode-context-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const goalSession = await sessions.create({ directory, goalMode: true })
+  const normalSession = await sessions.create({ directory: `${directory}-normal` })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "completed" }
+    },
+  }
+  const messageStore = createInMemoryMessageStore()
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  await loop.run({ sessionID: goalSession.sessionID, text: "完成复杂目标" })
+  await loop.run({ sessionID: normalSession.sessionID, text: "普通任务" })
+
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    role: "system",
+    sourceID: "runtime:goal-mode",
+    content: expect.stringContaining("目标"),
+  }))
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    sourceID: "runtime:goal-mode",
+    content: expect.stringContaining("子代理结算会自动唤醒父 Session"),
+  }))
+  expect(prompts[1]?.messages).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:goal-mode" }))
+  expect(await messageStore.load(goalSession.sessionID)).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:goal-mode" }))
+})
+
 test("injects loop hook runtime messages without persisting them in Session history", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-hook-context-"))
   temporaryDirectories.push(directory)
