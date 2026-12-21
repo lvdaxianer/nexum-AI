@@ -37,7 +37,7 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 
 - **Skill 主導のレイジー Function Calling** — Session 単位でカタログを解決し、Provider は必要になるまで遅延
 - **第一級 Plugin パッケージ** — `@plugin` 一括アクティベーションで Skill・Function・Workflow・ライフサイクル Hook を開放、オーケストレーション Plugin を内蔵
-- **復旧可能なオーケストレーションライフサイクル** — Plugin の検証済み計画を Runtime が受け取り、Run/Task/Dispatch/Outbox と隔離された子 Session を永続化します。各 child の settlement 後に親 Session を自動 wake し、親のモデル回の終了を目標完了とはみなしません。最大 8 件の並列 barrier と証拠付き終端を満たすまで継続し、再起動と取消も復旧可能です。完了した作業は明示的な integrate または cleanup まで review-ready に保持します。
+- **復旧可能なオーケストレーションライフサイクル** — Plugin の検証済み計画を Runtime が受け取り、Run/Task/Dispatch/Outbox と隔離された子 Session を永続化します。各 child の settlement 後に親 Session を自動 wake し、親のモデル回の終了を目標完了とはみなしません。最大 8 件の並列 barrier と証拠付き終端を満たすまで継続し、bounded watchdog は失われた child だけを新しい epoch で再試行し、再起動と取消も復旧可能です。完了した作業は明示的な integrate または cleanup まで review-ready に保持します。
 - **Durable Inbox** — 実行前に受信を永続化し、`lastSequence` からクラッシュ後も再開
 - **プロトコル強制の権限** — 危険呼び出しは Core が一時停止し、構造化された承認を待機
 - **Goal Mode** — 尋ねるだけの権限を自動承認し、明示拒否と安全検査は維持

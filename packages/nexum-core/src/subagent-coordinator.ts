@@ -1071,11 +1071,18 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   }
 
   async function isOrchestrating(parentSessionID: string): Promise<boolean> {
-    if (orchestratingParents.has(parentSessionID)) return true
     const entries = await options.store.list(parentSessionID)
-    const active = entries.some((entry) => entry.status === "starting" || entry.status === "running")
-    if (active) orchestratingParents.add(parentSessionID)
-    return active
+    const pending = entries.some((entry) =>
+      entry.status === "starting" ||
+      entry.status === "running" ||
+      (Boolean(options.runner.continue) && entry.result !== undefined && (
+        entry.settlement?.status !== "delivered" ||
+        entry.settlement.continuationStatus === "pending" ||
+        entry.settlement.continuationStatus === "started"
+      )),
+    )
+    if (pending) orchestratingParents.add(parentSessionID)
+    return pending
   }
 
   async function waitForChildren(parentSessionID: string): Promise<void> {

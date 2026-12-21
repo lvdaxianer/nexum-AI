@@ -996,6 +996,18 @@ export type NexumIdempotencyRecord = {
 
 export type NexumInteractionRecoveryStatus = "pending" | "replied" | "cancelled" | "expired" | "recovery_required"
 
+/** 面向 ChatSurface 的编排 Run 状态摘要，不暴露内部 Prompt 或工具输入。 */
+export type NexumOrchestrationState = {
+  readonly planID: string
+  readonly state: "validated" | "running" | "waiting" | "waiting_children" | "recovering" | "cancelling" | "blocked" | "completed" | "failed" | "cancelled"
+  readonly totalTasks: number
+  readonly verifiedTasks: number
+  readonly activeChildren: number
+  readonly queuedChildren: number
+  readonly failedChildren: number
+  readonly updatedAt: string
+}
+
 export type NexumEventCursor = {
   readonly oldestSequence: number
   readonly latestSequence: number
@@ -1593,6 +1605,8 @@ export type NexumSessionState = {
   /** Older clients may omit this field; current Runtime always returns it. */
   readonly recoveryRequired?: readonly NexumInteractionRecovery[]
   readonly task?: NexumTaskTimingSummary
+  /** 当前 Session 的持久化编排摘要；父回合结束但子任务未完成时仍会保留。 */
+  readonly orchestrations?: readonly NexumOrchestrationState[]
   readonly lastSequence: number
 }
 

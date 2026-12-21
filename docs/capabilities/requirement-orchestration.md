@@ -78,8 +78,16 @@ Run 就不能进入 `completed`。只有所有委派都有终态、交付物和�
   Session；投递失败会在恢复时重放，不依赖页面保持打开。
 - **恢复与取消**：Runtime 启动时恢复未完成计划；取消先进入 `cancelling`，只有所有
   active child 收敛后才进入 `cancelled`。
+- **Watchdog**：Runtime 每 30 秒执行一次有界 recovery sweep；lease 只用于发现已经
+  不存在的 child，不会因为模型长时间思考而主动打断仍存活的 child。丢失 Dispatch
+  会递增 `attempt` 和 `executionEpoch` 后重派；达到 3 次仍无法找到 child 时进入
+  `failed/recovery_exhausted`，并通过 Outbox 唤醒父任务。
 - **并发屏障**：计划最多同时运行 8 个子任务；后续任务由结算驱动自动调度，不要求
   用户再次发送消息。
+- **状态展示**：Session state 提供安全的编排摘要，包含 Run 状态、已验收 Task 数量、
+  active/queued/failed child 数量和更新时间。工作台将 `waiting_children`、`recovering`、
+  `cancelling`、`blocked` 与普通 Session 状态区分展示；父回合结束不会清除编排摘要，
+  等待期间仍可继续发送 steer。
 
 ## 结构化结果
 

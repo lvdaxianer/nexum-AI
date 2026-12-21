@@ -35,6 +35,12 @@ export interface NexumOrchestrationExecutorOptions {
   readonly store?: NexumOrchestrationStore
   /** 投递已持久化的父 Session 唤醒消息；失败时保留 Outbox 供恢复重放。 */
   readonly onParentResumeRequired?: (message: NexumOrchestrationOutboxMessage) => Promise<void>
+  /** Watchdog 检查间隔；未设置时只在启动恢复和显式 sweep 时检查。 */
+  readonly recoverySweepIntervalMs?: number
+  /** Dispatch lease；只用于判断 child 丢失，不用于打断仍然存在的思考进程。 */
+  readonly dispatchLeaseMs?: number
+  /** 单个 delegation 最多允许的 Dispatch 尝试次数。 */
+  readonly maxDispatchAttempts?: number
 }
 
 /** 编排执行器的稳定错误码。 */
@@ -63,6 +69,8 @@ export interface NexumOrchestrationExecutor {
   readonly hasPending: (parentSessionID: string) => Promise<boolean>
   readonly cancel: (planID: string) => Promise<NexumOrchestrationExecution>
   readonly recover: () => Promise<readonly NexumOrchestrationExecution[]>
+  /** 扫描 lease 过期的 Dispatch，并有界地恢复或终止它们。 */
+  readonly sweep: () => Promise<readonly NexumOrchestrationExecution[]>
   readonly integrate: (planID: string, delegationID: string) => Promise<NexumOrchestrationExecution>
   readonly cleanup: (planID: string, delegationID: string) => Promise<NexumOrchestrationExecution>
   readonly deleteSession: (sessionID: string) => Promise<void>
@@ -78,8 +86,14 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
   let storeLoaded = false
   let storeLoading: Promise<void> | undefined
   let recovering: Promise<readonly NexumOrchestrationExecution[]> | undefined
+  let sweeping: Promise<readonly NexumOrchestrationExecution[]> | undefined
   const maxConcurrentChildren = Math.max(1, Math.floor(options.maxConcurrentChildren ?? 8))
+  const dispatchLeaseMs = Math.max(1, Math.floor(options.dispatchLeaseMs ?? 60_000))
+  const maxDispatchAttempts = Math.max(1, Math.floor(options.maxDispatchAttempts ?? 3))
   let closed = false
+  const watchdog = options.recoverySweepIntervalMs && options.recoverySweepIntervalMs > 0
+    ? setInterval(() => { void sweep().catch(() => undefined) }, options.recoverySweepIntervalMs)
+    : undefined
 
   return {
     submit: async (plan) => {
@@ -115,6 +129,12 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
         if (recovering === current) recovering = undefined
       })
     },
+    sweep: async () => {
+      const current = sweeping ?? (sweeping = sweep())
+      return current.finally(() => {
+        if (sweeping === current) sweeping = undefined
+      })
+    },
     integrate: async (planID, delegationID) => {
       await hydrateStore()
       return withAdmission(planID, () => changeWorkspace(planID, delegationID, "integrate"))
@@ -140,6 +160,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     },
     close: async () => {
       closed = true
+      if (watchdog) clearInterval(watchdog)
       const records = [...executions.values()]
       records.forEach((record) => record.observerControllers.forEach((controller) => controller.abort()))
       await Promise.all([...admissions.values(), ...records.flatMap((record) => [...record.observers])])
@@ -229,12 +250,52 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       })
       await persistRecord(record)
     }
-    await Promise.all(record.execution.delegations
+    record.execution.delegations
       .filter((delegation) => delegation.state === "running" && delegation.childSessionID)
-      .map(async (delegation) => {
-        await observe(record, delegation.id, delegation.childSessionID!).catch((error: unknown) => settleFailure(record, delegation.id, errorCode(error)))
-      }))
+      .forEach((delegation) => watch(record, delegation.id, delegation.childSessionID!))
     await schedule(record)
+    await flushParentResumeOutbox(record)
+  }
+
+  async function sweep(): Promise<readonly NexumOrchestrationExecution[]> {
+    if (closed) return []
+    await hydrateStore()
+    const records = [...executions.values()]
+    await Promise.all(records.map((record) => withAdmission(record.execution.planID, () => sweepRecord(record))))
+    return records.map((record) => copyExecution(record.execution))
+  }
+
+  async function sweepRecord(record: InternalExecution): Promise<void> {
+    const now = Date.now()
+    const expired = record.execution.delegations.filter((delegation) => {
+      if (delegation.state !== "running") return false
+      const startedAt = delegation.dispatch?.lastObservedAt ?? delegation.dispatch?.startedAt
+      return startedAt !== undefined && now - Date.parse(startedAt) >= dispatchLeaseMs
+    })
+    for (const delegation of expired) {
+      if (!options.coordinator.get) continue
+      const child = delegation.childSessionID ? await options.coordinator.get(delegation.childSessionID) : undefined
+      if (child) {
+        replaceDelegation(record, delegation.id, {
+          dispatch: delegation.dispatch ? { ...delegation.dispatch, lastObservedAt: new Date(now).toISOString() } : delegation.dispatch,
+        })
+        watch(record, delegation.id, delegation.childSessionID!)
+        await persistRecord(record)
+        continue
+      }
+      if ((delegation.dispatch?.attempt ?? 1) >= maxDispatchAttempts) {
+        await settleFailure(record, delegation.id, "recovery_exhausted")
+        continue
+      }
+      replaceDelegation(record, delegation.id, {
+        state: "queued",
+        childSessionID: undefined,
+        executionID: undefined,
+        dispatchState: "lost",
+      })
+      await persistRecord(record)
+      await schedule(record)
+    }
     await flushParentResumeOutbox(record)
   }
 
@@ -315,15 +376,21 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
   async function start(record: InternalExecution, delegationID: string): Promise<void> {
     const delegation = record.execution.plan.delegations.find((item) => item.id === delegationID)
     if (!delegation) return
-    const dispatchID = `${record.execution.planID}:${delegationID}:dispatch:1`
+    const previousDispatch = record.execution.delegations.find((item) => item.id === delegationID)?.dispatch
+    const attempt = (previousDispatch?.attempt ?? 0) + 1
+    const executionEpoch = (previousDispatch?.executionEpoch ?? 0) + 1
+    const dispatchID = `${record.execution.planID}:${delegationID}:dispatch:${attempt}`
+    const startedAt = new Date().toISOString()
     replaceDelegation(record, delegationID, {
       state: "running",
       dispatch: {
         taskID: delegation.taskIDs[0] ?? delegationID,
         delegationID,
         dispatchID,
-        attempt: 1,
-        executionEpoch: 1,
+        attempt,
+        executionEpoch,
+        startedAt,
+        lastObservedAt: startedAt,
       },
       dispatchState: "running",
     })
@@ -335,7 +402,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       label: delegation.id,
       taskID: delegation.taskIDs[0] ?? delegation.id,
       dispatchID,
-      executionEpoch: 1,
+      executionEpoch,
       acceptanceCriteria: delegation.acceptanceCriteria,
       mode: "one_shot" as const,
       idempotencyKey: `${record.execution.planID}:${delegation.id}`,
@@ -360,9 +427,14 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       type: "orchestration.delegation.started",
       data: { planID: record.execution.planID, delegationID, childSessionID: receipt.childSessionID, executionID: receipt.executionID },
     })
+    watch(record, delegationID, receipt.childSessionID)
+  }
+
+  function watch(record: InternalExecution, delegationID: string, childSessionID: string): void {
+    if (record.observing.has(delegationID) || closed) return
     const controller = new AbortController()
     record.observerControllers.set(delegationID, controller)
-    const observation = observe(record, delegationID, receipt.childSessionID, controller.signal).catch((error: unknown) => {
+    const observation = observe(record, delegationID, childSessionID, controller.signal).catch((error: unknown) => {
       if (closed || controller.signal.aborted) return
       return withAdmission(record.execution.planID, () => settleFailure(record, delegationID, errorCode(error))).catch(() => undefined)
     })

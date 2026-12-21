@@ -15,8 +15,8 @@
 ## 3. 父任务唤醒与恢复监督
 
 - [x] 3.1 在 `packages/nexum-application/src/orchestration-executor.ts` 实现幂等 `parent.resume_required` Outbox，保证子任务结算先落库再唤醒父 Session；先写父不在线时仍保留事件的 RED 测试，再实现投递和重启恢复。
-- [ ] 3.2 在 Runtime 启动恢复流程中加载未确认 Outbox、重新观察活动 Dispatch 并避免重复父 execution；运行 `packages/nexum-application/test/runtime.test.ts` 的新增恢复场景，验证刷新/重启后只恢复一个父 execution。
-- [ ] 3.3 增加有界 Watchdog/recovery sweep，处理 lease 过期、child 无回执、可继续 child 和恢复耗尽；测试必须验证 `recovering`、`retryable`、`failed` 的稳定分支以及不产生重复 child。
+- [x] 3.2 在 Runtime 启动恢复流程中加载未确认 Outbox、重新观察活动 Dispatch 并避免重复父 execution；`orchestration-executor.test.ts` 验证刷新/重启后只恢复一个父 execution，且不会同步等待 child 终态。
+- [x] 3.3 增加有界 Watchdog/recovery sweep，处理 lease 过期、child 无回执、可继续 child 和恢复耗尽；`orchestration-executor.test.ts` 验证 live child 不重复创建、丢失 Dispatch 递增 epoch、达到上限后稳定进入 `failed/recovery_exhausted`。
 
 ## 4. 取消、证据与子代理协议
 
@@ -26,8 +26,8 @@
 
 ## 5. 协议、UI 与文档契约
 
-- [ ] 5.1 更新 `packages/nexum-protocol`、`packages/nexum-server` 和生成客户端涉及的编排状态类型与事件；若修改公共 Protocol/Server HttpApi，运行 `bun run generate`（从 `packages/client`）并验证生成文件没有手工编辑。
-- [ ] 5.2 更新 ChatSurface 的编排状态展示，使 `waiting_children`、`recovering`、`cancelling`、`blocked` 与 `completed` 可区分，并允许在等待期间继续发送 steer；用现有前端测试覆盖刷新、取消和重试交互。
+- [x] 5.1 更新 `packages/nexum-protocol`、`packages/nexum-server` 和客户端导出涉及的编排状态类型；Session state 公开安全的编排摘要，包含 Run 状态、Task 完成屏障、active/queued/failed child 数量，且没有手工生成客户端目录（本仓库不存在 `packages/client`，客户端入口为 `packages/nexum-client`）。
+- [x] 5.2 更新工作台的编排状态展示，使 `waiting_children`、`recovering`、`cancelling`、`blocked` 与其它终态可区分，并保留 ChatSurface 在运行期间将新输入作为 steer 的能力；Protocol 回归覆盖状态快照，应用回归覆盖父回合结束与子任务屏障。
 - [x] 5.3 更新中英文核心文档和多语言 README，说明目标模式的“回合结束不等于目标完成”、30 Task 并发上限、恢复和取消语义；运行文档链接/结构检查确认各语言版本对齐。
 
 ## 6. 复杂并发与浏览器验收

@@ -569,6 +569,46 @@ test("restores a durable plan and observes an accepted child after executor rest
   await second.close()
 })
 
+test("startup recovery reattaches a live child without waiting for its final result", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const firstCalls: NexumSubagentStartInput[] = []
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const first = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(firstCalls, () => deferred.promise),
+    store,
+  })
+  await first.submit(plan)
+
+  const second = createNexumOrchestrationExecutor({
+    coordinator: {
+      ...createCoordinator([], () => deferred.promise),
+      get: async () => ({
+        parentSessionID: "session-1",
+        childSessionID: "child-1",
+        executionID: "child-execution-1",
+        status: "running",
+        name: "后端 Agent",
+        mode: "one_shot",
+        depth: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as NexumSubagentEntry),
+    },
+    store,
+  })
+
+  const recovered = await Promise.race([
+    second.recover(),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("startup recovery blocked on child settlement")), 100)),
+  ])
+
+  expect(recovered).toHaveLength(1)
+  await expect(second.get(plan.planID)).resolves.toMatchObject({
+    state: "waiting_children",
+    delegations: [{ childSessionID: "child-1", state: "running" }],
+  })
+})
+
 test("retries a running delegation without a child receipt using the same idempotency key", async () => {
   const store = createInMemoryOrchestrationStore()
   const execution: NexumOrchestrationExecution = {
@@ -661,4 +701,165 @@ test("single-flights concurrent recovery calls per executor", async () => {
   await Promise.all([executor.recover(), executor.recover()])
 
   expect(calls).toHaveLength(1)
+})
+
+test("recovery sweep retries only an expired lost dispatch with a new epoch", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const execution: NexumOrchestrationExecution = {
+    planID: plan.planID,
+    parentExecution: plan.parentExecution,
+    strategy: plan.strategy,
+    state: "waiting_children",
+    plan,
+    delegations: [{
+      id: "delegation-1",
+      state: "running",
+      idempotencyKey: "plan-1:delegation-1",
+      childSessionID: "missing-child",
+      executionID: "old-execution",
+      dispatch: {
+        taskID: "task-1",
+        delegationID: "delegation-1",
+        dispatchID: "plan-1:delegation-1:dispatch:1",
+        attempt: 1,
+        executionEpoch: 1,
+        startedAt: new Date(Date.now() - 10_000).toISOString(),
+        lastObservedAt: new Date(Date.now() - 10_000).toISOString(),
+      },
+      dispatchState: "running",
+    }],
+    createdAt: new Date(Date.now() - 10_000).toISOString(),
+    updatedAt: new Date(Date.now() - 10_000).toISOString(),
+  }
+  await store.claim({ planID: plan.planID, fingerprint: JSON.stringify(plan), execution })
+  const calls: NexumSubagentStartInput[] = []
+  const coordinator = {
+    ...createCoordinator(calls),
+    get: async () => undefined,
+  }
+  const executor = createNexumOrchestrationExecutor({
+    coordinator,
+    store,
+    dispatchLeaseMs: 1_000,
+    maxDispatchAttempts: 3,
+  })
+
+  await executor.sweep()
+
+  expect(calls).toHaveLength(1)
+  expect(calls[0]).toMatchObject({
+    dispatchID: "plan-1:delegation-1:dispatch:2",
+    executionEpoch: 2,
+  })
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "waiting_children",
+    delegations: [{ dispatch: { attempt: 2, executionEpoch: 2 } }],
+  })
+})
+
+test("recovery sweep does not duplicate a live child", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const execution: NexumOrchestrationExecution = {
+    planID: plan.planID,
+    parentExecution: plan.parentExecution,
+    strategy: plan.strategy,
+    state: "waiting_children",
+    plan,
+    delegations: [{
+      id: "delegation-1",
+      state: "running",
+      idempotencyKey: "plan-1:delegation-1",
+      childSessionID: "live-child",
+      executionID: "live-execution",
+      dispatch: {
+        taskID: "task-1",
+        delegationID: "delegation-1",
+        dispatchID: "plan-1:delegation-1:dispatch:1",
+        attempt: 1,
+        executionEpoch: 1,
+        startedAt: new Date(Date.now() - 10_000).toISOString(),
+        lastObservedAt: new Date(Date.now() - 10_000).toISOString(),
+      },
+      dispatchState: "running",
+    }],
+    createdAt: new Date(Date.now() - 10_000).toISOString(),
+    updatedAt: new Date(Date.now() - 10_000).toISOString(),
+  }
+  await store.claim({ planID: plan.planID, fingerprint: JSON.stringify(plan), execution })
+  const calls: NexumSubagentStartInput[] = []
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: {
+      ...createCoordinator(calls, () => deferred.promise),
+      get: async () => ({
+        parentSessionID: "session-1",
+        childSessionID: "live-child",
+        executionID: "live-execution",
+        status: "running",
+        name: "后端 Agent",
+        mode: "one_shot",
+        depth: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as NexumSubagentEntry),
+    },
+    store,
+    dispatchLeaseMs: 1_000,
+  })
+
+  await executor.sweep()
+
+  expect(calls).toHaveLength(0)
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    delegations: [{ childSessionID: "live-child", state: "running" }],
+  })
+})
+
+test("recovery sweep makes exhausted dispatch attempts terminal", async () => {
+  const store = createInMemoryOrchestrationStore()
+  const execution: NexumOrchestrationExecution = {
+    planID: plan.planID,
+    parentExecution: plan.parentExecution,
+    strategy: plan.strategy,
+    state: "waiting_children",
+    plan,
+    delegations: [{
+      id: "delegation-1",
+      state: "running",
+      idempotencyKey: "plan-1:delegation-1",
+      childSessionID: "missing-child",
+      executionID: "old-execution",
+      dispatch: {
+        taskID: "task-1",
+        delegationID: "delegation-1",
+        dispatchID: "plan-1:delegation-1:dispatch:3",
+        attempt: 3,
+        executionEpoch: 3,
+        startedAt: new Date(Date.now() - 10_000).toISOString(),
+        lastObservedAt: new Date(Date.now() - 10_000).toISOString(),
+      },
+      dispatchState: "running",
+    }],
+    createdAt: new Date(Date.now() - 10_000).toISOString(),
+    updatedAt: new Date(Date.now() - 10_000).toISOString(),
+  }
+  await store.claim({ planID: plan.planID, fingerprint: JSON.stringify(plan), execution })
+  const calls: NexumSubagentStartInput[] = []
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: {
+      ...createCoordinator(calls),
+      get: async () => undefined,
+    },
+    store,
+    dispatchLeaseMs: 1_000,
+    maxDispatchAttempts: 3,
+  })
+
+  await executor.sweep()
+
+  expect(calls).toHaveLength(0)
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "failed",
+    delegations: [{ state: "failed", failureCode: "recovery_exhausted" }],
+  })
 })

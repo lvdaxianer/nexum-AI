@@ -37,7 +37,7 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 
 - **基於 Skill 的 Function Calling 延遲載入** — 按 Session 解析目錄，Provider 按需載入
 - **一等 Plugin 擴充包** — 單次 `@plugin` 啟用解鎖 Skill、Function、Workflow 與 Hook，內建編排 Plugin
-- **可復原的編排生命週期** — Runtime 接收 Plugin 驗證後的計畫，持久化 Run/Task/Dispatch/Outbox，建立隔離的子 Session，並在每個 child settlement 後自動喚醒父 Session。父模型回合結束不等於目標完成；最多 8 個子任務受完成屏障約束，直到每項工作都有終態與證據才可完成，重新啟動與取消也能冪等復原；完成的工作會維持 review-ready，直到明確執行 integrate 或 cleanup。
+- **可復原的編排生命週期** — Runtime 接收 Plugin 驗證後的計畫，持久化 Run/Task/Dispatch/Outbox，建立隔離的子 Session，並在每個 child settlement 後自動喚醒父 Session。父模型回合結束不等於目標完成；最多 8 個子任務受完成屏障約束，直到每項工作都有終態與證據才可完成，有限 watchdog 只會重試確實遺失的 child 並遞增 epoch，重新啟動與取消也能冪等復原；完成的工作會維持 review-ready，直到明確執行 integrate 或 cleanup。
 - **Durable Inbox** — 執行前持久化准入，`lastSequence` 斷點恢復
 - **協議級權限強制** — 危險呼叫由 Core 暫停並等待結構化決策
 - **Goal Mode** — 自動批准僅詢問類權限，拒絕與安全檢查維持強制

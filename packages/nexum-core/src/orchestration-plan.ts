@@ -110,6 +110,10 @@ export interface NexumOrchestrationDispatchIdentity {
   readonly dispatchID: string
   readonly attempt: number
   readonly executionEpoch: number
+  /** Dispatch 被创建的 UTC 时间，用于有界 lease 检查。 */
+  readonly startedAt?: string
+  /** Runtime 最近一次确认 child 仍存在的 UTC 时间。 */
+  readonly lastObservedAt?: string
 }
 
 /** 可重放的父 Session 唤醒消息。 */

@@ -350,6 +350,12 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly orchestrationStore?: NexumOrchestrationStore
   /** Runtime 接受结构化编排计划前的宿主授权策略。 */
   readonly orchestrationAuthorize?: (plan: NexumOrchestrationPlan) => Promise<void>
+  /** 编排 watchdog 的恢复扫描间隔；默认 30 秒。 */
+  readonly orchestrationRecoverySweepIntervalMs?: number
+  /** child Dispatch lease；只判断丢失，不中断仍存在的 child。 */
+  readonly orchestrationDispatchLeaseMs?: number
+  /** child Dispatch 最大恢复次数。 */
+  readonly orchestrationMaxDispatchAttempts?: number
   readonly maxSubagentDepth?: number
   readonly maxSubagentConcurrentChildren?: number
   readonly maxSubagentRecoveryAttempts?: number
@@ -566,6 +572,9 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.orchestrationAuthorize ? { authorize: options.orchestrationAuthorize } : {}),
     journal: executionJournal,
     store: options.orchestrationStore ?? persistence.orchestrationStore,
+    recoverySweepIntervalMs: options.orchestrationRecoverySweepIntervalMs ?? 30_000,
+    dispatchLeaseMs: options.orchestrationDispatchLeaseMs ?? 60_000,
+    maxDispatchAttempts: options.orchestrationMaxDispatchAttempts ?? 3,
     onParentResumeRequired: async (message) => subagentCoordinator.flushSettlements(message.parentExecution.sessionID),
   })
   const loopHooks: NexumLoopHookPort = {

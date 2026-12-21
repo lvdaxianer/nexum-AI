@@ -20,6 +20,7 @@ import {
   type NexumSessionSkillRuntime,
   type NexumSessionSkillState,
   type NexumSessionToolRuntime,
+  type NexumOrchestrationExecutor,
   type NexumWorkspaceLifecycleService,
 } from "@nexum/application"
 import {
@@ -145,6 +146,7 @@ import {
   type NexumTodoCreateResponse,
   type NexumWorkItemDetail,
   type NexumWorkspaceDetail,
+  type NexumOrchestrationState,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
@@ -696,6 +698,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   logger,
                   workspaceLifecycle,
                   workspaceLifecycleStores,
+                  runtime.orchestrationExecutor,
                 )
               : errorResponse(401, "NEXUM_AUTH_REQUIRED", "请求需要有效的 Bearer token", traceId)
           logRequest(logger, request, requestId, traceId, startedAt, response.status)
@@ -845,6 +848,7 @@ async function handleRequest(
   logger?: NexumLogger,
   workspaceLifecycle?: NexumWorkspaceLifecycleService,
   workspaceLifecycleStores?: NexumWorkspaceLifecycleStores,
+  orchestrationExecutor?: NexumOrchestrationExecutor,
 ): Promise<Response> {
   const traceId = requestTraceId ?? traceIdFrom(request.headers.get(TRACE_ID_HEADER))
   const url = new URL(request.url)
@@ -1391,6 +1395,7 @@ async function handleRequest(
       interactionStore,
       goalStore,
       capabilityManifestStore,
+      orchestrationExecutor,
     )
   }
 
@@ -4570,6 +4575,7 @@ async function getSessionState(
   interactionStore: NexumInteractionStore | undefined,
   goalStore: NexumGoalStore | undefined,
   capabilityManifestStore: NexumCapabilityManifestStore | undefined,
+  orchestrationExecutor: NexumOrchestrationExecutor | undefined,
 ): Promise<Response> {
   const session = await sessionService.get(sessionID)
   if (!session) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
@@ -4588,6 +4594,9 @@ async function getSessionState(
     }))
   const terminalAt = session.status === "completed" || session.status === "failed" || session.status === "cancelled" ? session.updatedAt : undefined
   const task = await latestTaskTiming(sessionID, executionStore, terminalAt)
+  const orchestrations = orchestrationExecutor
+    ? (await orchestrationExecutor.list(sessionID)).map(toPublicOrchestrationState)
+    : []
   return jsonResponse(
     {
       data: {
@@ -4603,11 +4612,31 @@ async function getSessionState(
         recoveryRequired,
         queuedPrompts: codingLoop?.listPrompts ? (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) : [],
         ...(task ? { task } : {}),
+        ...(orchestrations.length > 0 ? { orchestrations } : {}),
         lastSequence: eventHub.lastSequence(sessionID),
       },
     },
     traceId,
   )
+}
+
+/** 将内部编排快照压缩为可安全刷新和展示的完成屏障摘要。 */
+function toPublicOrchestrationState(execution: Awaited<ReturnType<NexumOrchestrationExecutor["list"]>>[number]): NexumOrchestrationState {
+  const completedTaskIDs = new Set(
+    execution.delegations
+      .filter((delegation) => delegation.state === "completed")
+      .flatMap((delegation) => execution.plan.delegations.find((item) => item.id === delegation.id)?.taskIDs ?? []),
+  )
+  return {
+    planID: execution.planID,
+    state: execution.state,
+    totalTasks: execution.plan.tasks.length,
+    verifiedTasks: completedTaskIDs.size,
+    activeChildren: execution.delegations.filter((delegation) => delegation.state === "running").length,
+    queuedChildren: execution.delegations.filter((delegation) => delegation.state === "queued").length,
+    failedChildren: execution.delegations.filter((delegation) => delegation.state === "failed").length,
+    updatedAt: execution.updatedAt,
+  }
 }
 
 /** 返回 Session 的安全执行恢复状态，不暴露内部路径、锁或原始异常。 */

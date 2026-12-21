@@ -871,6 +871,62 @@ test("closes active children with the parent terminal reason and stays idempoten
   ])
 })
 
+test("keeps the parent gated while a terminal child settlement is still pending", async () => {
+  const fixture = createFixture()
+  const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const child = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "child" })
+  const completedAt = new Date().toISOString()
+  await fixture.store.save({
+    parentSessionID: parent.sessionID,
+    childSessionID: child.sessionID,
+    name: child.name,
+    mode: "one_shot",
+    status: "completed",
+    depth: 1,
+    createdAt: completedAt,
+    updatedAt: completedAt,
+    completedAt,
+    result: {
+      resultID: `${child.sessionID}:result`,
+      parentSessionID: parent.sessionID,
+      childSessionID: child.sessionID,
+      executionID: `${child.sessionID}:execution`,
+      status: "completed",
+      summary: "子任务已完成",
+      completedAt,
+      version: 1,
+    },
+    settlement: {
+      notificationID: `${child.sessionID}:notification`,
+      status: "pending",
+      continuationStatus: "pending",
+    },
+  })
+  const coordinator = createNexumSubagentCoordinator({
+    store: fixture.store,
+    runner: {
+      ...fixture.runner,
+      async continue(sessionID) {
+        return (await fixture.sessions.get(sessionID))!
+      },
+    },
+    messageStore: fixture.messageStore,
+    events: { publish: async () => undefined },
+  })
+
+  await expect(coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(true)
+
+  await fixture.store.update(child.sessionID, {
+    ...(await fixture.store.get(child.sessionID))!,
+    settlement: {
+      notificationID: `${child.sessionID}:notification`,
+      status: "delivered",
+      continuationStatus: "completed",
+    },
+  })
+  await expect(coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
+})
+
 test("relays child permissions to the parent and replies through the parent-child scope", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()
