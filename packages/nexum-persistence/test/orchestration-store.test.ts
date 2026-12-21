@@ -62,6 +62,15 @@ test("claims a plan atomically and rejects a conflicting fingerprint", async () 
   expect(conflict).toMatchObject({ created: false, conflict: true })
 })
 
+test("rejects an orchestration snapshot that reuses an old version", async () => {
+  const store = createInMemoryOrchestrationStore()
+  await store.claim({ planID: execution.planID, fingerprint: "fingerprint-1", execution })
+  const next = { ...execution, version: 2, updatedAt: "2026-12-20T00:01:00.000Z" }
+  await store.update({ planID: execution.planID, fingerprint: "fingerprint-1", execution: next })
+
+  await expect(store.update({ planID: execution.planID, fingerprint: "fingerprint-1", execution: next })).rejects.toThrow("版本冲突")
+})
+
 test("reopens file state, updates lifecycle, and deletes all plans for a session", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-orchestration-store-"))
   directories.push(directory)

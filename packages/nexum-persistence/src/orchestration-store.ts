@@ -45,13 +45,23 @@ function createOrchestrationStore(options: {
         const records = await options.read()
         const existing = records.get(input.planID)
         if (existing) return { created: false, conflict: existing.fingerprint !== input.fingerprint, record: copyRecord(existing) }
-        const record = { planID: input.planID, fingerprint: input.fingerprint, execution: input.execution }
+        const record = { planID: input.planID, fingerprint: input.fingerprint, execution: { ...input.execution, version: input.execution.version ?? 1 } }
         records.set(input.planID, record)
         await options.write(records)
         return { created: true, conflict: false, record: copyRecord(record) }
       })
     },
-    update(record) { return runExclusive(async () => { const records = await options.read(); records.set(record.planID, copyRecord(record)); await options.write(records) }) },
+    update(record) {
+      return runExclusive(async () => {
+        const records = await options.read()
+        const existing = records.get(record.planID)
+        if (existing && record.execution.version !== undefined && existing.execution.version !== undefined && record.execution.version <= existing.execution.version) {
+          throw new Error("编排快照版本冲突")
+        }
+        records.set(record.planID, copyRecord(record))
+        await options.write(records)
+      })
+    },
     deleteSession(sessionID) { return runExclusive(async () => { const records = await options.read(); records.forEach((record, planID) => { if (record.execution.parentExecution.sessionID === sessionID) records.delete(planID) }); await options.write(records) }) },
   }
 }
@@ -65,7 +75,14 @@ async function readOrchestrationFile(filePath: string): Promise<Map<string, Nexu
   if (text === undefined) return new Map()
   const payload = JSON.parse(text) as { readonly version?: number; readonly records?: readonly NexumOrchestrationExecutionRecord[] }
   if (payload.version !== 1 || !Array.isArray(payload.records)) throw new Error("编排计划文件格式无效")
-  return new Map(payload.records.map((record) => [record.planID, copyRecord(record)]))
+  return new Map(payload.records.map((record) => [record.planID, normalizeRecord(record)]))
+}
+
+function normalizeRecord(record: NexumOrchestrationExecutionRecord): NexumOrchestrationExecutionRecord {
+  return {
+    ...record,
+    execution: { ...record.execution, version: record.execution.version ?? 1 },
+  }
 }
 
 function isMissingFile(error: unknown): boolean {

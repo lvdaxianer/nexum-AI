@@ -565,6 +565,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.orchestrationAuthorize ? { authorize: options.orchestrationAuthorize } : {}),
     journal: executionJournal,
     store: options.orchestrationStore ?? persistence.orchestrationStore,
+    onParentResumeRequired: async (message) => subagentCoordinator.flushSettlements(message.parentExecution.sessionID),
   })
   const loopHooks: NexumLoopHookPort = {
     run: (input) => pluginRuntime.loopHooks.run(input).then((result) => {
@@ -684,6 +685,11 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     runTimeoutMs: options.runTimeoutMs,
     toolTimeoutMs: options.toolTimeoutMs,
     shouldDeferRunTimeout: (sessionID: string) => subagentCoordinator.isOrchestrating(sessionID),
+    shouldDeferTerminal: async (sessionID: string) => {
+      const session = await sessions.get(sessionID)
+      if (session?.goalMode !== true) return false
+      return (await subagentCoordinator.isOrchestrating(sessionID)) || await orchestrationExecutor.hasPending(sessionID)
+    },
     isLongRunningTool: (request: ToolRequest) => request.toolName === "subagent_collect",
     beforeTerminal: async (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => {
       // A completed execution only releases the model call; child settlement may still wake the parent.

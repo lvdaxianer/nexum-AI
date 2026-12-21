@@ -8,7 +8,7 @@ export const NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION = "1" as const
 const MAX_ORCHESTRATION_ITEMS = 30
 const MAX_ORCHESTRATION_TEXT_LENGTH = 4_000
 const ORCHESTRATION_STRATEGIES = ["single", "parallel-by-domain", "sequential", "hybrid"] as const
-const ORCHESTRATION_PLAN_STATES = ["proposed", "validated", "running", "waiting", "completed", "failed", "cancelled"] as const
+const ORCHESTRATION_PLAN_STATES = ["proposed", "validated", "running", "waiting", "waiting_children", "recovering", "cancelling", "blocked", "completed", "failed", "cancelled"] as const
 const ORCHESTRATION_DELEGATION_STATES = ["queued", "running", "completed", "failed", "cancelled"] as const
 const ORCHESTRATION_WORKTREE_POLICIES = ["isolated", "inherit"] as const
 const ORCHESTRATION_TASK_PRIORITIES = ["low", "medium", "high", "critical"] as const
@@ -26,7 +26,7 @@ export type NexumOrchestrationStrategy = "single" | "parallel-by-domain" | "sequ
 /**
  * 编排计划的生命周期状态。
  */
-export type NexumOrchestrationPlanState = "proposed" | "validated" | "running" | "waiting" | "completed" | "failed" | "cancelled"
+export type NexumOrchestrationPlanState = "proposed" | "validated" | "running" | "waiting" | "waiting_children" | "recovering" | "cancelling" | "blocked" | "completed" | "failed" | "cancelled"
 
 /**
  * 编排委派的生命周期状态。
@@ -92,6 +92,38 @@ export interface NexumOrchestrationPlan {
 /** Runtime 持久化的计划执行状态。 */
 export type NexumOrchestrationExecutionState = Exclude<NexumOrchestrationPlanState, "proposed">
 
+/** Dispatch 的持久化生命周期。 */
+export type NexumOrchestrationDispatchState = "created" | "running" | "reported" | "verifying" | "settled" | "lost" | "stopping" | "stopped"
+
+/** 子任务提交结果所引用的可重放证据。 */
+export interface NexumOrchestrationEvidence {
+  readonly evidenceID: string
+  readonly kind: "summary" | "event" | "test" | "commit" | "workspace"
+  readonly reference: string
+  readonly accepted: boolean
+}
+
+/** 一次 Dispatch 尝试的稳定身份。 */
+export interface NexumOrchestrationDispatchIdentity {
+  readonly taskID: string
+  readonly delegationID: string
+  readonly dispatchID: string
+  readonly attempt: number
+  readonly executionEpoch: number
+}
+
+/** 可重放的父 Session 唤醒消息。 */
+export interface NexumOrchestrationOutboxMessage {
+  readonly messageID: string
+  readonly type: "parent.resume_required"
+  readonly planID: string
+  readonly parentExecution: NexumOrchestrationParentExecution
+  readonly delegationID: string
+  readonly dispatchID: string
+  readonly createdAt: string
+  readonly deliveredAt?: string
+}
+
 /** 单个委派的持久化调度状态。 */
 export interface NexumOrchestrationDelegationStatus {
   readonly id: string
@@ -103,6 +135,9 @@ export interface NexumOrchestrationDelegationStatus {
   readonly workspaceID?: string
   readonly workspaceStatus?: NexumWorkspaceStatus
   readonly workspaceReference?: string
+  readonly dispatch?: NexumOrchestrationDispatchIdentity
+  readonly dispatchState?: NexumOrchestrationDispatchState
+  readonly evidence?: readonly NexumOrchestrationEvidence[]
 }
 
 /** Application 与 Persistence 共享的计划执行快照。 */
@@ -115,6 +150,10 @@ export interface NexumOrchestrationExecution {
   readonly delegations: readonly NexumOrchestrationDelegationStatus[]
   readonly createdAt: string
   readonly updatedAt: string
+  /** 单调递增的快照版本；旧快照缺失时按 1 读取。 */
+  readonly version?: number
+  /** 子任务结算后等待投递的父 Session 唤醒消息。 */
+  readonly outbox?: readonly NexumOrchestrationOutboxMessage[]
   readonly idempotent?: boolean
 }
 
@@ -134,6 +173,7 @@ export function validateNexumOrchestrationPlan(input: unknown): NexumOrchestrati
   const delegations = readDelegations(record.delegations)
   validateDelegationDependencies(delegations, tasks)
   validateLargePlanDeliverables(tasks, delegations)
+  validateLargePlanCoverage(tasks, delegations)
   return createPlan(record, tasks, delegations)
 }
 
@@ -158,6 +198,16 @@ function validateLargePlanDeliverables(
   if (delegations.some((delegation) => delegation.scope.length === 0 || delegation.deliverables.length === 0 || delegation.acceptanceCriteria.length === 0)) {
     throw new Error("large orchestration plan requires delegation scope, deliverables and acceptance criteria")
   }
+}
+
+/** 确认大规模计划中的每个 Task 都有唯一可追踪的委派覆盖。 */
+function validateLargePlanCoverage(
+  tasks: readonly NexumOrchestrationTask[],
+  delegations: readonly NexumOrchestrationDelegation[],
+): void {
+  if (tasks.length < MAX_ORCHESTRATION_ITEMS) return
+  const covered = new Set(delegations.flatMap((delegation) => delegation.taskIDs))
+  if (tasks.some((task) => !covered.has(task.id))) throw new Error("large orchestration plan has uncovered tasks")
 }
 
 /**

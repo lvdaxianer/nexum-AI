@@ -228,7 +228,9 @@ test("marks the plan failed when a delegation fails", async () => {
   })
 
   await executor.submit(plan)
-  await new Promise<void>((resolve) => queueMicrotask(resolve))
+  for (let attempt = 0; attempt < 20 && (await executor.get(plan.planID))?.state !== "failed"; attempt += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
   await expect(executor.get(plan.planID)).resolves.toMatchObject({
     state: "failed",
     delegations: [{ state: "failed", failureCode: "child_failed" }],
@@ -257,6 +259,78 @@ test("keeps capacity overflow queued instead of failing it", async () => {
     { id: "delegation-1", state: "running" },
     { id: "delegation-2", state: "queued" },
   ])
+})
+
+test("reports a pending durable orchestration until every child settles", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([], () => deferred.promise),
+  })
+
+  await expect(executor.submit(plan)).resolves.toMatchObject({ state: "waiting_children" })
+
+  await expect(executor.hasPending("session-1")).resolves.toBe(true)
+  await executor.cancel(plan.planID)
+  await expect(executor.hasPending("session-1")).resolves.toBe(false)
+})
+
+test("replays a parent resume message after delivery failure", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const messages: string[] = []
+  let failDelivery = true
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([], () => deferred.promise),
+    onParentResumeRequired: async (message) => {
+      messages.push(message.messageID)
+      if (failDelivery) throw new Error("parent offline")
+    },
+  })
+
+  await executor.submit(plan)
+  deferred.resolve({
+    resultID: "result-1",
+    parentSessionID: "session-1",
+    childSessionID: "child-1",
+    executionID: "child-execution-1",
+    status: "completed",
+    completedAt: new Date().toISOString(),
+    version: 1,
+  })
+  for (let attempt = 0; attempt < 20 && !(await executor.get(plan.planID))?.outbox?.length; attempt += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+  const waiting = await executor.get(plan.planID)
+  expect(waiting?.outbox?.[0]?.deliveredAt).toBeUndefined()
+
+  failDelivery = false
+  await executor.recover()
+
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({ outbox: [{ deliveredAt: expect.any(String) }] })
+  expect(messages).toHaveLength(2)
+})
+
+test("does not accept a result from a stale dispatch attempt", async () => {
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([], async () => ({
+      resultID: "stale-result",
+      parentSessionID: "session-1",
+      childSessionID: "child-1",
+      executionID: "old-execution",
+      status: "completed",
+      completedAt: new Date().toISOString(),
+      version: 1,
+    })),
+  })
+
+  await executor.submit(plan)
+  for (let attempt = 0; attempt < 20 && (await executor.get(plan.planID))?.state !== "failed"; attempt += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "failed",
+    delegations: [{ state: "failed", failureCode: "stale_dispatch_result", dispatchState: "lost" }],
+  })
 })
 
 test("hybrid strategy runs a non-parallelizable delegation alone", async () => {
@@ -301,7 +375,7 @@ test("reports cancellation failure without pretending the plan was cancelled", a
   await executor.submit(plan)
   await expect(executor.cancel(plan.planID)).rejects.toMatchObject({ code: "cancel_failed" })
   await expect(executor.get(plan.planID)).resolves.toMatchObject({
-    state: "running",
+    state: "cancelling",
     delegations: [{ state: "running" }],
   })
 })

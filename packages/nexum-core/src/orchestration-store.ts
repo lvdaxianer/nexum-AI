@@ -7,6 +7,14 @@ export interface NexumOrchestrationExecutionRecord {
   readonly execution: NexumOrchestrationExecution
 }
 
+/** 编排快照发生并发覆盖时的稳定错误。 */
+export class NexumOrchestrationStoreConflictError extends Error {
+  constructor(message = "编排快照版本冲突") {
+    super(message)
+    this.name = "NexumOrchestrationStoreConflictError"
+  }
+}
+
 /** 编排计划快照存储端口；claim 必须保证同一 planID 的原子幂等。 */
 export interface NexumOrchestrationStore {
   readonly list: () => Promise<readonly NexumOrchestrationExecutionRecord[]>

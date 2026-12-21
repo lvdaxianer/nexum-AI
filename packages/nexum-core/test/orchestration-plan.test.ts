@@ -123,6 +123,27 @@ test("rejects a decomposed plan without actionable deliverables", () => {
   })).toThrow("delegation scope, deliverables and acceptance criteria")
 })
 
+test("rejects a thirty-task plan with an uncovered task", () => {
+  const tasks = Array.from({ length: 30 }, (_, index) => ({
+    ...plan.tasks[0],
+    id: `task-${index + 1}`,
+    title: `跨包实现任务 ${index + 1}`,
+    description: `完成第 ${index + 1} 个跨包实现、测试与验收闭环`,
+  }))
+  const delegations = tasks.slice(0, 29).map((task, index) => ({
+    ...plan.delegations[0],
+    id: `delegation-${index + 1}`,
+    name: `领域子代理 ${index + 1}`,
+    mission: `独立完成第 ${index + 1} 个领域的实现与验证`,
+    taskIDs: [task.id],
+    scope: [`packages/domain-${index + 1}`],
+    deliverables: [`领域 ${index + 1} 的代码与测试`],
+    acceptanceCriteria: [`领域 ${index + 1} 的测试和类型检查通过`],
+  }))
+
+  expect(() => validateNexumOrchestrationPlan({ ...plan, tasks, delegations })).toThrow("uncovered tasks")
+})
+
 test("rejects an invalid parent execution identity", () => {
   expect(() => validateNexumOrchestrationPlan({
     ...plan,
