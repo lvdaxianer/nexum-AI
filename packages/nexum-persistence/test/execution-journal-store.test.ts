@@ -36,6 +36,33 @@ test("replays journal entries after reopening the file store", async () => {
   ])
 })
 
+test("replays WorkerDone journal facts after reopening the file store", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-worker-done-journal-"))
+  directories.push(directory)
+  const filePath = join(directory, "execution-journal.json")
+  const store = createFileExecutionJournalStore({ filePath })
+
+  await store.append({
+    sessionID: "session-worker",
+    executionID: "execution-worker",
+    type: "orchestration.worker_done",
+    data: {
+      planID: "plan-1",
+      taskID: "task-1",
+      delegationID: "delegation-1",
+      dispatchID: "dispatch-1",
+      executionID: "child-execution-1",
+      executionEpoch: 1,
+      outcome: "succeeded",
+    },
+  })
+
+  const reopened = createFileExecutionJournalStore({ filePath })
+  await expect(reopened.list({ executionID: "execution-worker" })).resolves.toMatchObject([
+    { type: "orchestration.worker_done", data: { taskID: "task-1", dispatchID: "dispatch-1" } },
+  ])
+})
+
 test("migrates an old-version journal and rejects corrupt journal data safely", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-execution-journal-migration-"))
   directories.push(directory)

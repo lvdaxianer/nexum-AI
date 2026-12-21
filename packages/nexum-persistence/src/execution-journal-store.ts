@@ -172,6 +172,7 @@ function isJournalFactType(value: string): value is NexumExecutionJournalFactTyp
     || value === "execution.cancelled"
     || value === "orchestration.plan.accepted"
     || value === "orchestration.delegation.started"
+    || value === "orchestration.worker_done"
     || value === "orchestration.delegation.completed"
     || value === "orchestration.delegation.failed"
     || value === "orchestration.delegation.cancelled"

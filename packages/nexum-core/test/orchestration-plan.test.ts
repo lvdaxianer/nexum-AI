@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { validateNexumOrchestrationPlan } from "../src/index.ts"
+import { validateNexumOrchestrationPlan, validateNexumWorkerDone } from "../src/index.ts"
 
 const plan = {
   schemaVersion: "1" as const,
@@ -37,6 +37,37 @@ const plan = {
 
 test("accepts a typed orchestration plan with stable execution identity", () => {
   expect(validateNexumOrchestrationPlan(plan)).toEqual(plan)
+})
+
+test("accepts a WorkerDone report with stable dispatch identity", () => {
+  expect(validateNexumWorkerDone({
+    planID: "plan-1",
+    taskID: "task-1",
+    delegationID: "delegation-1",
+    dispatchID: "dispatch-1",
+    executionID: "child-execution-1",
+    executionEpoch: 1,
+    outcome: "succeeded",
+    summary: "测试通过",
+    completedAt: new Date().toISOString(),
+  })).toMatchObject({
+    taskID: "task-1",
+    dispatchID: "dispatch-1",
+    outcome: "succeeded",
+  })
+})
+
+test("rejects an invalid WorkerDone outcome", () => {
+  expect(() => validateNexumWorkerDone({
+    planID: "plan-1",
+    taskID: "task-1",
+    delegationID: "delegation-1",
+    dispatchID: "dispatch-1",
+    executionID: "child-execution-1",
+    executionEpoch: 1,
+    outcome: "unknown",
+    completedAt: new Date().toISOString(),
+  })).toThrow("outcome")
 })
 
 test("rejects unsupported strategy", () => {
