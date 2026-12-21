@@ -96,14 +96,18 @@ async function* streamPluginModelResponse(
   let completed = false
   input.signal?.addEventListener("abort", abort, { once: true })
   if (input.signal?.aborted) controller.abort()
-  const timeout = options.timeoutMs && options.timeoutMs > 0
-    ? setTimeout(() => {
-        timedOut = true
-        controller.abort()
-      }, options.timeoutMs)
-    : undefined
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const resetTimeout = () => {
+    if (!options.timeoutMs || options.timeoutMs <= 0) return
+    if (timeout) clearTimeout(timeout)
+    timeout = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, options.timeoutMs)
+  }
   try {
     await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.started", { purpose: input.purpose })
+    resetTimeout()
     for await (const chunk of options.model.prompt({
       sessionID: `plugin:${options.sessionID}`,
       text: "",
@@ -113,6 +117,7 @@ async function* streamPluginModelResponse(
       toolChoice: "none",
       signal: controller.signal,
     })) {
+      resetTimeout()
       if (chunk.type === "reasoning") {
         const content = chunk.reasoningContent ?? ""
         if (!content) continue

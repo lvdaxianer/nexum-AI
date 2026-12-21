@@ -325,6 +325,52 @@ test("creates a no-tool model port for Plugin analysis", async () => {
   expect(prompts[0]).toMatchObject({ sessionID: `plugin:${session.sessionID}`, tools: [], toolChoice: "none" })
 })
 
+test("keeps Plugin analysis alive while the provider continues emitting chunks", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-idle-timeout-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        yield { type: "text", content: "{" }
+        await Bun.sleep(20)
+        yield { type: "text", content: "\"ok\":true" }
+        await Bun.sleep(20)
+        yield { type: "text", content: "}" }
+        yield { type: "completed" }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 30,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).resolves.toEqual({ text: '{"ok":true}' })
+})
+
+test("times out Plugin analysis when no provider chunk arrives", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-timeout-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        await Bun.sleep(40)
+        yield { type: "completed" }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 10,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用超时")
+})
+
 test("streams the provider reasoning chunks and publishes the Plugin model trace", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-trace-"))
   directories.push(directory)

@@ -752,6 +752,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     runtimeLoop,
     subagentCoordinator,
     async (sessionID) => (await subagentCoordinator.isOrchestrating(sessionID)) || await orchestrationExecutor.hasPending(sessionID),
+    async (sessionID) => (await sessions.get(sessionID))?.goalMode === true,
   )
   subagentLoop = coordinatedLoop
   const subagentRecovery = Promise.resolve()
@@ -886,6 +887,7 @@ function withSubagentDrain(
   loop: NexumCodingLoop,
   coordinator: NexumSubagentCoordinator,
   hasPendingOrchestration: (sessionID: string) => Promise<boolean>,
+  isGoalMode: (sessionID: string) => Promise<boolean>,
 ): NexumCodingLoop {
   const settle = async (sessionID: string, operation: () => Promise<Awaited<ReturnType<NexumCodingLoop["run"]>>>) => {
     coordinator.beginRun?.(sessionID)
@@ -904,6 +906,7 @@ function withSubagentDrain(
       return result
     } catch (error) {
       if (error instanceof NexumRunError && error.code === "timeout") throw error
+      if (await isGoalMode(sessionID) && await hasPendingOrchestration(sessionID)) throw error
       const reason = error instanceof NexumRunError && error.code === "cancelled"
         ? "parent_cancelled"
         : "parent_failed"
