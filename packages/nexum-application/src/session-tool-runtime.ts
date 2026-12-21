@@ -18,7 +18,7 @@ import type {
 } from "@nexum/core"
 
 const DIX_FORBIDDEN_HOST_TOOL_NAMES = new Set(["shell", "read", "write", "edit"])
-const ORCHESTRATION_TOOL_NAMES = new Set(["subagent", "subagent_fork"])
+const ORCHESTRATION_TOOL_NAMES = new Set(["subagent", "subagent_fork", "subagent_collect"])
 
 export interface NexumSessionToolRuntimeOptions {
   readonly registry: NexumSkillRegistry

@@ -88,14 +88,14 @@ Each child SHALL run through the existing Session, Coding Loop, ToolPort, Permis
 
 ### Requirement: Subagent result collection SHALL be an idempotent fallback
 
-`subagent_collect` SHALL 继续从持久化 child result 读取事实，可等待尚未终态的 child，但 SHALL NOT 出现在新模型的默认工具目录中。旧历史调用、内部恢复流程和显式兜底查询仍 SHALL 能通过 ToolPort 执行该工具。
+`subagent_collect` SHALL 从持久化 child result 读取事实，可等待尚未终态的 child，并 SHALL 出现在配置了子代理 Runtime 的模型工具目录中，作为结算通知缺失或需要完整结果时的幂等兜底。重复调用不得重新执行 child。
 
-#### Scenario: New model does not poll for child results
+#### Scenario: New model can recover a child result after settlement
 
 - **WHEN** Runtime 为新模型解析默认工具目录
-- **THEN** 目录 SHALL 包含 `subagent` 与 `subagent_fork`
-- **AND** 目录 SHALL 不包含 `subagent_collect`
-- **AND** 工具说明 SHALL 要求只剩等待时结束当前回合并等待 Runtime 通知
+- **THEN** 目录 SHALL 包含 `subagent`、`subagent_fork` 与 `subagent_collect`
+- **AND** `subagent` 与 `subagent_fork` 的工具说明 SHALL 要求只剩等待时结束当前回合并等待 Runtime 通知
+- **AND** `subagent_collect` SHALL 要求使用 childSessionID 读取已结算 child 的完整结果
 
 #### Scenario: Started settlement recovers after restart
 

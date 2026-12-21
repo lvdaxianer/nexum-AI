@@ -120,7 +120,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     "shell",
     ...(options.skillRegistry ? ["skill_registry" as const] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? ["mcp_registry" as const] : []),
-    ...(options.subagent ? ["subagent" as const, "subagent_fork" as const] : []),
+    ...(options.subagent ? ["subagent" as const, "subagent_fork" as const, "subagent_collect" as const] : []),
   ]
   const builtinDefinitions: readonly ModelToolDefinition[] = [
     {
@@ -171,7 +171,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     },
     ...(options.skillRegistry ? [skillRegistryDefinition] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? [mcpRegistryDefinition] : []),
-    ...(options.subagent ? [subagentDefinition, subagentForkDefinition] : []),
+    ...(options.subagent ? [subagentDefinition, subagentForkDefinition, subagentCollectDefinition] : []),
   ]
   const definitions: ModelToolDefinition[] = [...builtinDefinitions]
   const mcpBindings = new Map<string, { serverID: string; toolName: string; scope?: McpServerScope }>()
@@ -581,7 +581,7 @@ const subagentParameters = {
 }
 
 const subagentDelegationGuidance = "对于跨模块、可并行或需要独立验证的复杂任务，应主动委派"
-const subagentSettlementGuidance = "Runtime 会自动推送安全结算摘要；只剩等待时请结束当前回合，不要轮询或调用 collect"
+const subagentSettlementGuidance = "Runtime 会自动推送安全结算摘要；只剩等待时请结束当前回合；收到结算后可按 childSessionID 调用 subagent_collect 获取完整结果"
 const subagentDescription = `启动一个独立的本地子代理处理任务。子代理是叶子执行单元，禁止再次调用 subagent 或 subagent_fork；${subagentDelegationGuidance}；${subagentSettlementGuidance}`
 
 const subagentDefinition: ModelToolDefinition = {
@@ -594,6 +594,19 @@ const subagentForkDefinition: ModelToolDefinition = {
   name: "subagent_fork",
   description: `从当前 Session 历史创建一个独立子代理。子代理是叶子执行单元，禁止再次调用 subagent 或 subagent_fork；${subagentDelegationGuidance}；${subagentSettlementGuidance}`,
   parameters: subagentParameters,
+}
+
+const subagentCollectDefinition: ModelToolDefinition = {
+  name: "subagent_collect",
+  description: "读取已结束子代理的最终结果。收到 Runtime 结算摘要后，使用 childSessionID 获取完整结果；不要重复调用或等待同一个结果。",
+  parameters: {
+    type: "object",
+    properties: {
+      childSessionID: { type: "string", description: "子代理 Session ID" },
+    },
+    required: ["childSessionID"],
+    additionalProperties: false,
+  },
 }
 
 function executeSubagentTool(

@@ -20,7 +20,7 @@
 
 ### Requirement: Subagent result collection SHALL be an idempotent fallback
 
-`subagent_collect` SHALL 从已持久化的子代理结果读取事实，可等待尚未终态的 child，但不得因为通知丢失、重复调用或客户端重连而重新执行 child。
+`subagent_collect` SHALL 从已持久化的子代理结果读取事实，可等待尚未终态的 child，并应出现在配置了子代理 Runtime 的模型工具目录中，作为结算通知缺失或需要完整结果时的幂等兜底；不得因为通知丢失、重复调用或客户端重连而重新执行 child。
 
 #### Scenario: Collect an already settled child
 - **WHEN** 调用方对已完成、失败、取消或超时的 child 执行 `subagent_collect`
