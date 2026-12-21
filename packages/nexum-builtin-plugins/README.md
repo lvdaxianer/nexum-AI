@@ -41,11 +41,14 @@ Plugin 在 `prompt.received` 阶段调用宿主提供的无工具模型，分析
 
 需求编排结果包含目标、约束、交付物、任务依赖、并行建议、风险、待确认信息以及
 SubAgent 委派计划。Plugin 本身只调用受限的无工具分析模型，不直接创建执行任务或
-调用 SubAgent；它会把委派计划作为当前 Loop 的临时系统消息注入主模型。主模型必须
-根据委派依赖分批启动 SubAgent，向每个子代理传递任务范围、依赖、交付物和验收标准，
-收集真实结果后再推进依赖委派；超时或无响应时重试一次，仍失败则由主模型接管并记录
-原因。这样既保留主模型对执行策略的理解能力，也不会把 SubAgent 调度硬编码在业务
-需求文档里。
+调用 SubAgent；它把经过校验的 `orchestrationPlan` 交给 Runtime。Runtime 负责按
+Task/Dispatch 生命周期创建子代理、限制并发、校验 `WorkerDone` 身份、记录验收证据，
+并在每个子任务结算后通过可重放 Outbox 唤醒父 Session。父模型回合结束不代表目标
+完成，未满足完成屏障时不能提前结束；父任务可以结束一个回合，但子任务结算后会被
+Runtime 自动唤醒继续工作，不需要用户再次发送消息。
+
+复杂计划默认使用隔离 workspace。子代理完成后 workspace 保持 `review-ready`，不会
+自动合并到父分支；只有显式 `integrate` 或 `cleanup` 生命周期动作才会改变 workspace。
 
 模型调用失败、返回非法 JSON 或结果依赖关系非法时，Loop Hook 由宿主隔离，主
 Coding Loop 继续处理原始用户需求。
