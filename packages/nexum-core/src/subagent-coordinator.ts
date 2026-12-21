@@ -722,6 +722,17 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       // The parent drain flushes these pending settlements after the run reaches
       // a safe boundary.
       if (parent.status === "running") {
+        await options.store.update(current.childSessionID, {
+          ...current,
+          updatedAt: new Date().toISOString(),
+          settlement: {
+            notificationID: current.settlement?.notificationID ?? settlementNotificationID(current.result.resultID),
+            status: current.settlement?.status ?? "pending",
+            ...(current.settlement?.deliveredAt ? { deliveredAt: current.settlement.deliveredAt } : {}),
+            ...(current.settlement?.continuationID ? { continuationID: current.settlement.continuationID } : {}),
+            continuationStatus: "pending",
+          },
+        })
         if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
         return undefined
       }
