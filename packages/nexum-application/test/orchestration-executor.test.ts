@@ -208,6 +208,36 @@ test("rejects a WorkerDone from a stale dispatch without changing the active del
   })
 })
 
+test("does not integrate a workspace when WorkerDone settles", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const calls: NexumSubagentStartInput[] = []
+  const workspaceCalls: string[] = []
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(calls, () => deferred.promise, undefined, workspaceCalls),
+  })
+
+  await executor.submit(plan)
+  const running = await executor.get(plan.planID)
+  const dispatch = running?.delegations[0]?.dispatch
+  await executor.reportWorkerDone({
+    planID: plan.planID,
+    taskID: dispatch!.taskID,
+    delegationID: "delegation-1",
+    dispatchID: dispatch!.dispatchID,
+    executionID: "child-execution-1",
+    executionEpoch: dispatch!.executionEpoch,
+    outcome: "succeeded",
+    completedAt: new Date().toISOString(),
+  })
+
+  expect(workspaceCalls).toEqual([])
+  expect(calls).toHaveLength(1)
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "completed",
+    delegations: [{ state: "completed" }],
+  })
+})
+
 test("seeds the local version after the durable claim before scheduling", async () => {
   const calls: NexumSubagentStartInput[] = []
   const executor = createNexumOrchestrationExecutor({
