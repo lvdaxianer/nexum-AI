@@ -593,7 +593,7 @@ test("closes direct subagents when the parent runtime is cancelled", async () =>
     },
   }
   runtime = createEmbeddedRuntime({ codingLoop: loop })
-  const parent = await runtime.sessions.create({ directory: "/tmp" })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
   const prompt = runtime.prompt({ sessionID: parent.sessionID, text: "开始" })
   await started

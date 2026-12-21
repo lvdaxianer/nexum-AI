@@ -182,6 +182,40 @@ test("returns as soon as a complete valid plan is streamed", async () => {
   expect(aborted).toBe(true)
 })
 
+test("accepts a completed structured plan emitted in the reasoning channel", async () => {
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  let completeCalls = 0
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: {
+      model: {
+        async *stream() {
+          yield { type: "reasoning", content: JSON.stringify(result) }
+          yield { type: "completed" }
+        },
+        async complete() {
+          completeCalls += 1
+          return { text: JSON.stringify(result) }
+        },
+      },
+    },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  const output = await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-1",
+    text: "实现一个跨模块的复杂系统",
+  }) as { orchestrationPlan?: unknown }
+
+  expect(output.orchestrationPlan).toBeDefined()
+  expect(completeCalls).toBe(0)
+})
+
 test("rebuilds continuation context from the original requirement after a child settlement", async () => {
   const calls: Array<{ messages: readonly { role: string; content?: string }[] }> = []
   const module = await requirementOrchestrationPlugin.load()

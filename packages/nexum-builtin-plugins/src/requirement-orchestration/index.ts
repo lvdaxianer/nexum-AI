@@ -105,6 +105,7 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
   const abort = () => controller.abort()
   input.signal?.addEventListener("abort", abort, { once: true })
   let responseText = ""
+  let reasoningText = ""
   let streamedText = false
   try {
     for await (const chunk of context.services.model.stream({
@@ -117,6 +118,10 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
       ...(input.executionID ? { executionID: input.executionID } : {}),
       signal: controller.signal,
     })) {
+      if (chunk.type === "reasoning") {
+        reasoningText += chunk.content
+        continue
+      }
       if (chunk.type !== "text") continue
       streamedText = true
       responseText += chunk.content
@@ -133,6 +138,13 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
         return parseRequirementOrchestrationResponse(responseText)
       } catch {
         // The analyzer gets one bounded repair attempt before the host isolates it.
+      }
+    }
+    if (reasoningText) {
+      try {
+        return parseRequirementOrchestrationResponse(reasoningText)
+      } catch {
+        // Some providers place structured output in the reasoning channel. Only accept it after the stream completes.
       }
     }
     const response = await context.services.model.complete({

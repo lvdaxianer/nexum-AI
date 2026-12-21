@@ -56,6 +56,36 @@ test("spawns one direct child and publishes a settled parent event", async () =>
   await expect(fixture.coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
 })
 
+test("settles the child Session when its runner fails", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const coordinator = createNexumSubagentCoordinator({
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    runner: {
+      sessions,
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        throw new NexumSessionError("session_busy", "child runner failed")
+      },
+      async cancel(sessionID) {
+        const current = await sessions.get(sessionID)
+        if (current?.status === "running") await sessions.setStatus(sessionID, "cancelled")
+        return (await sessions.get(sessionID))!
+      },
+    },
+  })
+
+  const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "failed-worker", text: "执行失败任务" })
+  await waitForStatus(store, receipt.childSessionID, "failed")
+
+  await expect(sessions.get(receipt.childSessionID)).resolves.toMatchObject({ status: "failed" })
+  await expect(coordinator.get(receipt.childSessionID)).resolves.toMatchObject({ status: "failed", failureCode: "session_busy" })
+})
+
 test("carries dispatch identity from activation into the child result", async () => {
   const fixture = createFixture()
   const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })

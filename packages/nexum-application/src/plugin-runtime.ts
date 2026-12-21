@@ -192,6 +192,36 @@ async function publishPluginModelEvent(
   }
 }
 
+/** 发布 Plugin Loop 失败事件；观测链路失败时不改变 Loop 结果。 */
+async function publishPluginRuntimeEvent(
+  events: EventSink | undefined,
+  input: NexumLoopHookInput,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  if (!events) return
+  const event = {
+    eventID: crypto.randomUUID(),
+    type,
+    sessionID: input.sessionID,
+    ...(input.runID ? { runID: input.runID } : {}),
+    occurredAt: new Date().toISOString(),
+    data: {
+      ...(input.executionID ? { executionID: input.executionID } : {}),
+      ...data,
+    },
+  }
+  try {
+    if (events.append) {
+      await events.append(event)
+      return
+    }
+    await events.publish({ ...event, sequence: events.nextSequence ? await events.nextSequence(input.sessionID) : 0 })
+  } catch {
+    return
+  }
+}
+
 /** 当前 Session 已挂载的 Plugin 快照。 */
 export interface NexumActivePlugin {
   readonly sessionID: string
@@ -213,6 +243,7 @@ export interface NexumPluginRuntimeDiagnostic {
   readonly pluginID: string
   readonly sessionID: string
   readonly eventType?: string
+  readonly message?: string
 }
 
 /** Plugin 作用域生命周期错误。 */
@@ -244,6 +275,7 @@ export interface NexumPluginRuntimeOptions {
   readonly permission?: PermissionPort
   readonly model?: (sessionID: string, pluginID?: string) => Promise<NexumPluginModelPort>
   readonly automaticLoopPluginIDs?: readonly string[]
+  readonly events?: EventSink
 }
 
 /** Plugin 作用域运行时端口。 */
@@ -425,8 +457,14 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
           ...(modelPrompt ? { modelPrompt } : {}),
           ...(toolRequest ? { toolRequest } : {}),
         }
-      } catch {
-        diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID, message })
+        await publishPluginRuntimeEvent(options.events, input, "plugin.loop.failed", {
+          pluginID: active.pluginID,
+          errorCode: "plugin_loop_hook_failed",
+          message,
+        })
       }
     }
     return {

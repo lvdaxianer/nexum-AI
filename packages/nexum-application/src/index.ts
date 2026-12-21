@@ -22,6 +22,7 @@ import {
   type NexumCodingLoop,
   type NexumCodingLoopTerminalReason,
   type NexumLoopHookPort,
+  type NexumLoopHookInput,
   type NexumLoopHookOrchestrationContext,
   type NexumInteractionStore,
   type NexumExecutionStore,
@@ -500,6 +501,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     registry: plugins,
     permission,
     automaticLoopPluginIDs: options.automaticLoopPluginIDs,
+    events: eventHub,
     model: async (sessionID, pluginID = "unknown") => {
       if (!runtimeModel) throw new Error("Plugin 模型服务尚未初始化")
       return createNexumPluginModelPort({
@@ -591,7 +593,13 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       if (!input.executionID || result.orchestrationPlan.parentExecution.sessionID !== input.sessionID || result.orchestrationPlan.parentExecution.executionID !== input.executionID) {
         throw new NexumOrchestrationExecutorError("invalid_plan", "编排计划不属于当前 Session 执行")
       }
-      await orchestrationExecutor.submit(result.orchestrationPlan)
+      try {
+        await orchestrationExecutor.submit(result.orchestrationPlan)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        await publishOrchestrationFailure(eventHub, input, result.orchestrationPlan.planID, message)
+        throw error
+      }
       return result
     },
   }
@@ -714,7 +722,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       // A completed execution only releases the model call; child settlement may still wake the parent.
       if (input.reason === "completed") return
       if (input.reason === "timeout") return
-      if ((await sessions.get(input.sessionID))?.goalMode === true) return
+      if (input.reason !== "cancelled" && (await sessions.get(input.sessionID))?.goalMode === true) return
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
     },
     ...(options.contextCompaction ? { contextCompaction: options.contextCompaction } : {}),
@@ -856,6 +864,34 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     orchestrationRecovery,
     subagentRecovery,
   })
+}
+
+async function publishOrchestrationFailure(
+  events: EventSink,
+  input: NexumLoopHookInput,
+  planID: string,
+  message: string,
+): Promise<void> {
+  const event = {
+    eventID: crypto.randomUUID(),
+    runID: input.runID ?? "orchestration",
+    sessionID: input.sessionID,
+    type: "orchestration.plan.failed",
+    occurredAt: new Date().toISOString(),
+    data: { planID, errorCode: "submit_failed", message },
+  }
+  try {
+    if (events.append) {
+      await events.append(event)
+      return
+    }
+    await events.publish({
+      ...event,
+      sequence: events.nextSequence ? await events.nextSequence(input.sessionID) : 0,
+    })
+  } catch {
+    return
+  }
 }
 
 function withMcpReady(loop: NexumCodingLoop, ready: Promise<void>): NexumCodingLoop {

@@ -286,6 +286,10 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       }
     } catch (error) {
       const parentReason = parentCloseReasons.get(running.childSessionID)
+      if (!parentReason) {
+        const current = await options.runner.sessions.get(running.childSessionID)
+        if (current?.status === "running") await options.runner.sessions.setStatus(running.childSessionID, "failed").catch(() => undefined)
+      }
       await finalizeEntry(
         running,
         input.executionID,
