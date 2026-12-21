@@ -3693,6 +3693,8 @@ export type {
   NexumSubagentActivityState,
   NexumSubagentCompletionGate,
   NexumSubagentCompletionGateResult,
+  NexumSubagentEvidence,
+  NexumSubagentAcceptance,
   NexumSubagentCloseReceipt,
   NexumSubagentParentTerminalReason,
   NexumSubagentWorkspace,

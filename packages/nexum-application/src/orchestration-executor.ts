@@ -18,7 +18,9 @@ import {
 export type { NexumOrchestrationDelegationStatus, NexumOrchestrationExecution, NexumOrchestrationExecutionState } from "@nexum/core"
 
 /** 编排执行器的受控 Coordinator 端口。 */
-export type NexumOrchestrationCoordinatorPort = Pick<NexumSubagentCoordinator, "spawn" | "fork" | "cancel" | "collect" | "integrateWorkspace" | "cleanupWorkspace">
+export type NexumOrchestrationCoordinatorPort = Pick<NexumSubagentCoordinator, "spawn" | "fork" | "cancel" | "collect" | "integrateWorkspace" | "cleanupWorkspace"> & {
+  readonly get?: NexumSubagentCoordinator["get"]
+}
 
 /** 编排执行器的构造参数。 */
 export interface NexumOrchestrationExecutorOptions {
@@ -214,7 +216,10 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       await flushParentResumeOutbox(record)
       return
     }
-    const interrupted = record.execution.delegations.filter((delegation) => delegation.state === "running" && !delegation.childSessionID)
+    const interrupted = (await Promise.all(record.execution.delegations
+      .filter((delegation) => delegation.state === "running")
+      .map(async (delegation) => await isLostDispatch(delegation) ? delegation : undefined)))
+      .filter((delegation): delegation is NexumOrchestrationDelegationStatus => Boolean(delegation))
     if (interrupted.length > 0) {
       replaceExecution(record, {
         delegations: record.execution.delegations.map((delegation) => interrupted.some((item) => item.id === delegation.id)
@@ -237,6 +242,12 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     await restoreJournal()
     await Promise.all([...executions.values()].map((record) => recoverPlan(record)))
     return [...executions.values()].map((record) => copyExecution(record.execution))
+  }
+
+  async function isLostDispatch(delegation: NexumOrchestrationDelegationStatus): Promise<boolean> {
+    if (!delegation.childSessionID) return true
+    if (!options.coordinator.get) return false
+    return !(await options.coordinator.get(delegation.childSessionID))
   }
 
   async function schedule(record: InternalExecution): Promise<void> {
@@ -321,6 +332,10 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       text: formatMission(delegation),
       name: delegation.name,
       label: delegation.id,
+      taskID: delegation.taskIDs[0] ?? delegation.id,
+      dispatchID,
+      executionEpoch: 1,
+      acceptanceCriteria: delegation.acceptanceCriteria,
       mode: "one_shot" as const,
       idempotencyKey: `${record.execution.planID}:${delegation.id}`,
     }
@@ -421,7 +436,12 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
   async function settle(record: InternalExecution, delegationID: string, result: NexumSubagentResult): Promise<void> {
     if (record.execution.state === "cancelled") return
     const current = record.execution.delegations.find((delegation) => delegation.id === delegationID)
-    if (!current || current.executionID && current.executionID !== result.executionID) {
+    const stale = !current
+      || Boolean(current.executionID && current.executionID !== result.executionID)
+      || Boolean(current?.dispatch && result.dispatchID && current.dispatch.dispatchID !== result.dispatchID)
+      || Boolean(current?.dispatch && result.taskID && current.dispatch.taskID !== result.taskID)
+      || Boolean(current?.dispatch && result.executionEpoch !== undefined && current.dispatch.executionEpoch !== result.executionEpoch)
+    if (stale) {
       await settleFailure(record, delegationID, "stale_dispatch_result")
       return
     }

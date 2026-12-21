@@ -180,6 +180,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         parentSessionID: input.parentSessionID,
         childSessionID: child.sessionID,
         ...(input.label ? { label: input.label } : {}),
+        ...(input.taskID ? { taskID: input.taskID } : {}),
+        ...(input.dispatchID ? { dispatchID: input.dispatchID } : {}),
+        ...(input.acceptanceCriteria ? { acceptanceCriteria: [...input.acceptanceCriteria] } : {}),
         taskPreview: text.slice(0, 240),
         name,
         mode,
@@ -192,7 +195,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
         requestHash,
         ...(input.requestId ? { requestId: input.requestId } : {}),
-        executionEpoch: 1,
+        executionEpoch: input.executionEpoch ?? 1,
         attempt: 0,
         missedAttempts: 0,
         lastEventAt: timestamp,
@@ -511,6 +514,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         status: entry.status,
         depth: entry.depth,
         ...(entry.label ? { label: entry.label } : {}),
+        ...(entry.taskID ? { taskID: entry.taskID } : {}),
+        ...(entry.dispatchID ? { dispatchID: entry.dispatchID } : {}),
+        ...(entry.acceptanceCriteria ? { acceptanceCriteria: [...entry.acceptanceCriteria] } : {}),
         ...(entry.taskPreview ? { taskPreview: entry.taskPreview } : {}),
         ...(entry.lastExecutionID ? { executionID: entry.lastExecutionID } : {}),
         ...(entry.failureCode ? { failureCode: entry.failureCode } : {}),
@@ -644,13 +650,24 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     const messages = await options.messageStore.load(entry.childSessionID).catch(() => [] as readonly { readonly role: string; readonly content?: string }[])
     const runMessages = baselineMessageCount === undefined ? messages : messages.slice(baselineMessageCount)
     const summary = [...runMessages].reverse().find((message) => message.role === "assistant" && typeof message.content === "string" && message.content.trim())?.content?.trim()
+    const resultID = `${entry.childSessionID}:${executionID}`
     return {
-      resultID: `${entry.childSessionID}:${executionID}`,
+      resultID,
       parentSessionID: entry.parentSessionID,
       childSessionID: entry.childSessionID,
       executionID,
+      ...(entry.taskID ? { taskID: entry.taskID } : {}),
+      ...(entry.dispatchID ? { dispatchID: entry.dispatchID } : {}),
       status,
       ...(summary ? { summary: summary.slice(0, MAX_SUBAGENT_RESULT_LENGTH) } : {}),
+      ...(summary ? {
+        evidence: [{ evidenceID: `${resultID}:summary`, kind: "summary" as const, reference: resultID, accepted: true }],
+      } : {}),
+      acceptance: {
+        accepted: Boolean(summary),
+        criteria: entry.acceptanceCriteria ?? [],
+        verifier: "runtime",
+      },
       ...(failureCode ? { failureCode } : {}),
       ...(entry.executionEpoch === undefined ? {} : { executionEpoch: entry.executionEpoch }),
       completedAt,

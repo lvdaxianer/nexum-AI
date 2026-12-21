@@ -274,6 +274,139 @@ test("reports a pending durable orchestration until every child settles", async 
   await expect(executor.hasPending("session-1")).resolves.toBe(false)
 })
 
+test("keeps a real 30-task orchestration behind the completion barrier", async () => {
+  const domains = [
+    "需求澄清", "领域建模", "权限策略", "数据模型", "事件协议", "HTTP API", "幂等控制", "任务调度", "Worker执行", "Worker取消",
+    "Worker恢复", "队列消费", "重试策略", "缓存策略", "搜索索引", "报表查询", "导出流程", "文件存储", "对象权限", "前端路由",
+    "表单交互", "列表体验", "错误反馈", "可访问性", "Protocol字段", "SDK生成", "一致性验证", "文档验收", "发布检查", "运行手册",
+  ]
+  const largePlan: NexumOrchestrationPlan = {
+    ...plan,
+    planID: "plan-30-real-tasks",
+    tasks: domains.map((domain, index) => ({
+      id: `task-${index + 1}`,
+      title: `完成${domain}`,
+      description: `分析并实现${domain}，补齐代码、测试和可复核的验收证据。`,
+      dependsOn: index > 0 && index % 5 === 0 ? [`task-${index}`] : [],
+      parallelizable: true,
+      inputs: [`${domain}现状`, "主任务验收标准"],
+      outputs: [`${domain}实现`, `${domain}测试结果`, `${domain}验收证据`],
+      acceptanceCriteria: [`${domain}的实现可运行`, `${domain}的测试结果可复核`],
+      priority: "high" as const,
+    })),
+    delegations: domains.map((domain, index) => ({
+      id: `delegation-${index + 1}`,
+      name: `${domain} Agent`,
+      mission: `独立完成${domain}，提交实现结果、测试结果和验收证据。`,
+      taskIDs: [`task-${index + 1}`],
+      scope: [`packages/${index % 2 === 0 ? "nexum-core" : "nexum-application"}/${domain}`],
+      dependsOn: [],
+      deliverables: [`${domain}实现`, `${domain}测试结果`, `${domain}验收证据`],
+      acceptanceCriteria: [`${domain}实现通过验证`, `${domain}结果可被父任务复核`],
+      state: "queued" as const,
+    })),
+  }
+  const calls: NexumSubagentStartInput[] = []
+  const pending = new Map<string, PromiseWithResolvers<NexumSubagentResult>>()
+  let active = 0
+  let maxActive = 0
+  const coordinator = {
+    spawn: async (input: NexumSubagentStartInput) => {
+      calls.push(input)
+      const index = calls.length
+      const childSessionID = `child-${index}`
+      const executionID = `child-execution-${index}`
+      pending.set(childSessionID, Promise.withResolvers<NexumSubagentResult>())
+      return {
+        parentSessionID: "session-1",
+        childSessionID,
+        name: input.name ?? `worker-${index}`,
+        mode: "one_shot" as const,
+        status: "started" as const,
+        executionID,
+        idempotent: false,
+      }
+    },
+    fork: async (input: NexumSubagentStartInput) => coordinator.spawn(input),
+    collect: async (input: { readonly childSessionID: string }) => {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      const result = await pending.get(input.childSessionID)!.promise
+      active -= 1
+      return result
+    },
+    cancel: async (childSessionID: string) => ({
+      parentSessionID: "session-1",
+      childSessionID,
+      name: "worker",
+      mode: "one_shot" as const,
+      status: "cancelled" as const,
+      depth: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }),
+    integrateWorkspace: async () => ({} as NexumSubagentEntry),
+    cleanupWorkspace: async () => ({} as NexumSubagentEntry),
+  }
+  const executor = createNexumOrchestrationExecutor({ coordinator, maxConcurrentChildren: 8 })
+
+  const execution = await executor.submit(largePlan)
+
+  expect(calls).toHaveLength(8)
+  expect(execution.state).toBe("waiting_children")
+  expect(execution.delegations.filter((delegation) => delegation.state === "queued")).toHaveLength(22)
+
+  for (let index = 1; index <= 29; index += 1) {
+    const childSessionID = `child-${index}`
+    await waitForOrchestration(() => pending.has(childSessionID))
+    const child = pending.get(childSessionID)!
+    child.resolve({
+      resultID: `result-${index}`,
+      parentSessionID: "session-1",
+      childSessionID,
+      executionID: `child-execution-${index}`,
+      taskID: `task-${index}`,
+      dispatchID: `plan-30-real-tasks:delegation-${index}:dispatch:1`,
+      executionEpoch: 1,
+      status: "completed",
+      completedAt: new Date().toISOString(),
+      version: 1,
+      summary: `${domains[index - 1]}已完成并提交验收证据`,
+    })
+    await waitForOrchestration(async () => (await executor.get(largePlan.planID))?.delegations.filter((delegation) => delegation.state === "completed").length === index)
+  }
+
+  await expect(executor.get(largePlan.planID)).resolves.toMatchObject({ state: "waiting_children" })
+  expect((await executor.get(largePlan.planID))?.delegations.filter((delegation) => delegation.state === "completed")).toHaveLength(29)
+  expect((await executor.get(largePlan.planID))?.delegations.filter((delegation) => delegation.state === "running")).toHaveLength(1)
+  expect(maxActive).toBeLessThanOrEqual(8)
+
+  pending.get("child-30")!.resolve({
+    resultID: "result-30",
+    parentSessionID: "session-1",
+    childSessionID: "child-30",
+    executionID: "child-execution-30",
+    taskID: "task-30",
+    dispatchID: "plan-30-real-tasks:delegation-30:dispatch:1",
+    executionEpoch: 1,
+    status: "completed",
+    completedAt: new Date().toISOString(),
+    version: 1,
+    summary: "运行手册已完成并提交验收证据",
+  })
+
+  await waitForOrchestration(async () => (await executor.get(largePlan.planID))?.state === "completed")
+  await expect(executor.hasPending("session-1")).resolves.toBe(false)
+})
+
+async function waitForOrchestration(condition: () => boolean | Promise<boolean>): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (await condition()) return
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+  throw new Error("orchestration test condition timed out")
+}
+
 test("replays a parent resume message after delivery failure", async () => {
   const deferred = Promise.withResolvers<NexumSubagentResult>()
   const messages: string[] = []
