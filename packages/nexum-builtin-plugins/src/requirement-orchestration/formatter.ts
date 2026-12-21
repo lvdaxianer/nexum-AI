@@ -11,7 +11,7 @@ import type { RequirementOrchestrationResult } from "./types.ts"
 export function formatRequirementOrchestrationPrompt(result: RequirementOrchestrationResult, continuation = false): string {
   return [
     continuation
-      ? "这是子任务结算后的父任务续跑，不是新的独立需求：必须读取已有进度，保留已完成编号，只继续调度尚未完成的任务；只要计划未闭环，就不能结束父任务。"
+      ? "这是 Runtime 自动唤醒的子任务结算续跑，不是新的用户需求，也不是可以直接结束的回执处理：必须读取已有计划、子任务状态和工作区证据，保留已完成编号，只继续调度尚未完成的任务。子任务只返回空文本、没有提交、没有交付物或验收证据时，一律视为未完成并重派/恢复；不得把回执当作完成依据。只要 30 个委派没有逐一完成并核验，就不能结束父任务、不能回复无需拆解，也不能等待用户再次发送。"
       : "",
     "当前任务经过需求编排分析：",
     `任务复杂度：${formatComplexity(result.complexity)}`,
