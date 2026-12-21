@@ -668,6 +668,77 @@ test("injects orchestration context into the main Coding Loop without persisting
   await rm(directory, { recursive: true, force: true })
 })
 
+test("lets the main Coding Loop continue after bounded orchestration analysis expires", async () => {
+  const directory = await mkdtemp(`${tmpdir()}/nexum-requirement-orchestration-timeout-`)
+  const registry = createNexumPluginRegistry({
+    source: createRequirementOrchestrationPluginSource(),
+  })
+  const runtime = createEmbeddedRuntime({
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    pluginModelMaxDurationMs: 10,
+    model: {
+      async *prompt(input) {
+        if (input.sessionID.startsWith("plugin:")) {
+          while (!input.signal?.aborted) {
+            yield { type: "reasoning", reasoningContent: "持续规划" }
+            await Bun.sleep(1)
+          }
+          return
+        }
+        yield { type: "text", content: "主流程接管" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const session = await runtime.sessions.create({ directory })
+
+  await runtime.prompt({ sessionID: session.sessionID, text: "实现一个复杂跨模块系统" })
+
+  expect((await runtime.messageStore.load(session.sessionID)).at(-1)?.content).toContain("主流程接管")
+  await runtime.close()
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("signals the main Coding Loop to keep decomposing after bounded analysis expires", async () => {
+  const directory = await mkdtemp(`${tmpdir()}/nexum-requirement-orchestration-timeout-signal-`)
+  const registry = createNexumPluginRegistry({
+    source: createRequirementOrchestrationPluginSource(),
+  })
+  const runtime = createEmbeddedRuntime({
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["requirement-orchestration"],
+    pluginModelMaxDurationMs: 10,
+    model: {
+      async *prompt(input) {
+        if (input.sessionID.startsWith("plugin:")) {
+          while (!input.signal?.aborted) {
+            yield { type: "reasoning", reasoningContent: "持续规划" }
+            await Bun.sleep(1)
+          }
+          return
+        }
+        yield { type: "text", content: "主流程继续拆解" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const session = await runtime.sessions.create({ directory })
+
+  const result = await runtime.pluginRuntime.runLoopHooks({
+    phase: "prompt.received",
+    sessionID: session.sessionID,
+    runID: "run-timeout-signal",
+    executionID: "execution-timeout-signal",
+    text: "请继续完成一个复杂跨模块系统的完整闭环交付",
+    messages: [{ role: "user", content: "请继续完成一个复杂跨模块系统的完整闭环交付" }],
+  })
+
+  expect(result?.runtimeMessages?.[0]?.content).toContain("需求编排已超时")
+  await runtime.close()
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("submits the plugin plan to the orchestration executor", async () => {
   const directory = await mkdtemp(`${tmpdir()}/nexum-requirement-orchestration-execution-`)
   const registry = createNexumPluginRegistry({

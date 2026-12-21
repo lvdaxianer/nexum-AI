@@ -43,6 +43,7 @@ Core 的 `NexumModelErrorCode` 包括：
 | 配置                               | 作用                         |
 | ---------------------------------- | ---------------------------- |
 | `modelTimeoutMs`                   | 模型流两次增量之间的最大等待 |
+| `pluginModelMaxDurationMs`         | 需求编排 Plugin 分析的总最大时长 |
 | `toolTimeoutMs`                    | 单次工具执行最大等待         |
 | `runTimeoutMs`                     | 一次 Coding Loop 运行总时限  |
 | `maxModelRetries`                  | 可重试模型错误的次数上限     |

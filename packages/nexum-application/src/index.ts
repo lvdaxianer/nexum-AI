@@ -278,6 +278,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly locale?: NexumLocale
   readonly localeStore?: NexumLocaleStore
   readonly modelTimeoutMs?: number
+  /** Plugin 需求分析的总最大毫秒数；与模型流空闲超时分开，避免持续 reasoning 无限阻塞主流程。 */
+  readonly pluginModelMaxDurationMs?: number
   readonly firstTokenTimeoutMs?: number
   readonly cancelSettleTimeoutMs?: number
   readonly runTimeoutMs?: number
@@ -511,6 +513,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
         sessions,
         events: eventHub,
         timeoutMs: options.modelTimeoutMs,
+        maxDurationMs: options.pluginModelMaxDurationMs ?? 60_000,
       })
     },
   })

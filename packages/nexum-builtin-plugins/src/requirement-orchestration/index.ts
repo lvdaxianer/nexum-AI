@@ -82,8 +82,13 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
         const isShortPrompt = Array.from(text).length < REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD
         const hasComplexitySignal = REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS.some((signal) => text.includes(signal))
         if (isShortPrompt && !hasComplexitySignal) return undefined
-        const result = await analyzeRequirement(context, input, text)
-        return createRuntimePatch(result, input)
+        try {
+          const result = await analyzeRequirement(context, input, text)
+          return createRuntimePatch(result, input)
+        } catch (error) {
+          if (!isOrchestrationAnalysisTimeout(error)) throw error
+          return createAnalysisTimeoutPatch()
+        }
       },
     }],
     unmount: async () => undefined,
@@ -202,6 +207,20 @@ function createContinuationPatch() {
       content: "这是 Runtime 自动唤醒的子任务结算续跑，不是新的用户需求：读取已有的持久化计划、子任务状态和工作区证据，只继续调度尚未完成的任务。没有提交、没有交付物或验收证据时，一律视为未完成；不能回复无需拆解，不能在全部委派完成前结束目标，也不能等待用户再次发送。",
     }],
   }
+}
+
+function createAnalysisTimeoutPatch() {
+  return {
+    runtimeMessages: [{
+      role: "system" as const,
+      sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
+      content: "需求编排已超时，Runtime 已将控制权交回主 Coding Loop。不要结束目标或等待用户再次发送；请立即根据原始需求使用 subagent 工具拆解可并行的子任务，并持续核对结算结果，直到原始目的完成。",
+    }],
+  }
+}
+
+function isOrchestrationAnalysisTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.message === "Plugin 模型调用超时" || error.message === "Plugin 模型调用总时限")
 }
 
 /**

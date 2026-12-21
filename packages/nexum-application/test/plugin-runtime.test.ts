@@ -371,6 +371,30 @@ test("times out Plugin analysis when no provider chunk arrives", async () => {
   await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用超时")
 })
 
+test("bounds total Plugin analysis duration even when reasoning keeps streaming", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-total-timeout-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt(input) {
+        while (!input.signal?.aborted) {
+          yield { type: "reasoning", reasoningContent: "持续分析" }
+          await Bun.sleep(1)
+        }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 30,
+    maxDurationMs: 10,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用总时限")
+})
+
 test("streams the provider reasoning chunks and publishes the Plugin model trace", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-trace-"))
   directories.push(directory)

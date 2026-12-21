@@ -59,6 +59,7 @@ export function createNexumPluginModelPort(options: {
   readonly sessions: Pick<NexumSessionService, "get">
   readonly events?: EventSink
   readonly timeoutMs?: number
+  readonly maxDurationMs?: number
 }): NexumPluginModelPort {
   return {
     stream: (input) => streamPluginModelResponse(options, input),
@@ -83,6 +84,7 @@ async function* streamPluginModelResponse(
     readonly sessions: Pick<NexumSessionService, "get">
     readonly events?: EventSink
     readonly timeoutMs?: number
+    readonly maxDurationMs?: number
   },
   input: NexumPluginModelInput,
 ): AsyncIterable<NexumPluginModelChunk> {
@@ -92,11 +94,13 @@ async function* streamPluginModelResponse(
   const controller = new AbortController()
   const abort = () => controller.abort()
   let timedOut = false
+  let maxDurationExceeded = false
   let reasoningSeen = false
   let completed = false
   input.signal?.addEventListener("abort", abort, { once: true })
   if (input.signal?.aborted) controller.abort()
   let timeout: ReturnType<typeof setTimeout> | undefined
+  let maxDurationTimeout: ReturnType<typeof setTimeout> | undefined
   const resetTimeout = () => {
     if (!options.timeoutMs || options.timeoutMs <= 0) return
     if (timeout) clearTimeout(timeout)
@@ -108,6 +112,12 @@ async function* streamPluginModelResponse(
   try {
     await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.started", { purpose: input.purpose })
     resetTimeout()
+    if (options.maxDurationMs && options.maxDurationMs > 0) {
+      maxDurationTimeout = setTimeout(() => {
+        maxDurationExceeded = true
+        controller.abort()
+      }, options.maxDurationMs)
+    }
     for await (const chunk of options.model.prompt({
       sessionID: `plugin:${options.sessionID}`,
       text: "",
@@ -143,6 +153,7 @@ async function* streamPluginModelResponse(
       })
       yield { type: "completed", ...(chunk.finishReason ? { finishReason: chunk.finishReason } : {}), ...(chunk.usage ? { usage: chunk.usage } : {}) }
     }
+    if (maxDurationExceeded) throw new Error("Plugin 模型调用总时限")
     if (timedOut) throw new Error("Plugin 模型调用超时")
     if (!completed) {
       if (!reasoningSeen) await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.reasoning.unavailable", { reason: "not_returned" })
@@ -150,10 +161,16 @@ async function* streamPluginModelResponse(
       yield { type: "completed" }
     }
   } catch (error) {
-    await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.failed", { errorCode: error instanceof Error && error.message === "Plugin 模型调用超时" ? "timeout" : "plugin_model_failed" })
-    throw error
+    const failure = maxDurationExceeded ? new Error("Plugin 模型调用总时限") : error
+    await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.failed", {
+      errorCode: failure instanceof Error && (failure.message === "Plugin 模型调用超时" || failure.message === "Plugin 模型调用总时限")
+        ? "timeout"
+        : "plugin_model_failed",
+    })
+    throw failure
   } finally {
     if (timeout) clearTimeout(timeout)
+    if (maxDurationTimeout) clearTimeout(maxDurationTimeout)
     input.signal?.removeEventListener("abort", abort)
   }
 }

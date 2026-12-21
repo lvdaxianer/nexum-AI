@@ -513,6 +513,7 @@ export interface NexumServerOptions {
   readonly corsOrigins?: readonly string[]
   readonly idleTimeout?: number
   readonly modelTimeoutMs?: number
+  readonly pluginModelMaxDurationMs?: number
   readonly requestContextBudget?: number
   readonly toolResultTokenBudget?: number
   readonly singleToolResultTokenLimit?: number
@@ -575,6 +576,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.sessionTitleGenerator ? { sessionTitleGenerator: options.sessionTitleGenerator } : {}),
       ...(options.goalStore ? { goalStore: options.goalStore } : {}),
       ...(options.modelTimeoutMs !== undefined ? { modelTimeoutMs: options.modelTimeoutMs } : {}),
+      ...(options.pluginModelMaxDurationMs !== undefined ? { pluginModelMaxDurationMs: options.pluginModelMaxDurationMs } : {}),
       ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
       ...(options.toolResultTokenBudget !== undefined ? { toolResultTokenBudget: options.toolResultTokenBudget } : {}),
       ...(options.singleToolResultTokenLimit !== undefined ? { singleToolResultTokenLimit: options.singleToolResultTokenLimit } : {}),
