@@ -184,6 +184,8 @@ function validateActionableDecomposition(
 ): void {
   if (!shouldDecompose) return
   if (tasks.some((task) => task.outputs.length === 0 || task.acceptanceCriteria.length === 0)) throw new Error("复杂需求任务必须包含输出和验收标准")
+  const coveredTaskIDs = new Set(delegations.flatMap((delegation) => delegation.taskIDs))
+  if (tasks.some((task) => !coveredTaskIDs.has(task.id))) throw new Error("复杂需求存在未被委派覆盖的任务")
   if (delegations.some((delegation) => delegation.scope.length === 0 || delegation.deliverables.length === 0 || delegation.acceptanceCriteria.length === 0)) {
     throw new Error("复杂需求委派必须包含工作范围、交付物和验收标准")
   }

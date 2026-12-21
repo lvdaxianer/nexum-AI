@@ -113,6 +113,16 @@ test("rejects decomposed results without actionable deliverables", () => {
   })).toThrow("工作范围、交付物和验收标准")
 })
 
+test("rejects decomposed results with uncovered tasks", () => {
+  expect(() => parseRequirementOrchestrationResult({
+    ...result,
+    tasks: [
+      result.tasks[0],
+      { ...result.tasks[0], id: "task-2", title: "未委派任务" },
+    ],
+  })).toThrow("覆盖")
+})
+
 test("parses fenced JSON returned by the orchestration model", () => {
   const response = ["```json", JSON.stringify(result), "```"].join("\n")
   expect(parseRequirementOrchestrationResponse(response)).toEqual(result)
