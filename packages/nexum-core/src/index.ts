@@ -2516,15 +2516,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     },
     recover() {
       if (recoveryPromise) return recoveryPromise
-      recoveryPromise = recoverPendingExecutions()
-      return recoveryPromise
+      const pending = recoverPendingExecutions().finally(() => {
+        recoveryPromise = undefined
+      })
+      recoveryPromise = pending
+      return pending
     },
   }
 
   async function recoverPendingExecutions(): Promise<readonly NexumExecutionRecord[]> {
     if (!options.executionStore) return []
     const records = await options.executionStore.list()
-    const stale = records.filter((record) => record.status === "running")
+    const stale = records.filter((record) => record.status === "running" || record.status === "recovery_waiting")
     const recovered = await Promise.all(stale.map(async (record) => recoverExecution(record)))
     return recovered
   }

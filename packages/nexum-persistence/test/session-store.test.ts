@@ -78,6 +78,28 @@ test("persists an explicit plan mode in the file store", async () => {
   await expect(store.get(record.sessionID)).resolves.toEqual(record)
 })
 
+test("preserves goal mode when reopening a file store", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-session-store-goal-mode-"))
+  temporaryDirectories.push(root)
+  const filePath = join(root, "sessions.json")
+  const store = createFileSessionStore({ filePath })
+  const record = {
+    sessionID: "session_goal_mode",
+    name: "goal",
+    directory: "/workspace/goal",
+    status: "idle" as const,
+    mode: "build" as const,
+    goalMode: true,
+    createdAt: "2026-11-21T00:00:00.000Z",
+    updatedAt: "2026-11-21T00:00:00.000Z",
+  }
+
+  await store.save(record)
+
+  const reopened = createFileSessionStore({ filePath })
+  await expect(reopened.get(record.sessionID)).resolves.toMatchObject({ goalMode: true })
+})
+
 test("rejects corrupt session files without replacing them", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-session-store-"))
   temporaryDirectories.push(root)
