@@ -562,3 +562,41 @@ test("decorates lifecycle SSE terminal events with stable task timing and preser
   await reader.cancel()
   await runtime.close()
 })
+
+test("keeps recovery-waiting lifecycle events in waiting state", async () => {
+  const persistence = createMemoryPersistence()
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-recovery-event-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({ persistence })
+  const session = await runtime.sessionService.create({ directory })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+  await persistence.executionStore.claim({
+    executionID: "exec_recovery_event",
+    sessionID: session.sessionID,
+    mode: "prompt",
+    maxAttempts: 3,
+    taskStartedAt: "2026-12-10T00:00:00.000Z",
+  })
+
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/events`, server.url))
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error("SSE 响应缺少可读流")
+  await reader.read()
+
+  const eventRead = reader.read()
+  await persistence.executionStore.settle("exec_recovery_event", "recovery_waiting", "timeout")
+  await runtime.eventHub.publish({
+    type: "run.settled",
+    sessionID: session.sessionID,
+    runID: "exec_recovery_event",
+    sequence: 1,
+    data: { result: "recovery_waiting" },
+  })
+  const event = JSON.parse(new TextDecoder().decode((await eventRead).value).split("data: ")[1]!.split("\n")[0]!) as { data?: { result?: string; task?: Record<string, unknown> } }
+
+  expect(event.data).toMatchObject({ result: "recovery_waiting", task: { status: "waiting" } })
+  expect(event.data?.task).not.toHaveProperty("taskCompletedAt")
+  await reader.cancel()
+  await runtime.close()
+})

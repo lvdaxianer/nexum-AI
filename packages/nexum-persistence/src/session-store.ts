@@ -135,6 +135,7 @@ function migrateSession(value: unknown, fallbackTime: string): SessionRecord {
     directory,
     status: status === "running" ? "idle" : status,
     mode,
+    ...(typeof value.goalMode === "boolean" ? { goalMode: value.goalMode } : {}),
     ...(sessionPrompt ? { sessionPrompt } : {}),
     ...(extensionContext ? { extensionContext } : {}),
     ...(promptProfile ? { promptProfile } : {}),

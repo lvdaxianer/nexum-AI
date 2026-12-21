@@ -4541,6 +4541,7 @@ function taskTimingForTerminalEvent(
 ): NexumTaskTimingSummary | undefined {
   const persisted = taskTimingFromExecution(record)
   if (persisted?.status === "final") return persisted
+  if (persisted?.status === "waiting") return persisted
   const started = cached ?? taskTimingFromExecution(record)
   if (!started?.taskStartedAt) return undefined
   const taskCompletedAt = record?.taskCompletedAt ?? occurredAt

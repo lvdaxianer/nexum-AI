@@ -152,6 +152,26 @@ test("marks a non-continuable stale execution as waiting without calling the mod
   await rm(directory, { recursive: true, force: true })
 })
 
+test("resumes a persisted recovery-waiting Goal execution after runtime recovery", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-execution-recovery-waiting-"))
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory, goalMode: true })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [{ role: "user", content: "继续完成目标" }])
+  const executionStore = createInMemoryExecutionStore()
+  await executionStore.claim({ executionID: "exec_recovery_waiting", sessionID: session.sessionID, mode: "prompt", maxAttempts: 3 })
+  await executionStore.settle("exec_recovery_waiting", "recovery_waiting", "not_continuable")
+  let modelCalls = 0
+  const loop = loopDependencies(sessions, messageStore, executionStore, modelThatCompletes(() => { modelCalls += 1 }))
+
+  await loop.recover!()
+  await waitFor(async () => (await sessions.get(session.sessionID))?.status === "completed")
+
+  expect(modelCalls).toBe(1)
+  expect(await executionStore.get("exec_recovery_waiting")).toMatchObject({ status: "completed", attempt: 2 })
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("exhausts recovery attempts before starting another model call", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-execution-exhausted-"))
   const sessions = createNexumSessionService()
@@ -187,5 +207,33 @@ test("continues recovering other sessions when one stale claim is invalid", asyn
 
   expect(modelCalls).toBe(1)
   expect(await executionStore.get("exec_bad")).toMatchObject({ status: "recovery_waiting", errorCode: "session_not_found" })
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("allows a later recovery attempt after the recovery store temporarily fails", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-execution-recovery-retry-"))
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [{ role: "user", content: "依赖恢复后继续" }])
+  const baseExecutionStore = createInMemoryExecutionStore()
+  await baseExecutionStore.claim({ executionID: "exec_recovery_retry", sessionID: session.sessionID, mode: "prompt", maxAttempts: 3 })
+  let listCalls = 0
+  const executionStore = {
+    ...baseExecutionStore,
+    async list() {
+      listCalls += 1
+      if (listCalls === 1) throw new Error("暂时无法读取执行声明")
+      return baseExecutionStore.list()
+    },
+  }
+  let modelCalls = 0
+  const loop = loopDependencies(sessions, messageStore, executionStore, modelThatCompletes(() => { modelCalls += 1 }))
+
+  await expect(loop.recover!()).rejects.toThrow("暂时无法读取执行声明")
+  await loop.recover!()
+  await waitFor(async () => (await sessions.get(session.sessionID))?.status === "completed")
+
+  expect(modelCalls).toBe(1)
   await rm(directory, { recursive: true, force: true })
 })
