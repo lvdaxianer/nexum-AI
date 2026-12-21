@@ -76,11 +76,13 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
         const continuation = isSubagentSettlementContinuation(input)
         const text = (continuation ? originalRequirement(input) : input.text)?.trim()
         if (input.phase !== "prompt.received" || !text) return undefined
+        if (continuation) return createContinuationPatch()
+        if (input.orchestration?.active) return createActivePlanPatch(input.orchestration)
         const isShortPrompt = Array.from(text).length < REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD
         const hasComplexitySignal = REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS.some((signal) => text.includes(signal))
         if (isShortPrompt && !hasComplexitySignal) return undefined
         const result = await analyzeRequirement(context, input, text)
-        return createRuntimePatch(result, input, continuation)
+        return createRuntimePatch(result, input)
       },
     }],
     unmount: async () => undefined,
@@ -120,18 +122,51 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
-function createRuntimePatch(result: RequirementOrchestrationResult, input: NexumLoopHookInput, continuation: boolean) {
+function createRuntimePatch(result: RequirementOrchestrationResult, input: NexumLoopHookInput) {
   if (!result.shouldDecompose) return undefined
-  const orchestrationPlan = continuation
-    ? undefined
-    : createOrchestrationPlan(result, input)
+  const orchestrationPlan = createOrchestrationPlan(result, input)
   return {
     runtimeMessages: [{
       role: "system" as const,
       sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
-      content: formatRequirementOrchestrationPrompt(result, continuation),
+      content: formatRequirementOrchestrationPrompt(result),
     }],
     ...(orchestrationPlan ? { orchestrationPlan } : {}),
+  }
+}
+
+/**
+ * 创建子任务结算后的确定性续跑提示，不再次调用需求分析模型。
+ *
+ * @returns 续跑所需的临时系统消息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-21
+ */
+function createContinuationPatch() {
+  return {
+    runtimeMessages: [{
+      role: "system" as const,
+      sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
+      content: "这是 Runtime 自动唤醒的子任务结算续跑，不是新的用户需求：读取已有的持久化计划、子任务状态和工作区证据，只继续调度尚未完成的任务。没有提交、没有交付物或验收证据时，一律视为未完成；不能回复无需拆解，不能在全部委派完成前结束目标，也不能等待用户再次发送。",
+    }],
+  }
+}
+
+/**
+ * 创建已有计划的进度提示，阻止中途输入重新生成并发计划。
+ *
+ * @param orchestration - Runtime 提供的持久化编排摘要
+ * @returns 当前计划的临时系统消息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-21
+ */
+function createActivePlanPatch(orchestration: NonNullable<NexumLoopHookInput["orchestration"]>) {
+  return {
+    runtimeMessages: [{
+      role: "system" as const,
+      sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
+      content: `当前已有持久化编排计划 ${orchestration.planID}，状态为 ${orchestration.state}，已完成 ${orchestration.completedDelegations}/${orchestration.totalDelegations}。不要重新拆解或创建第二份计划；将本次输入作为对当前目标的补充，继续等待并推进原计划。`,
+    }],
   }
 }
 

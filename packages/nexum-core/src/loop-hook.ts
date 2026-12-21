@@ -12,7 +12,7 @@ import type {
   ToolRequest,
   ToolResult,
 } from "./index.js"
-import type { NexumOrchestrationPlan } from "./orchestration-plan.js"
+import type { NexumOrchestrationExecutionState, NexumOrchestrationPlan } from "./orchestration-plan.js"
 
 /** Coding Loop 可以暴露给扩展的安全生命周期边界。 */
 export type NexumLoopHookPhase =
@@ -25,6 +25,15 @@ export type NexumLoopHookPhase =
   | "before.compaction"
   | "before.continue"
   | "before.terminal"
+
+/** 当前 Session 关联的持久化编排快照摘要。 */
+export interface NexumLoopHookOrchestrationContext {
+  readonly active: boolean
+  readonly planID: string
+  readonly state: NexumOrchestrationExecutionState
+  readonly completedDelegations: number
+  readonly totalDelegations: number
+}
 
 /** Loop Hook 收到的当前生命周期快照。 */
 export interface NexumLoopHookInput {
@@ -41,6 +50,7 @@ export interface NexumLoopHookInput {
   readonly toolRequest?: ToolRequest
   readonly toolResult?: ToolResult
   readonly signal?: AbortSignal
+  readonly orchestration?: NexumLoopHookOrchestrationContext
 }
 
 /** Loop Hook 可以返回的非持久化运行时补丁。 */

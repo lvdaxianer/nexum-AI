@@ -80,6 +80,7 @@ import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
 import type { NexumLoopHookInput, NexumLoopHookPort, NexumLoopHookResult } from "./loop-hook.js"
 export type {
   NexumLoopHookInput,
+  NexumLoopHookOrchestrationContext,
   NexumLoopHookPhase,
   NexumLoopHookPort,
   NexumLoopHookResult,

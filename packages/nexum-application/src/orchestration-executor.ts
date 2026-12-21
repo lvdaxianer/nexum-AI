@@ -169,6 +169,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       await recoverPlan(restoredRecord)
       return copyExecution({ ...restoredRecord.execution, idempotent: true })
     }
+    if (claimed?.created) record.execution = claimed.record.execution
     await appendJournal({
       sessionID: plan.parentExecution.sessionID,
       executionID: plan.parentExecution.executionID,

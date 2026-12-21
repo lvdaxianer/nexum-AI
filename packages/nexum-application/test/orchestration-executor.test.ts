@@ -150,6 +150,20 @@ test("submits a valid plan and starts a root delegation without a model tool cal
   expect(calls[0]?.text).toContain("packages/backend")
 })
 
+test("seeds the local version after the durable claim before scheduling", async () => {
+  const calls: NexumSubagentStartInput[] = []
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(calls),
+    store: createInMemoryOrchestrationStore(),
+  })
+
+  const result = await executor.submit(plan)
+
+  expect(result.state).toBe("waiting_children")
+  expect(result.version).toBeGreaterThan(0)
+  expect(calls).toHaveLength(1)
+})
+
 test("does not create duplicate children for an idempotent plan submission", async () => {
   const calls: NexumSubagentStartInput[] = []
   const executor = createNexumOrchestrationExecutor({ coordinator: createCoordinator(calls) })

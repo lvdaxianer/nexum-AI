@@ -3,7 +3,7 @@
 ## 1. 领域状态与持久化接口
 
 - [x] 1.1 在 `packages/nexum-core/src/orchestration-plan.ts` 增加 Run、Task、Dispatch、Evidence、Outbox 的稳定状态和身份类型，并让 30 Task 的校验要求真实范围、交付物和验收标准；在 `packages/nexum-core/test/orchestration-plan.test.ts` 先写占位计划被拒绝、有效复杂计划通过的 RED 测试，再实现并验证测试通过。
-- [ ] 1.2 在 `packages/nexum-core/src/orchestration-store.ts` 扩展持久化端口，提供基于 plan/run ID 的版本更新、幂等 Dispatch claim、settlement 记录和 parent resume outbox 操作；在 `packages/nexum-application/test/orchestration-executor.test.ts` 先写重复 claim 和版本冲突的 RED 测试，再实现内存适配并验证不重复创建。
+- [x] 1.2 在 `packages/nexum-core/src/orchestration-store.ts` 扩展持久化端口，提供基于 plan/run ID 的版本更新、幂等 Dispatch claim、settlement 记录和 parent resume outbox 操作；在 `packages/nexum-application/test/orchestration-executor.test.ts` 先写重复 claim 和版本冲突的 RED 测试，再实现内存适配并验证不重复创建。
 - [x] 1.3 在 `packages/nexum-persistence` 的文件存储和内存存储中实现新端口，保持旧 orchestration 快照可读取；运行 `bun test packages/nexum-core/test/orchestration-plan.test.ts packages/nexum-application/test/orchestration-executor.test.ts`（从对应 package 目录执行）验证持久化读写和旧数据兼容。
 
 ## 2. 编排执行器与完成屏障
@@ -28,7 +28,7 @@
 
 - [ ] 5.1 更新 `packages/nexum-protocol`、`packages/nexum-server` 和生成客户端涉及的编排状态类型与事件；若修改公共 Protocol/Server HttpApi，运行 `bun run generate`（从 `packages/client`）并验证生成文件没有手工编辑。
 - [ ] 5.2 更新 ChatSurface 的编排状态展示，使 `waiting_children`、`recovering`、`cancelling`、`blocked` 与 `completed` 可区分，并允许在等待期间继续发送 steer；用现有前端测试覆盖刷新、取消和重试交互。
-- [ ] 5.3 更新中英文核心文档和多语言 README，说明目标模式的“回合结束不等于目标完成”、30 Task 并发上限、恢复和取消语义；运行文档链接/结构检查确认各语言版本对齐。
+- [x] 5.3 更新中英文核心文档和多语言 README，说明目标模式的“回合结束不等于目标完成”、30 Task 并发上限、恢复和取消语义；运行文档链接/结构检查确认各语言版本对齐。
 
 ## 6. 复杂并发与浏览器验收
 

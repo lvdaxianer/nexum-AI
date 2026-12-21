@@ -37,7 +37,7 @@ Uma gravação mostra toda a história: o Agent principal raciocina, delega dois
 
 - **Function Calling lazy orientado a Skills** — catálogos resolvidos por Session; Providers sob demanda
 - **Pacotes Plugin de primeira classe** — ativação `@plugin` única para Skills, Functions, Workflows e Hooks; plugin de orquestração integrado
-- **Ciclo de vida de orquestração recuperável** — o Runtime recebe o plano validado pelo Plugin, cria Sessions filhas isoladas e persiste seus receipts e o estado do workspace. Após reiniciar, recupera de forma idempotente e mantém o trabalho concluído em review-ready até um integrate ou cleanup explícito.
+- **Ciclo de vida de orquestração recuperável** — o Runtime recebe o plano validado pelo Plugin e persiste Run/Task/Dispatch/Outbox junto com Sessions filhas isoladas. Ele desperta automaticamente a Session pai após cada settlement: terminar uma rodada do modelo não significa concluir o objetivo. Mantém até 8 filhos atrás de uma barreira, continua até cada tarefa ter estado terminal e evidência, e recupera reinícios e cancelamentos de forma idempotente; o trabalho concluído permanece review-ready até um integrate ou cleanup explícito.
 - **Durable Inbox** — admissão persistente antes da execução; retomada a partir de `lastSequence` após quedas
 - **Permissões impostas por protocolo** — chamadas perigosas pausam no Core e aguardam uma decisão estruturada
 - **Goal Mode** — autoaprova permissões apenas de consulta mantendo negações e verificações de segurança

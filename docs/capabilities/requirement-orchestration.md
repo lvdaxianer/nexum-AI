@@ -3,9 +3,9 @@
 需求编排 Plugin 是 Nexum 的官方内置 Loop Plugin，用来处理复杂、多模块、
 多交付物或具有依赖关系的用户需求。
 
-它只负责理解和编排，不负责执行。Plugin 不创建任务记录、不执行工具、不管理
-SubAgent，也不接管 Coding Loop。它通过宿主提供的无工具模型生成分析结果，再
-将结果作为当前 Run 的临时系统上下文交给主模型。
+它只负责理解和生成结构化计划，不直接执行工具。Runtime 接收并校验计划后，负责
+创建和监督 SubAgent、持久化 Run/Task/Dispatch/Outbox 状态，并把结算结果唤醒父
+Session。这样 Plugin 可以保持轻量，可靠性由 Runtime 的持久化监督器保证。
 
 ## 接入
 
@@ -30,20 +30,26 @@ const runtime = createEmbeddedRuntime({
 
 ## 生命周期
 
-当前版本只使用 `prompt.received`：
+初始需求使用 `prompt.received`，子任务结算时由 Runtime 自动恢复父 Session：
 
 ```text
 用户输入
   ↓
 prompt.received
   ↓
-需求编排模型调用
+需求编排模型调用（仅初始需求）
   ↓
 结构化结果校验
   ↓
 格式化 executionPrompt
   ↓
-主 Coding Loop 模型调用
+Runtime 提交持久化计划
+  ↓
+最多 8 个子任务并发执行
+  ↓
+结算写入 Outbox，自动唤醒父 Session
+  ↓
+主 Coding Loop 读取原计划并继续调度
 ```
 
 分析结果返回为：
@@ -58,8 +64,22 @@ prompt.received
 }
 ```
 
-运行时消息只存在于当前 Run，不写入 canonical history。新的 Run 会重新进行
-需求分析，避免上一轮分析污染下一轮用户输入。
+运行时消息只存在于当前 Run，不写入 canonical history。子任务结算续跑不会再次
+调用需求分析模型，也不会创建第二份计划；它读取持久化计划和子任务证据继续推进。
+父模型的一次回合可以返回 `idle`/`recovery_waiting`，但只要编排屏障未满足，目标
+Run 就不能进入 `completed`。只有所有委派都有终态、交付物和验收证据后，计划才会
+进入 `completed`。
+
+## 可靠性语义
+
+- **幂等身份**：每个计划、委派和 Dispatch attempt 都有稳定 ID；迟到或重复回执不会
+  覆盖新尝试。
+- **父任务唤醒**：子任务先写入 `parent.resume_required` Outbox，再尝试唤醒父
+  Session；投递失败会在恢复时重放，不依赖页面保持打开。
+- **恢复与取消**：Runtime 启动时恢复未完成计划；取消先进入 `cancelling`，只有所有
+  active child 收敛后才进入 `cancelled`。
+- **并发屏障**：计划最多同时运行 8 个子任务；后续任务由结算驱动自动调度，不要求
+  用户再次发送消息。
 
 ## 结构化结果
 
@@ -76,8 +96,9 @@ prompt.received
 - `missingInformation`：待确认信息；
 - `executionPrompt`：给主模型的执行建议。
 
-`tasks` 是建议，不代表系统已经创建了执行任务。主模型可以直接完成简单需求，
-也可以根据编排结果自行选择是否采用更复杂的执行方式。
+`tasks` 是计划中的可验收工作项。复杂需求的计划会由 Runtime 创建对应的执行记录；
+主模型不应重新拆解或在只完成一部分时宣布目标完成。简单需求仍可由 Plugin 返回
+`shouldDecompose: false`，直接走普通 Coding Loop。
 
 ## 故障降级
 

@@ -22,6 +22,7 @@ import {
   type NexumCodingLoop,
   type NexumCodingLoopTerminalReason,
   type NexumLoopHookPort,
+  type NexumLoopHookOrchestrationContext,
   type NexumInteractionStore,
   type NexumExecutionStore,
   type NexumExecutionJournalStore,
@@ -568,13 +569,22 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     onParentResumeRequired: async (message) => subagentCoordinator.flushSettlements(message.parentExecution.sessionID),
   })
   const loopHooks: NexumLoopHookPort = {
-    run: (input) => pluginRuntime.loopHooks.run(input).then((result) => {
+    run: async (input) => {
+      const orchestration = input.phase === "prompt.received"
+        ? await readOrchestrationHookContext(orchestrationExecutor, input.sessionID)
+        : undefined
+      const hookInput = orchestration ? { ...input, orchestration } : input
+      const result = await pluginRuntime.loopHooks.run(hookInput)
       if (!result?.orchestrationPlan) return result
+      if (orchestration?.active && orchestration.planID !== result.orchestrationPlan.planID) {
+        return { ...result, orchestrationPlan: undefined }
+      }
       if (!input.executionID || result.orchestrationPlan.parentExecution.sessionID !== input.sessionID || result.orchestrationPlan.parentExecution.executionID !== input.executionID) {
         throw new NexumOrchestrationExecutorError("invalid_plan", "编排计划不属于当前 Session 执行")
       }
-      return orchestrationExecutor.submit(result.orchestrationPlan).then(() => result)
-    }),
+      await orchestrationExecutor.submit(result.orchestrationPlan)
+      return result
+    },
   }
   const sessionSkillRuntime = options.sessionSkillRuntime ?? createNexumSessionSkillRuntime({
     registry: skills,
@@ -729,7 +739,11 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       : tools.ready
     : undefined
   const runtimeLoop = mcpReady ? withMcpReady(loop, mcpReady) : loop
-  const coordinatedLoop = withSubagentDrain(runtimeLoop, subagentCoordinator)
+  const coordinatedLoop = withSubagentDrain(
+    runtimeLoop,
+    subagentCoordinator,
+    async (sessionID) => (await subagentCoordinator.isOrchestrating(sessionID)) || await orchestrationExecutor.hasPending(sessionID),
+  )
   subagentLoop = coordinatedLoop
   const subagentRecovery = Promise.resolve()
     .then(() => subagentCoordinator.recover())
@@ -859,12 +873,16 @@ function createDefaultModelBindings(catalog: NexumApplicationModelCatalog) {
   }
 }
 
-function withSubagentDrain(loop: NexumCodingLoop, coordinator: NexumSubagentCoordinator): NexumCodingLoop {
+function withSubagentDrain(
+  loop: NexumCodingLoop,
+  coordinator: NexumSubagentCoordinator,
+  hasPendingOrchestration: (sessionID: string) => Promise<boolean>,
+): NexumCodingLoop {
   const settle = async (sessionID: string, operation: () => Promise<Awaited<ReturnType<NexumCodingLoop["run"]>>>) => {
     coordinator.beginRun?.(sessionID)
     try {
       const result = await operation()
-      if (result.status === "completed") {
+      if (result.status === "completed" || await hasPendingOrchestration(sessionID)) {
         await coordinator.flushSettlements(sessionID)
         return result
       }
@@ -907,6 +925,30 @@ function withSubagentDrain(loop: NexumCodingLoop, coordinator: NexumSubagentCoor
       if (result.status === "cancelled") await coordinator.closeChildren(sessionID, "parent_cancelled")
       return result
     },
+  }
+}
+
+/**
+ * 读取父 Session 当前唯一活动编排计划的摘要，供 Loop Hook 防重复提交。
+ *
+ * @param executor - 持久化编排执行器
+ * @param sessionID - 父 Session 标识
+ * @returns 活动计划摘要；没有活动计划时返回 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-21
+ */
+async function readOrchestrationHookContext(
+  executor: NexumOrchestrationExecutor,
+  sessionID: string,
+): Promise<NexumLoopHookOrchestrationContext | undefined> {
+  const execution = (await executor.list(sessionID)).find((item) => !["completed", "failed", "cancelled"].includes(item.state))
+  if (!execution) return undefined
+  return {
+    active: true,
+    planID: execution.planID,
+    state: execution.state,
+    completedDelegations: execution.delegations.filter((item) => item.state === "completed").length,
+    totalDelegations: execution.delegations.length,
   }
 }
 

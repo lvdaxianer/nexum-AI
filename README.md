@@ -53,7 +53,7 @@ results — all rendered by the embeddable ChatSurface.
 - **Tools and Skills on demand** — Skill-driven lazy Function Calling: Session-scoped tool catalogs; MCP, HTTP, and
   local JavaScript functions share one `NexumToolBinding` contract; first-class
   Plugin packages with lifecycle Hooks and a built-in orchestration plugin.
-- **Durable orchestration lifecycle** — Plugin analysis can hand a validated plan to Runtime, which starts isolated child Sessions, persists child receipts and workspace state, resumes safely after restart, and leaves completed work in review-ready state until an explicit integrate or cleanup action.
+- **Durable orchestration lifecycle** — Plugin analysis hands a validated plan to Runtime, which starts isolated child Sessions, persists Run/Task/Dispatch/Outbox state, wakes the parent after each settlement, and resumes safely after restart. A completed model round is not goal completion: up to 8 children remain behind a barrier until every required task has terminal evidence; cancellation converges explicitly, and completed work stays review-ready until integrate or cleanup.
 - **Model freedom** — hot-update the runtime model registry over HTTP;
   two-stage multimodal parsing for images and documents.
 - **One package, every surface** — `npm install nexum-ai`, then embed

@@ -78,7 +78,7 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
 
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "completed" })
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "idle" })
   const [child] = await runtime.subagentCoordinator.list(parent.sessionID)
   expect(child).toMatchObject({ status: "completed", activityState: "closed", result: { summary: "子任务完成" } })
   await runtime.close()
@@ -115,9 +115,11 @@ test("lets child settlements wake the parent until all thirty children complete"
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
 
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排 30 个子任务" })).resolves.toMatchObject({ status: "completed" })
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排 30 个子任务" })).resolves.toMatchObject({ status: "idle" })
 
-  for (let attempt = 0; attempt < 200 && (await runtime.subagentCoordinator.list(parent.sessionID)).length < 30; attempt += 1) {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    const current = await runtime.subagentCoordinator.list(parent.sessionID)
+    if (current.length === 30 && current.every((child) => child.status === "completed" && child.activityState === "closed" && child.settlement?.status === "delivered")) break
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
 
@@ -153,7 +155,7 @@ test("allows the parent run to complete before an uncollected child settles", as
   })
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "completed" })
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "idle" })
 
   await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running", activityState: "active" }])
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -214,7 +216,7 @@ test("continues a completed goal parent when children settle in separate batches
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
 
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始多批次编排" })).resolves.toMatchObject({ status: "completed" })
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始多批次编排" })).resolves.toMatchObject({ status: "idle" })
   for (let attempt = 0; attempt < 200 && (await runtime.subagentCoordinator.list(parent.sessionID)).length < 3; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
@@ -249,7 +251,7 @@ test("releases the parent run while a long child is still running", { timeout: 1
   })
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始长子任务编排" })).resolves.toMatchObject({ status: "completed" })
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始长子任务编排" })).resolves.toMatchObject({ status: "idle" })
 
   await new Promise((resolve) => setTimeout(resolve, 20))
   await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running" }])

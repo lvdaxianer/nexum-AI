@@ -180,12 +180,55 @@ test("rebuilds continuation context from the original requirement after a child 
     ],
   }) as { runtimeMessages: readonly { content?: string }[]; orchestrationPlan?: unknown }
 
-  expect(calls[0]?.messages.at(-1)?.content).toBe("实现一个跨模块的复杂系统")
+  expect(calls).toHaveLength(0)
   expect(output.runtimeMessages[0]?.content).toContain("这是 Runtime 自动唤醒的子任务结算续跑")
   expect(output.runtimeMessages[0]?.content).toContain("只继续调度尚未完成的任务")
   expect(output.runtimeMessages[0]?.content).toContain("没有提交、没有交付物或验收证据时，一律视为未完成")
   expect(output.runtimeMessages[0]?.content).toContain("不能回复无需拆解")
   expect(output.orchestrationPlan).toBeUndefined()
+})
+
+test("does not create a second plan while a persisted plan is active", async () => {
+  let calls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: {
+      model: {
+        async *stream() {
+          yield { type: "completed" }
+        },
+        async complete() {
+          calls += 1
+          return { text: JSON.stringify(result) }
+        },
+      },
+    },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  const output = await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-2",
+    text: "继续处理新的前端交互问题",
+    orchestration: {
+      active: true,
+      planID: "plan-existing",
+      state: "waiting_children",
+      completedDelegations: 8,
+      totalDelegations: 30,
+    },
+    messages: [{ role: "user", content: "继续处理新的前端交互问题" }],
+  }) as { runtimeMessages: readonly { content?: string }[]; orchestrationPlan?: unknown }
+
+  expect(calls).toBe(0)
+  expect(output.orchestrationPlan).toBeUndefined()
+  expect(output.runtimeMessages[0]?.content).toContain("plan-existing")
+  expect(output.runtimeMessages[0]?.content).toContain("8/30")
 })
 
 test("analyzes the prompt and returns a non-persistent runtime message", async () => {
@@ -558,7 +601,10 @@ test("submits the plugin plan to the orchestration executor", async () => {
   const session = await runtime.sessions.create({ directory })
 
   await runtime.prompt({ sessionID: session.sessionID, text: "实现一个复杂系统" })
-  await Bun.sleep(100)
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await runtime.orchestrationExecutor.list(session.sessionID))[0]?.state === "completed") break
+    await Bun.sleep(5)
+  }
   expect((await runtime.orchestrationExecutor.list(session.sessionID))[0]?.state).toBe("completed")
   expect((await runtime.subagentCoordinator.list(session.sessionID)).length).toBe(1)
 
