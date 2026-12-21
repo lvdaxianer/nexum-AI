@@ -8,8 +8,11 @@ import type { RequirementOrchestrationResult } from "./types.ts"
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
-export function formatRequirementOrchestrationPrompt(result: RequirementOrchestrationResult): string {
+export function formatRequirementOrchestrationPrompt(result: RequirementOrchestrationResult, continuation = false): string {
   return [
+    continuation
+      ? "这是子任务结算后的父任务续跑，不是新的独立需求：必须读取已有进度，保留已完成编号，只继续调度尚未完成的任务；只要计划未闭环，就不能结束父任务。"
+      : "",
     "当前任务经过需求编排分析：",
     `任务复杂度：${formatComplexity(result.complexity)}`,
     `任务摘要：${result.summary}`,
@@ -90,6 +93,7 @@ function formatDelegations(result: RequirementOrchestrationResult): string {
   return [
     "SubAgent 编排指令：",
     `委派策略：${result.delegationStrategy}`,
+    `计划规模：${result.delegations.length} 个 SubAgent；每个委派都必须结算并提供交付物与验收证据，未全部完成不得结束目标。`,
     ...result.delegations.map((delegation) => [
       `Agent ${delegation.id}（${delegation.name}）：`,
       `- 目标：${delegation.mission}`,

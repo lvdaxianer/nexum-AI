@@ -689,6 +689,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       // A completed execution only releases the model call; child settlement may still wake the parent.
       if (input.reason === "completed") return
       if (input.reason === "timeout") return
+      if ((await sessions.get(input.sessionID))?.goalMode === true) return
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
     },
     ...(options.contextCompaction ? { contextCompaction: options.contextCompaction } : {}),
@@ -1300,7 +1301,7 @@ async function isSessionRecoveryAllowed(
   if (visiting.has(sessionID)) return false
   visiting.add(sessionID)
   const session = await sessions.get(sessionID)
-  if (!session || session.status === "cancelled" || session.status === "failed") return false
+  if (!session || session.status === "cancelled" || (session.status === "failed" && session.goalMode !== true)) return false
   const entry = await subagentStore.get(sessionID)
   if (!entry) return true
   if (entry.closedAt || entry.status === "completed" || entry.status === "failed" || entry.status === "cancelled" || entry.status === "inactive") return false

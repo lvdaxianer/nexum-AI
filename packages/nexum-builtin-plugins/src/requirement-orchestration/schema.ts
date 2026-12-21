@@ -28,6 +28,7 @@ export function parseRequirementOrchestrationResult(input: unknown): Requirement
   const shouldDecompose = requireBoolean(record.shouldDecompose, "shouldDecompose")
   const delegations = readDelegations(record.delegations)
   validateDelegations(delegations, tasks, shouldDecompose)
+  validateActionableDecomposition(tasks, delegations, shouldDecompose)
   return {
     version: requireLiteral(record.version, "1", "version"),
     shouldDecompose,
@@ -164,6 +165,28 @@ function validateDelegations(
   const delegationByID = new Map(delegations.map((delegation) => [delegation.id, delegation]))
   const visited = new Set<string>()
   delegations.forEach((delegation) => visitDelegation(delegation.id, delegationByID, visited, new Set<string>()))
+}
+
+/**
+ * 确认需要拆解的需求包含真实交付物和可执行验收条件。
+ *
+ * @param tasks - 已完成字段校验的任务列表
+ * @param delegations - 已完成字段校验的委派列表
+ * @param shouldDecompose - 是否应拆分需求
+ * @throws {Error} 拆解计划缺少输出、范围、交付物或验收标准时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+function validateActionableDecomposition(
+  tasks: readonly RequirementTask[],
+  delegations: readonly RequirementDelegation[],
+  shouldDecompose: boolean,
+): void {
+  if (!shouldDecompose) return
+  if (tasks.some((task) => task.outputs.length === 0 || task.acceptanceCriteria.length === 0)) throw new Error("复杂需求任务必须包含输出和验收标准")
+  if (delegations.some((delegation) => delegation.scope.length === 0 || delegation.deliverables.length === 0 || delegation.acceptanceCriteria.length === 0)) {
+    throw new Error("复杂需求委派必须包含工作范围、交付物和验收标准")
+  }
 }
 
 /**

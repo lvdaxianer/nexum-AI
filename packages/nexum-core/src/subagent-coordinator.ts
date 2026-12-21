@@ -382,7 +382,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           updatedAt: new Date().toISOString(),
           settlement: {
             ...current.settlement,
-            continuationStatus: parent.status === "failed" ? "blocked" : "pending",
+            continuationStatus: parent.status === "failed" && parent.goalMode !== true ? "blocked" : "pending",
           },
         })
       })
@@ -676,7 +676,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
           return undefined
         }
-        if (parent.status === "failed") {
+        if (parent.status === "failed" && parent.goalMode !== true) {
           await options.store.update(current.childSessionID, {
             ...current,
             updatedAt: new Date().toISOString(),
@@ -703,7 +703,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           status: "delivered",
           deliveredAt,
           continuationID: settlementContinuationID(current.result.resultID),
-          continuationStatus: parent.status === "failed" ? "blocked" : "pending",
+          continuationStatus: parent.status === "failed" && parent.goalMode !== true ? "blocked" : "pending",
         },
       }
       await options.store.update(current.childSessionID, delivered)
@@ -711,7 +711,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
         return undefined
       }
-      if (parent.status !== "failed") {
+      if (parent.status !== "failed" || parent.goalMode === true) {
         return startSettlementContinuation(delivered)
       }
       return undefined
@@ -755,7 +755,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   async function startSettlementContinuation(entry: NexumSubagentEntry): Promise<NexumSubagentEntry | undefined> {
     if (!entry.result || !options.runner.continue || entry.settlement?.continuationStatus === "completed") return
     const parent = await options.runner.sessions.get(entry.parentSessionID)
-    if (!parent || parent.status === "running" || parent.status === "failed" || parent.status === "cancelled" || closedParentReasons.has(entry.parentSessionID)) return
+    if (!parent || parent.status === "running" || (parent.status === "failed" && parent.goalMode !== true) || parent.status === "cancelled" || closedParentReasons.has(entry.parentSessionID)) return
     const continuationID = entry.settlement?.continuationID ?? settlementContinuationID(entry.result.resultID)
     const startedAt = new Date().toISOString()
     const started: NexumSubagentEntry = {
@@ -781,14 +781,14 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       const completedAt = new Date().toISOString()
       await queueForParent(started.parentSessionID, async () => {
         const current = await options.store.get(started.childSessionID)
-        if (!current?.settlement || current.settlement.continuationStatus !== "started") return
+        if (!current?.settlement || current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "completed") return
         const parent = await options.runner.sessions.get(started.parentSessionID)
         await options.store.update(started.childSessionID, {
           ...current,
           updatedAt: completedAt,
           settlement: {
             ...current.settlement,
-            continuationStatus: !parent || parent.status === "cancelled" || parent.status === "failed" ? "blocked" : "completed",
+            continuationStatus: !parent || parent.status === "cancelled" || (parent.status === "failed" && parent.goalMode !== true) ? "blocked" : "completed",
           },
         })
       })
@@ -812,7 +812,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           updatedAt: new Date().toISOString(),
           settlement: {
             ...current.settlement,
-            continuationStatus: !parent || parent.status === "cancelled" || parent.status === "failed" ? "blocked" : "pending",
+            continuationStatus: !parent || parent.status === "cancelled" || (parent.status === "failed" && parent.goalMode !== true) ? "blocked" : "pending",
           },
         })
       })
