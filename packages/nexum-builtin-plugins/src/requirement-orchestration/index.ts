@@ -74,7 +74,7 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
       priority: 0,
       phases: ["prompt.received" as const],
       handle: async (input) => {
-        const continuation = isSubagentSettlementContinuation(input)
+        const continuation = input.continuation === true || isSubagentSettlementContinuation(input)
         const text = (continuation ? originalRequirement(input) : input.text)?.trim()
         if (input.phase !== "prompt.received" || !text) return undefined
         if (continuation) return createContinuationPatch()
