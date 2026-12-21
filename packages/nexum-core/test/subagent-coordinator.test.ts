@@ -253,6 +253,7 @@ test("continues a completed parent once after child settlement", async () => {
   await sessions.setStatus(parent.sessionID, "completed")
   let continuations = 0
   let continuationExecutionID = ""
+  let continuationHint = ""
   const coordinator = createNexumSubagentCoordinator({
     store,
     messageStore,
@@ -266,6 +267,7 @@ test("continues a completed parent once after child settlement", async () => {
       async continue(sessionID, context) {
         continuations += 1
         continuationExecutionID = context?.executionID ?? ""
+        continuationHint = context?.continuationHint ?? ""
         await sessions.setStatus(sessionID, "running")
         return sessions.setStatus(sessionID, "completed")
       },
@@ -279,6 +281,7 @@ test("continues a completed parent once after child settlement", async () => {
 
   expect(continuations).toBe(1)
   expect(continuationExecutionID).toBe(`runtime:subagent-continuation:${entry?.result?.resultID}`)
+  expect(continuationHint).toContain(`子代理结算进度：已结算 1，完成 1，失败 0，取消/停止 0，进行中 0。`)
   expect(entry?.settlement?.continuationStatus).toBe("completed")
 })
 

@@ -825,7 +825,13 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     if (!started.result || !options.runner.continue || started.settlement?.continuationStatus !== "started") return
     settlementContinuationDepth.set(started.parentSessionID, (settlementContinuationDepth.get(started.parentSessionID) ?? 0) + 1)
     try {
-      await options.runner.continue(started.parentSessionID, { executionID: started.settlement.continuationID })
+      const settlementProjection = (await options.messageStore.load(started.parentSessionID)).find(
+        (message) => message.role === "user" && message.sourceID === parentSettlementProjectionID(started.parentSessionID),
+      )
+      await options.runner.continue(started.parentSessionID, {
+        executionID: started.settlement.continuationID,
+        ...(settlementProjection?.content ? { continuationHint: settlementProjection.content } : {}),
+      })
       const completedAt = new Date().toISOString()
       await queueForParent(started.parentSessionID, async () => {
         const current = await options.store.get(started.childSessionID)
