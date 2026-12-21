@@ -3671,7 +3671,7 @@ function numberValue(value: unknown, fallback: number): number {
 }
 
 function subagentActivityState(value: unknown): ChatSubagentCatalogItem["activityState"] | undefined {
-  return value === "active" || value === "waiting_permission" || value === "waiting_response" || value === "fallback" || value === "closed" ? value : undefined
+  return value === "queued" || value === "active" || value === "waiting_permission" || value === "waiting_response" || value === "fallback" || value === "closed" ? value : undefined
 }
 
 function subagentNotice(type: SubagentEventType, locale?: string): string {
@@ -4076,6 +4076,7 @@ function subagentStatusLabel(status: ChatSubagentCatalogItem["status"], locale?:
 
 function subagentDisplayLabel(item: ChatSubagentCatalogItem, locale?: string, permissions: readonly ChatSubagentPermission[] = []): string {
   if (permissions.length > 0) return chatSurfaceText(locale, "subagentWaitingPermission")
+  if (item.activityState === "queued") return chatSurfaceText(locale, "subagentQueued")
   if (item.activityState === "waiting_permission") return chatSurfaceText(locale, "subagentWaitingPermission")
   if (item.activityState === "waiting_response") return chatSurfaceText(locale, "subagentWaitingResponse", { missed: item.missedAttempts ?? 0 })
   if (item.activityState === "fallback") return chatSurfaceText(locale, "subagentFallback")

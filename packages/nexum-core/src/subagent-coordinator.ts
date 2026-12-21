@@ -143,9 +143,8 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     const depth = (parentEntry?.depth ?? 0) + 1
     if (depth > maxDepth) throw subagentError("depth_exceeded", "子代理嵌套深度已达到上限")
     const activeChildren = (await options.store.list(input.parentSessionID)).filter(
-      (entry) => entry.status === "starting" || entry.status === "running",
+      (entry) => (entry.status === "starting" || entry.status === "running") && entry.activityState !== "queued",
     )
-    if (activeChildren.length >= maxConcurrentChildren) throw subagentError("session_busy", "父 Session 的子代理并发数已达到上限")
 
     const childSessionID = randomUUID()
     const createdWorkspace = await workspaceManager.create({
@@ -184,6 +183,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(input.dispatchID ? { dispatchID: input.dispatchID } : {}),
         ...(input.acceptanceCriteria ? { acceptanceCriteria: [...input.acceptanceCriteria] } : {}),
         taskPreview: text.slice(0, 240),
+        taskText: text,
         name,
         mode,
         status: "starting",
@@ -199,14 +199,15 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         attempt: 0,
         missedAttempts: 0,
         lastEventAt: timestamp,
-        activityState: "active",
+        activityState: activeChildren.length < maxConcurrentChildren ? "active" : "queued",
         workspace,
       }
       await options.store.save(entry)
       entryPersisted = true
       orchestratingParents.add(input.parentSessionID)
       await publishLifecycle("subagent.started", entry, input)
-      void runChild({ entry, input, executionID, text })
+      if (entry.activityState === "active") void runChild({ entry, input, executionID, text })
+      else void scheduleQueuedChildren(input.parentSessionID)
       return toReceipt(entry, false)
     } catch (error) {
       if (!entryPersisted) {
@@ -392,6 +393,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         }
       }),
     )
+    await Promise.all([...new Set(entries.map((entry) => entry.parentSessionID))].map((parentSessionID) => scheduleQueuedChildren(parentSessionID)))
     await Promise.all(entries.filter((entry) => entry.result && entry.settlement?.continuationStatus === "started").map(async (entry) => {
       const parent = await options.runner.sessions.get(entry.parentSessionID)
       if (!parent || parent.status === "running" || parent.status === "cancelled") return
@@ -635,11 +637,13 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       await closeSubagent({ parentSessionID: settled.parentSessionID, childSessionID: settled.childSessionID }).catch(() => undefined)
       const closed = await options.store.get(settled.childSessionID)
       await refreshOrchestration(settled.parentSessionID)
+      void scheduleQueuedChildren(settled.parentSessionID)
       resolveResultWaiters(closed?.result ?? result)
       return closed ?? settled
     }
     resolveResultWaiters(result)
     await refreshOrchestration(settled.parentSessionID)
+    void scheduleQueuedChildren(settled.parentSessionID)
     return settled
   }
 
@@ -1108,6 +1112,45 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       return
     }
     orchestratingParents.delete(parentSessionID)
+  }
+
+  async function scheduleQueuedChildren(parentSessionID: string): Promise<void> {
+    await queueForParent(parentSessionID, async () => {
+      const parent = await options.runner.sessions.get(parentSessionID)
+      if (!parent || parent.status === "cancelled" || parent.status === "failed" || closedParentReasons.has(parentSessionID)) return
+      const entries = await options.store.list(parentSessionID)
+      const activeCount = entries.filter((entry) =>
+        (entry.status === "starting" || entry.status === "running") && entry.activityState !== "queued",
+      ).length
+      const available = Math.max(0, maxConcurrentChildren - activeCount)
+      const queued = entries.filter((entry) => entry.status === "starting" && entry.activityState === "queued").slice(0, available)
+      if (queued.length === 0) return
+      const updatedAt = new Date().toISOString()
+      await Promise.all(queued.map(async (entry) => {
+        const current = await options.store.get(entry.childSessionID)
+        if (!current || current.status !== "starting" || current.activityState !== "queued" || !current.taskText) return
+        const started = { ...current, activityState: "active" as const, updatedAt }
+        await options.store.update(current.childSessionID, started)
+        const input: NexumSubagentStartInput = {
+          parentSessionID,
+          name: started.name,
+          text: current.taskText,
+          ...(started.label ? { label: started.label } : {}),
+          ...(started.taskID ? { taskID: started.taskID } : {}),
+          ...(started.dispatchID ? { dispatchID: started.dispatchID } : {}),
+          ...(started.executionEpoch !== undefined ? { executionEpoch: started.executionEpoch } : {}),
+          ...(started.acceptanceCriteria ? { acceptanceCriteria: started.acceptanceCriteria } : {}),
+          mode: started.mode,
+          ...(started.idempotencyKey ? { idempotencyKey: started.idempotencyKey } : {}),
+        }
+        void runChild({
+          entry: started,
+          input,
+          executionID: started.lastExecutionID ?? randomUUID(),
+          text: current.taskText,
+        })
+      }))
+    })
   }
 
   function resolveResultWaiters(result: NexumSubagentResult): void {

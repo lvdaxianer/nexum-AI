@@ -111,6 +111,8 @@ export interface NexumSubagentEntry {
   readonly dispatchID?: string
   /** 上层计划要求子代理交付的验收条件。 */
   readonly acceptanceCriteria?: readonly string[]
+  /** 已接纳但等待并发槽位时保留的完整任务输入。 */
+  readonly taskText?: string
   readonly taskPreview?: string
   readonly name: string
   readonly mode: NexumSubagentMode
@@ -233,7 +235,7 @@ export interface NexumSubagentSummary {
 }
 
 /** 子代理运行阶段的安全活动状态，不改变 child 的终态生命周期。 */
-export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
+export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["queued", "active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
 
 /** 子代理运行阶段的安全活动状态。 */
 export type NexumSubagentActivityState = (typeof NEXUM_SUBAGENT_ACTIVITY_STATES)[number]

@@ -637,7 +637,37 @@ test("keeps a goal session recoverable and retries after a model timeout", async
   expect((await sessions.get(session.sessionID))?.status).toBe("completed")
   expect(events).toContain("session.recovery.pending")
   expect(events).not.toContain("session.failed")
-  expect(await executionStore.get("exec_goal_timeout")).toMatchObject({ status: "recovery_waiting", errorCode: "timeout" })
+  expect(await executionStore.get("exec_goal_timeout")).toMatchObject({ status: "completed", attempt: 2 })
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("keeps a goal session recoverable after a transient network failure", async () => {
+  const { directory, session, sessions } = await createSession()
+  await sessions.setGoalMode(session.sessionID, true)
+  const executionStore = createInMemoryExecutionStore()
+  let modelCalls = 0
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt() {
+        modelCalls += 1
+        if (modelCalls === 1) throw new NexumModelError("network_error", "上游连接被拒绝")
+        yield { type: "text", content: "网络恢复后完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, executionStore, maxModelRetries: 0, maxRecoveryAttempts: 2 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "网络失败后继续完成目标", executionID: "exec_goal_network" })).rejects.toBeInstanceOf(NexumModelError)
+
+  for (let attempt = 0; attempt < 100 && (await sessions.get(session.sessionID))?.status !== "completed"; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  expect(modelCalls).toBe(2)
+  expect((await sessions.get(session.sessionID))?.status).toBe("completed")
+  expect(await executionStore.get("exec_goal_network")).toMatchObject({ status: "completed", attempt: 2 })
   await rm(directory, { recursive: true, force: true })
 })
 

@@ -56,6 +56,51 @@ test("spawns one direct child and publishes a settled parent event", async () =>
   await expect(fixture.coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
 })
 
+test("queues direct child activations beyond the concurrency limit and drains them after settlement", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  let active = 0
+  let maxActive = 0
+  const coordinator = createNexumSubagentCoordinator({
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    maxConcurrentChildren: 2,
+    runner: {
+      sessions,
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        active += 1
+        maxActive = Math.max(maxActive, active)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        active -= 1
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async cancel(sessionID) {
+        const current = await sessions.get(sessionID)
+        if (current?.status === "running") await sessions.setStatus(sessionID, "cancelled")
+        return (await sessions.get(sessionID))!
+      },
+    },
+  })
+
+  const receipts = await Promise.all(Array.from({ length: 4 }, (_, index) => coordinator.spawn({
+    parentSessionID: parent.sessionID,
+    name: `worker-${index + 1}`,
+    text: `执行任务 ${index + 1}`,
+    mode: "one_shot",
+  })))
+
+  await coordinator.waitForChildren?.(parent.sessionID)
+
+  expect((await coordinator.list(parent.sessionID))).toHaveLength(4)
+  expect((await coordinator.list(parent.sessionID)).every((entry) => entry.status === "completed")).toBe(true)
+  expect(maxActive).toBeLessThanOrEqual(2)
+  expect(receipts).toHaveLength(4)
+})
+
 test("settles the child Session when its runner fails", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()

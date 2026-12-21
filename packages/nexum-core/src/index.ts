@@ -1220,7 +1220,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const sessionSequenceSeeds = new Map<string, Promise<void>>()
   let recoveryPromise: Promise<readonly NexumExecutionRecord[]> | undefined
 
-  const scheduleGoalRecovery = (sessionID: string): void => {
+  const scheduleGoalRecovery = (sessionID: string, executionID?: string): void => {
     if (goalRecoveryTimers.has(sessionID)) return
     const timer = setTimeout(() => {
       goalRecoveryTimers.delete(sessionID)
@@ -1228,13 +1228,25 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         const session = await options.sessions.get(sessionID)
         if (!session || session.goalMode !== true || session.status !== "idle") return
         if (!(await canContinue(sessionID))) return
-        const started = start({ sessionID, mode: "continue", executionID: crypto.randomUUID() })
+        if (executionID && options.executionStore) {
+          const execution = await options.executionStore.get(executionID)
+          if (execution && execution.attempt >= Math.min(execution.maxAttempts, maxRecoveryAttempts)) {
+            await options.executionStore.settle(executionID, "recovery_exhausted", "attempt_limit")
+            await options.sessions.setStatus(sessionID, "failed")
+            return
+          }
+        }
+        const started = start({
+          sessionID,
+          mode: executionID ? "recovery" : "continue",
+          executionID: executionID ?? crypto.randomUUID(),
+        })
         if (started.accepted) {
           void started.promise.catch(() => undefined)
           return
         }
-        scheduleGoalRecovery(sessionID)
-      })().catch(() => scheduleGoalRecovery(sessionID))
+        scheduleGoalRecovery(sessionID, executionID)
+      })().catch(() => scheduleGoalRecovery(sessionID, executionID))
     }, 50)
     goalRecoveryTimers.set(sessionID, timer)
   }
@@ -2148,7 +2160,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       const modelTimedOut = error instanceof NexumModelError && error.code === "timeout"
       const pluginModelTimedOut = error instanceof Error && error.message === "Plugin 模型调用超时"
       const hasPendingGoalChildren = currentSession?.goalMode === true && Boolean(await options.shouldDeferRunTimeout?.(input.sessionID))
-      const goalRecovery = currentSession?.goalMode === true && (timedOut || modelTimedOut || pluginModelTimedOut || hasPendingGoalChildren)
+      const goalRecovery = currentSession?.goalMode === true && (
+        timedOut ||
+        modelTimedOut ||
+        pluginModelTimedOut ||
+        hasPendingGoalChildren ||
+        isGoalRecoverableError(error)
+      )
       if (goalRecovery) {
         const recoveryResult = timedOut || modelTimedOut || pluginModelTimedOut ? "timeout" as const : "failed" as const
         const failureCode = recoveryResult === "timeout" ? "NEXUM_RUN_TIMEOUT" : failureCodeFor(error)
@@ -2162,7 +2180,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         await publishTerminalEvents("session.recovery.pending", failureData, recoveryResult)
         await options.sessions.setStatus(input.sessionID, "idle")
         await settleExecution(executionID, "recovery_waiting", recoveryResult === "timeout" ? "timeout" : undefined)
-        if (!hasPendingGoalChildren) scheduleGoalRecovery(input.sessionID)
+        if (!hasPendingGoalChildren) scheduleGoalRecovery(input.sessionID, executionID)
         throw error
       }
       if (timedOut) {
@@ -3399,6 +3417,17 @@ function failureCodeFor(error: unknown): string {
     if (error.code === "timeout") return "NEXUM_RUN_TIMEOUT"
   }
   return "NEXUM_RUN_FAILED"
+}
+
+function isGoalRecoverableError(error: unknown): boolean {
+  if (error instanceof NexumModelError) {
+    return ["network_error", "rate_limited", "upstream_error", "unavailable"].includes(error.code)
+  }
+  if (error instanceof NexumRunError) return error.code === "transport" || error.code === "session_disconnected"
+  if (!(error instanceof Error)) return false
+  const code = "code" in error && typeof error.code === "string" ? error.code : ""
+  if (["connection_failed", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "query_timeout", "transaction_timeout"].includes(code)) return true
+  return /connectionrefused|failedtoopensocket|socket hang up|network error|temporarily unavailable/i.test(`${error.name} ${error.message}`)
 }
 
 function createFailureFingerprint(failureCode: string, terminalState: string): string {

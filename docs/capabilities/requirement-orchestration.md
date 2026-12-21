@@ -84,6 +84,9 @@ Run 就不能进入 `completed`。只有所有委派都有终态、交付物和�
   `failed/recovery_exhausted`，并通过 Outbox 唤醒父任务。
 - **并发屏障**：计划最多同时运行 8 个子任务；后续任务由结算驱动自动调度，不要求
   用户再次发送消息。
+- **直接派发兜底**：模型即使绕过结构化计划，同时调用多个 `subagent` 工具，超过并发
+  上限的请求也会先持久化为 `queued`，槽位释放后由 Runtime 自动补位，不再返回一次性
+  `session_busy` 让任务丢失。
 - **状态展示**：Session state 提供安全的编排摘要，包含 Run 状态、已验收 Task 数量、
   active/queued/failed child 数量和更新时间。工作台将 `waiting_children`、`recovering`、
   `cancelling`、`blocked` 与普通 Session 状态区分展示；父回合结束不会清除编排摘要，

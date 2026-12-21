@@ -312,7 +312,7 @@ export const NEXUM_SUBAGENT_MODES = ["continuable", "one_shot"] as const
 export type NexumSubagentMode = (typeof NEXUM_SUBAGENT_MODES)[number]
 export const NEXUM_SUBAGENT_STATUSES = ["starting", "running", "completed", "failed", "cancelled", "inactive"] as const
 export type NexumSubagentStatus = (typeof NEXUM_SUBAGENT_STATUSES)[number]
-export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
+export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["queued", "active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
 export type NexumSubagentActivityState = (typeof NEXUM_SUBAGENT_ACTIVITY_STATES)[number]
 
 export type NexumSubagentWorkspace = {
