@@ -249,13 +249,13 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
       const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID) : { definitions: [], bindings: new Map() }
       loaded.bindings.forEach((binding, name) => mcpBindings.set(`${sessionID}:${name}`, binding))
       const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
-      return [...baseDefinitions(), ...loaded.definitions, ...pluginDefinitions]
+      return [...(await baseDefinitionsFor(sessionID)), ...loaded.definitions, ...pluginDefinitions]
     },
   }
 
   async function sourcesFor(sessionID: string): Promise<ReadonlyMap<string, NexumToolSource>> {
     const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID) : { definitions: [], bindings: new Map() }
-    const sources = new Map<string, NexumToolSource>(builtinDefinitions.map((definition) => [definition.name, { kind: "builtin" }]))
+    const sources = new Map<string, NexumToolSource>((await baseDefinitionsFor(sessionID)).map((definition) => [definition.name, { kind: "builtin" }]))
     options.localFunctions?.sources.forEach((source, name) => sources.set(name, source))
     loaded.bindings.forEach((binding, name) => {
       sources.set(name, {
@@ -275,6 +275,12 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
 
   function baseDefinitions(): readonly ModelToolDefinition[] {
     return [...builtinDefinitions, ...localFunctionDefinitions]
+  }
+
+  async function baseDefinitionsFor(sessionID: string): Promise<readonly ModelToolDefinition[]> {
+    const child = await options.subagent?.get(sessionID)
+    if (!child) return baseDefinitions()
+    return baseDefinitions().filter((definition) => definition.name !== "subagent" && definition.name !== "subagent_fork" && definition.name !== "subagent_collect")
   }
 
   async function refreshMcpTools(): Promise<void> {
