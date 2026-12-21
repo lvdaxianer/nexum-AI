@@ -1917,8 +1917,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   toolCalls,
                 },
               ])
+              // Persist the assistant tool-call envelope before any child can settle. A child
+              // settlement may wake a goal Session while this batch is still executing; the
+              // resumed model must never observe an assistant tool call without its durable
+              // result envelope.
+              await persist()
               const toolResults: ToolResult[] = []
-              for (const toolCall of toolCalls) {
+              for (const [toolIndex, toolCall] of toolCalls.entries()) {
                 const originalRequest = makeToolRequest(input.sessionID, toolCall, runState.controller.signal)
                 const beforeTool = await runLoopHook({
                   phase: "before.tool",
@@ -2031,12 +2036,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                       status: "timeout",
                     }
                   } else {
+                    const failureOutput = cancelled ? "工具执行已取消" : safeErrorMessage(error)
                     await publish("tool.result", {
                       toolCallID,
                       ok: false,
                       errorCode: cancelled ? "cancelled" : "tool_failed",
                       status: cancelled ? "cancelled" : "failed",
-                      output: cancelled ? "工具执行已取消" : safeErrorMessage(error),
+                      output: failureOutput,
                     })
                     if (contextualLifecycle) {
                       await publish("tool.completed", {
@@ -2052,6 +2058,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                       errorCode: cancelled ? "cancelled" : "tool_failed",
                       status: cancelled ? "cancelled" : "failed",
                     })
+                    appendCanonical([{ role: "tool", toolCallID, content: failureOutput }])
+                    appendCanonical(toolCalls.slice(toolIndex + 1).map((remaining) => ({
+                      role: "tool" as const,
+                      toolCallID: remaining.id,
+                      content: "工具执行因同一批次前序失败而未执行",
+                    })))
+                    await persist()
                     throw error
                   }
                 } finally {
@@ -2094,6 +2107,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   ...(result.status ? { status: result.status } : {}),
                 })
                 appendCanonical([{ role: "tool", toolCallID, content: result.output }])
+                await persist()
                 if (result.status === "cancelled") throw new NexumCancellationError()
               }
               await persist()

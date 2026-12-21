@@ -1579,6 +1579,59 @@ test("executes every tool call in one assistant response before continuing", asy
   expect(executedTools).toEqual(["read", "read"])
 })
 
+test("durably closes a failed tool batch before a goal Session can recover", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-tool-batch-recovery-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory, goalMode: true })
+  const messageStore = createInMemoryMessageStore()
+  let executed = 0
+  const model: ModelPort = {
+    async *prompt() {
+      yield {
+        type: "tool-call",
+        toolCalls: [
+          { id: "call_batch_001", name: "read", input: { path: "first.txt" } },
+          { id: "call_batch_002", name: "read", input: { path: "second.txt" } },
+          { id: "call_batch_003", name: "read", input: { path: "third.txt" } },
+        ],
+      } as never
+      return
+    },
+  }
+  const loop = createNexumCodingLoop({
+    model,
+    messageStore,
+    tool: {
+      async execute() {
+        executed += 1
+        if (executed === 1) return { ok: true, output: "first result" }
+        throw new Error("second tool failed")
+      },
+    },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "执行一批读取" })).rejects.toThrow("second tool failed")
+
+  expect(await messageStore.load(session.sessionID)).toEqual([
+    { role: "user", content: "执行一批读取" },
+    {
+      role: "assistant",
+      toolCalls: [
+        { id: "call_batch_001", name: "read", input: { path: "first.txt" } },
+        { id: "call_batch_002", name: "read", input: { path: "second.txt" } },
+        { id: "call_batch_003", name: "read", input: { path: "third.txt" } },
+      ],
+    },
+    { role: "tool", toolCallID: "call_batch_001", content: "first result" },
+    { role: "tool", toolCallID: "call_batch_002", content: "Coding Loop 执行失败" },
+    { role: "tool", toolCallID: "call_batch_003", content: "工具执行因同一批次前序失败而未执行" },
+  ])
+})
+
 test("includes the previous user and assistant turns in the next run of the same session", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-history-"))
   temporaryDirectories.push(directory)
