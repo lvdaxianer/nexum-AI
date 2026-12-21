@@ -1521,6 +1521,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     }
     /** 只用于本轮模型请求：临时注入 skill 与项目上下文，不影响落盘历史。 */
     const injectTemporaryContext = async (history: readonly ModelMessage[]): Promise<ModelMessage[]> => {
+      const continuationHistory = continuation && input.continuationHint?.trim()
+        ? [
+            ...history,
+            {
+              role: "user" as const,
+              source: "runtime" as const,
+              sourceID: "runtime:continuation-hint",
+              content: input.continuationHint,
+            },
+          ]
+        : history
+      if (continuationHistory !== history) temporarySourceIDs.add("runtime:continuation-hint")
       const productSystemMessages = [{
         role: "system" as const,
         content: NEXUM_PRODUCT_CONTEXT,
@@ -1598,7 +1610,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
       const withTemporarySystemMessages = insertSystemMessages(
         [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...goalModeMessages, ...skillSystemMessages, ...loopRuntimeMessages],
-        history,
+        continuationHistory,
       )
       return restoreProjectContext(
         input.sessionID,
