@@ -325,8 +325,31 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
         : delegation) })
       await persistRecord(record)
     }
+    const retryable = record.execution.delegations.filter((delegation) =>
+      delegation.state === "failed" &&
+      delegation.failureCode !== "dependency_failed" &&
+      delegation.failureCode !== "recovery_exhausted" &&
+      (delegation.dispatch?.attempt ?? 1) < maxDispatchAttempts,
+    )
+    if (retryable.length > 0) {
+      replaceExecution(record, {
+        delegations: record.execution.delegations.map((delegation) => retryable.some((item) => item.id === delegation.id)
+          ? {
+              ...delegation,
+              state: "queued",
+              childSessionID: undefined,
+              executionID: undefined,
+              dispatchState: "created",
+              failureCode: undefined,
+            }
+          : delegation),
+      })
+      await persistRecord(record)
+    }
     const activeCount = record.execution.delegations.filter((delegation) => delegation.state === "running").length
-    if (record.execution.delegations.some((delegation) => delegation.state === "failed" || delegation.state === "cancelled")) {
+    if (record.execution.delegations.some((delegation) =>
+      (delegation.state === "failed" && !retryable.some((item) => item.id === delegation.id)) || delegation.state === "cancelled",
+    )) {
       replaceExecution(record, {
         state: activeCount > 0 ? "waiting" : "failed",
         ...(activeCount === 0
@@ -405,7 +428,9 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       executionEpoch,
       acceptanceCriteria: delegation.acceptanceCriteria,
       mode: "one_shot" as const,
-      idempotencyKey: `${record.execution.planID}:${delegation.id}`,
+      idempotencyKey: attempt === 1
+        ? `${record.execution.planID}:${delegation.id}`
+        : `${record.execution.planID}:${delegation.id}:attempt:${attempt}`,
     }
     const activate = record.execution.plan.worktreePolicy === "inherit" ? options.coordinator.fork : options.coordinator.spawn
     const receipt = await activate(input).catch((error: unknown) => {
@@ -442,6 +467,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     void observation.finally(() => {
       record.observers.delete(observation)
       record.observerControllers.delete(delegationID)
+      record.observing.delete(delegationID)
     }).catch(() => undefined)
   }
 
@@ -497,13 +523,18 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
   async function observe(record: InternalExecution, delegationID: string, childSessionID: string, signal?: AbortSignal): Promise<void> {
     if (record.observing.has(delegationID)) return
     record.observing.add(delegationID)
-    const result = await options.coordinator.collect({
-      parentSessionID: record.execution.parentExecution.sessionID,
-      childSessionID,
-      wait: true,
-      ...(signal ? { signal } : {}),
-    })
-    await withAdmission(record.execution.planID, () => settle(record, delegationID, result))
+    try {
+      const result = await options.coordinator.collect({
+        parentSessionID: record.execution.parentExecution.sessionID,
+        childSessionID,
+        wait: true,
+        ...(signal ? { signal } : {}),
+      })
+      record.observing.delete(delegationID)
+      await withAdmission(record.execution.planID, () => settle(record, delegationID, result))
+    } finally {
+      record.observing.delete(delegationID)
+    }
   }
 
   async function settle(record: InternalExecution, delegationID: string, result: NexumSubagentResult): Promise<void> {

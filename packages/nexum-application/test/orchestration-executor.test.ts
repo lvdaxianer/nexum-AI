@@ -226,7 +226,7 @@ test("cancels running delegations through the Coordinator", async () => {
   expect(cancelled.delegations).toMatchObject([{ state: "cancelled", childSessionID: "child-1" }])
 })
 
-test("marks the plan failed when a delegation fails", async () => {
+test("retries a failed delegation before marking the plan failed", async () => {
   const calls: NexumSubagentStartInput[] = []
   const executor = createNexumOrchestrationExecutor({
     coordinator: createCoordinator(calls, async () => ({
@@ -242,13 +242,60 @@ test("marks the plan failed when a delegation fails", async () => {
   })
 
   await executor.submit(plan)
-  for (let attempt = 0; attempt < 20 && (await executor.get(plan.planID))?.state !== "failed"; attempt += 1) {
+  for (let attempt = 0; attempt < 200 && (await executor.get(plan.planID))?.state !== "failed"; attempt += 1) {
     await new Promise<void>((resolve) => setTimeout(resolve, 1))
   }
   await expect(executor.get(plan.planID)).resolves.toMatchObject({
     state: "failed",
     delegations: [{ state: "failed", failureCode: "child_failed" }],
   })
+  expect(calls).toHaveLength(3)
+  expect(calls.map((call) => call.idempotencyKey)).toEqual([
+    "plan-1:delegation-1",
+    "plan-1:delegation-1:attempt:2",
+    "plan-1:delegation-1:attempt:3",
+  ])
+})
+
+test("restarts a failed delegation and completes the plan when the retry succeeds", async () => {
+  const calls: NexumSubagentStartInput[] = []
+  let attempts = 0
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator(calls, async () => {
+      attempts += 1
+      if (attempts === 1) {
+        return {
+          resultID: "result-failed",
+          parentSessionID: "session-1",
+          childSessionID: "child-1",
+          executionID: "child-execution-1",
+          status: "failed",
+          failureCode: "invalid_response",
+          completedAt: new Date().toISOString(),
+          version: 1,
+        }
+      }
+      return {
+        resultID: "result-completed",
+        parentSessionID: "session-1",
+        childSessionID: "child-1",
+        executionID: "child-execution-1",
+        status: "completed",
+        completedAt: new Date().toISOString(),
+        version: 1,
+      }
+    }),
+  })
+
+  await executor.submit(plan)
+  for (let attempt = 0; attempt < 200 && (await executor.get(plan.planID))?.state !== "completed"; attempt += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "completed",
+    delegations: [{ state: "completed" }],
+  })
+  expect(calls).toHaveLength(2)
 })
 
 test("keeps capacity overflow queued instead of failing it", async () => {
@@ -470,7 +517,7 @@ test("does not accept a result from a stale dispatch attempt", async () => {
   })
 
   await executor.submit(plan)
-  for (let attempt = 0; attempt < 20 && (await executor.get(plan.planID))?.state !== "failed"; attempt += 1) {
+  for (let attempt = 0; attempt < 200 && (await executor.get(plan.planID))?.state !== "failed"; attempt += 1) {
     await new Promise<void>((resolve) => setTimeout(resolve, 1))
   }
 
