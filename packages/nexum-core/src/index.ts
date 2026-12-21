@@ -3441,7 +3441,8 @@ function createFailureFingerprint(failureCode: string, terminalState: string): s
 function isAllowedTransition(from: NexumSessionStatus, to: NexumSessionStatus): boolean {
   if (from === "idle") return to === "running" || to === "cancelled"
   if (from === "running") return to === "idle" || to === "completed" || to === "failed" || to === "cancelled"
-  if (from === "completed" || from === "failed" || from === "cancelled") return to === "running"
+  if (from === "completed" || from === "cancelled") return to === "running"
+  if (from === "failed") return to === "running" || to === "idle"
   return false
 }
 

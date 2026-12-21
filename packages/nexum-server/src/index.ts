@@ -3472,6 +3472,9 @@ async function createPrompt(
       await started.admission
     } catch (error) {
       void started.promise.catch(() => undefined)
+      if (error instanceof NexumModelResolutionError || error instanceof NexumAttachmentInterpretationError) {
+        await sessionService.setStatus(sessionID, "idle").catch(() => undefined)
+      }
       if (!(error instanceof NexumSessionError)) logRequestFailure(logger, request, requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)), traceId, error)
       if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, promptErrorCode(error))
       return promptAdmissionError(error, traceId)

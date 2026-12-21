@@ -443,7 +443,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const goalStore = options.goalStore ?? persistence.goalStore ?? createInMemoryGoalStore()
   const capabilityManifestStore = options.capabilityManifestStore ?? persistence.capabilityManifestStore ?? createInMemoryCapabilityManifestStore()
   const promptQueueStore = options.promptQueueStore ?? persistence.promptQueueStore ?? createInMemoryPromptQueueStore()
-  let cleanupSessionArtifacts: ((sessionID: string) => Promise<void>) | undefined
+  let cleanupSessionArtifacts: ((sessionID: string, ownedSkills?: readonly { readonly id: string }[]) => Promise<void>) | undefined
   const rawSessions = options.sessions ?? createNexumSessionService({
     store: options.sessionStore ?? persistence.sessionStore,
     executionStore,
@@ -455,8 +455,9 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const sessions: NexumSessionService = {
     ...rawSessions,
     delete: async (sessionID, beforeDelete) => {
+      const ownedSkills = await skillsForSession(sessionID)
       await rawSessions.delete(sessionID, beforeDelete)
-      await cleanupSessionArtifacts?.(sessionID)
+      await cleanupSessionArtifacts?.(sessionID, ownedSkills)
       await options.mcpRuntime?.removeSession(sessionID)
       web?.clearSession(sessionID)
       webCatalogs.delete(sessionID)
@@ -611,9 +612,13 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     store: persistence.sessionSkillBindingStore,
     permission,
   })
-  cleanupSessionArtifacts = async (sessionID: string) => {
-    const ownedSkills = await skillsForSession(sessionID)
-    await ownedSkills.reduce((pending, skill) => pending.then(() => sessionSkillRuntime.remove(sessionID, skill.id)), Promise.resolve())
+  cleanupSessionArtifacts = async (sessionID: string, ownedSkills) => {
+    const skillsToRemove = ownedSkills ?? await skillsForSession(sessionID)
+    await skillsToRemove.reduce(async (pending, skill) => {
+      await pending
+      await sessionSkillRuntime.disable(sessionID, skill.id)
+      await skills.removeFor?.({ namespace: "session", sessionID }, skill.id)
+    }, Promise.resolve())
     await persistence.sessionSkillBindingStore.delete(sessionID)
     await persistence.sessionToolBindingStore.delete(sessionID)
     await persistence.skillMetadataStore.deleteSession(sessionID)
