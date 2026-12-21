@@ -862,6 +862,45 @@ test("runs model text, tool request, tool result, continuation, and completion i
   expect(permissionRequests[0]).toMatchObject({ action: "read", resource: "README.md" })
 })
 
+test("puts a settlement continuation hint at the end of the model context", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-continuation-hint-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [{ role: "user", content: "原始任务" }])
+  await sessions.setStatus(session.sessionID, "running")
+  await sessions.setStatus(session.sessionID, "completed")
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt(input) {
+        prompts.push(input)
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  const started = await loop.continueStart!(session.sessionID, {
+    continuationHint: "子代理结算进度：已结算 8，完成 8，失败 0，取消/停止 0，进行中 0。",
+  })
+
+  expect(started.accepted).toBe(true)
+  if (!started.accepted) throw new Error("继续执行未被接受")
+  await started.promise
+  expect(prompts[0]?.messages?.at(-1)).toEqual({
+    role: "user",
+    source: "runtime",
+    sourceID: "runtime:continuation-hint",
+    content: "子代理结算进度：已结算 8，完成 8，失败 0，取消/停止 0，进行中 0。",
+  })
+})
+
 test("limits Plan mode tools and injects the current plan path", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-plan-tools-"))
   temporaryDirectories.push(directory)
