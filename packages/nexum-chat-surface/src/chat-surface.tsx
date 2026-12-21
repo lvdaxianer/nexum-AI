@@ -531,8 +531,9 @@ export function taskTimingAfterCancel(current: ChatTaskTiming | undefined, occur
   return taskTimingAsFinal(current, occurredAt)
 }
 
-function isTaskTerminalEvent(type: string): boolean {
-  return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "run.settled" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
+export function isTaskTerminalEvent(type: string, data: Record<string, unknown> = {}): boolean {
+  if (type === "run.settled") return runResultFromEvent(data) !== undefined
+  return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
 }
 
 /** 合并任务计时事件，拒绝旧序号和已冻结终态的回退。 */
@@ -1991,7 +1992,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const current = taskTiming()
     const next = summary
       ? taskTimingFromSummary(summary)
-      : isTaskTerminalEvent(event.type) && current && current.displayStatus !== "final"
+      : isTaskTerminalEvent(event.type, data) && current && current.displayStatus !== "final"
         ? taskTimingAsFinal(current, event.occurredAt)
         : undefined
     if (!next) return
