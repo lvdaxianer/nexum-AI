@@ -608,6 +608,39 @@ test("aborts the model stream when a model increment times out", async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
+test("keeps a goal session recoverable and retries after a model timeout", async () => {
+  const { directory, session, sessions } = await createSession()
+  await sessions.setGoalMode(session.sessionID, true)
+  const events: string[] = []
+  const executionStore = createInMemoryExecutionStore()
+  let modelCalls = 0
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    {
+      async *prompt() {
+        modelCalls += 1
+        if (modelCalls === 1) throw new NexumModelError("timeout", "模型响应超时")
+        yield { type: "text", content: "目标已完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, executionStore, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "完成一个需要持续推进的目标", executionID: "exec_goal_timeout" })).rejects.toMatchObject({ code: "timeout" })
+
+  for (let attempt = 0; attempt < 100 && (await sessions.get(session.sessionID))?.status !== "completed"; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  expect(modelCalls).toBe(2)
+  expect((await sessions.get(session.sessionID))?.status).toBe("completed")
+  expect(events).toContain("session.recovery.pending")
+  expect(events).not.toContain("session.failed")
+  expect(await executionStore.get("exec_goal_timeout")).toMatchObject({ status: "recovery_waiting", errorCode: "timeout" })
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("runs parent terminal cleanup before publishing a timeout failure", async () => {
   const { directory, session, sessions } = await createSession()
   const order: string[] = []

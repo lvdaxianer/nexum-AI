@@ -5,7 +5,7 @@
 import type { NexumWorkspaceStatus } from "./workspace-lifecycle.js"
 
 export const NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION = "1" as const
-const MAX_ORCHESTRATION_ITEMS = 24
+const MAX_ORCHESTRATION_ITEMS = 30
 const MAX_ORCHESTRATION_TEXT_LENGTH = 4_000
 const ORCHESTRATION_STRATEGIES = ["single", "parallel-by-domain", "sequential", "hybrid"] as const
 const ORCHESTRATION_PLAN_STATES = ["proposed", "validated", "running", "waiting", "completed", "failed", "cancelled"] as const
@@ -133,7 +133,31 @@ export function validateNexumOrchestrationPlan(input: unknown): NexumOrchestrati
   validateTaskDependencies(tasks)
   const delegations = readDelegations(record.delegations)
   validateDelegationDependencies(delegations, tasks)
+  validateLargePlanDeliverables(tasks, delegations)
   return createPlan(record, tasks, delegations)
+}
+
+/**
+ * 校验大规模编排计划的可执行交付物。
+ *
+ * 三十个以上的委派必须代表真实的可验收工作，不能用空交付物占位。
+ * 小型历史计划保持兼容，由创建计划的上层负责补齐其业务语义。
+ *
+ * @param tasks - 已校验字段的任务列表
+ * @param delegations - 已校验字段的委派列表
+ * @throws {Error} 大规模计划缺少任务输出或委派交付物时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+function validateLargePlanDeliverables(
+  tasks: readonly NexumOrchestrationTask[],
+  delegations: readonly NexumOrchestrationDelegation[],
+): void {
+  if (tasks.length < MAX_ORCHESTRATION_ITEMS && delegations.length < MAX_ORCHESTRATION_ITEMS) return
+  if (tasks.some((task) => task.outputs.length === 0 || task.acceptanceCriteria.length === 0)) throw new Error("large orchestration plan requires task outputs and acceptance criteria")
+  if (delegations.some((delegation) => delegation.scope.length === 0 || delegation.deliverables.length === 0 || delegation.acceptanceCriteria.length === 0)) {
+    throw new Error("large orchestration plan requires delegation scope, deliverables and acceptance criteria")
+  }
 }
 
 /**

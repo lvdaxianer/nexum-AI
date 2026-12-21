@@ -167,6 +167,63 @@ test("allows the parent run to complete before an uncollected child settles", as
   await runtime.close()
 })
 
+test("continues a completed goal parent when children settle in separate batches", async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  let childCount = 0
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, input.sessionID.endsWith("2") ? 80 : 10))
+          yield { type: "text", content: "子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls <= 2) {
+          childCount += 1
+          yield {
+            type: "tool-call",
+            toolCallID: `call_batch_child_${childCount}`,
+            toolName: "subagent",
+            toolInput: { name: `batch-worker-${childCount}`, text: "执行批次子任务", mode: "continuable" },
+          }
+          return
+        }
+        if (parentModelCalls === 3) {
+          yield { type: "text", content: "父任务暂时完成本批" }
+          yield { type: "completed" }
+          return
+        }
+        if (parentModelCalls === 4) {
+          childCount += 1
+          yield {
+            type: "tool-call",
+            toolCallID: `call_batch_child_${childCount}`,
+            toolName: "subagent",
+            toolInput: { name: `batch-worker-${childCount}`, text: "执行下一批子任务", mode: "continuable" },
+          }
+          return
+        }
+        yield { type: "text", content: "全部批次已完成" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始多批次编排" })).resolves.toMatchObject({ status: "completed" })
+  for (let attempt = 0; attempt < 200 && (await runtime.subagentCoordinator.list(parent.sessionID)).length < 3; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toHaveLength(3)
+  expect(parentModelCalls).toBeGreaterThanOrEqual(5)
+  await runtime.close()
+})
+
 test("releases the parent run while a long child is still running", { timeout: 10_000 }, async () => {
   let parentSessionID = ""
   let parentModelCalls = 0

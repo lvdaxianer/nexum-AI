@@ -56,12 +56,71 @@ test("rejects unsupported protocol fields", () => {
 test("rejects oversized plans at the protocol boundary", () => {
   expect(() => validateNexumOrchestrationPlan({
     ...plan,
-    tasks: Array.from({ length: 25 }, (_, index) => ({ ...plan.tasks[0], id: `task-${index}` })),
+    tasks: Array.from({ length: 31 }, (_, index) => ({ ...plan.tasks[0], id: `task-${index}` })),
   })).toThrow("exceed the limit")
   expect(() => validateNexumOrchestrationPlan({
     ...plan,
     tasks: [{ ...plan.tasks[0], description: "x".repeat(4_001) }],
   })).toThrow("task.description")
+})
+
+test("accepts exactly thirty actionable tasks and delegations", () => {
+  const tasks = Array.from({ length: 30 }, (_, index) => ({
+    ...plan.tasks[0],
+    id: `task-${index + 1}`,
+    title: `跨包实现任务 ${index + 1}`,
+    description: `完成第 ${index + 1} 个跨包实现、测试与验收闭环`,
+  }))
+  const delegations = tasks.map((task, index) => ({
+    ...plan.delegations[0],
+    id: `delegation-${index + 1}`,
+    name: `领域子代理 ${index + 1}`,
+    mission: `独立完成第 ${index + 1} 个领域的实现与验证`,
+    taskIDs: [task.id],
+    scope: [`packages/domain-${index + 1}`],
+    deliverables: [`领域 ${index + 1} 的代码与测试`],
+    acceptanceCriteria: [`领域 ${index + 1} 的测试和类型检查通过`],
+  }))
+
+  expect(validateNexumOrchestrationPlan({ ...plan, tasks, delegations })).toMatchObject({
+    tasks: { length: 30 },
+    delegations: { length: 30 },
+  })
+})
+
+test("rejects a decomposed plan without actionable deliverables", () => {
+  expect(() => validateNexumOrchestrationPlan({
+    ...plan,
+    tasks: Array.from({ length: 30 }, (_, index) => ({
+      ...plan.tasks[0],
+      id: `task-${index + 1}`,
+      outputs: index === 0 ? [] : [`输出-${index + 1}`],
+    })),
+    delegations: Array.from({ length: 30 }, (_, index) => ({
+      ...plan.delegations[0],
+      id: `delegation-${index + 1}`,
+      taskIDs: [`task-${index + 1}`],
+      scope: [`packages/domain-${index + 1}`],
+      deliverables: [`交付物-${index + 1}`],
+      acceptanceCriteria: [`验收-${index + 1}`],
+    })),
+  })).toThrow("task outputs")
+  expect(() => validateNexumOrchestrationPlan({
+    ...plan,
+    tasks: Array.from({ length: 30 }, (_, index) => ({
+      ...plan.tasks[0],
+      id: `task-${index + 1}`,
+      outputs: [`输出-${index + 1}`],
+    })),
+    delegations: Array.from({ length: 30 }, (_, index) => ({
+      ...plan.delegations[0],
+      id: `delegation-${index + 1}`,
+      taskIDs: [`task-${index + 1}`],
+      scope: [`packages/domain-${index + 1}`],
+      deliverables: index === 0 ? [] : [`交付物-${index + 1}`],
+      acceptanceCriteria: [`验收-${index + 1}`],
+    })),
+  })).toThrow("delegation scope, deliverables and acceptance criteria")
 })
 
 test("rejects an invalid parent execution identity", () => {

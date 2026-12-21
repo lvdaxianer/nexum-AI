@@ -508,11 +508,11 @@ test("automatically drains a settlement after the parent run becomes terminal", 
   await expect(coordinator.get(receipt.childSessionID)).resolves.toMatchObject({ settlement: { continuationStatus: "completed" } })
 })
 
-test("preserves a child settlement after parent timeout without auto-continuing", async () => {
+test("wakes a goal parent after its run timed out while a child was still active", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()
   const messageStore = createInMemoryMessageStore()
-  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent", goalMode: true })
   let releaseChild!: () => void
   const childReleased = new Promise<void>((resolve) => { releaseChild = resolve })
   let continuations = 0
@@ -529,6 +529,7 @@ test("preserves a child settlement after parent timeout without auto-continuing"
       },
       async continue(sessionID) {
         continuations += 1
+        await sessions.setStatus(sessionID, "running")
         return sessions.setStatus(sessionID, "completed")
       },
       async cancel(sessionID) { return (await sessions.get(sessionID))! },
@@ -542,8 +543,9 @@ test("preserves a child settlement after parent timeout without auto-continuing"
   releaseChild()
   await waitForStatus(store, receipt.childSessionID, "completed")
 
-  expect(continuations).toBe(0)
-  expect((await coordinator.get(receipt.childSessionID))?.settlement?.continuationStatus).toBe("blocked")
+  expect(continuations).toBe(1)
+  await waitForSettlementStatusEventually(coordinator, receipt.childSessionID, "completed")
+  expect((await coordinator.get(receipt.childSessionID))?.settlement?.continuationStatus).toBe("completed")
   expect(await messageStore.load(parent.sessionID)).toMatchObject([{ sourceID: expect.stringContaining("runtime:subagent-settlement:") }])
 })
 

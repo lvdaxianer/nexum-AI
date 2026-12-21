@@ -102,6 +102,17 @@ test("rejects delegation plans that reference unknown tasks", () => {
   })).toThrow("委派计划引用的任务不存在")
 })
 
+test("rejects decomposed results without actionable deliverables", () => {
+  expect(() => parseRequirementOrchestrationResult({
+    ...result,
+    tasks: [{ ...result.tasks[0], outputs: [] }],
+  })).toThrow("输出和验收标准")
+  expect(() => parseRequirementOrchestrationResult({
+    ...result,
+    delegations: [{ ...result.delegations[0], deliverables: [] }],
+  })).toThrow("工作范围、交付物和验收标准")
+})
+
 test("parses fenced JSON returned by the orchestration model", () => {
   const response = ["```json", JSON.stringify(result), "```"].join("\n")
   expect(parseRequirementOrchestrationResponse(response)).toEqual(result)
@@ -120,6 +131,8 @@ test("formats only actionable orchestration context for the main model", () => {
   expect(prompt).toContain("task-1")
   expect(prompt).toContain("验收：接口可被测试")
   expect(prompt).toContain("SubAgent 编排指令")
+  expect(prompt).toContain("计划规模：1 个 SubAgent")
+  expect(prompt).toContain("未全部完成不得结束目标")
   expect(prompt).toContain("backend-agent")
   expect(prompt).toContain("Runtime 编排执行器将按以上 plan 调度委派")
   expect(prompt).toContain("当前消息只用于说明计划")
@@ -127,9 +140,50 @@ test("formats only actionable orchestration context for the main model", () => {
   expect(prompt).not.toContain("启动前将每个委派")
   expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).toContain("供 Runtime 编排执行器消费")
   expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).toContain("当前只负责分析和交接")
+  expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).toContain("恰好 30 个不同的 task 和 30 个 delegation")
+  expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).toContain("禁止用重复、占位")
   expect(REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT).not.toContain("主模型会执行")
   expect(prompt).toContain("请先完成核心模块设计")
   expect(prompt).not.toContain("undefined")
+})
+
+test("rebuilds continuation context from the original requirement after a child settlement", async () => {
+  const calls: Array<{ messages: readonly { role: string; content?: string }[] }> = []
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: {
+      model: {
+        async *stream() {
+          yield { type: "completed" }
+        },
+        async complete(input: NexumPluginModelInput) {
+          calls.push(input)
+          return { text: JSON.stringify(result) }
+        },
+      },
+    },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  const output = await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-2",
+    text: "子代理「audit-C01」已完成。",
+    messages: [
+      { role: "user", content: "实现一个跨模块的复杂系统" },
+      { role: "user", source: "runtime", sourceID: "runtime:subagent-settlement:result-1", content: "子代理「audit-C01」已完成。" },
+    ],
+  }) as { runtimeMessages: readonly { content?: string }[]; orchestrationPlan?: unknown }
+
+  expect(calls[0]?.messages.at(-1)?.content).toBe("实现一个跨模块的复杂系统")
+  expect(output.runtimeMessages[0]?.content).toContain("这是子任务结算后的父任务续跑")
+  expect(output.runtimeMessages[0]?.content).toContain("只继续调度尚未完成的任务")
+  expect(output.orchestrationPlan).toBeUndefined()
 })
 
 test("analyzes the prompt and returns a non-persistent runtime message", async () => {

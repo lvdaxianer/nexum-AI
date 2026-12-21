@@ -73,13 +73,14 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
       priority: 0,
       phases: ["prompt.received" as const],
       handle: async (input) => {
-        const text = input.text?.trim()
+        const continuation = isSubagentSettlementContinuation(input)
+        const text = (continuation ? originalRequirement(input) : input.text)?.trim()
         if (input.phase !== "prompt.received" || !text) return undefined
         const isShortPrompt = Array.from(text).length < REQUIREMENT_ORCHESTRATION_SHORT_PROMPT_THRESHOLD
         const hasComplexitySignal = REQUIREMENT_ORCHESTRATION_COMPLEXITY_SIGNALS.some((signal) => text.includes(signal))
         if (isShortPrompt && !hasComplexitySignal) return undefined
-        const result = await analyzeRequirement(context, input)
-        return createRuntimePatch(result, input)
+        const result = await analyzeRequirement(context, input, text)
+        return createRuntimePatch(result, input, continuation)
       },
     }],
     unmount: async () => undefined,
@@ -96,12 +97,12 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
-async function analyzeRequirement(context: NexumPluginMountContext, input: NexumLoopHookInput): Promise<RequirementOrchestrationResult> {
+async function analyzeRequirement(context: NexumPluginMountContext, input: NexumLoopHookInput, text = input.text ?? ""): Promise<RequirementOrchestrationResult> {
   const response = await context.services.model.complete({
     purpose: REQUIREMENT_ORCHESTRATION_PURPOSE,
     messages: [
       { role: "system", content: REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT },
-      { role: "user", content: input.text ?? "" },
+      { role: "user", content: text },
     ],
     ...(input.runID ? { runID: input.runID } : {}),
     ...(input.executionID ? { executionID: input.executionID } : {}),
@@ -119,10 +120,24 @@ async function analyzeRequirement(context: NexumPluginMountContext, input: Nexum
  * @author lvdaxianer@yeah.net
  * @date 2026-12-15
  */
-function createRuntimePatch(result: RequirementOrchestrationResult, input: NexumLoopHookInput) {
+function createRuntimePatch(result: RequirementOrchestrationResult, input: NexumLoopHookInput, continuation: boolean) {
   if (!result.shouldDecompose) return undefined
+  const orchestrationPlan = continuation
+    ? undefined
+    : createOrchestrationPlan(result, input)
+  return {
+    runtimeMessages: [{
+      role: "system" as const,
+      sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
+      content: formatRequirementOrchestrationPrompt(result, continuation),
+    }],
+    ...(orchestrationPlan ? { orchestrationPlan } : {}),
+  }
+}
+
+function createOrchestrationPlan(result: RequirementOrchestrationResult, input: NexumLoopHookInput) {
   if (!input.executionID) throw new Error("复杂需求缺少 executionID")
-  const orchestrationPlan = validateNexumOrchestrationPlan({
+  return validateNexumOrchestrationPlan({
     schemaVersion: NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION,
     planID: `plan:${encodeURIComponent(JSON.stringify([input.sessionID, input.executionID]))}`,
     parentExecution: { sessionID: input.sessionID, executionID: input.executionID },
@@ -132,14 +147,15 @@ function createRuntimePatch(result: RequirementOrchestrationResult, input: Nexum
     tasks: result.tasks,
     delegations: result.delegations.map((delegation) => ({ ...delegation, state: "queued" })),
   })
-  return {
-    runtimeMessages: [{
-      role: "system" as const,
-      sourceID: REQUIREMENT_ORCHESTRATION_SOURCE_ID,
-      content: formatRequirementOrchestrationPrompt(result),
-    }],
-    orchestrationPlan,
-  }
+}
+
+function isSubagentSettlementContinuation(input: NexumLoopHookInput): boolean {
+  const message = input.messages?.at(-1)
+  return input.phase === "prompt.received" && message?.role === "user" && message.source === "runtime" && message.sourceID?.startsWith("runtime:subagent-settlement:") === true
+}
+
+function originalRequirement(input: NexumLoopHookInput): string | undefined {
+  return input.messages?.find((message) => message.role === "user" && message.source !== "runtime")?.content
 }
 
 export { formatRequirementOrchestrationPrompt, parseRequirementOrchestrationResponse, parseRequirementOrchestrationResult } from "./schema.ts"

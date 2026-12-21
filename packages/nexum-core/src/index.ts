@@ -1206,9 +1206,29 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const queuedWaiters = new Map<string, { readonly resolve: (session: SessionRecord) => void; readonly reject: (error: unknown) => void }>()
   const queueDrainPromises = new Map<string, Promise<void>>()
   const continuationAdmissions = new Set<string>()
+  const goalRecoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const sessionSequences = new Map<string, number>()
   const sessionSequenceSeeds = new Map<string, Promise<void>>()
   let recoveryPromise: Promise<readonly NexumExecutionRecord[]> | undefined
+
+  const scheduleGoalRecovery = (sessionID: string): void => {
+    if (goalRecoveryTimers.has(sessionID)) return
+    const timer = setTimeout(() => {
+      goalRecoveryTimers.delete(sessionID)
+      void (async () => {
+        const session = await options.sessions.get(sessionID)
+        if (!session || session.goalMode !== true || session.status !== "idle") return
+        if (!(await canContinue(sessionID))) return
+        const started = start({ sessionID, mode: "continue", executionID: crypto.randomUUID() })
+        if (started.accepted) {
+          void started.promise.catch(() => undefined)
+          return
+        }
+        scheduleGoalRecovery(sessionID)
+      })().catch(() => scheduleGoalRecovery(sessionID))
+    }, 50)
+    goalRecoveryTimers.set(sessionID, timer)
+  }
 
   /**
    * 首次为 Session 发布事件前读取 EventSink 已有的最后序号，跨服务重启延续编号。
@@ -2105,7 +2125,29 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         await settleExecution(executionID, "cancelled")
         return cancelled
       }
-      if (runState.timedOut || (error instanceof NexumRunError && error.code === "timeout")) {
+      const currentSession = await options.sessions.get(input.sessionID)
+      const timedOut = runState.timedOut || (error instanceof NexumRunError && error.code === "timeout")
+      const modelTimedOut = error instanceof NexumModelError && error.code === "timeout"
+      const pluginModelTimedOut = error instanceof Error && error.message === "Plugin 模型调用超时"
+      const hasPendingGoalChildren = currentSession?.goalMode === true && Boolean(await options.shouldDeferRunTimeout?.(input.sessionID))
+      const goalRecovery = currentSession?.goalMode === true && (timedOut || modelTimedOut || pluginModelTimedOut || hasPendingGoalChildren)
+      if (goalRecovery) {
+        const recoveryResult = timedOut || modelTimedOut || pluginModelTimedOut ? "timeout" as const : "failed" as const
+        const failureCode = recoveryResult === "timeout" ? "NEXUM_RUN_TIMEOUT" : failureCodeFor(error)
+        const failureData = {
+          message: safeErrorMessage(error),
+          failureCode,
+          failureFingerprint: createFailureFingerprint(failureCode, "recovery_pending"),
+          recovery: "goal_mode",
+        }
+        await beforeTerminal(recoveryResult)
+        await publishTerminalEvents("session.recovery.pending", failureData, recoveryResult)
+        await options.sessions.setStatus(input.sessionID, "idle")
+        await settleExecution(executionID, "recovery_waiting", recoveryResult === "timeout" ? "timeout" : undefined)
+        if (!hasPendingGoalChildren) scheduleGoalRecovery(input.sessionID)
+        throw error
+      }
+      if (timedOut) {
         const failureCode = "NEXUM_RUN_TIMEOUT"
         const failureData = contextualLifecycle
           ? {
@@ -2152,7 +2194,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   }
   const settleExecution = async (
     executionID: string,
-    status: Extract<NexumExecutionRecord["status"], "completed" | "failed" | "cancelled">,
+    status: Extract<NexumExecutionRecord["status"], "completed" | "failed" | "cancelled" | "recovery_waiting">,
     errorCode?: NexumExecutionRecord["errorCode"],
   ) => {
     if (!options.executionStore) return
@@ -3336,7 +3378,7 @@ function createFailureFingerprint(failureCode: string, terminalState: string): s
 /** 判断 Session 是否允许进入目标状态。 */
 function isAllowedTransition(from: NexumSessionStatus, to: NexumSessionStatus): boolean {
   if (from === "idle") return to === "running" || to === "cancelled"
-  if (from === "running") return to === "completed" || to === "failed" || to === "cancelled"
+  if (from === "running") return to === "idle" || to === "completed" || to === "failed" || to === "cancelled"
   if (from === "completed" || from === "failed" || from === "cancelled") return to === "running"
   return false
 }
