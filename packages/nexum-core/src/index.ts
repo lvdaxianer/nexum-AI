@@ -103,7 +103,10 @@ export {
   type NexumOrchestrationExecution,
   type NexumOrchestrationExecutionState,
   type NexumOrchestrationOutboxMessage,
+  type NexumOrchestrationWorkerDone,
+  type NexumOrchestrationWorkerOutcome,
   validateNexumOrchestrationPlan,
+  validateNexumWorkerDone,
 } from "./orchestration-plan.js"
 export { NexumOrchestrationStoreConflictError } from "./orchestration-store.js"
 export type { NexumOrchestrationExecutionRecord, NexumOrchestrationStore } from "./orchestration-store.js"
@@ -495,6 +498,7 @@ export type NexumExecutionJournalFactType =
   | "execution.cancelled"
   | "orchestration.plan.accepted"
   | "orchestration.delegation.started"
+  | "orchestration.worker_done"
   | "orchestration.delegation.completed"
   | "orchestration.delegation.failed"
   | "orchestration.delegation.cancelled"

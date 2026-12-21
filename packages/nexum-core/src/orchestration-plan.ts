@@ -12,6 +12,8 @@ const ORCHESTRATION_PLAN_STATES = ["proposed", "validated", "running", "waiting"
 const ORCHESTRATION_DELEGATION_STATES = ["queued", "running", "completed", "failed", "cancelled"] as const
 const ORCHESTRATION_WORKTREE_POLICIES = ["isolated", "inherit"] as const
 const ORCHESTRATION_TASK_PRIORITIES = ["low", "medium", "high", "critical"] as const
+const ORCHESTRATION_WORKER_OUTCOMES = ["succeeded", "failed", "cancelled"] as const
+const ORCHESTRATION_EVIDENCE_KINDS = ["summary", "event", "test", "commit", "workspace"] as const
 
 /**
  * 编排计划协议的稳定版本。
@@ -95,6 +97,9 @@ export type NexumOrchestrationExecutionState = Exclude<NexumOrchestrationPlanSta
 /** Dispatch 的持久化生命周期。 */
 export type NexumOrchestrationDispatchState = "created" | "running" | "reported" | "verifying" | "settled" | "lost" | "stopping" | "stopped"
 
+/** WorkerDone 的稳定结果枚举。 */
+export type NexumOrchestrationWorkerOutcome = (typeof ORCHESTRATION_WORKER_OUTCOMES)[number]
+
 /** 子任务提交结果所引用的可重放证据。 */
 export interface NexumOrchestrationEvidence {
   readonly evidenceID: string
@@ -116,6 +121,21 @@ export interface NexumOrchestrationDispatchIdentity {
   readonly lastObservedAt?: string
 }
 
+/** 子代理向编排 Executor 报告的一次完成事实。 */
+export interface NexumOrchestrationWorkerDone {
+  readonly planID: string
+  readonly taskID: string
+  readonly delegationID: string
+  readonly dispatchID: string
+  readonly executionID: string
+  readonly executionEpoch: number
+  readonly outcome: NexumOrchestrationWorkerOutcome
+  readonly summary?: string
+  readonly evidence?: readonly NexumOrchestrationEvidence[]
+  readonly failureCode?: string
+  readonly completedAt: string
+}
+
 /** 可重放的父 Session 唤醒消息。 */
 export interface NexumOrchestrationOutboxMessage {
   readonly messageID: string
@@ -125,6 +145,9 @@ export interface NexumOrchestrationOutboxMessage {
   readonly delegationID: string
   readonly dispatchID: string
   readonly createdAt: string
+  readonly deliveryAttempts?: number
+  readonly lastAttemptAt?: string
+  readonly lastDeliveryError?: string
   readonly deliveredAt?: string
 }
 
@@ -179,6 +202,29 @@ export function validateNexumOrchestrationPlan(input: unknown): NexumOrchestrati
   validateLargePlanDeliverables(tasks, delegations)
   validateLargePlanCoverage(tasks, delegations)
   return createPlan(record, tasks, delegations)
+}
+
+/** 在 Runtime 边界校验 WorkerDone，确保结果绑定到稳定的 Dispatch 身份。 */
+export function validateNexumWorkerDone(input: unknown): NexumOrchestrationWorkerDone {
+  const record = requireRecord(input, "workerDone")
+  const executionEpoch = record.executionEpoch
+  if (typeof executionEpoch !== "number" || !Number.isInteger(executionEpoch) || executionEpoch < 1) throw new Error("workerDone.executionEpoch is invalid")
+  const completedAt = requireText(record.completedAt, "workerDone.completedAt")
+  if (Number.isNaN(Date.parse(completedAt))) throw new Error("workerDone.completedAt is invalid")
+  const evidence = record.evidence === undefined ? undefined : readEvidence(record.evidence)
+  return {
+    planID: requireText(record.planID, "workerDone.planID"),
+    taskID: requireText(record.taskID, "workerDone.taskID"),
+    delegationID: requireText(record.delegationID, "workerDone.delegationID"),
+    dispatchID: requireText(record.dispatchID, "workerDone.dispatchID"),
+    executionID: requireText(record.executionID, "workerDone.executionID"),
+    executionEpoch,
+    outcome: requireEnum(record.outcome, ORCHESTRATION_WORKER_OUTCOMES, "workerDone.outcome"),
+    ...(record.summary === undefined ? {} : { summary: requireText(record.summary, "workerDone.summary") }),
+    ...(evidence === undefined ? {} : { evidence }),
+    ...(record.failureCode === undefined ? {} : { failureCode: requireText(record.failureCode, "workerDone.failureCode") }),
+    completedAt,
+  }
 }
 
 /**
@@ -471,6 +517,19 @@ function requireText(input: unknown, name: string): string {
 function readTextList(input: unknown, name: string): readonly string[] {
   if (!Array.isArray(input) || input.length > MAX_ORCHESTRATION_ITEMS) throw new Error(`${name} is invalid`)
   return input.map((item) => requireText(item, name))
+}
+
+function readEvidence(input: unknown): readonly NexumOrchestrationEvidence[] {
+  if (!Array.isArray(input) || input.length > MAX_ORCHESTRATION_ITEMS) throw new Error("workerDone.evidence is invalid")
+  return input.map((item) => {
+    const record = requireRecord(item, "workerDone.evidence")
+    return {
+      evidenceID: requireText(record.evidenceID, "workerDone.evidence.evidenceID"),
+      kind: requireEnum(record.kind, ORCHESTRATION_EVIDENCE_KINDS, "workerDone.evidence.kind"),
+      reference: requireText(record.reference, "workerDone.evidence.reference"),
+      accepted: requireBoolean(record.accepted, "workerDone.evidence.accepted"),
+    }
+  })
 }
 
 /**
