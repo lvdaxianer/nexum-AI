@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { ModelPort } from "../src/index.ts"
+import type { ModelPort, NexumPromptQueueStore } from "../src/index.ts"
 import { createNexumCodingLoop, createNexumSessionService } from "../src/index.ts"
 import { createInMemoryPromptQueueStore } from "../../nexum-persistence/src/prompt-queue-store.ts"
 import { createInMemoryMessageStore } from "../../nexum-persistence/src/message-store.ts"
@@ -109,4 +109,64 @@ test("cancelling a queued Prompt prevents delivery", async () => {
   expect(await secondResult).toMatchObject({ code: "cancelled" })
   expect(calls).toEqual(["first"])
   expect(await promptQueue.get(second.promptID)).toMatchObject({ status: "cancelled" })
+})
+
+test("cancelling a Session invalidates a prompt claimed by the drain before it starts", async () => {
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: "/tmp/nexum-prompt-queue-session-cancel-race" })
+  const messageStore = createInMemoryMessageStore()
+  const basePromptQueue = createInMemoryPromptQueueStore()
+  let releaseFirst: (() => void) | undefined
+  const firstStarted = new Promise<void>((resolve) => { releaseFirst = resolve })
+  let releaseClaim: (() => void) | undefined
+  const claimBlocked = new Promise<void>((resolve) => { releaseClaim = resolve })
+  let resolveClaimed!: () => void
+  const claimed = new Promise<void>((resolve) => { resolveClaimed = resolve })
+  const promptQueue: NexumPromptQueueStore = {
+    ...basePromptQueue,
+    async claimNext(sessionID) {
+      const item = await basePromptQueue.claimNext(sessionID)
+      if (item) {
+        resolveClaimed()
+        await claimBlocked
+      }
+      return item
+    },
+  }
+  const calls: string[] = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      calls.push(input.text)
+      if (calls.length === 1) await firstStarted
+      yield { type: "completed" }
+    },
+  }
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+    promptQueue,
+  })
+
+  const first = loop.start!({ sessionID: session.sessionID, text: "first" })
+  if (!first.accepted) return
+  await first.admission
+  const second = loop.start!({ sessionID: session.sessionID, text: "cancel me" })
+  if (!second.accepted || !second.promptID) return
+  releaseFirst!()
+  await claimed
+  await sessions.setStatus(session.sessionID, "running")
+
+  const secondResult = second.promise.catch((error) => error)
+  const cancellation = loop.cancel(session.sessionID)
+  releaseClaim!()
+  await expect(cancellation).resolves.toMatchObject({ status: "cancelled" })
+  await expect(secondResult).resolves.toMatchObject({ code: "cancelled" })
+  await first.promise
+
+  expect(calls).toEqual(["first"])
+  expect(await basePromptQueue.get(second.promptID)).toMatchObject({ status: "cancelled" })
 })

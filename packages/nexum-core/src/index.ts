@@ -1213,6 +1213,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const activeRuns = new Map<string, ActiveRun>()
   const queuedWaiters = new Map<string, { readonly resolve: (session: SessionRecord) => void; readonly reject: (error: unknown) => void }>()
   const queueDrainPromises = new Map<string, Promise<void>>()
+  const sessionAdmissionEpochs = new Map<string, number>()
   const continuationAdmissions = new Set<string>()
   const goalRecoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const sessionSequences = new Map<string, number>()
@@ -2238,10 +2239,21 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     if (!options.promptQueue || activeRuns.has(sessionID) || queueDrainPromises.has(sessionID)) return
     const drain = (async () => {
       if (activeRuns.has(sessionID)) return
+      const admissionEpoch = sessionAdmissionEpochs.get(sessionID) ?? 0
+      const session = await options.sessions.get(sessionID)
+      if (!session || session.status === "cancelled") return
       const item = await options.promptQueue!.claimNext(sessionID)
       if (!item) return
       const current = await options.promptQueue!.get(item.promptID)
-      if (!current || current.status === "cancelled") {
+      const latestSession = await options.sessions.get(sessionID)
+      if (
+        !current ||
+        current.status === "cancelled" ||
+        (sessionAdmissionEpochs.get(sessionID) ?? 0) !== admissionEpoch ||
+        !latestSession ||
+        latestSession.status === "cancelled"
+      ) {
+        await options.promptQueue!.update(item.promptID, { status: "cancelled" })
         settleQueuedPrompt(item.promptID, undefined, new NexumRunError("cancelled", "Prompt 已取消", sessionID))
         return
       }
@@ -2438,6 +2450,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (current.status === "completed" || current.status === "failed" || current.status === "cancelled") return current
         throw new NexumSessionError("session_not_cancellable", "Session 当前状态不允许取消", sessionID)
       }
+      sessionAdmissionEpochs.set(sessionID, (sessionAdmissionEpochs.get(sessionID) ?? 0) + 1)
       const active = activeRuns.get(sessionID)
       if (active) {
         active.cancelled = true
