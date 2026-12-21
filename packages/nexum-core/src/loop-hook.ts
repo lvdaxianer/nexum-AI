@@ -41,6 +41,8 @@ export interface NexumLoopHookInput {
   readonly sessionID: string
   readonly runID?: string
   readonly executionID?: string
+  /** 当前 Loop 是否由 Runtime 续跑，而不是新的用户 Prompt 触发。 */
+  readonly continuation?: boolean
   /** 当前阶段的触发原因，例如 compaction、tool-result 或 output-continuation。 */
   readonly reason?: string
   readonly text?: string

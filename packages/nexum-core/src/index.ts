@@ -1648,6 +1648,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         sessionID: input.sessionID,
         runID,
         executionID,
+        continuation,
         text: promptText,
         messages: canonicalHistory,
         signal: runState.controller.signal,

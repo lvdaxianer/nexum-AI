@@ -257,6 +257,47 @@ test("rebuilds continuation context from the original requirement after a child 
   expect(output.orchestrationPlan).toBeUndefined()
 })
 
+test("does not re-analyze a settlement continuation after the projection is no longer the last message", async () => {
+  let calls = 0
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: {
+      model: {
+        async *stream() {
+          calls += 1
+          yield { type: "completed" }
+        },
+        complete: async () => {
+          calls += 1
+          return { text: JSON.stringify(result) }
+        },
+      },
+    },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  const output = await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-3",
+    continuation: true,
+    text: "子代理结算进度：已结算 2，完成 2，失败 0，取消/停止 0，进行中 0。",
+    messages: [
+      { role: "user", content: "实现一个跨模块的复杂系统" },
+      { role: "user", source: "runtime", sourceID: "runtime:subagent-settlement:session-1", content: "子代理结算进度：已结算 2" },
+      { role: "assistant", content: "我会继续处理下一批任务。" },
+    ],
+  }) as { runtimeMessages: readonly { content?: string }[]; orchestrationPlan?: unknown }
+
+  expect(calls).toBe(0)
+  expect(output.runtimeMessages[0]?.content).toContain("这是 Runtime 自动唤醒的子任务结算续跑")
+  expect(output.orchestrationPlan).toBeUndefined()
+})
+
 test("does not create a second plan while a persisted plan is active", async () => {
   let calls = 0
   const module = await requirementOrchestrationPlugin.load()
