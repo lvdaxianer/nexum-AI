@@ -3675,6 +3675,8 @@ export type {
   NexumSubagentSummary,
   NexumSubagentCoordinator,
   NexumSubagentActivityState,
+  NexumSubagentCompletionGate,
+  NexumSubagentCompletionGateResult,
   NexumSubagentCloseReceipt,
   NexumSubagentParentTerminalReason,
   NexumSubagentWorkspace,

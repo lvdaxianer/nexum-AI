@@ -10,6 +10,7 @@ import {
   type NexumPermissionBroker,
   type NexumSessionService,
   type NexumSubagentCoordinator,
+  type NexumSubagentCompletionGate,
   type NexumSubagentStore,
   type NexumSubagentWorkspaceManager,
 } from "@nexum/core"
@@ -29,6 +30,7 @@ export interface NexumSubagentRuntimeOptions {
   readonly maxMissedAttempts?: number
   readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
   readonly workspaceManager?: NexumSubagentWorkspaceManager
+  readonly completionGate?: NexumSubagentCompletionGate
 }
 
 /** 组合 Core coordinator，并把实际模型执行延迟到 Coding Loop 完成创建后。 */
@@ -45,6 +47,14 @@ export function createNexumSubagentRuntime(options: NexumSubagentRuntimeOptions)
     ...(options.permission ? { permissions: options.permission } : {}),
     ...(options.forkSession ? { forkSession: options.forkSession } : {}),
     ...(options.workspaceManager ? { workspaceManager: options.workspaceManager } : {}),
+    completionGate: options.completionGate ?? (async ({ entry, result }) => {
+      const child = await options.sessions.get(entry.childSessionID)
+      if (child?.goalMode !== true) return { accepted: true }
+      return {
+        accepted: Boolean(result.summary),
+        ...(result.summary ? {} : { failureCode: "result_pending" }),
+      }
+    }),
     runner: {
       sessions: options.sessions,
       run: (input) => options.codingLoop().run(input),

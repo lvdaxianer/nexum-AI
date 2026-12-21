@@ -56,6 +56,40 @@ test("spawns one direct child and publishes a settled parent event", async () =>
   await expect(fixture.coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
 })
 
+test("does not settle a child as completed when the completion gate rejects empty evidence", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const parent = await sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const coordinatorOptions = {
+    store,
+    messageStore,
+    events: { publish: async () => undefined },
+    completionGate: async ({ result }: { readonly result: { readonly summary?: string } }) => ({
+      accepted: Boolean(result.summary),
+      failureCode: "result_pending",
+    }),
+    runner: {
+      sessions,
+      async run(input: { readonly sessionID: string }) {
+        await sessions.setStatus(input.sessionID, "running")
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async cancel(sessionID: string) { return (await sessions.get(sessionID))! },
+    },
+  }
+  const coordinator = createNexumSubagentCoordinator(coordinatorOptions)
+
+  const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "worker", text: "完成一个复杂任务" })
+
+  await waitForStatus(store, receipt.childSessionID, "failed")
+  await expect(coordinator.get(receipt.childSessionID)).resolves.toMatchObject({
+    status: "failed",
+    failureCode: "result_pending",
+    result: { status: "failed", failureCode: "result_pending" },
+  })
+})
+
 test("continues a completed parent once after child settlement", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()
