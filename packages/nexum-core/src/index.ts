@@ -2257,6 +2257,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         settleQueuedPrompt(item.promptID, undefined, new NexumRunError("cancelled", "Prompt 已取消", sessionID))
         return
       }
+      if (activeRuns.has(sessionID)) {
+        await options.promptQueue!.update(item.promptID, { status: item.status === "steered" ? "steered" : "queued" })
+        return
+      }
       const started = start({
         sessionID,
         promptID: item.promptID,
@@ -2269,7 +2273,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         ...(item.workflowId ? { workflowId: item.workflowId } : {}),
         ...(item.toolCatalog ? { toolCatalog: item.toolCatalog } : {}),
       })
-      if (!started.accepted) {
+      if (!started.accepted || started.queued === true) {
         await options.promptQueue!.update(item.promptID, { status: item.status === "steered" ? "steered" : "queued" })
         return
       }
@@ -2351,10 +2355,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       runState.refreshTimeout = scheduleTimeout
       scheduleTimeout()
     }
-    const requiresPreparation =
-      "mode" in input ? false : options.promptPreparer !== undefined || (input.attachments?.length ?? 0) > 0
-    let sessionAdmission: Promise<SessionRecord> | undefined
-    if (!requiresPreparation) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
+    const sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
     const admissionResult = (async () => {
       try {
         const preparedInput: NexumPreparedPrompt | undefined = "mode" in input
@@ -2363,7 +2364,6 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         const executionInput: NexumCodingLoopExecutionInput = "mode" in input
           ? input
           : mergePreparedCodingLoopInput(input, preparedInput, executionID)
-        if (!sessionAdmission) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
         const session = await sessionAdmission
         const taskStartedAt = "mode" in input && input.mode === "recovery" ? undefined : new Date().toISOString()
         const modelBindings = executionInput.modelBindings ?? normalizeSessionModelBindings(session).modelBindings
@@ -2384,7 +2384,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         return { session, input: executionInput }
       } catch (error) {
         if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
-        await sessionAdmission?.then(
+        await sessionAdmission.then(
           (session) => session.status === "running" ? options.sessions.setStatus(input.sessionID, "failed") : session,
           () => undefined,
         )
@@ -2446,7 +2446,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
       }
       // 只有运行中的 Session 存在可取消的活动任务，空闲和终态都不能伪造取消成功。
-      if (!canCancelSessionStatus(current.status)) {
+      if (!canCancelSessionStatus(current.status) && !activeRuns.has(sessionID) && !continuationAdmissions.has(sessionID)) {
         if (current.status === "completed" || current.status === "failed" || current.status === "cancelled") return current
         throw new NexumSessionError("session_not_cancellable", "Session 当前状态不允许取消", sessionID)
       }

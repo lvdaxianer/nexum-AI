@@ -365,7 +365,7 @@ test("publishes run.usage with accumulated tokens and context estimate before se
   expect(usageEvents[0]?.contextTokenBreakdown).not.toHaveProperty("content")
 })
 
-test("rejects attachment interpretation during admission before status and claim", async () => {
+test("marks attachment interpretation failure after reserving the Session", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-image-"))
   temporaryDirectories.push(directory)
   const baseSessions = createNexumSessionService()
@@ -426,7 +426,7 @@ test("rejects attachment interpretation during admission before status and claim
   await started.promise.catch(() => undefined)
 
   expect(admissionError).toMatchObject({ code: "attachment_interpretation_failed" })
-  expect(statusCalls).toEqual([])
+  expect(statusCalls).toEqual(["running", "failed"])
   expect(claimCalls).toEqual([])
 })
 
@@ -719,7 +719,7 @@ test("rejects a generic file before it reaches the model as an image", async () 
   await started.promise.catch(() => undefined)
 
   expect(modelCalls).toBe(0)
-  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
+  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "failed" })
 })
 
 test("rejects an image when neither selected binding supports it", async () => {
@@ -759,7 +759,7 @@ test("rejects an image when neither selected binding supports it", async () => {
   await started.promise.catch(() => undefined)
 
   expect(modelCalls).toBe(0)
-  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
+  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "failed" })
 })
 
 test("sanitizes legacy raw image history before the next model request", async () => {

@@ -762,7 +762,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         const parent = await options.runner.sessions.get(parentSessionID)
         if (!parent || parent.status === "cancelled") return
         const pending = (await options.store.list(parentSessionID)).filter((entry) =>
-          entry.result && (entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending" || entry.settlement.continuationStatus === "started"),
+          entry.result && (entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending"),
         )
         if (pending.length === 0) return
         const next = parent.status === "running"
@@ -774,7 +774,8 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         }
         await deliverSettlement(next)
         const settled = await options.store.get(next.childSessionID)
-        if (parent.status === "running") continue
+        const refreshedParent = await options.runner.sessions.get(parentSessionID)
+        if (refreshedParent?.status === "running") continue
         if (settled?.settlement?.continuationStatus !== "completed") return
       }
     })()
@@ -1081,8 +1082,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       entry.status === "running" ||
       (Boolean(options.runner.continue) && entry.result !== undefined && (
         entry.settlement?.status !== "delivered" ||
-        entry.settlement.continuationStatus === "pending" ||
-        entry.settlement.continuationStatus === "started"
+        entry.settlement.continuationStatus === "pending"
       )),
     )
     if (pending) orchestratingParents.add(parentSessionID)
