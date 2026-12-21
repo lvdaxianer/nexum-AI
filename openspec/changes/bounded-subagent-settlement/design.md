@@ -39,11 +39,16 @@ MessageStore 增加按 `sourceID` 原子替换消息的可选端口，并由内�
 
 聚合消息设置字符上限，并优先保留计数和失败引用，超过预算时省略较旧的成功引用并注明可通过结果目录复核。截断逻辑在边界完成，避免模型上下文因单个子摘要重新膨胀。
 
+### 5. 父恢复显式接收最新聚合状态
+
+稳定 `sourceID` 的 upsert 会保留消息在 canonical history 中的原排序位置；如果后续已经产生了 assistant 或 tool 消息，单纯读取最后一条历史消息可能拿到旧状态。协调器在唤醒父 Session 时重新读取当前聚合投影，并通过一次性 `continuationHint` 注入下一次模型调用。该提示不写回历史，因此不会产生重复消息或扩大持久化上下文。
+
 ## Risks / Trade-offs
 
 - [Risk] 父模型不能从结算消息直接看到每个 child 的完整结论 → 投影明确提供结果引用，完整内容仍可显式收集。
 - [Risk] 旧 MessageStore 未实现 upsert → 保留兼容 fallback，并让内置实现覆盖原子路径。
 - [Risk] 聚合投影更新与父模型读取并发 → 以 MessageStore 原子更新和稳定 sourceID 去重，避免重复或覆盖其他消息。
+- [Risk] canonical history 的消息排序落后于最新投影 → continuation hint 直接携带当前 sourceID 投影，避免父模型按旧的末条消息判断批次进度。
 
 ## Migration Plan
 

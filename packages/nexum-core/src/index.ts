@@ -1058,6 +1058,8 @@ export interface NexumExecutionContext {
   readonly traceId?: string
   readonly workflowId?: string
   readonly executionID?: string
+  /** Continuation-only runtime state that is injected into the next model call without persistence. */
+  readonly continuationHint?: string
   readonly promptID?: string
 }
 
@@ -1470,7 +1472,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool"))) {
         throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
       }
-      const promptText = "mode" in input ? (lastMessage?.content ?? "") : input.text
+      const promptText = "mode" in input ? (input.continuationHint ?? lastMessage?.content ?? "") : input.text
       const promptSkills = "mode" in input ? (lastMessage?.role === "user" ? lastMessage.skills ?? [] : []) : input.skills ?? []
       const promptAttachmentSummaries =
         "mode" in input ? (lastMessage?.role === "user" ? lastMessage.attachmentSummaries ?? [] : []) : input.attachmentSummaries ?? []
