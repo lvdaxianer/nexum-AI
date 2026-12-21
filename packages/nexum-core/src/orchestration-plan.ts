@@ -145,6 +145,9 @@ export interface NexumOrchestrationOutboxMessage {
   readonly delegationID: string
   readonly dispatchID: string
   readonly createdAt: string
+  readonly deliveryAttempts?: number
+  readonly lastAttemptAt?: string
+  readonly lastDeliveryError?: string
   readonly deliveredAt?: string
 }
 

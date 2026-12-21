@@ -663,14 +663,31 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     if (!options.onParentResumeRequired) return
     for (const message of record.execution.outbox ?? []) {
       if (message.deliveredAt) continue
+      const attemptedAt = new Date().toISOString()
+      const attempted = {
+        ...message,
+        deliveryAttempts: (message.deliveryAttempts ?? 0) + 1,
+        lastAttemptAt: attemptedAt,
+        lastDeliveryError: undefined,
+      }
+      replaceExecution(record, {
+        outbox: (record.execution.outbox ?? []).map((item) => item.messageID === message.messageID ? attempted : item),
+      })
+      await persistRecord(record)
       try {
-        await options.onParentResumeRequired(message)
-      } catch {
+        await options.onParentResumeRequired(attempted)
+      } catch (error) {
+        replaceExecution(record, {
+          outbox: (record.execution.outbox ?? []).map((item) => item.messageID === message.messageID
+            ? { ...item, lastDeliveryError: error instanceof Error ? error.message : String(error) }
+            : item),
+        })
+        await persistRecord(record)
         return
       }
       replaceExecution(record, {
         outbox: (record.execution.outbox ?? []).map((item) => item.messageID === message.messageID
-          ? { ...item, deliveredAt: new Date().toISOString() }
+          ? { ...item, deliveredAt: new Date().toISOString(), lastDeliveryError: undefined }
           : item),
       })
       await persistRecord(record)

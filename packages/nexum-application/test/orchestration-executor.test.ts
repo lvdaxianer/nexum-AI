@@ -553,11 +553,17 @@ test("replays a parent resume message after delivery failure", async () => {
   }
   const waiting = await executor.get(plan.planID)
   expect(waiting?.outbox?.[0]?.deliveredAt).toBeUndefined()
+  expect(waiting?.outbox?.[0]).toMatchObject({
+    deliveryAttempts: 1,
+    lastDeliveryError: "parent offline",
+  })
 
   failDelivery = false
   await executor.recover()
 
-  await expect(executor.get(plan.planID)).resolves.toMatchObject({ outbox: [{ deliveredAt: expect.any(String) }] })
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    outbox: [{ deliveredAt: expect.any(String), deliveryAttempts: 2, lastDeliveryError: undefined }],
+  })
   expect(messages).toHaveLength(2)
 })
 
