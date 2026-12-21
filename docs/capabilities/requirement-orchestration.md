@@ -37,7 +37,7 @@ const runtime = createEmbeddedRuntime({
   ↓
 prompt.received
   ↓
-需求编排模型调用（仅初始需求）
+需求编排模型流式调用（仅初始需求，首个完整合法 JSON 即结算）
   ↓
 结构化结果校验
   ↓

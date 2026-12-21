@@ -100,17 +100,49 @@ async function mountRequirementOrchestration(context: NexumPluginMountContext): 
  * @date 2026-12-15
  */
 async function analyzeRequirement(context: NexumPluginMountContext, input: NexumLoopHookInput, text = input.text ?? ""): Promise<RequirementOrchestrationResult> {
-  const response = await context.services.model.complete({
-    purpose: REQUIREMENT_ORCHESTRATION_PURPOSE,
-    messages: [
-      { role: "system", content: REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT },
-      { role: "user", content: text },
-    ],
-    ...(input.runID ? { runID: input.runID } : {}),
-    ...(input.executionID ? { executionID: input.executionID } : {}),
-    ...(input.signal ? { signal: input.signal } : {}),
-  })
-  return parseRequirementOrchestrationResponse(response.text)
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  input.signal?.addEventListener("abort", abort, { once: true })
+  let responseText = ""
+  let streamedText = false
+  try {
+    for await (const chunk of context.services.model.stream({
+      purpose: REQUIREMENT_ORCHESTRATION_PURPOSE,
+      messages: [
+        { role: "system", content: REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT },
+        { role: "user", content: text },
+      ],
+      ...(input.runID ? { runID: input.runID } : {}),
+      ...(input.executionID ? { executionID: input.executionID } : {}),
+      signal: controller.signal,
+    })) {
+      if (chunk.type !== "text") continue
+      streamedText = true
+      responseText += chunk.content
+      try {
+        const result = parseRequirementOrchestrationResponse(responseText)
+        controller.abort()
+        return result
+      } catch {
+        continue
+      }
+    }
+    if (streamedText) return parseRequirementOrchestrationResponse(responseText)
+    const response = await context.services.model.complete({
+      purpose: REQUIREMENT_ORCHESTRATION_PURPOSE,
+      messages: [
+        { role: "system", content: REQUIREMENT_ORCHESTRATION_SYSTEM_PROMPT },
+        { role: "user", content: text },
+      ],
+      ...(input.runID ? { runID: input.runID } : {}),
+      ...(input.executionID ? { executionID: input.executionID } : {}),
+      signal: input.signal,
+    })
+    return parseRequirementOrchestrationResponse(response.text)
+  } finally {
+    input.signal?.removeEventListener("abort", abort)
+    controller.abort()
+  }
 }
 
 /**

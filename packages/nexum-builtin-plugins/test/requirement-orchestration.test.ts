@@ -147,6 +147,41 @@ test("formats only actionable orchestration context for the main model", () => {
   expect(prompt).not.toContain("undefined")
 })
 
+test("returns as soon as a complete valid plan is streamed", async () => {
+  const module = await requirementOrchestrationPlugin.load()
+  const entrypoint = (module as { default: { mount: (input: unknown) => Promise<unknown> } }).default
+  let aborted = false
+  const mount = await entrypoint.mount({
+    sessionID: "session-1",
+    pluginID: "requirement-orchestration",
+    source: "automatic",
+    extensionContext: {},
+    services: {
+      model: {
+        async *stream(input: NexumPluginModelInput) {
+          input.signal?.addEventListener("abort", () => { aborted = true }, { once: true })
+          yield { type: "text", content: JSON.stringify(result) }
+          await Bun.sleep(200)
+          yield { type: "completed" }
+        },
+        complete: async () => ({ text: JSON.stringify(result) }),
+      },
+    },
+  }) as { loopHooks: readonly { handle: (input: unknown) => Promise<unknown> }[] }
+
+  const startedAt = Date.now()
+  const output = await mount.loopHooks[0]!.handle({
+    phase: "prompt.received",
+    sessionID: "session-1",
+    executionID: "execution-1",
+    text: "实现一个跨模块的复杂系统",
+  }) as { orchestrationPlan?: unknown }
+
+  expect(output.orchestrationPlan).toBeDefined()
+  expect(Date.now() - startedAt).toBeLessThan(150)
+  expect(aborted).toBe(true)
+})
+
 test("rebuilds continuation context from the original requirement after a child settlement", async () => {
   const calls: Array<{ messages: readonly { role: string; content?: string }[] }> = []
   const module = await requirementOrchestrationPlugin.load()
@@ -242,7 +277,8 @@ test("analyzes the prompt and returns a non-persistent runtime message", async (
     extensionContext: {},
     services: {
       model: {
-        async *stream() {
+        async *stream(input: NexumPluginModelInput) {
+          calls.push(input)
           yield { type: "text", content: JSON.stringify(result) }
           yield { type: "completed" }
         },
