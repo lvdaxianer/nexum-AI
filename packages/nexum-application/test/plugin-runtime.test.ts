@@ -395,6 +395,27 @@ test("bounds total Plugin analysis duration even when reasoning keeps streaming"
   await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用总时限")
 })
 
+test("force-stops a Plugin stream when the provider ignores AbortSignal", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-ignored-abort-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        await new Promise<void>(() => undefined)
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 1_000,
+    maxDurationMs: 10,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用总时限")
+})
+
 test("streams the provider reasoning chunks and publishes the Plugin model trace", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-trace-"))
   directories.push(directory)
