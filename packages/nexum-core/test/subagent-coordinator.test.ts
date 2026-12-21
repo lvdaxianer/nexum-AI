@@ -614,7 +614,7 @@ test("does not persist a child when cancellation wins during child creation", as
   expect((await sessions.list()).filter((session) => session.sessionID !== parent.sessionID)).toMatchObject([{ status: "cancelled" }])
 })
 
-test("pushes a child settlement while the parent runs and continues at the next boundary", async () => {
+test("defers a child settlement while the parent runs and continues at the next boundary", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()
   const messageStore = createInMemoryMessageStore()
@@ -649,7 +649,7 @@ test("pushes a child settlement while the parent runs and continues at the next 
   await waitForStatus(store, receipt.childSessionID, "completed")
 
   expect(continuations).toBe(0)
-  expect(await messageStore.load(parent.sessionID)).toMatchObject([{ sourceID: expect.stringContaining("runtime:subagent-settlement:") }])
+  expect(await messageStore.load(parent.sessionID)).toEqual([])
 
   await sessions.setStatus(parent.sessionID, "completed")
   await coordinator.flushSettlements(parent.sessionID)
@@ -755,7 +755,8 @@ test("wakes the goal parent again when another child settles during recovery", a
   await firstContinuationStartedSignal
 
   releaseSecondChild()
-  await waitForSettlementStatusEventually(coordinator, second.childSessionID, "pending")
+  await waitForStatus(store, second.childSessionID, "completed")
+  expect((await coordinator.get(second.childSessionID))?.settlement?.status).toBe("pending")
   releaseFirstContinuation()
 
   for (let attempt = 0; attempt < 200 && continuations < 2; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5))
@@ -871,7 +872,7 @@ test("blocks a delivered settlement when the parent fails at the next boundary",
 
   const receipt = await coordinator.spawn({ parentSessionID: parent.sessionID, name: "worker", text: "执行任务", mode: "continuable" })
   await waitForStatus(store, receipt.childSessionID, "completed")
-  expect((await coordinator.get(receipt.childSessionID))?.settlement?.continuationStatus).toBe("pending")
+  expect((await coordinator.get(receipt.childSessionID))?.settlement?.status).toBe("pending")
 
   await sessions.setStatus(parent.sessionID, "failed")
   await coordinator.flushSettlements(parent.sessionID)
