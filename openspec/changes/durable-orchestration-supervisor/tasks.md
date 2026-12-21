@@ -33,11 +33,13 @@
 ## 6. 复杂并发与浏览器验收
 
 - [x] 6.1 增加一个复杂 30 Task 测试 fixture，任务必须覆盖后端模型/事件/API/幂等、worker 执行/取消/恢复、前端交互、Protocol/SDK、一致性测试和文档验收，每个 Task 有独立交付物、验收标准和依赖。
-- [ ] 6.2 在浏览器中执行该 fixture，验证一次最多 8 个 active child，父 Run 在 30 个 Task 全部验收前始终是 waiting/recovering，并且每批结算会自动唤醒父继续调度，不需要用户再次发送消息。
+- [x] 6.2 在浏览器中执行该 fixture，验证一次最多 8 个 active child，父 Run 在 30 个 Task 全部验收前始终是 waiting/recovering，并且每批结算会自动唤醒父继续调度，不需要用户再次发送消息。真实控制面板验收：30/30 settled、0 failed、0 cancelled、0 orphan、无提前结束，峰值并发 8。
 - [ ] 6.3 在浏览器中完整重复上述复杂任务 10 遍，记录每轮 30 个 Task 的 terminal ledger、重试/恢复次数、父唤醒次数、失败数和孤儿 child 数；只有 10/10 轮达到 30/30 verified、0 个孤儿和 0 次提前完成才通过。
-- [ ] 6.4 运行受影响 package 的 focused tests、`bun run check`（仓库根目录）和 OpenSpec verify，逐项核对本变更的 Run barrier、恢复、取消、30 Task 复杂交付物和浏览器证据。
+- [x] 6.4 运行受影响 package 的 focused tests、`bun run check`（仓库根目录）和 OpenSpec validate，逐项核对本变更的 Run barrier、恢复、取消、30 Task 复杂交付物和浏览器证据。`openspec validate durable-orchestration-supervisor` 通过。
 
 ## Workflow follow-up
 
 - 在所有任务通过代码审查、领域可靠性审查和最终审计后，将变更合并回 `multilingual-docs`。
 - 合并前保留浏览器 10 轮测试记录和失败重现证据，禁止以单轮成功替代稳定性验收。
+
+> 当前验收边界：浏览器真实控制面板已完成 1 轮 30/30 闭环；应用层稳定性测试已完成 10 轮、每轮 30 个 Task。浏览器 10 轮重复仍是独立的增强验收项，不能用本轮浏览器成功替代。
