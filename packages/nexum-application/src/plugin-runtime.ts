@@ -99,26 +99,10 @@ async function* streamPluginModelResponse(
   let completed = false
   input.signal?.addEventListener("abort", abort, { once: true })
   if (input.signal?.aborted) controller.abort()
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  let maxDurationTimeout: ReturnType<typeof setTimeout> | undefined
-  const resetTimeout = () => {
-    if (!options.timeoutMs || options.timeoutMs <= 0) return
-    if (timeout) clearTimeout(timeout)
-    timeout = setTimeout(() => {
-      timedOut = true
-      controller.abort()
-    }, options.timeoutMs)
-  }
+  const startedAt = Date.now()
   try {
     await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.started", { purpose: input.purpose })
-    resetTimeout()
-    if (options.maxDurationMs && options.maxDurationMs > 0) {
-      maxDurationTimeout = setTimeout(() => {
-        maxDurationExceeded = true
-        controller.abort()
-      }, options.maxDurationMs)
-    }
-    for await (const chunk of options.model.prompt({
+    const iterator = options.model.prompt({
       sessionID: `plugin:${options.sessionID}`,
       text: "",
       messages: input.messages,
@@ -126,8 +110,18 @@ async function* streamPluginModelResponse(
       tools: [],
       toolChoice: "none",
       signal: controller.signal,
-    })) {
-      resetTimeout()
+    })[Symbol.asyncIterator]()
+    while (true) {
+      const chunkResult = await nextPluginModelChunk(iterator, {
+        timeoutMs: options.timeoutMs,
+        maxDurationMs: options.maxDurationMs,
+        startedAt,
+        controller,
+        onTimeout: () => { timedOut = true },
+        onMaxDuration: () => { maxDurationExceeded = true },
+      })
+      if (chunkResult.done) break
+      const chunk = chunkResult.value
       if (chunk.type === "reasoning") {
         const content = chunk.reasoningContent ?? ""
         if (!content) continue
@@ -161,7 +155,11 @@ async function* streamPluginModelResponse(
       yield { type: "completed" }
     }
   } catch (error) {
-    const failure = maxDurationExceeded ? new Error("Plugin 模型调用总时限") : error
+    const failure = maxDurationExceeded
+      ? new Error("Plugin 模型调用总时限")
+      : timedOut
+        ? new Error("Plugin 模型调用超时")
+        : error
     await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.failed", {
       errorCode: failure instanceof Error && (failure.message === "Plugin 模型调用超时" || failure.message === "Plugin 模型调用总时限")
         ? "timeout"
@@ -169,9 +167,51 @@ async function* streamPluginModelResponse(
     })
     throw failure
   } finally {
-    if (timeout) clearTimeout(timeout)
-    if (maxDurationTimeout) clearTimeout(maxDurationTimeout)
     input.signal?.removeEventListener("abort", abort)
+  }
+}
+
+async function nextPluginModelChunk<T>(
+  iterator: AsyncIterator<T>,
+  options: {
+    readonly timeoutMs?: number
+    readonly maxDurationMs?: number
+    readonly startedAt: number
+    readonly controller: AbortController
+    readonly onTimeout: () => void
+    readonly onMaxDuration: () => void
+  },
+): Promise<IteratorResult<T>> {
+  const remainingDuration = options.maxDurationMs && options.maxDurationMs > 0
+    ? options.maxDurationMs - (Date.now() - options.startedAt)
+    : Number.POSITIVE_INFINITY
+  if (remainingDuration <= 0) {
+    options.onMaxDuration()
+    options.controller.abort()
+    throw new Error("Plugin 模型调用总时限")
+  }
+  const idleTimeout = options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : Number.POSITIVE_INFINITY
+  const waitMs = Math.min(idleTimeout, remainingDuration)
+  if (!Number.isFinite(waitMs)) return iterator.next()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const next = iterator.next()
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      if (remainingDuration <= idleTimeout) {
+        options.onMaxDuration()
+        options.controller.abort()
+        reject(new Error("Plugin 模型调用总时限"))
+        return
+      }
+      options.onTimeout()
+      options.controller.abort()
+      reject(new Error("Plugin 模型调用超时"))
+    }, waitMs)
+  })
+  try {
+    return await Promise.race([next, timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 
