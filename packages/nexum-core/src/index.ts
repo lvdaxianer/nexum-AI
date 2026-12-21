@@ -96,10 +96,15 @@ export {
   type NexumOrchestrationTask,
   type NexumOrchestrationWorktreePolicy,
   type NexumOrchestrationDelegationStatus,
+  type NexumOrchestrationDispatchIdentity,
+  type NexumOrchestrationDispatchState,
+  type NexumOrchestrationEvidence,
   type NexumOrchestrationExecution,
   type NexumOrchestrationExecutionState,
+  type NexumOrchestrationOutboxMessage,
   validateNexumOrchestrationPlan,
 } from "./orchestration-plan.js"
+export { NexumOrchestrationStoreConflictError } from "./orchestration-store.js"
 export type { NexumOrchestrationExecutionRecord, NexumOrchestrationStore } from "./orchestration-store.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
@@ -1132,6 +1137,8 @@ export interface NexumCodingLoopOptions {
   readonly runTimeoutMs?: number
   /** 父 Agent 进入子代理编排态后暂缓总超时，由子代理协调器负责收敛 child。 */
   readonly shouldDeferRunTimeout?: (sessionID: string) => boolean | Promise<boolean>
+  /** 当前回合产出完成但持久化编排仍未收敛时，暂缓 Session 终态。 */
+  readonly shouldDeferTerminal?: (sessionID: string) => boolean | Promise<boolean>
   /** 由工具自身生命周期负责收敛的长任务工具，不使用通用工具超时。 */
   readonly isLongRunningTool?: (request: ToolRequest) => boolean
   /** 模型无增量输出时仍向交互层发送思考心跳；设为 0 可关闭。 */
@@ -1325,7 +1332,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (!result?.runtimeMessages || result.runtimeMessages.length === 0) return
       loopRuntimeMessages = [...loopRuntimeMessages, ...result.runtimeMessages]
     }
-    const beforeTerminal = async (reason: NexumCodingLoopTerminalReason): Promise<void> => {
+    const beforeTerminal = async (reason: NexumCodingLoopTerminalReason): Promise<boolean> => {
       const result = await runLoopHook({
         phase: "before.terminal",
         sessionID: input.sessionID,
@@ -1336,9 +1343,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       })
       applyLoopHookResult(result)
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason })
+      return reason === "completed" && Boolean(await options.shouldDeferTerminal?.(input.sessionID))
     }
     const publishSettled = async (
-      result: "completed" | "failed" | "cancelled" | "timeout",
+      result: "completed" | "failed" | "cancelled" | "timeout" | "recovery_waiting",
       data?: Record<string, unknown>,
     ) => {
       if (settled) return
@@ -1403,6 +1411,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       )
       if (!sessionEvent.ok) return sessionEvent
       return settledEvent
+    }
+
+    const deferCompletedTerminal = async (): Promise<SessionRecord> => {
+      const data = { recovery: "orchestration_waiting", reason: "required_children_active" }
+      await publish("session.recovery.pending", data)
+      await publishSettled("recovery_waiting", data)
+      await settleExecution(executionID, "recovery_waiting")
+      return options.sessions.setStatus(input.sessionID, "idle")
     }
 
     try {
@@ -1805,7 +1821,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 await persist()
                 step += 1
                 await appendJournal("execution.step.completed", { step, finishReason: "completed" })
-                await beforeTerminal("completed")
+                if (await beforeTerminal("completed")) return deferCompletedTerminal()
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -1817,7 +1833,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 await persist()
                 step += 1
                 await appendJournal("execution.step.completed", { step, finishReason: "completed" })
-                await beforeTerminal("completed")
+                if (await beforeTerminal("completed")) return deferCompletedTerminal()
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -2099,7 +2115,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (continued) continue
         appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
         await persist()
-        await beforeTerminal("completed")
+        if (await beforeTerminal("completed")) return deferCompletedTerminal()
         await publishTerminalEvents("session.completed", undefined, "completed")
         const completed = await options.sessions.setStatus(input.sessionID, "completed")
         await settleExecution(executionID, "completed")
@@ -3677,6 +3693,8 @@ export type {
   NexumSubagentActivityState,
   NexumSubagentCompletionGate,
   NexumSubagentCompletionGateResult,
+  NexumSubagentEvidence,
+  NexumSubagentAcceptance,
   NexumSubagentCloseReceipt,
   NexumSubagentParentTerminalReason,
   NexumSubagentWorkspace,

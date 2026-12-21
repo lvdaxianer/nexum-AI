@@ -50,6 +50,9 @@ export function createNexumSubagentRuntime(options: NexumSubagentRuntimeOptions)
     completionGate: options.completionGate ?? (async ({ entry, result }) => {
       const child = await options.sessions.get(entry.childSessionID)
       if (child?.goalMode !== true) return { accepted: true }
+      if (child?.status !== "completed") return { accepted: false, failureCode: "child_not_terminal" }
+      if (!result.evidence?.some((evidence) => evidence.accepted)) return { accepted: false, failureCode: "evidence_missing" }
+      if (!result.acceptance?.accepted) return { accepted: false, failureCode: "acceptance_pending" }
       return {
         accepted: Boolean(result.summary),
         ...(result.summary ? {} : { failureCode: "result_pending" }),

@@ -104,6 +104,33 @@ test("injects the one-product context into every model call without naming a con
   expect(await sessions.get(session.sessionID)).toBeDefined()
 })
 
+test("keeps a goal Session recoverable when orchestration is still active", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-orchestration-waiting-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory, goalMode: true })
+  const events: string[] = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        yield { type: "text", content: "父回合已经完成，子任务仍在执行" }
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish(event) { events.push(event.type) } },
+    shouldDeferTerminal: async () => true,
+  })
+
+  const result = await loop.run({ sessionID: session.sessionID, text: "执行一个仍有子任务的目标" })
+
+  expect(result.status).toBe("idle")
+  expect(events).not.toContain("session.completed")
+  expect(events).toContain("session.recovery.pending")
+})
+
 test("injects a temporary goal-mode execution contract without persisting it", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-goal-mode-context-"))
   temporaryDirectories.push(directory)

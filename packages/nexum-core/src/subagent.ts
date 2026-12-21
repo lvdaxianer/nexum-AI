@@ -105,6 +105,12 @@ export interface NexumSubagentEntry {
   readonly parentSessionID: string
   readonly childSessionID: string
   readonly label?: string
+  /** 上层持久化编排绑定的 Task 身份。 */
+  readonly taskID?: string
+  /** 上层持久化编排绑定的 Dispatch 身份。 */
+  readonly dispatchID?: string
+  /** 上层计划要求子代理交付的验收条件。 */
+  readonly acceptanceCriteria?: readonly string[]
   readonly taskPreview?: string
   readonly name: string
   readonly mode: NexumSubagentMode
@@ -146,12 +152,31 @@ export interface NexumSubagentResult {
   readonly parentSessionID: string
   readonly childSessionID: string
   readonly executionID: string
+  readonly taskID?: string
+  readonly dispatchID?: string
   readonly status: Extract<NexumSubagentStatus, "completed" | "failed" | "cancelled" | "inactive">
   readonly summary?: string
+  readonly evidence?: readonly NexumSubagentEvidence[]
+  readonly acceptance?: NexumSubagentAcceptance
   readonly failureCode?: string
   readonly executionEpoch?: number
   readonly completedAt: string
   readonly version: 1
+}
+
+/** 子代理结果引用的可复核事实。 */
+export interface NexumSubagentEvidence {
+  readonly evidenceID: string
+  readonly kind: "summary" | "event" | "test" | "commit" | "workspace"
+  readonly reference: string
+  readonly accepted: boolean
+}
+
+/** 子代理结果的验收判定。 */
+export interface NexumSubagentAcceptance {
+  readonly accepted: boolean
+  readonly criteria: readonly string[]
+  readonly verifier: "runtime" | "application" | "operator"
 }
 
 /** 子代理完成门禁的判定结果。拒绝时必须保留可恢复的失败原因。 */
@@ -248,6 +273,10 @@ export interface NexumSubagentStartInput extends NexumExecutionContext {
   /** 父 Coding Loop 取消时终止尚未入队执行的激活请求。 */
   readonly signal?: AbortSignal
   readonly label?: string
+  readonly taskID?: string
+  readonly dispatchID?: string
+  readonly executionEpoch?: number
+  readonly acceptanceCriteria?: readonly string[]
   readonly mode?: NexumSubagentMode
   readonly idempotencyKey?: string
 }

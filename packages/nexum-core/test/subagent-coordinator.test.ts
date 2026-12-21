@@ -56,6 +56,28 @@ test("spawns one direct child and publishes a settled parent event", async () =>
   await expect(fixture.coordinator.isOrchestrating(parent.sessionID)).resolves.toBe(false)
 })
 
+test("carries dispatch identity from activation into the child result", async () => {
+  const fixture = createFixture()
+  const parent = await fixture.sessions.create({ directory: "/tmp/nexum-parent", name: "parent" })
+  const receipt = await fixture.coordinator.spawn({
+    parentSessionID: parent.sessionID,
+    name: "identity-worker",
+    text: "执行带身份的任务",
+    taskID: "task-1",
+    dispatchID: "dispatch-1",
+    executionEpoch: 3,
+  })
+
+  await waitForStatus(fixture.store, receipt.childSessionID, "completed")
+
+  await expect(fixture.store.get(receipt.childSessionID)).resolves.toMatchObject({
+    taskID: "task-1",
+    dispatchID: "dispatch-1",
+    executionEpoch: 3,
+    result: { taskID: "task-1", dispatchID: "dispatch-1" },
+  })
+})
+
 test("does not settle a child as completed when the completion gate rejects empty evidence", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const store = createInMemorySubagentStore()
