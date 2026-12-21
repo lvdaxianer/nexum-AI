@@ -716,12 +716,17 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       if (!current?.result) return undefined
       const parent = await options.runner.sessions.get(current.parentSessionID)
       if (!parent || parent.status === "cancelled" || closedParentReasons.has(current.parentSessionID)) return undefined
+      // A settlement is a new parent-session message. Keep it pending while the
+      // parent is still consuming the current tool batch; otherwise it can be
+      // inserted between the assistant tool-call message and its tool results.
+      // The parent drain flushes these pending settlements after the run reaches
+      // a safe boundary.
+      if (parent.status === "running") {
+        if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
+        return undefined
+      }
       if (current.settlement?.status === "delivered") {
         if (current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "started") return undefined
-        if (parent.status === "running") {
-          if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
-          return undefined
-        }
         if (parent.status === "failed" && parent.goalMode !== true) {
           await options.store.update(current.childSessionID, {
             ...current,
@@ -754,10 +759,6 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         },
       }
       await options.store.update(current.childSessionID, delivered)
-      if (parent.status === "running") {
-        if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
-        return undefined
-      }
       if (parent.status !== "failed" || parent.goalMode === true) {
         return startSettlementContinuation(delivered)
       }
@@ -771,13 +772,15 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       while (true) {
         const parent = await options.runner.sessions.get(parentSessionID)
         if (!parent || parent.status === "cancelled") return
+        if (parent.status === "running") {
+          await wait(10)
+          continue
+        }
         const pending = (await options.store.list(parentSessionID)).filter((entry) =>
           entry.result && (entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending"),
         )
         if (pending.length === 0) return
-        const next = parent.status === "running"
-          ? pending.find((entry) => entry.settlement?.status !== "delivered")
-          : pending[0]
+        const next = pending[0]
         if (!next) {
           await wait(100)
           continue
