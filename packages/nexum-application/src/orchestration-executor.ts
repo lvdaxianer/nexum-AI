@@ -2,11 +2,13 @@
 
 import {
   validateNexumOrchestrationPlan,
+  validateNexumWorkerDone,
   type NexumOrchestrationDelegation,
   type NexumOrchestrationDelegationStatus,
   type NexumOrchestrationExecution,
   type NexumOrchestrationPlan,
   type NexumOrchestrationOutboxMessage,
+  type NexumOrchestrationWorkerDone,
   type NexumExecutionJournalEntry,
   type NexumExecutionJournalFactType,
   type NexumExecutionJournalStore,
@@ -44,7 +46,7 @@ export interface NexumOrchestrationExecutorOptions {
 }
 
 /** 编排执行器的稳定错误码。 */
-export type NexumOrchestrationExecutorErrorCode = "invalid_plan" | "idempotency_conflict" | "plan_not_found" | "executor_closed" | "cancel_failed" | "not_authorized"
+export type NexumOrchestrationExecutorErrorCode = "invalid_plan" | "idempotency_conflict" | "plan_not_found" | "executor_closed" | "cancel_failed" | "not_authorized" | "stale_dispatch_result"
 
 /** 编排执行器的调用方安全错误。 */
 export class NexumOrchestrationExecutorError extends Error {
@@ -63,6 +65,7 @@ export class NexumOrchestrationExecutorError extends Error {
 /** 编排计划的 Application 执行端口。 */
 export interface NexumOrchestrationExecutor {
   readonly submit: (plan: NexumOrchestrationPlan) => Promise<NexumOrchestrationExecution>
+  readonly reportWorkerDone: (input: NexumOrchestrationWorkerDone) => Promise<NexumOrchestrationExecution>
   readonly get: (planID: string) => Promise<NexumOrchestrationExecution | undefined>
   readonly list: (parentSessionID?: string) => Promise<readonly NexumOrchestrationExecution[]>
   /** 查询父 Session 是否仍有未满足完成屏障的持久化编排。 */
@@ -99,6 +102,11 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     submit: async (plan) => {
       const normalized = normalizePlan(plan)
       return withAdmission(normalized.planID, () => submitPlan(normalized))
+    },
+    reportWorkerDone: async (input) => {
+      const normalized = validateNexumWorkerDone(input)
+      await hydrateStore()
+      return withAdmission(normalized.planID, async () => copyExecution(await reportWorkerDoneNow(normalized)))
     },
     get: async (planID) => {
       await hydrateStore()
@@ -549,29 +557,88 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       await settleFailure(record, delegationID, "stale_dispatch_result")
       return
     }
-    replaceDelegation(record, delegationID, {
-      state: result.status === "completed" ? "completed" : result.status === "cancelled" ? "cancelled" : "failed",
-      dispatchState: result.status === "completed" ? "settled" : result.status === "cancelled" ? "stopped" : "lost",
+    if (!current?.dispatch) {
+      await settleFailure(record, delegationID, "missing_dispatch_identity")
+      return
+    }
+    await reportWorkerDoneNow({
+      planID: record.execution.planID,
+      taskID: result.taskID ?? current.dispatch.taskID,
+      delegationID,
+      dispatchID: result.dispatchID ?? current.dispatch.dispatchID,
+      executionID: result.executionID,
+      executionEpoch: result.executionEpoch ?? current.dispatch.executionEpoch,
+      outcome: result.status === "completed" ? "succeeded" : result.status === "cancelled" ? "cancelled" : "failed",
+      ...(result.summary ? { summary: result.summary } : {}),
+      ...(result.evidence ? { evidence: result.evidence } : {}),
       ...(result.failureCode ? { failureCode: result.failureCode } : {}),
-      ...(result.summary ? {
-        evidence: [{ evidenceID: result.resultID, kind: "summary" as const, reference: result.resultID, accepted: result.status === "completed" }],
-      } : {}),
+      completedAt: result.completedAt,
     })
-    queueParentResume(record, delegationID)
-    await persistRecord(record)
-    await appendDelegationState(record, delegationID, result.status === "completed" ? "completed" : result.status === "cancelled" ? "cancelled" : "failed", result.failureCode)
-    await schedule(record)
-    await flushParentResumeOutbox(record)
   }
 
   async function settleFailure(record: InternalExecution, delegationID: string, failureCode: string): Promise<void> {
     if (record.execution.state === "cancelled") return
-    replaceDelegation(record, delegationID, { state: "failed", dispatchState: "lost", failureCode })
-    queueParentResume(record, delegationID)
+    const current = record.execution.delegations.find((delegation) => delegation.id === delegationID)
+    if (!current?.dispatch) return
+    await reportWorkerDoneNow({
+      planID: record.execution.planID,
+      taskID: current.dispatch.taskID,
+      delegationID,
+      dispatchID: current.dispatch.dispatchID,
+      executionID: current.executionID ?? record.execution.parentExecution.executionID,
+      executionEpoch: current.dispatch.executionEpoch,
+      outcome: "failed",
+      failureCode,
+      completedAt: new Date().toISOString(),
+    })
+  }
+
+  async function reportWorkerDoneNow(input: NexumOrchestrationWorkerDone): Promise<NexumOrchestrationExecution> {
+    const record = requireExecution(input.planID)
+    const current = record.execution.delegations.find((delegation) => delegation.id === input.delegationID)
+    if (!current?.dispatch) throw new NexumOrchestrationExecutorError("plan_not_found", "委派或 Dispatch 不存在")
+    if (
+      current.dispatch.taskID !== input.taskID
+      || current.dispatch.dispatchID !== input.dispatchID
+      || current.executionID !== input.executionID
+      || current.dispatch.executionEpoch !== input.executionEpoch
+    ) {
+      throw new NexumOrchestrationExecutorError("stale_dispatch_result", "WorkerDone 不属于当前 Dispatch")
+    }
+    if (["completed", "failed", "cancelled"].includes(current.state)) return record.execution
+    const completed = input.outcome === "succeeded"
+    const state = completed ? "completed" : input.outcome === "cancelled" ? "cancelled" : "failed"
+    const dispatchState = completed ? "settled" : input.outcome === "cancelled" ? "stopped" : "lost"
+    replaceDelegation(record, input.delegationID, {
+      state,
+      dispatchState,
+      ...(input.failureCode ? { failureCode: input.failureCode } : {}),
+      ...(input.evidence ? { evidence: input.evidence } : {}),
+      ...(input.summary && !input.evidence ? {
+        evidence: [{ evidenceID: input.dispatchID, kind: "summary" as const, reference: input.summary, accepted: completed }],
+      } : {}),
+    })
+    await appendJournal({
+      sessionID: record.execution.parentExecution.sessionID,
+      executionID: record.execution.parentExecution.executionID,
+      type: "orchestration.worker_done",
+      data: {
+        planID: input.planID,
+        taskID: input.taskID,
+        delegationID: input.delegationID,
+        dispatchID: input.dispatchID,
+        executionID: input.executionID,
+        executionEpoch: input.executionEpoch,
+        outcome: input.outcome,
+        ...(input.failureCode ? { failureCode: input.failureCode } : {}),
+      },
+    })
+    queueParentResume(record, input.delegationID)
     await persistRecord(record)
-    await appendDelegationState(record, delegationID, "failed", failureCode)
+    await appendDelegationState(record, input.delegationID, state === "completed" ? "completed" : state === "cancelled" ? "cancelled" : "failed", input.failureCode)
     await schedule(record)
     await flushParentResumeOutbox(record)
+    return record.execution
   }
 
   function queueParentResume(record: InternalExecution, delegationID: string): void {

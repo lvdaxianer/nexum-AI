@@ -7,6 +7,7 @@ import type {
   NexumSubagentCoordinator,
   NexumSubagentResult,
   NexumSubagentStartInput,
+  NexumOrchestrationWorkerDone,
 } from "@nexum/core"
 import { createNexumOrchestrationExecutor } from "../src/orchestration-executor.ts"
 import { createInMemoryExecutionJournalStore } from "@nexum/persistence-memory"
@@ -148,6 +149,63 @@ test("submits a valid plan and starts a root delegation without a model tool cal
   })
   expect(calls[0]?.text).toContain("实现后端模块")
   expect(calls[0]?.text).toContain("packages/backend")
+})
+
+test("accepts WorkerDone only for the active dispatch and deduplicates replay", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const journal = createInMemoryExecutionJournalStore()
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([], () => deferred.promise),
+    journal,
+  })
+
+  await executor.submit(plan)
+  const running = await executor.get(plan.planID)
+  const dispatch = running?.delegations[0]?.dispatch
+  const workerDone: NexumOrchestrationWorkerDone = {
+    planID: plan.planID,
+    taskID: dispatch!.taskID,
+    delegationID: "delegation-1",
+    dispatchID: dispatch!.dispatchID,
+    executionID: "child-execution-1",
+    executionEpoch: dispatch!.executionEpoch,
+    outcome: "succeeded",
+    summary: "后端模块测试通过",
+    completedAt: new Date().toISOString(),
+  }
+
+  await expect(executor.reportWorkerDone(workerDone)).resolves.toMatchObject({
+    delegations: [{ state: "completed", dispatchState: "settled" }],
+  })
+  await expect(executor.reportWorkerDone(workerDone)).resolves.toMatchObject({
+    delegations: [{ state: "completed", dispatchState: "settled" }],
+  })
+  expect((await journal.list({ executionID: "execution-1" })).filter((entry) => entry.type === "orchestration.worker_done")).toHaveLength(1)
+})
+
+test("rejects a WorkerDone from a stale dispatch without changing the active delegation", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([], () => deferred.promise),
+  })
+
+  await executor.submit(plan)
+  const running = await executor.get(plan.planID)
+  const dispatch = running?.delegations[0]?.dispatch
+  await expect(executor.reportWorkerDone({
+    planID: plan.planID,
+    taskID: dispatch!.taskID,
+    delegationID: "delegation-1",
+    dispatchID: dispatch!.dispatchID + ":stale",
+    executionID: "child-execution-1",
+    executionEpoch: dispatch!.executionEpoch,
+    outcome: "succeeded",
+    completedAt: new Date().toISOString(),
+  })).rejects.toMatchObject({ code: "stale_dispatch_result" })
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({
+    state: "waiting_children",
+    delegations: [{ state: "running", dispatchState: "running" }],
+  })
 })
 
 test("seeds the local version after the durable claim before scheduling", async () => {
