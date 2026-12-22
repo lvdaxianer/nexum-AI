@@ -581,7 +581,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     recoverySweepIntervalMs: options.orchestrationRecoverySweepIntervalMs ?? 30_000,
     dispatchLeaseMs: options.orchestrationDispatchLeaseMs ?? 60_000,
     maxDispatchAttempts: options.orchestrationMaxDispatchAttempts ?? 3,
-    onParentResumeRequired: async (message) => subagentCoordinator.flushSettlements(message.parentExecution.sessionID),
+    onParentResumeRequired: async (message) => subagentCoordinator.flushSettlements(message.parentExecution.sessionID, message.dispatchID),
   })
   const loopHooks: NexumLoopHookPort = {
     run: async (input) => {
@@ -720,10 +720,10 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     runTimeoutMs: options.runTimeoutMs,
     toolTimeoutMs: options.toolTimeoutMs,
     shouldDeferRunTimeout: (sessionID: string) => subagentCoordinator.isOrchestrating(sessionID),
-    shouldDeferTerminal: async (sessionID: string) => {
+    shouldDeferTerminal: async (sessionID: string, executionID?: string) => {
       const session = await sessions.get(sessionID)
       if (session?.goalMode !== true) return false
-      return (await subagentCoordinator.isOrchestrating(sessionID)) || await orchestrationExecutor.hasPending(sessionID)
+      return (await subagentCoordinator.isOrchestrating(sessionID, executionID)) || await orchestrationExecutor.hasPending(sessionID)
     },
     isLongRunningTool: (request: ToolRequest) => request.toolName === "subagent_collect",
     beforeTerminal: async (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => {

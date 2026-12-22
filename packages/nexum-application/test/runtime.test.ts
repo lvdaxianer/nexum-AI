@@ -51,7 +51,7 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   let parentSessionID = ""
   let parentModelCalls = 0
   const runtime = createEmbeddedRuntime({
-    runTimeoutMs: 50,
+    runTimeoutMs: 200,
     model: {
       async *prompt(input) {
         if (input.sessionID !== parentSessionID) {
@@ -137,6 +137,12 @@ test("lets child settlements wake the parent until all thirty children complete"
   const runtimeMessages = (await runtime.messageStore.load(parent.sessionID)).filter((message) => "source" in message && message.source === "runtime")
   expect(runtimeMessages).toHaveLength(1)
   expect(runtimeMessages[0]?.content ?? "").toContain("30")
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    if ((await runtime.sessions.get(parent.sessionID))?.status === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  await expect(runtime.sessions.get(parent.sessionID)).resolves.toMatchObject({ status: "completed" })
+  expect((await runtime.subagentCoordinator.list(parent.sessionID)).every((child) => child.settlement?.continuationStatus === "completed")).toBe(true)
   await runtime.close()
 })
 

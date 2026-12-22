@@ -51,7 +51,7 @@ test("lists, starts, prompts, and cancels subagents through experimental Protoco
       return updated
     },
     closeChildren: async () => undefined,
-    flushSettlements: async () => undefined,
+    flushSettlements: async () => false,
     async integrateWorkspace(input) {
       const entry = entries.get(input.childSessionID)!
       if (entry.workspace?.lifecycleStatus === "integrated") return entry

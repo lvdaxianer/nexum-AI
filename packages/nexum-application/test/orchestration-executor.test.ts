@@ -597,6 +597,41 @@ test("replays a parent resume message after delivery failure", async () => {
   expect(messages).toHaveLength(2)
 })
 
+test("keeps a parent resume message pending until the parent accepts continuation", async () => {
+  const deferred = Promise.withResolvers<NexumSubagentResult>()
+  const messages: string[] = []
+  let accepted = false
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([], () => deferred.promise),
+    onParentResumeRequired: async (message) => {
+      messages.push(message.messageID)
+      return accepted
+    },
+  })
+
+  await executor.submit(plan)
+  deferred.resolve({
+    resultID: "result-1",
+    parentSessionID: "session-1",
+    childSessionID: "child-1",
+    executionID: "child-execution-1",
+    status: "completed",
+    completedAt: new Date().toISOString(),
+    version: 1,
+  })
+  for (let attempt = 0; attempt < 20 && !(await executor.get(plan.planID))?.outbox?.length; attempt += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 1))
+  }
+
+  expect((await executor.get(plan.planID))?.outbox?.[0]?.deliveredAt).toBeUndefined()
+
+  accepted = true
+  await executor.recover()
+
+  await expect(executor.get(plan.planID)).resolves.toMatchObject({ outbox: [{ deliveredAt: expect.any(String), deliveryAttempts: 2 }] })
+  expect(messages).toHaveLength(2)
+})
+
 test("does not accept a result from a stale dispatch attempt", async () => {
   const executor = createNexumOrchestrationExecutor({
     coordinator: createCoordinator([], async () => ({
