@@ -884,12 +884,30 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           },
         })
       })
+      scheduleSettlementContinuationRetry(started.parentSessionID, started.childSessionID)
     }
     finally {
       const depth = settlementContinuationDepth.get(started.parentSessionID) ?? 1
       if (depth <= 1) settlementContinuationDepth.delete(started.parentSessionID)
       else settlementContinuationDepth.set(started.parentSessionID, depth - 1)
     }
+  }
+
+  function scheduleSettlementContinuationRetry(parentSessionID: string, childSessionID: string): void {
+    setTimeout(() => {
+      void queueSettlementContinuation(parentSessionID, async () => {
+        const current = await options.store.get(childSessionID)
+        if (!current?.result || current.settlement?.continuationStatus !== "pending") return
+        const parent = await options.runner.sessions.get(parentSessionID)
+        if (!parent || parent.status === "cancelled" || parent.goalMode !== true || closedParentReasons.has(parentSessionID)) return
+        if (parent.status === "running") {
+          scheduleSettlementDrain(parentSessionID)
+          return
+        }
+        const retry = await startSettlementContinuation(current)
+        if (retry) await runSettlementContinuation(retry)
+      }).catch(() => undefined)
+    }, SETTLEMENT_CONTINUATION_RETRY_DELAY_MS)
   }
 
   async function flushSettlements(parentSessionID: string): Promise<void> {
@@ -1130,7 +1148,8 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       entry.status === "running" ||
       (Boolean(options.runner.continue) && entry.result !== undefined && (
         entry.settlement?.status !== "delivered" ||
-        entry.settlement.continuationStatus === "pending"
+        entry.settlement.continuationStatus === "pending" ||
+        entry.settlement.continuationStatus === "started"
       )),
     )
     if (pending) orchestratingParents.add(parentSessionID)
