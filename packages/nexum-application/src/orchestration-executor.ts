@@ -35,8 +35,8 @@ export interface NexumOrchestrationExecutorOptions {
   readonly journal?: NexumExecutionJournalStore
   /** 计划快照与幂等 claim 的持久化端口。 */
   readonly store?: NexumOrchestrationStore
-  /** 投递已持久化的父 Session 唤醒消息；失败时保留 Outbox 供恢复重放。 */
-  readonly onParentResumeRequired?: (message: NexumOrchestrationOutboxMessage) => Promise<void>
+  /** 投递已持久化的父 Session 唤醒消息；返回 false 表示尚未接受，保留 Outbox 并重试。 */
+  readonly onParentResumeRequired?: (message: NexumOrchestrationOutboxMessage) => Promise<boolean | void>
   /** Watchdog 检查间隔；未设置时只在启动恢复和显式 sweep 时检查。 */
   readonly recoverySweepIntervalMs?: number
   /** Dispatch lease；只用于判断 child 丢失，不用于打断仍然存在的思考进程。 */
@@ -90,6 +90,7 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
   let storeLoading: Promise<void> | undefined
   let recovering: Promise<readonly NexumOrchestrationExecution[]> | undefined
   let sweeping: Promise<readonly NexumOrchestrationExecution[]> | undefined
+  const parentResumeRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const maxConcurrentChildren = Math.max(1, Math.floor(options.maxConcurrentChildren ?? 8))
   const dispatchLeaseMs = Math.max(1, Math.floor(options.dispatchLeaseMs ?? 60_000))
   const maxDispatchAttempts = Math.max(1, Math.floor(options.maxDispatchAttempts ?? 3))
@@ -169,6 +170,8 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
     close: async () => {
       closed = true
       if (watchdog) clearInterval(watchdog)
+      parentResumeRetryTimers.forEach((timer) => clearTimeout(timer))
+      parentResumeRetryTimers.clear()
       const records = [...executions.values()]
       records.forEach((record) => record.observerControllers.forEach((controller) => controller.abort()))
       await Promise.all([...admissions.values(), ...records.flatMap((record) => [...record.observers])])
@@ -675,7 +678,17 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       })
       await persistRecord(record)
       try {
-        await options.onParentResumeRequired(attempted)
+        const accepted = await options.onParentResumeRequired(attempted)
+        if (accepted === false) {
+          replaceExecution(record, {
+            outbox: (record.execution.outbox ?? []).map((item) => item.messageID === message.messageID
+              ? { ...item, lastDeliveryError: "parent_resume_not_accepted" }
+              : item),
+          })
+          await persistRecord(record)
+          scheduleParentResumeRetry(record.execution.planID)
+          return
+        }
       } catch (error) {
         replaceExecution(record, {
           outbox: (record.execution.outbox ?? []).map((item) => item.messageID === message.messageID
@@ -692,6 +705,17 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
       })
       await persistRecord(record)
     }
+  }
+
+  function scheduleParentResumeRetry(planID: string): void {
+    if (closed || parentResumeRetryTimers.has(planID)) return
+    const timer = setTimeout(() => {
+      parentResumeRetryTimers.delete(planID)
+      const record = executions.get(planID)
+      if (!record) return
+      void withAdmission(planID, () => flushParentResumeOutbox(record)).catch(() => undefined)
+    }, 50)
+    parentResumeRetryTimers.set(planID, timer)
   }
 
   async function restoreJournal(): Promise<void> {

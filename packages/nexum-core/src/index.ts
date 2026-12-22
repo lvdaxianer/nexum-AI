@@ -1145,7 +1145,7 @@ export interface NexumCodingLoopOptions {
   /** 父 Agent 进入子代理编排态后暂缓总超时，由子代理协调器负责收敛 child。 */
   readonly shouldDeferRunTimeout?: (sessionID: string) => boolean | Promise<boolean>
   /** 当前回合产出完成但持久化编排仍未收敛时，暂缓 Session 终态。 */
-  readonly shouldDeferTerminal?: (sessionID: string) => boolean | Promise<boolean>
+  readonly shouldDeferTerminal?: (sessionID: string, executionID?: string) => boolean | Promise<boolean>
   /** 由工具自身生命周期负责收敛的长任务工具，不使用通用工具超时。 */
   readonly isLongRunningTool?: (request: ToolRequest) => boolean
   /** 模型无增量输出时仍向交互层发送思考心跳；设为 0 可关闭。 */
@@ -1363,7 +1363,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       })
       applyLoopHookResult(result)
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason })
-      return reason === "completed" && Boolean(await options.shouldDeferTerminal?.(input.sessionID))
+      return reason === "completed" && Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
     }
     const publishSettled = async (
       result: "completed" | "failed" | "cancelled" | "timeout" | "recovery_waiting",

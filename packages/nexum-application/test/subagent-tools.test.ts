@@ -61,7 +61,7 @@ test("registers subagent tools and returns an async-safe activation receipt", as
     closeChildren: async () => undefined,
     integrateWorkspace: async () => { throw new Error("not used") },
     cleanupWorkspace: async () => { throw new Error("not used") },
-    flushSettlements: async () => undefined,
+    flushSettlements: async () => false,
     collect: async () => ({
       resultID: "child_fork:execution_fork",
       parentSessionID: parent.sessionID,
@@ -135,7 +135,7 @@ test("hides orchestration tools from a child Session catalog", async () => {
     closeChildren: async () => undefined,
     integrateWorkspace: async () => { throw new Error("unused") },
     cleanupWorkspace: async () => { throw new Error("unused") },
-    flushSettlements: async () => undefined,
+    flushSettlements: async () => false,
     collect: async () => { throw new Error("unused") },
     listPermissions: async () => [],
     replyPermission: async () => "allow_once",

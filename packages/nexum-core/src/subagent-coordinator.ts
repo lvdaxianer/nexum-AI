@@ -842,10 +842,11 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       const settlementProjection = (await options.messageStore.load(started.parentSessionID)).find(
         (message) => message.role === "user" && message.sourceID === parentSettlementProjectionID(started.parentSessionID),
       )
-      await options.runner.continue(started.parentSessionID, {
+      const resumed = await options.runner.continue(started.parentSessionID, {
         executionID: started.settlement.continuationID,
         ...(settlementProjection?.content ? { continuationHint: settlementProjection.content } : {}),
       })
+      if (resumed.status === "failed") throw new Error("父 Session 恢复后仍处于 failed")
       const completedAt = new Date().toISOString()
       await queueForParent(started.parentSessionID, async () => {
         const current = await options.store.get(started.childSessionID)
@@ -910,21 +911,38 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     }, SETTLEMENT_CONTINUATION_RETRY_DELAY_MS)
   }
 
-  async function flushSettlements(parentSessionID: string): Promise<void> {
+  async function flushSettlements(parentSessionID: string, dispatchID?: string): Promise<boolean> {
     const parent = await options.runner.sessions.get(parentSessionID)
-    if (!parent || parent.status === "running" || parent.status === "cancelled") return
+    if (!parent || parent.status === "running" || parent.status === "cancelled") return false
+    const matching = (await options.store.list(parentSessionID)).filter((entry) => {
+      if (dispatchID && entry.dispatchID !== dispatchID && entry.result?.dispatchID !== dispatchID) return false
+      return Boolean(entry.result)
+    })
+    const before = matching.filter((entry) => entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending")
+    if (before.length === 0) {
+      return matching.some((entry) => ["started", "completed", "blocked"].includes(entry.settlement?.continuationStatus ?? ""))
+    }
     scheduleSettlementDrain(parentSessionID)
     if (!settlementContinuationDepth.has(parentSessionID)) await settlementDrains.get(parentSessionID)
+    const entries = await options.store.list(parentSessionID)
+    return before.some((entry) => {
+      const current = entries.find((candidate) => candidate.childSessionID === entry.childSessionID)
+      return ["started", "completed", "blocked"].includes(current?.settlement?.continuationStatus ?? "")
+    })
   }
 
   async function appendSettlementMessage(parentSessionID: string, message: ModelMessage): Promise<void> {
+    const sourceID = "sourceID" in message ? message.sourceID : undefined
+    if (sourceID) {
+      const current = await options.messageStore.load(parentSessionID)
+      if (current.some((item) => "sourceID" in item && item.sourceID === sourceID && JSON.stringify(item) === JSON.stringify(message))) return
+    }
     if (options.messageStore.upsert) {
       await options.messageStore.upsert(parentSessionID, message)
       return
     }
     if (options.messageStore.append) {
       const current = await options.messageStore.load(parentSessionID)
-      const sourceID = "sourceID" in message ? message.sourceID : undefined
       if (sourceID && [...current].some((item) => "sourceID" in item && item.sourceID === sourceID)) {
         await options.messageStore.save(parentSessionID, current.map((item) =>
           "sourceID" in item && item.sourceID === sourceID ? message : item,
@@ -935,7 +953,6 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       return
     }
     const current = await options.messageStore.load(parentSessionID)
-    const sourceID = "sourceID" in message ? message.sourceID : undefined
     if (!sourceID) {
       await options.messageStore.save(parentSessionID, [...current, message])
       return
@@ -1141,12 +1158,12 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     })
   }
 
-  async function isOrchestrating(parentSessionID: string): Promise<boolean> {
+  async function isOrchestrating(parentSessionID: string, ignoredContinuationID?: string): Promise<boolean> {
     const entries = await options.store.list(parentSessionID)
     const pending = entries.some((entry) =>
       entry.status === "starting" ||
       entry.status === "running" ||
-      (Boolean(options.runner.continue) && entry.result !== undefined && (
+      (Boolean(options.runner.continue) && entry.result !== undefined && !(ignoredContinuationID && entry.settlement?.continuationID === ignoredContinuationID) && (
         entry.settlement?.status !== "delivered" ||
         entry.settlement.continuationStatus === "pending" ||
         entry.settlement.continuationStatus === "started"
