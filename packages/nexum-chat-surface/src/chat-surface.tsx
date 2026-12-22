@@ -1106,15 +1106,13 @@ export function ChatSurface(props: ChatSurfaceProps) {
    * <For> 按引用复用行，流式增量只更新文本节点，不再整棵重建条目 DOM（闪烁根源）。
    */
   const streamRowMap = new Map<string, { readonly id: string; readonly item: Accessor<ChatItem>; readonly set: (item: ChatItem) => void }>()
-  /** 流式光标的归属条目：只有时间线最后一个流式 assistant 块显示光标。 */
+  /** 流式光标的归属条目：只有时间线最后一个条目本身是流式 assistant 块时才显示光标；
+      进入工具执行等后续条目后，中间文本块上的光标必须熄灭。 */
   const liveAssistantTailID = createMemo(() => {
     const items = orderedChatItems()
-    for (let i = items.length - 1; i >= 0; i -= 1) {
-      const item = items[i]
-      if (item.kind !== "assistant") continue
-      return item.status === "streaming" ? item.id : undefined
-    }
-    return undefined
+    const last = items.at(-1)
+    if (!last || last.kind !== "assistant" || last.status !== "streaming") return undefined
+    return last.id
   })
   const streamRows = createMemo(() => orderedChatItems().map((item) => {
     const existing = streamRowMap.get(item.id)
@@ -4211,12 +4209,8 @@ function SubagentTranscriptModal(props: {
                       const entry = row.item()
                       const isLiveTail = () => {
                         const items = props.items
-                        for (let i = items.length - 1; i >= 0; i -= 1) {
-                          const item = items[i]
-                          if (item.kind !== "assistant") continue
-                          return item.status === "streaming" && item.id === entry.id
-                        }
-                        return false
+                        const last = items.at(-1)
+                        return last !== undefined && last.id === entry.id && last.kind === "assistant" && last.status === "streaming"
                       }
                       return <>
                         <Show when={index() > 0 && entry.runID !== undefined && entry.runID !== props.items[index() - 1]?.runID}>
