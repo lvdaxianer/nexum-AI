@@ -1066,6 +1066,16 @@ export function ChatSurface(props: ChatSurfaceProps) {
    * <For> 按引用复用行，流式增量只更新文本节点，不再整棵重建条目 DOM（闪烁根源）。
    */
   const streamRowMap = new Map<string, { readonly id: string; readonly item: Accessor<ChatItem>; readonly set: (item: ChatItem) => void }>()
+  /** 流式光标的归属条目：只有时间线最后一个流式 assistant 块显示光标。 */
+  const liveAssistantTailID = createMemo(() => {
+    const items = orderedChatItems()
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i]
+      if (item.kind !== "assistant") continue
+      return item.status === "streaming" ? item.id : undefined
+    }
+    return undefined
+  })
   const streamRows = createMemo(() => orderedChatItems().map((item) => {
     const existing = streamRowMap.get(item.id)
     if (existing) return existing
@@ -2719,7 +2729,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   const head = streakFollowerHead()
                   return head !== undefined && !expandedStreakIDs().has(head)
                 }
-                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
+                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} isLiveTail={liveAssistantTailID() === row.id} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
               }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
@@ -3331,11 +3341,22 @@ function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; read
   )
 }
 
-function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly isLiveTail?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+  /** 抽屉里的初始任务 prompt 往往很长：默认限高折叠，点击展开。 */
+  const [userExpanded, setUserExpanded] = createSignal(false)
+  /** 短内容不折叠：测量气泡实际高度，未超出限高时移除折叠态与按钮。 */
+  const [bubbleNeverOverflows, setBubbleNeverOverflows] = createSignal(false)
+  let bubbleEl: HTMLDivElement | undefined
+  createEffect(() => {
+    props.item.content
+    const element = bubbleEl
+    if (!element || !props.transcript) return
+    setBubbleNeverOverflows(element.scrollHeight <= element.clientHeight + 1)
+  })
   return <Switch>
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
-        <div class="nexum-chat-user-bubble">
+        <div ref={(element) => { bubbleEl = element }} class="nexum-chat-user-bubble" classList={{ "is-clamped": Boolean(props.transcript) && !userExpanded() && !bubbleNeverOverflows(), "is-expanded": userExpanded() }}>
           <MarkdownView content={props.item.content ?? ""} />
           <Show when={props.item.attachmentImageUrl}>
             {(src) => (
@@ -3354,6 +3375,9 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
             </div>
           </Show>
           <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
+          <Show when={props.transcript}>
+            <button type="button" class="nexum-chat-user-bubble-toggle" aria-expanded={userExpanded()} onClick={() => setUserExpanded((current) => !current)}>{chatSurfaceText(props.locale, userExpanded() ? "showLess" : "showMore")}</button>
+          </Show>
         </div>
         <div class="nexum-chat-user-meta">
           <span>{props.item.localTime}</span>
@@ -3380,7 +3404,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
         </Show>
         <div class={props.turnStart === false ? "nexum-chat-turn-continuation" : "nexum-chat-turn"}>
           <div class="nexum-chat-turn-main">
-            <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} reasoningStreakCount={props.reasoningStreakCount} reasoningHidden={props.reasoningHidden} onToggleStreak={props.onToggleStreak} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
+            <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} isLiveTail={props.isLiveTail} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} reasoningStreakCount={props.reasoningStreakCount} reasoningHidden={props.reasoningHidden} onToggleStreak={props.onToggleStreak} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
           </div>
         </div>
         <Show when={props.item.kind === "assistant" && (props.item.content ?? "").trim().length > 0 && props.item.status !== "streaming" && props.item.status !== "running"}>
@@ -3408,17 +3432,39 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
 }
 
 /** 回合内单个条目的正文：思考折叠行、执行记录、子代理卡或 Markdown 输出。 */
-function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly isLiveTail?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+  /** 已结算的长回答默认限高折叠，点击展开全文。 */
+  const [copyExpanded, setCopyExpanded] = createSignal(false)
+  /** 短回答不折叠：测量实际高度，未超出限高时移除折叠态与按钮。 */
+  const [copyNeverOverflows, setCopyNeverOverflows] = createSignal(false)
+  let copyClampEl: HTMLDivElement | undefined
+  createEffect(() => {
+    const status = props.item.status
+    const element = copyClampEl
+    if (!element || status === "streaming") return
+    setCopyNeverOverflows(element.scrollHeight <= element.clientHeight + 1)
+  })
   return <Switch>
     <Match when={props.item.kind === "assistant"}>
       {/* 流式期间边输出边排版：空行分隔的稳定块走缓存 HTML，只有尾块
           纯文本更新；结算后一次性切换为完整 Markdown 排版。 */}
       <Show
         when={props.item.status === "streaming"}
-        fallback={<MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />}
+        fallback={props.transcript ? (
+          /* 抽屉里的长回答默认限高折叠，点击展开全文；主界面保持完整渲染 */
+          <div ref={(element) => { copyClampEl = element }} class="nexum-chat-copy-clamp" classList={{ "is-clamped": !copyExpanded() && !copyNeverOverflows(), "is-expanded": copyExpanded() }}>
+            <MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
+            <button type="button" class="nexum-chat-copy-clamp-toggle" aria-expanded={copyExpanded()} onClick={() => setCopyExpanded((current) => !current)}>{chatSurfaceText(props.locale, copyExpanded() ? "showLess" : "showMore")}</button>
+          </div>
+        ) : (
+          <MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
+        )}
       >
         <LiveMarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
-        <span class="nexum-chat-cursor" aria-hidden="true" />
+        {/* 只有时间线最后一个流式块显示光标：中间过渡块同时闪烁会显得整屏在闪 */}
+        <Show when={props.isLiveTail}>
+          <span class="nexum-chat-cursor" aria-hidden="true" />
+        </Show>
       </Show>
       <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
     </Match>
@@ -3835,7 +3881,12 @@ function SubagentRail(props: {
               data-subagent-live
               onClick={() => props.onToggleLive(item.childSessionID)}
             >
-              <span class="nexum-chat-subagent-rail-glyph" aria-hidden="true">{railGlyph(item.status)}</span>
+              <span
+                class={`nexum-chat-subagent-rail-glyph${item.status === "starting" || item.status === "running" ? " is-spinner" : ""}`}
+                aria-hidden="true"
+              >
+                {item.status === "starting" || item.status === "running" ? "" : railGlyph(item.status)}
+              </span>
               <span class="nexum-chat-subagent-rail-info">
                 <strong>{item.label || item.name}</strong>
                 <span>{props.results[item.childSessionID]?.summary ? item.taskPreview || item.name : props.activity[item.childSessionID] || item.taskPreview || item.name}</span>
@@ -4036,15 +4087,25 @@ function SubagentTranscriptModal(props: {
                   <Show when={props.items.length > 0} fallback={<p class="nexum-chat-subagent-transcript-state">{chatSurfaceText(props.locale, "subagentLiveEmpty")}</p>}>
                     <For each={drawerRows()}>{(row, index) => {
                       const entry = row.item()
+                      const isLiveTail = () => {
+                        const items = props.items
+                        for (let i = items.length - 1; i >= 0; i -= 1) {
+                          const item = items[i]
+                          if (item.kind !== "assistant") continue
+                          return item.status === "streaming" && item.id === entry.id
+                        }
+                        return false
+                      }
                       return <>
                         <Show when={index() > 0 && entry.runID !== undefined && entry.runID !== props.items[index() - 1]?.runID}>
                           <div class="nexum-chat-subagent-run-sep" aria-hidden="true">
                             <span class="nexum-chat-subagent-run-sep-rule" />
                             <span class="nexum-chat-subagent-run-sep-label">run {drawerStats().runNumbers.get(entry.runID ?? "") ?? index() + 1}</span>
+                            <span class="nexum-chat-subagent-run-sep-rule" />
                           </div>
                         </Show>
-                        <div class={`nexum-chat-subagent-transcript-entry ${entry.kind === "user" ? "is-user" : "is-agent"}`}>
-                          <ChatItemView item={entry} locale={props.locale} turnStart={turns().has(entry.id)} transcript />
+                        <div class={`nexum-chat-subagent-transcript-entry status-${entry.status} ${entry.kind === "user" ? "is-user" : "is-agent"}`}>
+                          <ChatItemView item={entry} locale={props.locale} turnStart={turns().has(entry.id)} isLiveTail={isLiveTail()} transcript />
                         </div>
                       </>
                     }}</For>

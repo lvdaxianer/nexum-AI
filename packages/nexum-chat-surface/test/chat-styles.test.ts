@@ -73,12 +73,12 @@ describe("ChatSurface execution-row presentation", () => {
   })
 
   test("renders the subagent rail as status cards with a running-count pill", () => {
-    expect(chatSurfaceSource).toContain('class="nexum-chat-subagent-rail-glyph"')
+    expect(chatSurfaceSource).toContain("nexum-chat-subagent-rail-glyph")
     expect(chatSurfaceSource).toContain('class="nexum-chat-subagent-rail-perm"')
     expect(chatSurfaceSource).toContain('function railGlyph(')
     expect(chatSurfaceStyles).toMatch(/\.nexum-chat-subagent-rail\s*\{[^}]*flex:\s*0 0 280px;/s)
     expect(chatSurfaceStyles).toMatch(/\.nexum-chat-subagent-rail-item\s*\{[^}]*grid-template-columns:\s*1\.1rem minmax\(0, 1fr\) auto;/s)
-    expect(chatSurfaceStyles).toMatch(/\.nexum-chat-subagent-rail-item\.status-running \.nexum-chat-subagent-rail-glyph[^{]*\{[^}]*animation:\s*nexum-chat-spin/s)
+    expect(chatSurfaceStyles).toMatch(/\.nexum-chat-subagent-rail-glyph\.is-spinner::before\s*\{[^}]*animation:\s*nexum-chat-spin/s)
     expect(chatSurfaceStyles).toMatch(/\.nexum-chat-subagent-rail-list\s*\{[^}]*align-content:\s*start;/s)
   })
 
