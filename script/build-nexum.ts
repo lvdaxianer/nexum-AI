@@ -16,6 +16,7 @@ import {
 } from "./nexum-package"
 
 const externalDependencies = [
+  "@mdgate/doc",
   "@modelcontextprotocol/sdk",
   "dompurify",
   "marked",
@@ -277,6 +278,7 @@ const manifest = {
   },
   files: ["dist", "README.md", "LICENSE"],
   dependencies: {
+    "@mdgate/doc": "0.6.26",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@types/bun": "1.4.3",
     "bun-types": "1.4.4",

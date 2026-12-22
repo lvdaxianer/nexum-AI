@@ -125,11 +125,12 @@ test("extracts text from a PDF text layer without reading embedded images", asyn
   expect(result.kind === "text" && result.text).toContain("Hello PDF attachment")
 })
 
-test("configures the browser PDF.js worker for bundled PDF parsing", async () => {
+test("keeps PDF parsing on the main thread without build-runtime syntax", async () => {
   const source = await Bun.file(new URL("../src/attachment-context.ts", import.meta.url)).text()
 
-  expect(source).toContain('new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString()')
-  expect(source).toContain("pdfjs.GlobalWorkerOptions.workerSrc ||=")
+  // 发布产物禁止 import.meta（会打破 webpack 4 等旧构建工具），因此不配置
+  // workerSrc，由 pdfjs 回退主线程 fake worker。
+  expect(source).not.toContain("import.meta")
 })
 
 for (const [name, mime] of [

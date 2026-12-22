@@ -132,7 +132,8 @@ async function parseDoc(file: File): Promise<AttachmentContext> {
 
 async function parsePdf(file: File): Promise<AttachmentContext> {
   const pdfjs = await import("pdfjs-dist")
-  pdfjs.GlobalWorkerOptions.workerSrc ||= new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString()
+  // 不设置 workerSrc：构建期 URL 语法会打破 webpack 4 等旧构建工具（发布校验禁止），
+  // pdfjs 回退主线程 fake worker，聊天附件体量下解析开销可接受。
   const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() })
   try {
     const document = await loadingTask.promise

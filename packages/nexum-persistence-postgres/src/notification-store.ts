@@ -28,7 +28,7 @@ import { NexumPostgresPersistenceError } from "./errors.ts"
 /**
  * 创建使用 PostgreSQL 表与部分唯一索引的通知 Store。
  *
- * 语义与 `packages/nexum-persistence/src/notification-store.ts` 的 memory/file 实现一致。
+ * 语义与 memory/file 持久化的 notification-store 实现一致。
  * `NexumNotificationStoreError` 只在数据库调用之外抛出，避免被查询边界包装成持久化错误。
  */
 export function createPostgresNotificationStore(database: PostgresDatabase): NexumNotificationStore {
