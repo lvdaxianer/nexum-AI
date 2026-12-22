@@ -81,6 +81,13 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "idle" })
   const [child] = await runtime.subagentCoordinator.list(parent.sessionID)
   expect(child).toMatchObject({ status: "completed", activityState: "closed", result: { summary: "子任务完成" } })
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const messages = await runtime.messageStore.load(parent.sessionID)
+    if (messages.some((message) => message.role === "assistant" && message.content?.includes("父任务已汇总"))) break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  expect(parentModelCalls).toBeGreaterThanOrEqual(3)
+  expect((await runtime.messageStore.load(parent.sessionID)).some((message) => message.role === "assistant" && message.content?.includes("父任务已汇总"))).toBe(true)
   await runtime.close()
 })
 
