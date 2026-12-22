@@ -1,0 +1,110 @@
+# Spec Delta
+
+## Purpose
+
+为 Nexum 提供按 Workspace 和 Session 隔离的浏览器运行时，使 Agent 能够以统一协议观察页面、执行语义化交互、收集调试诊断并把截图和日志安全回传到 Runtime 与 ChatSurface。
+
+## ADDED Requirements
+
+### Requirement: Browser sessions SHALL be isolated and capability-aware
+
+每个 Browser Session MUST 绑定 Workspace，并可选绑定 owner Session；Runtime MUST 只暴露实际 Backend 支持的 Browser 能力。
+
+#### Scenario: Session ownership is enforced
+- **WHEN** Session B tries to observe or act on a Browser Session owned by Session A
+- **THEN** the request fails with a stable ownership error
+- **AND** the browser backend receives no action
+
+#### Scenario: Backend capabilities are advertised
+- **WHEN** a Runtime starts with a headless backend
+- **THEN** its capability advertisement includes only supported browser operations
+- **AND** the Runtime does not advertise headed-only controls
+
+### Requirement: Browser observations SHALL provide versioned semantic references
+
+页面观察 MUST 返回 observation ID、revision、页面标识、可访问性树以及可用元素引用；元素动作 MUST 引用最近一次有效 observation。
+
+#### Scenario: Agent acts on a current element reference
+- **WHEN** an Agent obtains an observation and submits a click using one of its element references
+- **THEN** the Runtime executes the semantic click and returns an action result
+
+#### Scenario: Stale observation is rejected
+- **WHEN** the page changes after an observation and the Agent submits an action using the old observation revision
+- **THEN** the Runtime returns `browser_observation_stale`
+- **AND** it does not perform the action
+
+### Requirement: Browser actions SHALL support bounded semantic interaction
+
+Runtime MUST support navigation, click, fill, key press, scroll, wait and screenshot actions through a vendor-neutral contract，并为每次动作返回稳定结果。
+
+#### Scenario: Form interaction completes
+- **WHEN** an Agent observes a page, fills a referenced input and waits for a visible success condition
+- **THEN** the Runtime returns completed action results in order
+- **AND** the next observation can be requested from the same Page
+
+#### Scenario: Wait reaches its deadline
+- **WHEN** a wait condition is not satisfied before its configured deadline
+- **THEN** the Runtime returns a stable timeout result
+- **AND** it releases the wait without leaving an unbounded operation running
+
+### Requirement: Browser diagnostics SHALL be bounded and referential
+
+Runtime MUST collect supported Console, Network, DOM, Accessibility Tree, Screenshot and Trace diagnostics；大内容 MUST 通过 Artifact reference 传递，不得直接膨胀事件或模型消息。
+
+#### Scenario: Console error is captured
+- **WHEN** a page emits a Console error during an active diagnostic capture
+- **THEN** Runtime publishes a safe `browser.console.error` event
+- **AND** the event does not contain credentials or arbitrary response bodies
+
+#### Scenario: Debug bundle is created
+- **WHEN** an Agent requests a screenshot and DOM capture
+- **THEN** Runtime creates bounded Artifacts with media types and content references
+- **AND** the event stream contains only the Artifact references and safe summaries
+
+### Requirement: Browser permissions SHALL protect navigation and profile state
+
+浏览器导航、下载、Cookie、Storage、外部域名和高风险调试操作 MUST 经过显式策略；Browser Profile 和页面状态 MUST 不得跨 Workspace 隐式共享。
+
+#### Scenario: Unauthorized navigation is denied
+- **WHEN** an Agent navigates to a domain excluded by the Browser policy
+- **THEN** Runtime returns a stable permission failure
+- **AND** the backend does not navigate
+
+#### Scenario: Profiles remain isolated
+- **WHEN** two Workspaces use Browser Sessions with different profiles
+- **THEN** their cookies and local storage are not visible to each other
+
+### Requirement: Headed and headless backends SHALL share behavior
+
+有头和无头 Browser Backend MUST 实现相同的 Core Browser contract；差异 MUST 只体现在 Backend 能力和展示方式，不得改变页面动作与诊断事件语义。
+
+#### Scenario: Headless automation uses the common contract
+- **WHEN** a headless Backend runs navigation, observation, click and screenshot
+- **THEN** it returns the same Protocol shapes as a headed Backend
+
+#### Scenario: Headed debugging exposes live inspection
+- **WHEN** a headed Backend is selected for a local Workspace
+- **THEN** the user can inspect the active browser page while Agent actions continue through the same Browser Session
+
+### Requirement: Browser lifecycle SHALL publish ordered runtime events
+
+Runtime MUST publish Browser Session、Page、Observation、Action、Diagnostic 和 Artifact 生命周期事件，并保留 Workspace、Session、Task、Dispatch 和 trace correlation。
+
+#### Scenario: Action events are observable
+- **WHEN** an Agent performs a Browser action
+- **THEN** the event stream contains ordered started and completed or failed events
+- **AND** ChatSurface can render the action without reading backend-specific state
+
+#### Scenario: Page failure is visible
+- **WHEN** a page action fails because of a browser or upstream error
+- **THEN** Runtime publishes a sanitized failure event and any available debug Artifact references
+- **AND** it does not expose raw credentials or process internals
+
+### Requirement: Agent integrations SHALL consume Browser through a generic tool boundary
+
+Codex、Claude、DeepSeek 和外部 Agent MUST be able to invoke Browser tools through a generic Tool/CLI/MCP boundary；Core MUST NOT depend on a vendor-specific browser API。
+
+#### Scenario: Two Agent vendors use one Browser contract
+- **WHEN** Codex and Claude invoke snapshot and click for their own authorized Sessions
+- **THEN** both calls use the same normalized Browser tool shapes
+- **AND** neither integration needs to import Playwright or Chromium types

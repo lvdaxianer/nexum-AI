@@ -7,6 +7,7 @@
 
 import {
   createSqliteRuntime,
+  createNexumWorkspaceLifecycleService,
   NexumPluginRuntimeError,
   createNexumApplicationModelSnapshot,
   type NexumApplicationPluginRegistry,
@@ -19,6 +20,10 @@ import {
   type NexumSessionSkillRuntime,
   type NexumSessionSkillState,
   type NexumSessionToolRuntime,
+  type NexumOrchestrationExecutor,
+  type NexumWorkspaceLifecycleService,
+  type NexumApplicationBrowserRuntime,
+  type NexumApplicationBrowserRuntimeOptions,
 } from "@nexum/application"
 import {
   NexumModelConfigError,
@@ -42,6 +47,9 @@ import {
   NexumSkillRegistryError,
   NexumPluginInvocationError,
   NexumSubagentError,
+  NexumAgentRegistryError,
+  NexumAgentTriggerError,
+  NexumAgentReviewFeedbackError,
   McpError,
   canCancelSessionStatus,
   nexumAnyToolAction,
@@ -81,6 +89,7 @@ import {
   type NexumIdempotencyStore,
   type NexumIdempotencyRecord,
   type NexumInteractionStore,
+  type NexumInteractionRecord,
   type McpPort,
   type McpOAuthControlPort,
   type McpRegistry,
@@ -90,10 +99,22 @@ import {
   type RuntimeEvent,
   type NexumSessionTitleGenerator,
   type NexumSubagentCoordinator,
+  type NexumAgentAdapter,
+  type NexumAgentRegistry,
+  type NexumAgentTriggerIntake,
+  type NexumAgentReviewFeedbackStore,
   type NexumSubagentEntry,
   type NexumSubagentStore,
   type NexumExecutionRecord,
+  type NexumExecutionJournalStore,
+  type NexumGoal,
+  type NexumGoalStore,
+  type NexumCapabilityManifest,
+  type NexumCapabilityManifestStore,
+  type NexumSessionCapabilityPin,
+  type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
+  type NexumWorkspaceLifecycleStores,
 } from "@nexum/core"
 import {
   NEXUM_EVENT_TYPES,
@@ -109,6 +130,22 @@ import {
   NEXUM_SUBAGENT_RESULT_PENDING,
   NEXUM_SUBAGENT_NO_RESPONSE,
   NEXUM_SUBAGENT_INVALID_TRANSITION,
+  NEXUM_AGENT_PROTOCOL_VERSION,
+  NEXUM_AGENT_AVAILABILITY_STATUSES,
+  NEXUM_AGENT_CAPABILITIES,
+  NEXUM_AGENT_ROLES,
+  NEXUM_REVIEW_FEEDBACK_SIDES,
+  type AgentCapability,
+  type AgentAvailabilityStatus,
+  type AgentDescriptor,
+  type AgentDescriptorUpdate,
+  type AgentHealthResponse,
+  type AgentMetadata,
+  type AgentRegistrationInput,
+  type AgentRole,
+  type AgentTriggerInput,
+  type AgentReviewFeedbackInput,
+  type ReviewFeedbackSide,
   type NexumLocaleResponse,
   type NexumPromptProfile,
   type NexumAttachment,
@@ -126,11 +163,22 @@ import {
   type NexumWorkflowToolCatalog,
   type NexumSubagentStartInput,
   type NexumTaskTimingSummary,
+  type NexumExecutionJournal,
+  type NexumGoal as NexumProtocolGoal,
+  type NexumCapabilityManifest as NexumProtocolCapabilityManifest,
+  type NexumSessionCapabilityPin as NexumProtocolSessionCapabilityPin,
+  type NexumInteraction as NexumProtocolInteraction,
+  type NexumTodoCreateRequest,
+  type NexumTodoCreateResponse,
+  type NexumWorkItemDetail,
+  type NexumWorkspaceDetail,
+  type NexumOrchestrationState,
 } from "@nexum/protocol"
 import { basename, isAbsolute, resolve } from "node:path"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import type { NexumEventHub } from "./events.ts"
 import { createNexumLogger, withNexumLogContext, type NexumLogger } from "./logger.ts"
+import { actBrowserPage, closeBrowserSession, createBrowserPage, createBrowserSession, getBrowserSession, listBrowserArtifacts, listBrowserSessions, observeBrowserPage } from "./browser-api.ts"
 
 const DEFAULT_HOSTNAME = "127.0.0.1"
 const DEFAULT_PORT = 4097
@@ -146,7 +194,9 @@ const NEXUM_FEATURES = [
   "provider_catalog",
   "session",
   "prompt",
+  "prompt_queue",
   "prompt_idempotency",
+  "control_idempotency",
   "permission",
   "permission_policy",
   "question",
@@ -158,13 +208,26 @@ const NEXUM_FEATURES = [
   "locale",
   "mcp",
   "subagent",
+  "execution_journal",
+  "transport_recovery",
+  "goal",
+  "capability_manifest",
+  "workspace_lifecycle",
+  "agent_trigger",
+  "review_feedback",
 ] as const
 const NEXUM_CAPABILITIES = [
   { id: "model", version: "1", status: "enabled", operations: ["prompt", "catalog"] },
   { id: "tool", version: "1", status: "enabled", operations: ["execute"] },
-  { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict"] },
+  { id: "idempotency", version: "1", status: "enabled", operations: ["prompt.claim", "prompt.replay", "prompt.conflict", "prompt_queue.replay", "goal.replay", "interaction.replay"] },
+  { id: "prompt_queue", version: "1", status: "enabled", operations: ["list", "steer", "cancel"] },
+  { id: "execution_journal", version: "1", status: "enabled", operations: ["replay"] },
+  { id: "transport_recovery", version: "1", status: "enabled", operations: ["event.replay", "cursor.recover", "interaction.list"] },
+  { id: "goal", version: "1", status: "enabled", operations: ["create", "list", "get", "pause", "resume", "replace", "verify", "cancel"] },
+  { id: "capability_manifest", version: "1", status: "enabled", operations: ["list", "register", "pin"] },
   { id: "permission", version: "1", status: "enabled", operations: ["evaluate"] },
   { id: "interaction", version: "1", status: "enabled", operations: ["request", "reply"] },
+  { id: "review_feedback", version: "1", status: "experimental", operations: ["create"] },
   {
     id: "session",
     version: "1",
@@ -201,6 +264,8 @@ const NEXUM_CAPABILITIES = [
   { id: "host", version: "1", status: "enabled", operations: ["readText", "writeText", "runShell"] },
   { id: "event", version: "1", status: "enabled", operations: ["publish"] },
   { id: "subagent", version: "1", status: "enabled", operations: ["list", "detail", "spawn", "fork", "prompt", "cancel", "close", "result", "permissions.list", "permissions.reply"] },
+  { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "work_item.events", "workspace.get", "workspace.integrate", "workspace.cleanup"] },
+  { id: "agent_trigger", version: "1", status: "experimental", operations: ["ingest"] },
 ] as const
 
 type PublishSkillUpdate = (data: NexumSkillRegistryUpdateEventData) => Promise<void>
@@ -247,19 +312,213 @@ function createSkillUpdatePublisher(
   }
 }
 
+async function listPromptQueue(
+  sessionID: string,
+  sessionService: NexumSessionService,
+  codingLoop: NexumCodingLoop | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!codingLoop?.listPrompts) return jsonResponse({ data: [] }, traceId)
+  return jsonResponse({ data: (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) }, traceId)
+}
+
+async function steerPrompt(
+  request: Request,
+  sessionID: string,
+  sessionService: NexumSessionService,
+  codingLoop: NexumCodingLoop | undefined,
+  eventHub: NexumEventHub,
+  idempotencyStore: NexumIdempotencyStore | undefined,
+  traceId: string,
+  requestId?: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!codingLoop?.steer) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "Prompt queue 尚未配置", traceId)
+  const payload = await readJsonRequest(request, MAX_PROMPT_JSON_BODY_BYTES)
+  if (!isRecord(payload) || typeof payload.text !== "string" || payload.text.trim() === "") {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "text 必须是非空字符串", traceId)
+  }
+  const attachments = parseAttachments(payload.attachments, traceId)
+  if (attachments instanceof Response) return attachments
+  const skills = parseSkillReferences(payload.text, payload.skills, traceId)
+  if (skills instanceof Response) return skills
+  const toolCatalog = parseWorkflowToolCatalog(payload.toolCatalog, traceId)
+  if (toolCatalog instanceof Response) return toolCatalog
+  const promptID = payload.promptID === undefined ? undefined : parseCorrelationValue(payload.promptID)
+  if (payload.promptID !== undefined && !promptID) return errorResponse(400, "NEXUM_INVALID_REQUEST", "promptID 无效", traceId)
+  const idempotencyKey = parseIdempotencyKey(request, payload, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = idempotencyKey
+    ? await claimControlIdempotency({
+        idempotencyStore,
+        operation: "prompt_queue",
+        scope: `session:${sessionID}`,
+        key: idempotencyKey,
+        requestHash: requestHash({ operation: "steer", sessionID, promptID: promptID ?? null, text: payload.text, skills, attachments, workflowId: payload.workflowId ?? null, toolCatalog }),
+      }, traceId)
+    : undefined
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  try {
+    const item = await codingLoop.steer({
+      ...(promptID ? { promptID } : {}),
+      sessionID,
+      executionID: randomUUID(),
+      text: payload.text,
+      ...(skills ? { skills } : {}),
+      ...(attachments ? { attachments } : {}),
+      ...(requestId ? { requestId } : {}),
+      ...(traceId ? { traceId } : {}),
+      ...(typeof payload.workflowId === "string" ? { workflowId: payload.workflowId } : {}),
+      ...(toolCatalog ? { toolCatalog: { ...toolCatalog, traceId } } : {}),
+    })
+    await publishPromptQueueEvent(eventHub, item, "prompt.steered", traceId, requestId)
+    const response = toPublicPromptQueueItem(item)
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
+  } catch (error) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PROMPT_QUEUE_FAILED")
+    return promptQueueErrorResponse(error, traceId)
+  }
+}
+
+async function cancelQueuedPrompt(
+  request: Request,
+  sessionID: string,
+  promptID: string,
+  sessionService: NexumSessionService,
+  codingLoop: NexumCodingLoop | undefined,
+  eventHub: NexumEventHub,
+  idempotencyStore: NexumIdempotencyStore | undefined,
+  traceId: string,
+  requestId?: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!codingLoop?.cancelPrompt) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "Prompt queue 尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  const idempotencyKey = parseIdempotencyKey(request, isRecord(payload) ? payload : {}, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = idempotencyKey
+    ? await claimControlIdempotency({
+        idempotencyStore,
+        operation: "prompt_queue",
+        scope: `session:${sessionID}`,
+        key: idempotencyKey,
+        requestHash: requestHash({ operation: "cancel", sessionID, promptID }),
+      }, traceId)
+    : undefined
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  try {
+    const item = await codingLoop.cancelPrompt(promptID)
+    if (item.sessionID !== sessionID) {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PROMPT_NOT_FOUND")
+      return errorResponse(404, "NEXUM_PROMPT_NOT_FOUND", "Prompt 不存在", traceId)
+    }
+    await publishPromptQueueEvent(eventHub, item, "prompt.cancelled", traceId, requestId)
+    const response = toPublicPromptQueueItem(item)
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
+  } catch (error) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PROMPT_QUEUE_FAILED")
+    return promptQueueErrorResponse(error, traceId)
+  }
+}
+
+function toPublicPromptQueueItem(item: NexumPromptQueueItem) {
+  return {
+    promptID: item.promptID,
+    executionID: item.executionID,
+    sessionID: item.sessionID,
+    text: item.text,
+    status: item.status,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    ...(item.requestId ? { requestId: item.requestId } : {}),
+    ...(item.traceId ? { traceId: item.traceId } : {}),
+    ...(item.workflowId ? { workflowId: item.workflowId } : {}),
+    ...(item.errorCode ? { errorCode: item.errorCode } : {}),
+  }
+}
+
+async function publishPromptQueueEvent(
+  eventHub: NexumEventHub,
+  item: NexumPromptQueueItem,
+  type: string,
+  traceId: string,
+  requestId?: string,
+): Promise<void> {
+  await publishPromptLifecycleEvent(eventHub, {
+    promptID: item.promptID,
+    executionID: item.executionID,
+    sessionID: item.sessionID,
+    status: item.status,
+    ...(item.errorCode ? { errorCode: item.errorCode } : {}),
+  }, type, traceId, requestId)
+}
+
+async function publishPromptLifecycleEvent(
+  eventHub: NexumEventHub,
+  input: {
+    readonly promptID: string
+    readonly executionID: string
+    readonly sessionID: string
+    readonly status: NexumPromptQueueItem["status"]
+    readonly errorCode?: string
+  },
+  type: string,
+  traceId: string,
+  requestId?: string,
+): Promise<void> {
+  await eventHub.append({
+    eventID: randomUUID(),
+    runID: input.executionID,
+    sessionID: input.sessionID,
+    type,
+    occurredAt: new Date().toISOString(),
+    ...(requestId ? { requestId } : {}),
+    ...(traceId ? { traceId } : {}),
+    data: {
+      promptID: input.promptID,
+      executionID: input.executionID,
+      status: input.status,
+      ...(input.errorCode ? { errorCode: input.errorCode } : {}),
+    },
+  })
+}
+
+function promptQueueErrorResponse(error: unknown, traceId: string): Response {
+  if (error instanceof NexumSessionError && error.code === "session_not_found") {
+    return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  }
+  if (error instanceof NexumRunError && error.code === "cancelled") {
+    return errorResponse(409, "NEXUM_RUN_CANCELLED", "Prompt 已取消", traceId)
+  }
+  return errorResponse(404, "NEXUM_PROMPT_NOT_FOUND", "Prompt 不存在", traceId)
+}
+
 /** Nexum Service 的监听配置。 */
 export interface NexumServerOptions {
   readonly hostname?: string
   readonly port?: number
   readonly authToken?: string
   readonly runtime?: NexumDefaultRuntime
+  readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionService?: NexumSessionService
   readonly sessionStore?: SessionStore
   readonly messageStore?: MessageStore
   readonly interactionStore?: NexumInteractionStore
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
+  readonly agentRegistry?: NexumAgentRegistry
+  readonly agentAdapters?: readonly NexumAgentAdapter[]
+  /** 外部 webhook/intake 端口；规则和目标 Task 由上层组合注入。 */
+  readonly agentTriggerIntake?: NexumAgentTriggerIntake
+  /** 外部 Review 反馈端口；定位校验与存储由 Core 组合注入。 */
+  readonly agentReviewFeedbackStore?: NexumAgentReviewFeedbackStore
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
+  readonly goalStore?: NexumGoalStore
   readonly permissionBroker?: NexumPermissionBroker
   /**
    * 权限策略 Store；仅在未注入 `permissionBroker` 时生效。
@@ -292,6 +551,7 @@ export interface NexumServerOptions {
   readonly corsOrigins?: readonly string[]
   readonly idleTimeout?: number
   readonly modelTimeoutMs?: number
+  readonly pluginModelMaxDurationMs?: number
   readonly requestContextBudget?: number
   readonly toolResultTokenBudget?: number
   readonly singleToolResultTokenLimit?: number
@@ -351,13 +611,18 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.pluginRuntime ? { pluginRuntime: options.pluginRuntime } : {}),
       ...(options.codingLoop ? { codingLoop: options.codingLoop } : {}),
       ...(options.subagentCoordinator ? { subagentCoordinator: options.subagentCoordinator } : {}),
+      ...(options.agentRegistry ? { agentRegistry: options.agentRegistry } : {}),
+      ...(options.agentAdapters ? { agentAdapters: options.agentAdapters } : {}),
       ...(options.sessionTitleGenerator ? { sessionTitleGenerator: options.sessionTitleGenerator } : {}),
+      ...(options.goalStore ? { goalStore: options.goalStore } : {}),
       ...(options.modelTimeoutMs !== undefined ? { modelTimeoutMs: options.modelTimeoutMs } : {}),
+      ...(options.pluginModelMaxDurationMs !== undefined ? { pluginModelMaxDurationMs: options.pluginModelMaxDurationMs } : {}),
       ...(options.requestContextBudget !== undefined ? { requestContextBudget: options.requestContextBudget } : {}),
       ...(options.toolResultTokenBudget !== undefined ? { toolResultTokenBudget: options.toolResultTokenBudget } : {}),
       ...(options.singleToolResultTokenLimit !== undefined ? { singleToolResultTokenLimit: options.singleToolResultTokenLimit } : {}),
       ...(options.runTimeoutMs !== undefined ? { runTimeoutMs: options.runTimeoutMs } : {}),
       ...(options.mcp ? { mcp: options.mcp } : {}),
+      ...(options.browser ? { browser: options.browser } : {}),
       ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),
       ...(options.persistence ? { persistence: options.persistence } : {}),
       ...(options.databasePath ? { databasePath: options.databasePath } : {}),
@@ -375,6 +640,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const modelProbe = runtime.modelProbe
   const providerCatalog = runtime.providerCatalog
   const eventHub = runtime.eventHub
+  const goalStore = options.goalStore ?? runtime.goalStore
   const permissionBroker = runtime.permissionBroker
   const questionPort = runtime.questionPort
   const skillRegistry = runtime.skillRegistry
@@ -386,15 +652,38 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const sessionSkillRuntime = runtime.sessionSkillRuntime
   const sessionSkillBindingStore = runtime.persistence.sessionSkillBindingStore
   const subagentStore = runtime.persistence.subagentStore
+  const workspaceLifecycleStores = runtime.persistence.workspaceLifecycle
+  const workspaceLifecycle = workspaceLifecycleStores
+    ? createNexumWorkspaceLifecycleService({
+        stores: workspaceLifecycleStores,
+        publish: async (event) => {
+          const workItemID = typeof event.data.workItemID === "string" ? event.data.workItemID : undefined
+          if (!workItemID) return
+          const lifecycleChannel = `work-item:${workItemID}`
+          const input = {
+            runID: `workspace-lifecycle:${workItemID}`,
+            type: event.type,
+            occurredAt: new Date().toISOString(),
+            data: event.data,
+          }
+          await eventHub.append({ eventID: randomUUID(), sessionID: lifecycleChannel, ...input })
+          if (event.sessionID) await eventHub.append({ eventID: randomUUID(), sessionID: event.sessionID, ...input })
+        },
+      })
+    : undefined
   const corsOrigins = options.corsOrigins ?? DEFAULT_CORS_ORIGINS
   const codingLoop = runtime.codingLoop
   const subagentCoordinator = runtime.subagentCoordinator
+  const agentRegistry = options.agentRegistry ?? runtime.agentRegistry
+  const agentTriggerIntake = options.agentTriggerIntake
+  const agentReviewFeedbackStore = options.agentReviewFeedbackStore
   const sessionTitleGenerator = options.sessionTitleGenerator ?? runtime.sessionTitleGenerator
   await codingLoop.recover?.()
   const mcp = options.mcp ?? runtime.mcp
   const mcpOAuth = options.mcpOAuth ?? runtime.mcpOAuth
   const mcpConfigStore = options.mcpConfigStore ?? runtime.mcpConfigStore
   const mcpRuntime = options.mcpRuntime ?? runtime.mcpRuntime
+  const browserRuntime = runtime.browserRuntime
   const publishSkillUpdate = createSkillUpdatePublisher(sessionService, eventHub, logger)
   if (options.sessionStore) await options.sessionStore.list()
   if (runtimeInteractionStore) await runtimeInteractionStore.list()
@@ -427,6 +716,9 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   subagentCoordinator,
                   sessionTitleGenerator,
                   runtime.executionStore,
+                  runtime.executionJournal,
+                  goalStore,
+                  runtime.capabilityManifestStore,
                   runtime.persistence.idempotencyStore,
                   runtime.modelSnapshotPort,
                   runtime.modelPools,
@@ -447,10 +739,17 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   mcpOAuth,
                   mcpConfigStore,
                   mcpRuntime,
+                  agentRegistry,
+                  agentTriggerIntake,
+                  agentReviewFeedbackStore,
+                  browserRuntime,
                   requestId,
                   traceId,
                   options.sseHeartbeatMs,
                   logger,
+                  workspaceLifecycle,
+                  workspaceLifecycleStores,
+                  runtime.orchestrationExecutor,
                 )
               : errorResponse(401, "NEXUM_AUTH_REQUIRED", "请求需要有效的 Bearer token", traceId)
           logRequest(logger, request, requestId, traceId, startedAt, response.status)
@@ -571,6 +870,9 @@ async function handleRequest(
   subagentCoordinator?: NexumSubagentCoordinator,
   sessionTitleGenerator?: NexumSessionTitleGenerator,
   executionStore?: NexumExecutionStore,
+  executionJournal?: NexumExecutionJournalStore,
+  goalStore?: NexumGoalStore,
+  capabilityManifestStore?: NexumCapabilityManifestStore,
   idempotencyStore?: NexumIdempotencyStore,
   modelSnapshotPort?: NexumModelSnapshotPort,
   modelPools?: NexumApplicationModelCatalog,
@@ -591,13 +893,59 @@ async function handleRequest(
   mcpOAuth?: McpOAuthControlPort,
   mcpConfigStore?: McpServerConfigStore,
   mcpRuntime?: NexumMcpRuntime,
+  agentRegistry?: NexumAgentRegistry,
+  agentTriggerIntake?: NexumAgentTriggerIntake,
+  agentReviewFeedbackStore?: NexumAgentReviewFeedbackStore,
+  browserRuntime?: NexumApplicationBrowserRuntime,
   requestId?: string,
   requestTraceId?: string,
   sseHeartbeatMs?: number,
   logger?: NexumLogger,
+  workspaceLifecycle?: NexumWorkspaceLifecycleService,
+  workspaceLifecycleStores?: NexumWorkspaceLifecycleStores,
+  orchestrationExecutor?: NexumOrchestrationExecutor,
 ): Promise<Response> {
   const traceId = requestTraceId ?? traceIdFrom(request.headers.get(TRACE_ID_HEADER))
   const url = new URL(request.url)
+
+  const todoCreateMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/todo$`))
+  if (todoCreateMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return createTodoWorkItem(request, sessionService, workspaceLifecycle, traceId)
+  }
+  const workItemsMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items$`))
+  if (workItemsMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listWorkItems(workspaceLifecycleStores, traceId)
+  }
+  const workItemEventsMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/([^/]+)/events$`))
+  if (workItemEventsMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    const afterSequence = parseMessagePageParameter(url.searchParams.get("afterSequence"), undefined)
+    if (url.searchParams.has("afterSequence") && afterSequence === undefined) {
+      return errorResponse(400, "NEXUM_INVALID_REQUEST", "afterSequence 必须是非负整数", traceId)
+    }
+    return streamWorkspaceLifecycleEvents(
+      decodeURIComponent(workItemEventsMatch[1]!),
+      workspaceLifecycleStores,
+      eventHub,
+      request.headers.get("last-event-id") ?? url.searchParams.get("after"),
+      afterSequence,
+      traceId,
+      requestId,
+      sseHeartbeatMs,
+    )
+  }
+  const workItemMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/([^/]+)$`))
+  if (workItemMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return getWorkItem(decodeURIComponent(workItemMatch[1]!), workspaceLifecycleStores, traceId)
+  }
+  const workspaceMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/workspaces/([^/]+)$`))
+  if (workspaceMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return getWorkspace(decodeURIComponent(workspaceMatch[1]!), workspaceLifecycleStores, traceId)
+  }
 
   if (url.pathname === "/health/live" || url.pathname === "/health/ready") {
     if (request.method !== "GET") {
@@ -619,11 +967,49 @@ async function handleRequest(
           transport: { http: "json", events: "sse" },
           features: [...NEXUM_FEATURES],
           eventTypes: [...NEXUM_EVENT_TYPES],
-          capabilities: capabilitiesFor(mcp),
+          capabilities: capabilitiesFor(mcp, workspaceLifecycleStores),
         },
       },
       traceId,
     )
+  }
+
+  const browserPageActionMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser/([^/]+)/page/([^/]+)/(observe|action)$`))
+  if (browserPageActionMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    const sessionID = decodeURIComponent(browserPageActionMatch[1]!)
+    const browserSessionID = decodeURIComponent(browserPageActionMatch[2]!)
+    const pageID = decodeURIComponent(browserPageActionMatch[3]!)
+    const operation = browserPageActionMatch[4]
+    if (request.method === "POST" && operation === "observe") return observeBrowserPage(request, sessionID, browserSessionID, pageID, browserRuntime, sessionService, traceId)
+    if (request.method === "POST" && operation === "action") return actBrowserPage(request, sessionID, browserSessionID, pageID, browserRuntime, sessionService, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Browser Page 操作只支持 POST", traceId)
+  }
+
+  const browserPageMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser/([^/]+)/page$`))
+  if (browserPageMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return createBrowserPage(request, decodeURIComponent(browserPageMatch[1]!), decodeURIComponent(browserPageMatch[2]!), browserRuntime, sessionService, traceId)
+  }
+
+  const browserArtifactsMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser/([^/]+)/artifacts$`))
+  if (browserArtifactsMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listBrowserArtifacts(decodeURIComponent(browserArtifactsMatch[1]!), decodeURIComponent(browserArtifactsMatch[2]!), browserRuntime, sessionService, traceId)
+  }
+
+  const browserSessionMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/browser(?:/([^/]+))?$`))
+  if (browserSessionMatch) {
+    if (!browserRuntime) return errorResponse(503, "NEXUM_BROWSER_UNAVAILABLE", "Browser Runtime 未配置", traceId)
+    const sessionID = decodeURIComponent(browserSessionMatch[1]!)
+    const browserSessionID = browserSessionMatch[2] ? decodeURIComponent(browserSessionMatch[2]) : undefined
+    if (!browserSessionID && request.method === "GET") return listBrowserSessions(sessionID, browserRuntime, sessionService, traceId)
+    if (!browserSessionID && request.method === "POST") return createBrowserSession(request, sessionID, browserRuntime, sessionService, traceId)
+    if (browserSessionID && request.method === "GET") return getBrowserSession(sessionID, browserSessionID, browserRuntime, sessionService, traceId)
+    if (browserSessionID && request.method === "DELETE") return closeBrowserSession(sessionID, browserSessionID, browserRuntime, sessionService, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Browser Session 操作方法不匹配", traceId)
   }
 
   if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/mcp`) {
@@ -632,10 +1018,48 @@ async function handleRequest(
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
   }
 
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/agents`) {
+    if (request.method === "GET") return listAgents(agentRegistry, traceId)
+    if (request.method === "POST") return registerAgent(request, agentRegistry, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/triggers`) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return ingestAgentTrigger(request, agentTriggerIntake, traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/review-feedback`) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return createReviewFeedback(request, agentReviewFeedbackStore, traceId)
+  }
+
+  const agentMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/agents/([^/]+)(?:/(health))?$`))
+  if (agentMatch) {
+    const agentID = decodeURIComponent(agentMatch[1]!)
+    if (agentMatch[2] === "health" && request.method === "GET") return getAgentHealth(agentID, agentRegistry, traceId)
+    if (!agentMatch[2] && request.method === "PATCH") return updateAgent(request, agentID, agentRegistry, traceId)
+    if (!agentMatch[2] && request.method === "GET") return getAgent(agentID, agentRegistry, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Agent 操作方法不匹配", traceId)
+  }
+
   if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/locale`) {
     if (request.method === "GET") return getLocale(localeStore, traceId)
     if (request.method === "PUT") return updateLocale(request, localeStore, traceId)
     return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 PUT 请求", traceId)
+  }
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/capabilities/manifests`) {
+    if (request.method === "GET") return listCapabilityManifests(capabilityManifestStore, traceId)
+    if (request.method === "POST") return registerCapabilityManifest(request, sessionService, eventHub, capabilityManifestStore, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 或 POST 请求", traceId)
+  }
+
+  const capabilityPinMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/capabilities(?:/([^/]+))?$`))
+  if (capabilityPinMatch) {
+    if (request.method === "GET" && !capabilityPinMatch[2]) return listSessionCapabilityPins(decodeURIComponent(capabilityPinMatch[1]!), sessionService, capabilityManifestStore, traceId)
+    if (request.method === "POST" && capabilityPinMatch[2]) return pinSessionCapability(decodeURIComponent(capabilityPinMatch[1]!), decodeURIComponent(capabilityPinMatch[2]), sessionService, eventHub, capabilityManifestStore, traceId)
+    return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Capability pin 操作方法不匹配", traceId)
   }
 
   if (url.pathname === "/api/nexum/plugins") {
@@ -739,6 +1163,20 @@ async function handleRequest(
     )
   }
 
+  const subagentWorkspaceControlMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/subagents/([^/]+)/workspace/(integrate|cleanup)$`))
+  if (subagentWorkspaceControlMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return controlSubagentWorkspace(
+      decodeURIComponent(subagentWorkspaceControlMatch[1]!),
+      decodeURIComponent(subagentWorkspaceControlMatch[2]!),
+      subagentWorkspaceControlMatch[3] as "integrate" | "cleanup",
+      sessionService,
+      subagentCoordinator,
+      requestId,
+      traceId,
+    )
+  }
+
   const subagentMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/subagents(?:/([^/]+))?(?:/(prompt|cancel|close|result))?$`))
   if (subagentMatch) {
     const parentSessionID = decodeURIComponent(subagentMatch[1]!)
@@ -758,6 +1196,50 @@ async function handleRequest(
   if (recoveryMatch) {
     if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
     return getSessionRecovery(decodeURIComponent(recoveryMatch[1]!), sessionService, executionStore, traceId)
+  }
+
+  const journalMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/executions/([^/]+)/journal$`))
+  if (journalMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return getExecutionJournal(
+      decodeURIComponent(journalMatch[1]!),
+      decodeURIComponent(journalMatch[2]!),
+      sessionService,
+      executionJournal,
+      traceId,
+    )
+  }
+
+  const eventReplayMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/events$`))
+  if (eventReplayMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return replaySessionEvents(
+      decodeURIComponent(eventReplayMatch[1]!),
+      url,
+      sessionService,
+      eventHub,
+      traceId,
+    )
+  }
+
+  const interactionListMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/interactions$`))
+  if (interactionListMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listSessionInteractions(decodeURIComponent(interactionListMatch[1]!), sessionService, interactionStore, traceId)
+  }
+
+  const goalMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/goals(?:/([^/]+)(?:/(pause|resume|replace|verify|cancel))?)?$`))
+  if (goalMatch) {
+    return handleGoalRequest(
+      request,
+      decodeURIComponent(goalMatch[1]!),
+      goalMatch[2] ? decodeURIComponent(goalMatch[2]) : undefined,
+      goalMatch[3],
+      sessionService,
+      goalStore,
+      idempotencyStore,
+      traceId,
+    )
   }
 
   const continueMatch = url.pathname.match(/^\/api\/(?:nexum|experimental\/nexum)\/session\/([^/]+)\/continue$/)
@@ -986,6 +1468,34 @@ async function handleRequest(
     return createPrompt(request, decodeURIComponent(promptMatch[1]!), sessionService, messageStore, eventHub, sessionTitleGenerator, codingLoop, modelSnapshotPort, executionStore, idempotencyStore, traceId, requestId, logger)
   }
 
+  const promptListMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompts$/)
+  if (promptListMatch) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return listPromptQueue(decodeURIComponent(promptListMatch[1]!), sessionService, codingLoop, traceId)
+  }
+
+  const steerMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/steer$/)
+  if (steerMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return steerPrompt(request, decodeURIComponent(steerMatch[1]!), sessionService, codingLoop, eventHub, idempotencyStore, traceId, requestId)
+  }
+
+  const promptCancelMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompt\/([^/]+)\/cancel$/)
+  if (promptCancelMatch) {
+    if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
+    return cancelQueuedPrompt(
+      request,
+      decodeURIComponent(promptCancelMatch[1]!),
+      decodeURIComponent(promptCancelMatch[2]!),
+      sessionService,
+      codingLoop,
+      eventHub,
+      idempotencyStore,
+      traceId,
+      requestId,
+    )
+  }
+
   const stateMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/state$/)
   if (stateMatch) {
     if (request.method !== "GET") {
@@ -1001,6 +1511,9 @@ async function handleRequest(
       eventHub,
       traceId,
       interactionStore,
+      goalStore,
+      capabilityManifestStore,
+      orchestrationExecutor,
     )
   }
 
@@ -1068,6 +1581,7 @@ async function handleRequest(
       sessionService,
       permissionBroker,
       interactionStore,
+      idempotencyStore,
       traceId,
     )
   }
@@ -1092,6 +1606,7 @@ async function handleRequest(
       sessionService,
       questionPort,
       interactionStore,
+      idempotencyStore,
       traceId,
     )
   }
@@ -1825,10 +2340,14 @@ function pluginRuntimeUnavailable(traceId: string): Response {
   return errorResponse(503, "NEXUM_PLUGIN_RUNTIME_NOT_CONFIGURED", "Nexum Plugin Runtime 尚未配置", traceId)
 }
 
-function capabilitiesFor(mcp: McpPort | undefined) {
-  if (!mcp) return [...NEXUM_CAPABILITIES]
+function capabilitiesFor(mcp: McpPort | undefined, workspaceLifecycleStores?: NexumWorkspaceLifecycleStores) {
+  if (!mcp && workspaceLifecycleStores) return [...NEXUM_CAPABILITIES]
   return NEXUM_CAPABILITIES.map((capability) =>
-    capability.id === "mcp" ? { ...capability, status: "enabled" as const } : capability,
+    capability.id === "mcp"
+      ? { ...capability, status: "enabled" as const }
+      : capability.id === "workspace_lifecycle" && !workspaceLifecycleStores
+        ? { ...capability, status: "disabled" as const }
+        : capability,
   )
 }
 
@@ -1900,6 +2419,346 @@ function toPublicPromptProfile(profile: ReturnType<typeof createNexumPromptProfi
     outputLanguage: profile.outputLanguage,
     reasoningLanguage: profile.reasoningLanguage,
   }
+}
+
+async function ingestAgentTrigger(
+  request: Request,
+  intake: NexumAgentTriggerIntake | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!intake) return errorResponse(503, "NEXUM_TRIGGER_INTAKE_NOT_CONFIGURED", "Agent Trigger Intake 尚未配置", traceId)
+  const input = parseAgentTriggerInput(await readJsonRequest(request))
+  if (!input) return errorResponse(400, "NEXUM_TRIGGER_INVALID_REQUEST", "外部事件参数无效", traceId)
+  try {
+    return jsonResponse({ data: await intake.ingest(input) }, traceId)
+  } catch (error) {
+    return agentTriggerErrorResponse(error, traceId)
+  }
+}
+
+function parseAgentTriggerInput(value: unknown): AgentTriggerInput | undefined {
+  if (!isRecord(value)) return undefined
+  if (
+    typeof value.deliveryID !== "string" ||
+    !isSafeTriggerID(value.deliveryID) ||
+    typeof value.source !== "string" ||
+    !isSafeTriggerID(value.source) ||
+    typeof value.eventType !== "string" ||
+    value.eventType.trim().length === 0 ||
+    value.eventType.length > 256 ||
+    typeof value.occurredAt !== "string" ||
+    !Number.isFinite(Date.parse(value.occurredAt)) ||
+    !isAgentMetadata(value.payload) ||
+    !isOptionalTriggerString(value.actor) ||
+    !isOptionalTriggerString(value.subject) ||
+    !isOptionalTriggerString(value.from) ||
+    !isOptionalTriggerString(value.state)
+  ) return undefined
+  return {
+    deliveryID: value.deliveryID,
+    source: value.source,
+    eventType: value.eventType,
+    occurredAt: value.occurredAt,
+    payload: value.payload ?? {},
+    ...(typeof value.actor === "string" ? { actor: value.actor } : {}),
+    ...(typeof value.subject === "string" ? { subject: value.subject } : {}),
+    ...(typeof value.from === "string" ? { from: value.from } : {}),
+    ...(typeof value.state === "string" ? { state: value.state } : {}),
+  }
+}
+
+function isOptionalTriggerString(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value.length <= 256)
+}
+
+function isSafeTriggerID(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value)
+}
+
+function agentTriggerErrorResponse(error: unknown, traceId: string): Response {
+  if (!(error instanceof NexumAgentTriggerError)) {
+    return errorResponse(500, "NEXUM_TRIGGER_OPERATION_FAILED", "外部事件处理失败", traceId)
+  }
+  const statuses = {
+    invalid_rule: 422,
+    invalid_event: 400,
+    unknown_task: 404,
+    duplicate_rule: 409,
+  } as const
+  const codes = {
+    invalid_rule: "NEXUM_TRIGGER_INVALID_RULE",
+    invalid_event: "NEXUM_TRIGGER_INVALID_REQUEST",
+    unknown_task: "NEXUM_TRIGGER_TARGET_NOT_FOUND",
+    duplicate_rule: "NEXUM_TRIGGER_DUPLICATE_RULE",
+  } as const
+  return errorResponse(statuses[error.code], codes[error.code], error.message, traceId)
+}
+
+async function createReviewFeedback(
+  request: Request,
+  store: NexumAgentReviewFeedbackStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!store) return errorResponse(503, "NEXUM_REVIEW_FEEDBACK_NOT_CONFIGURED", "Review Feedback Store 尚未配置", traceId)
+  const input = parseReviewFeedbackInput(await readJsonRequest(request))
+  if (!input) return errorResponse(400, "NEXUM_REVIEW_FEEDBACK_INVALID", "Review 反馈必须包含目标、文件、revision、行区间和正文", traceId)
+  try {
+    return jsonResponse({ data: await store.create(input) }, traceId)
+  } catch (error) {
+    return reviewFeedbackErrorResponse(error, traceId)
+  }
+}
+
+function parseReviewFeedbackInput(value: unknown): AgentReviewFeedbackInput | undefined {
+  if (!isRecord(value)) return undefined
+  if (
+    typeof value.feedbackID !== "string" ||
+    !isSafeTriggerID(value.feedbackID) ||
+    !isOptionalTriggerString(value.targetTaskID) ||
+    !isOptionalTriggerString(value.targetSessionID) ||
+    (value.targetTaskID === undefined && value.targetSessionID === undefined) ||
+    typeof value.filePath !== "string" ||
+    value.filePath.length === 0 ||
+    value.filePath.length > 1024 ||
+    typeof value.baseRevision !== "string" ||
+    value.baseRevision.length === 0 ||
+    value.baseRevision.length > 256 ||
+    typeof value.headRevision !== "string" ||
+    value.headRevision.length === 0 ||
+    value.headRevision.length > 256 ||
+    typeof value.startLine !== "number" ||
+    typeof value.endLine !== "number" ||
+    !Number.isInteger(value.startLine) ||
+    !Number.isInteger(value.endLine) ||
+    typeof value.side !== "string" ||
+    !NEXUM_REVIEW_FEEDBACK_SIDES.includes(value.side as ReviewFeedbackSide) ||
+    typeof value.body !== "string" ||
+    value.body.trim().length === 0 ||
+    value.body.length > 32_000 ||
+    (value.context !== undefined && (typeof value.context !== "string" || value.context.length > 32_000)) ||
+    (value.createdAt !== undefined && (typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt)))) ||
+    (value.metadata !== undefined && !isAgentMetadata(value.metadata))
+  ) return undefined
+  return {
+    feedbackID: value.feedbackID,
+    ...(typeof value.targetTaskID === "string" ? { targetTaskID: value.targetTaskID } : {}),
+    ...(typeof value.targetSessionID === "string" ? { targetSessionID: value.targetSessionID } : {}),
+    filePath: value.filePath,
+    baseRevision: value.baseRevision,
+    headRevision: value.headRevision,
+    startLine: value.startLine,
+    endLine: value.endLine,
+    side: value.side as ReviewFeedbackSide,
+    body: value.body,
+    ...(typeof value.context === "string" ? { context: value.context } : {}),
+    ...(typeof value.createdAt === "string" ? { createdAt: value.createdAt } : {}),
+    ...(isAgentMetadata(value.metadata) ? { metadata: value.metadata } : {}),
+  }
+}
+
+function reviewFeedbackErrorResponse(error: unknown, traceId: string): Response {
+  if (!(error instanceof NexumAgentReviewFeedbackError)) {
+    return errorResponse(500, "NEXUM_REVIEW_FEEDBACK_FAILED", "Review 反馈处理失败", traceId)
+  }
+  const statuses = {
+    invalid_feedback: 400,
+    duplicate_feedback: 409,
+    unknown_task: 404,
+    unknown_session: 404,
+    delivery_unavailable: 503,
+    delivery_failed: 503,
+  } as const
+  const codes = {
+    invalid_feedback: "NEXUM_REVIEW_FEEDBACK_INVALID",
+    duplicate_feedback: "NEXUM_REVIEW_FEEDBACK_CONFLICT",
+    unknown_task: "NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND",
+    unknown_session: "NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND",
+    delivery_unavailable: "NEXUM_REVIEW_FEEDBACK_DELIVERY_UNAVAILABLE",
+    delivery_failed: "NEXUM_REVIEW_FEEDBACK_DELIVERY_FAILED",
+  } as const
+  return errorResponse(statuses[error.code], codes[error.code], error.message, traceId)
+}
+
+function listAgents(agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  return jsonResponse({ data: agentRegistry.list() }, traceId)
+}
+
+async function registerAgent(
+  request: Request,
+  agentRegistry: NexumAgentRegistry | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const payload = await readJsonRequest(request)
+  const input = parseAgentRegistrationInput(payload)
+  if (!input) return errorResponse(400, "NEXUM_AGENT_INVALID_REQUEST", "Agent 注册参数无效", traceId)
+  const descriptor: AgentDescriptor = {
+    id: input.id,
+    displayName: input.displayName,
+    adapterID: input.adapterID ?? "http-agent",
+    protocolVersion: input.protocolVersion ?? NEXUM_AGENT_PROTOCOL_VERSION,
+    roles: input.roles,
+    capabilities: input.capabilities,
+    status: "available",
+    transport: "http",
+    endpoint: input.endpoint,
+    ...(input.authRef === undefined ? {} : { authRef: input.authRef }),
+    ...(input.version === undefined ? {} : { version: input.version }),
+    ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+  }
+  try {
+    agentRegistry.register({ descriptor })
+    return jsonResponse({ data: descriptor }, traceId)
+  } catch (error) {
+    return agentRegistryErrorResponse(error, traceId)
+  }
+}
+
+function getAgent(agentID: string, agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const descriptor = agentRegistry.getDescriptor(agentID)
+  return descriptor
+    ? jsonResponse({ data: descriptor }, traceId)
+    : errorResponse(404, "NEXUM_AGENT_UNKNOWN", "Agent 未注册", traceId)
+}
+
+function getAgentHealth(agentID: string, agentRegistry: NexumAgentRegistry | undefined, traceId: string): Response {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const descriptor = agentRegistry.getDescriptor(agentID)
+  if (!descriptor) return errorResponse(404, "NEXUM_AGENT_UNKNOWN", "Agent 未注册", traceId)
+  const health: AgentHealthResponse = {
+    id: descriptor.id,
+    status: descriptor.status,
+    capabilities: descriptor.capabilities,
+    ...(descriptor.transport === undefined ? {} : { transport: descriptor.transport }),
+    checkedAt: new Date().toISOString(),
+    source: "registry",
+  }
+  return jsonResponse({ data: health }, traceId)
+}
+
+async function updateAgent(
+  request: Request,
+  agentID: string,
+  agentRegistry: NexumAgentRegistry | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!agentRegistry) return agentRegistryUnavailable(traceId)
+  const payload = await readJsonRequest(request)
+  const update = parseAgentDescriptorUpdate(payload)
+  if (!update) return errorResponse(400, "NEXUM_AGENT_INVALID_REQUEST", "Agent 状态或能力更新参数无效", traceId)
+  try {
+    return jsonResponse({ data: agentRegistry.update(agentID, update) }, traceId)
+  } catch (error) {
+    return agentRegistryErrorResponse(error, traceId)
+  }
+}
+
+function parseAgentRegistrationInput(value: unknown): AgentRegistrationInput | undefined {
+  if (!isRecord(value)) return undefined
+  if (
+    typeof value.id !== "string" ||
+    typeof value.displayName !== "string" ||
+    typeof value.endpoint !== "string" ||
+    !Array.isArray(value.roles) ||
+    !value.roles.every(isAgentRole) ||
+    !Array.isArray(value.capabilities) ||
+    !value.capabilities.every(isAgentCapability) ||
+    !isHttpEndpoint(value.endpoint) ||
+    (value.adapterID !== undefined && typeof value.adapterID !== "string") ||
+    (value.protocolVersion !== undefined && value.protocolVersion !== NEXUM_AGENT_PROTOCOL_VERSION) ||
+    (value.authRef !== undefined && typeof value.authRef !== "string") ||
+    (value.version !== undefined && typeof value.version !== "string") ||
+    !isAgentMetadata(value.metadata)
+  ) return undefined
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.adapterID === undefined ? {} : { adapterID: value.adapterID }),
+    ...(value.protocolVersion === undefined ? {} : { protocolVersion: value.protocolVersion }),
+    roles: value.roles,
+    capabilities: value.capabilities,
+    endpoint: value.endpoint,
+    ...(value.authRef === undefined ? {} : { authRef: value.authRef }),
+    ...(value.version === undefined ? {} : { version: value.version }),
+    ...(value.metadata === undefined ? {} : { metadata: value.metadata }),
+  }
+}
+
+function parseAgentDescriptorUpdate(value: unknown): AgentDescriptorUpdate | undefined {
+  if (!isRecord(value)) return undefined
+  const hasStatus = value.status !== undefined
+  const hasDisabled = value.disabled !== undefined
+  if (hasStatus && hasDisabled) return undefined
+  if (!hasStatus && !hasDisabled && value.roles === undefined && value.capabilities === undefined) return undefined
+  if (hasStatus && !isAgentAvailabilityStatus(value.status)) return undefined
+  if (hasDisabled && typeof value.disabled !== "boolean") return undefined
+  if (value.roles !== undefined && (!Array.isArray(value.roles) || !value.roles.every(isAgentRole))) return undefined
+  if (value.capabilities !== undefined && (!Array.isArray(value.capabilities) || !value.capabilities.every(isAgentCapability))) return undefined
+  const status = hasStatus
+    ? isAgentAvailabilityStatus(value.status)
+      ? value.status
+      : undefined
+    : hasDisabled
+      ? value.disabled === true
+        ? "disabled" as const
+        : "available" as const
+      : undefined
+  return {
+    ...(status === undefined ? {} : { status }),
+    ...(value.roles === undefined ? {} : { roles: value.roles }),
+    ...(value.capabilities === undefined ? {} : { capabilities: value.capabilities }),
+  }
+}
+
+function isHttpEndpoint(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const url = new URL(value)
+  return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password && !url.search && !url.hash
+}
+
+function isAgentRole(value: unknown): value is AgentRole {
+  return typeof value === "string" && NEXUM_AGENT_ROLES.some((role) => role === value)
+}
+
+function isAgentCapability(value: unknown): value is AgentCapability {
+  return typeof value === "string" && NEXUM_AGENT_CAPABILITIES.some((capability) => capability === value)
+}
+
+function isAgentAvailabilityStatus(value: unknown): value is AgentAvailabilityStatus {
+  return typeof value === "string" && NEXUM_AGENT_AVAILABILITY_STATUSES.some((status) => status === value)
+}
+
+function isAgentMetadata(value: unknown): value is AgentMetadata | undefined {
+  return value === undefined || (isRecord(value) && Object.values(value).every((item) => item === null || typeof item === "string" || typeof item === "boolean" || (typeof item === "number" && Number.isFinite(item))))
+}
+
+function agentRegistryUnavailable(traceId: string): Response {
+  return errorResponse(503, "NEXUM_AGENT_REGISTRY_NOT_CONFIGURED", "Agent Registry 尚未配置", traceId)
+}
+
+function agentRegistryErrorResponse(error: unknown, traceId: string): Response {
+  if (!(error instanceof NexumAgentRegistryError)) {
+    return errorResponse(500, "NEXUM_AGENT_OPERATION_FAILED", "Agent 操作失败", traceId)
+  }
+  const statuses = {
+    invalid_agent: 400,
+    duplicate_agent: 409,
+    unknown_agent: 404,
+    protocol_mismatch: 422,
+    disabled_agent: 409,
+    unavailable_agent: 409,
+  } as const
+  const codes = {
+    invalid_agent: "NEXUM_AGENT_INVALID_REQUEST",
+    duplicate_agent: "NEXUM_AGENT_DUPLICATE",
+    unknown_agent: "NEXUM_AGENT_UNKNOWN",
+    protocol_mismatch: "NEXUM_AGENT_PROTOCOL_MISMATCH",
+    disabled_agent: "NEXUM_AGENT_DISABLED",
+    unavailable_agent: "NEXUM_AGENT_UNAVAILABLE",
+  } as const
+  return errorResponse(statuses[error.code], codes[error.code], "Agent Registry 请求失败", traceId)
 }
 
 async function listMcpServers(mcp: McpPort | undefined, sessionID: string | undefined, traceId: string): Promise<Response> {
@@ -2364,6 +3223,7 @@ function toPublicSubagent(entry: NexumSubagentEntry) {
     ...(entry.lastEventAt ? { lastEventAt: entry.lastEventAt } : {}),
     ...(entry.activityState ? { activityState: entry.activityState } : {}),
     ...(entry.closedAt ? { closedAt: entry.closedAt } : {}),
+    ...(entry.workspace ? { workspace: entry.workspace } : {}),
     ...elapsedSubagent(entry),
   } as const
 }
@@ -2374,6 +3234,114 @@ function elapsedSubagent(entry: NexumSubagentEntry): { readonly elapsedMs?: numb
   const end = entry.completedAt ? Date.parse(entry.completedAt) : Date.now()
   const start = Date.parse(entry.startedAt)
   return Number.isFinite(start) && Number.isFinite(end) ? { elapsedMs: Math.max(0, end - start) } : {}
+}
+
+async function createTodoWorkItem(
+  request: Request,
+  sessionService: NexumSessionService,
+  service: NexumWorkspaceLifecycleService | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!service) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  const input = parseTodoCreateInput(payload, request.headers.get(IDEMPOTENCY_KEY_HEADER))
+  if (!input) return errorResponse(400, "NEXUM_INVALID_REQUEST", "Todo 参数无效", traceId)
+  if (input.sessionID && !(await sessionService.get(input.sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  try {
+    const creation = await service.createTodo(input)
+    return jsonResponse({ data: creation satisfies NexumTodoCreateResponse }, traceId)
+  } catch (error) {
+    return workspaceLifecycleErrorResponse(error, traceId)
+  }
+}
+
+async function listWorkItems(stores: NexumWorkspaceLifecycleStores | undefined, traceId: string): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  return jsonResponse({ data: { workItems: await stores.workItems.list() } }, traceId)
+}
+
+async function getWorkItem(workItemID: string, stores: NexumWorkspaceLifecycleStores | undefined, traceId: string): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  const workItem = await stores.workItems.get(workItemID)
+  if (!workItem) return errorResponse(404, "NEXUM_WORK_ITEM_NOT_FOUND", "WorkItem 不存在", traceId)
+  const missions = await stores.missions.list(workItemID)
+  const detail = {
+    ...workItem,
+    missions: await Promise.all(missions.map(async (mission) => {
+      const attempts = await stores.attempts.list(mission.missionID)
+      return {
+        ...mission,
+        attempts: await Promise.all(attempts.map(async (attempt) => ({
+          ...attempt,
+          workspaces: await stores.workspaces.list(attempt.attemptID),
+        }))),
+      }
+    })),
+  } satisfies NexumWorkItemDetail
+  return jsonResponse({ data: detail }, traceId)
+}
+
+async function getWorkspace(workspaceID: string, stores: NexumWorkspaceLifecycleStores | undefined, traceId: string): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  const workspace = await stores.workspaces.get(workspaceID)
+  if (!workspace) return errorResponse(404, "NEXUM_WORKSPACE_NOT_FOUND", "Workspace 不存在", traceId)
+  const [attempt, mission, workItem] = await Promise.all([
+    stores.attempts.get(workspace.attemptID),
+    stores.missions.get(workspace.missionID),
+    stores.workItems.get(workspace.workItemID),
+  ])
+  const detail = { ...workspace, ...(attempt ? { attempt } : {}), ...(mission ? { mission } : {}), ...(workItem ? { workItem } : {}) } satisfies NexumWorkspaceDetail
+  return jsonResponse({ data: detail }, traceId)
+}
+
+async function streamWorkspaceLifecycleEvents(
+  workItemID: string,
+  stores: NexumWorkspaceLifecycleStores | undefined,
+  eventHub: NexumEventHub,
+  afterEventID: string | null,
+  afterSequence: number | undefined,
+  traceId: string,
+  requestId: string | undefined,
+  heartbeatMs: number | undefined,
+): Promise<Response> {
+  if (!stores) return errorResponse(503, "NEXUM_WORKSPACE_LIFECYCLE_NOT_CONFIGURED", "Workspace lifecycle 尚未配置", traceId)
+  if (!(await stores.workItems.get(workItemID))) return errorResponse(404, "NEXUM_WORK_ITEM_NOT_FOUND", "WorkItem 不存在", traceId)
+  return streamEvents(`work-item:${workItemID}`, undefined, eventHub, afterEventID, afterSequence, traceId, requestId, undefined, heartbeatMs ?? 15_000)
+}
+
+function parseTodoCreateInput(value: unknown, headerRequestID: string | null): NexumTodoCreateRequest | undefined {
+  if (!isRecord(value) || typeof value.title !== "string") return undefined
+  const title = value.title.trim()
+  if (!title || title.length > 256) return undefined
+  if (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 8_000)) return undefined
+  if (value.sessionID !== undefined && typeof value.sessionID !== "string") return undefined
+  if (value.requestID !== undefined && typeof value.requestID !== "string") return undefined
+  const common = {
+    title,
+    ...(value.description ? { description: value.description } : {}),
+    ...(value.sessionID ? { sessionID: value.sessionID } : {}),
+    ...((value.requestID ?? headerRequestID) ? { requestID: value.requestID ?? headerRequestID! } : {}),
+  }
+  if (value.providerRef === undefined) return common
+  if (!isRecord(value.providerRef) || typeof value.providerRef.provider !== "string" || typeof value.providerRef.externalID !== "string") return undefined
+  if (value.providerRef.repository !== undefined && typeof value.providerRef.repository !== "string") return undefined
+  if (value.providerRef.url !== undefined && typeof value.providerRef.url !== "string") return undefined
+  return {
+    ...common,
+    providerRef: {
+      provider: value.providerRef.provider,
+      externalID: value.providerRef.externalID,
+      ...(value.providerRef.repository ? { repository: value.providerRef.repository } : {}),
+      ...(value.providerRef.url ? { url: value.providerRef.url } : {}),
+    },
+  }
+}
+
+function workspaceLifecycleErrorResponse(error: unknown, traceId: string): Response {
+  if (error instanceof Error && error.message.startsWith("not_found:")) return errorResponse(404, "NEXUM_WORKSPACE_NOT_FOUND", "Workspace lifecycle resource 不存在", traceId)
+  if (error instanceof Error && error.message.startsWith("workspace_invalid_transition:")) return errorResponse(409, "NEXUM_WORKSPACE_INVALID_TRANSITION", error.message, traceId)
+  if (error instanceof Error && error.message.startsWith("idempotency_conflict:")) return errorResponse(409, "NEXUM_IDEMPOTENCY_CONFLICT", "请求幂等键冲突", traceId)
+  return errorResponse(500, "NEXUM_WORKSPACE_LIFECYCLE_FAILED", "Workspace lifecycle 操作失败", traceId)
 }
 
 async function listSubagents(
@@ -2400,6 +3368,35 @@ async function getSubagent(
   if (!entry) return errorResponse(404, NEXUM_SUBAGENT_NOT_FOUND, "子代理不存在", traceId)
   if (entry.parentSessionID !== parentSessionID) return errorResponse(404, NEXUM_SUBAGENT_PARENT_MISMATCH, "子代理不属于当前父 Session", traceId)
   return jsonResponse({ data: toPublicSubagent(entry) }, traceId)
+}
+
+async function controlSubagentWorkspace(
+  parentSessionID: string,
+  childSessionID: string,
+  operation: "integrate" | "cleanup",
+  sessionService: NexumSessionService,
+  coordinator: NexumSubagentCoordinator | undefined,
+  requestId: string | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!coordinator?.integrateWorkspace || !coordinator.cleanupWorkspace) {
+    return errorResponse(503, "NEXUM_SUBAGENT_NOT_CONFIGURED", "子代理 workspace 控制 Runtime 尚未配置", traceId)
+  }
+  if (!(await sessionService.get(parentSessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  try {
+    const input = {
+      parentSessionID,
+      childSessionID,
+      ...(requestId ? { requestId } : {}),
+      traceId,
+    }
+    const entry = operation === "integrate"
+      ? await coordinator.integrateWorkspace(input)
+      : await coordinator.cleanupWorkspace(input)
+    return jsonResponse({ data: toPublicSubagent(entry) }, traceId)
+  } catch (error) {
+    return subagentErrorResponse(error, traceId)
+  }
 }
 
 /** 读取已经持久化的最终结果；读取不会重新执行 child，也不会返回 child 事件流。 */
@@ -2896,7 +3893,7 @@ async function createPrompt(
     if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_NOT_FOUND")
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  if (latestSession.status === "running") {
+  if (latestSession.status === "running" && !codingLoop.start) {
     if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_RUN_CONFLICT")
     return errorResponse(409, "NEXUM_SESSION_RUN_CONFLICT", "Session 当前正在运行，请等待本轮完成后再提交", traceId)
   }
@@ -2905,11 +3902,14 @@ async function createPrompt(
   const shouldGenerateTitle = sessionTitleGenerator && sessionService.updateGeneratedName
     ? await canGenerateSessionTitle(compatibleSession, messageStore)
     : false
+  const promptID = randomUUID()
+  const executionID = idempotency?.executionID ?? randomUUID()
 
   const input = {
     sessionID,
+    promptID,
     text: payload.text,
-    ...(idempotency ? { executionID: idempotency.executionID } : {}),
+    executionID,
     ...(skills ? { skills } : {}),
     ...(attachments ? { attachments } : {}),
     ...(requestId ? { requestId } : {}),
@@ -2931,6 +3931,9 @@ async function createPrompt(
       await started.admission
     } catch (error) {
       void started.promise.catch(() => undefined)
+      if (error instanceof NexumModelResolutionError || error instanceof NexumAttachmentInterpretationError) {
+        await sessionService.setStatus(sessionID, "idle").catch(() => undefined)
+      }
       if (!(error instanceof NexumSessionError)) logRequestFailure(logger, request, requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)), traceId, error)
       if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, promptErrorCode(error))
       return promptAdmissionError(error, traceId)
@@ -2939,13 +3942,31 @@ async function createPrompt(
       ? taskTimingFromExecution(await executionStore?.get(idempotency.executionID))
       : await latestTaskTiming(sessionID, executionStore)
     const accepted = {
-      status: "accepted" as const,
-      ...(idempotency
-        ? { executionID: idempotency.executionID }
-        : task
-          ? { executionID: task.executionID }
-          : {}),
+      status: started.queued ? "queued" as const : "accepted" as const,
+      promptID: started.promptID ?? promptID,
+      executionID,
       ...(task ? { task } : {}),
+    }
+    if (started.queued) {
+      const queued = (await codingLoop.listPrompts?.(sessionID))?.find((item) => item.promptID === started.promptID)
+      if (queued) {
+        await publishPromptLifecycleEvent(eventHub, { ...queued }, "prompt.submitted", traceId, requestId)
+        await publishPromptQueueEvent(eventHub, queued, "prompt.queued", traceId, requestId)
+      } else {
+        await publishPromptLifecycleEvent(eventHub, {
+          promptID: accepted.promptID,
+          executionID,
+          sessionID,
+          status: "queued",
+        }, "prompt.submitted", traceId, requestId)
+      }
+    } else {
+      await publishPromptLifecycleEvent(eventHub, {
+        promptID: accepted.promptID,
+        executionID,
+        sessionID,
+        status: "delivering",
+      }, "prompt.submitted", traceId, requestId)
     }
     if (shouldGenerateTitle) startSessionTitleGeneration({ sessionID, text: payload.text, sessionService, eventHub, sessionTitleGenerator, logger })
     if (idempotency) {
@@ -2966,15 +3987,21 @@ async function createPrompt(
   }
   if (shouldGenerateTitle) startSessionTitleGeneration({ sessionID, text: payload.text, sessionService, eventHub, sessionTitleGenerator, logger })
   const promise = codingLoop.run(input)
+  await publishPromptLifecycleEvent(eventHub, {
+    promptID,
+    executionID,
+    sessionID,
+    status: "delivering",
+  }, "prompt.submitted", traceId, requestId)
   if (idempotency) {
-    await settlePromptIdempotency(idempotency, "accepted", { status: "accepted", executionID: idempotency.executionID })
+    await settlePromptIdempotency(idempotency, "accepted", { status: "accepted", executionID, promptID })
     observePromptExecution(promise, idempotency)
-    return jsonResponse({ data: { status: "accepted", executionID: idempotency.executionID } }, traceId)
+    return jsonResponse({ data: { status: "accepted", executionID: idempotency.executionID, promptID } }, traceId)
   }
   void promise.catch(() => {
     void sessionService.setStatus(sessionID, "failed").catch(() => undefined)
   })
-  return jsonResponse({ data: { status: "accepted" } }, traceId)
+  return jsonResponse({ data: { status: "accepted", promptID } }, traceId)
 }
 
 type PromptIdempotency = {
@@ -3042,6 +4069,102 @@ function replayPromptIdempotency(record: NexumIdempotencyRecord, traceId: string
   if (record.status === "failed") return errorResponse(503, record.errorCode ?? "NEXUM_PROMPT_FAILED", "Prompt 执行失败", traceId)
   if (record.status === "cancelled") return errorResponse(409, "NEXUM_RUN_CANCELLED", "Prompt 已取消", traceId)
   return jsonResponse({ data: { ...(record.response ?? { status: "accepted", executionID: record.executionID }), idempotent: true } }, traceId)
+}
+
+type ControlIdempotency = {
+  readonly idempotencyStore: NexumIdempotencyStore
+  readonly operation: "prompt_queue" | "goal" | "interaction"
+  readonly scope: string
+  readonly key: string
+  readonly requestHash: string
+}
+
+async function claimInteractionReplyIdempotency(
+  input: {
+    readonly idempotencyStore: NexumIdempotencyStore | undefined
+    readonly sessionID: string
+    readonly requestID: string
+    readonly key: string
+    readonly requestHash: string
+  },
+  traceId: string,
+): Promise<ControlIdempotency | { readonly replayed: true; readonly record: NexumIdempotencyRecord } | Response | undefined> {
+  if (!input.idempotencyStore && input.key !== input.requestID) {
+    return errorResponse(503, "NEXUM_IDEMPOTENCY_NOT_CONFIGURED", "交互回复幂等能力尚未配置", traceId)
+  }
+  if (!input.idempotencyStore) return undefined
+  return claimControlIdempotency({
+    idempotencyStore: input.idempotencyStore,
+    operation: "interaction",
+    scope: `session:${input.sessionID}:interaction:${input.requestID}`,
+    key: input.key,
+    requestHash: input.requestHash,
+  }, traceId)
+}
+
+/**
+ * 原子领取一个 Prompt/Goal 控制幂等键。
+ *
+ * @param input - 控制操作的作用域、请求指纹和持久化 Store
+ * @param traceId - 当前请求链路标识
+ * @returns 新建的控制记录、可直接回放的旧记录或稳定错误响应
+ * @author lvdaxianer@yeah.net
+ */
+async function claimControlIdempotency(
+  input: Omit<ControlIdempotency, "idempotencyStore"> & { readonly idempotencyStore: NexumIdempotencyStore | undefined },
+  traceId: string,
+): Promise<ControlIdempotency | { readonly replayed: true; readonly record: NexumIdempotencyRecord } | Response | undefined> {
+  if (!input.idempotencyStore) return errorResponse(503, "NEXUM_IDEMPOTENCY_NOT_CONFIGURED", "控制操作幂等能力尚未配置", traceId)
+  const claim = await input.idempotencyStore.claim({
+    operation: input.operation,
+    scope: input.scope,
+    key: input.key,
+    requestHash: input.requestHash,
+  })
+  if ("conflict" in claim && claim.conflict) return errorResponse(409, "NEXUM_IDEMPOTENCY_CONFLICT", "幂等键已被不同控制操作使用", traceId)
+  if (!claim.created) return { replayed: true, record: claim.record }
+  return { idempotencyStore: input.idempotencyStore, operation: input.operation, scope: input.scope, key: input.key, requestHash: input.requestHash }
+}
+
+/**
+ * 持久化控制操作的最终结果；Store 故障不覆盖本次已经完成的控制操作。
+ *
+ * @param input - 已领取的幂等控制记录
+ * @param status - 控制操作结果
+ * @param response - 可安全回放的响应数据
+ * @param errorCode - 失败时的稳定错误码
+ * @returns 持久化完成的 Promise
+ * @author lvdaxianer@yeah.net
+ */
+async function settleControlIdempotency(
+  input: ControlIdempotency,
+  status: "completed" | "failed",
+  response?: Record<string, unknown>,
+  errorCode?: string,
+): Promise<void> {
+  await input.idempotencyStore.settle({
+    operation: input.operation,
+    scope: input.scope,
+    key: input.key,
+    requestHash: input.requestHash,
+    status,
+    ...(response ? { response } : {}),
+    ...(errorCode ? { errorCode } : {}),
+  }).catch(() => undefined)
+}
+
+/**
+ * 将已完成或失败的控制请求转换为稳定的重试响应。
+ *
+ * @param record - Store 中保存的幂等记录
+ * @param traceId - 当前请求链路标识
+ * @returns 原始结果、失败结果或处理中响应
+ * @author lvdaxianer@yeah.net
+ */
+function replayControlIdempotency(record: NexumIdempotencyRecord, traceId: string): Response {
+  if (record.status === "failed") return errorResponse(409, record.errorCode ?? "NEXUM_CONTROL_OPERATION_FAILED", "控制操作失败", traceId)
+  if (record.response) return jsonResponse({ data: { ...record.response, idempotent: true } }, traceId)
+  return errorResponse(409, "NEXUM_IDEMPOTENCY_IN_PROGRESS", "控制操作正在处理中，请稍后重试", traceId)
 }
 
 function promptErrorCode(error: unknown): string {
@@ -3678,10 +4801,90 @@ function cancelRunErrorResponse(error: NexumRunError, traceId: string): Response
   return errorResponse(409, "NEXUM_SESSION_CANCEL_CONFLICT", "Session 当前状态不允许取消", traceId)
 }
 
+/** 通过稳定 sequence cursor 返回有限事件页，供 Web、CLI、ACP 在 SSE 之外做快照同步。 */
+async function replaySessionEvents(
+  sessionID: string,
+  url: URL,
+  sessionService: NexumSessionService,
+  eventHub: NexumEventHub,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const afterSequence = parseMessagePageParameter(url.searchParams.get("afterSequence"), undefined)
+  const limit = parseMessagePageParameter(url.searchParams.get("limit"), 100)
+  if (url.searchParams.has("afterSequence") && afterSequence === undefined) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "afterSequence 必须是非负整数", traceId)
+  }
+  if (url.searchParams.has("limit") && (limit === undefined || limit < 1)) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "limit 必须是正整数", traceId)
+  }
+  const oldestSequence = await eventHub.oldestSequence?.(sessionID)
+  const latestSequence = eventHub.lastSequence(sessionID)
+  if (afterSequence !== undefined && oldestSequence !== undefined && afterSequence < oldestSequence - 1) {
+    return errorResponse(410, "NEXUM_EVENT_CURSOR_EXPIRED", "事件游标已过期，请通过 authoritative snapshot 重建状态", traceId, {
+      cursor: { oldestSequence, latestSequence },
+      snapshot: {
+        state: `/api/nexum/session/${encodeURIComponent(sessionID)}/state`,
+        messages: `/api/experimental/nexum/session/${encodeURIComponent(sessionID)}/messages`,
+      },
+    })
+  }
+  const events = (await eventHub.replay(sessionID, afterSequence === undefined ? undefined : { afterSequence })).slice(0, limit)
+  const nextSequence = (events.at(-1)?.sequence ?? afterSequence ?? 0) + 1
+  return jsonResponse({
+    data: {
+      events,
+      cursor: { oldestSequence: oldestSequence ?? 0, latestSequence },
+      nextSequence,
+      hasMore: nextSequence <= latestSequence,
+    },
+  }, traceId)
+}
+
+/** 返回 Session 的统一交互快照，保留稳定 requestID 供 Permission/Question reply 复用。 */
+async function listSessionInteractions(
+  sessionID: string,
+  sessionService: NexumSessionService,
+  interactionStore: NexumInteractionStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const interactions = (await interactionStore?.list() ?? [])
+    .filter((record) => record.sessionID === sessionID)
+    .map(toProtocolInteraction)
+  return jsonResponse({ data: interactions }, traceId)
+}
+
+function toProtocolInteraction(record: NexumInteractionRecord): NexumProtocolInteraction {
+  if (record.kind === "permission") {
+    return {
+      requestID: record.requestID,
+      sessionID: record.sessionID,
+      kind: record.kind,
+      status: record.status,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      action: record.action,
+      resource: record.resource,
+      ...(record.reason === undefined ? {} : { reason: record.reason }),
+    }
+  }
+  return {
+    requestID: record.requestID,
+    sessionID: record.sessionID,
+    kind: record.kind,
+    status: record.status,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    toolCallID: record.toolCallID,
+    questions: record.questions,
+  }
+}
+
 /** 将指定 Session 的运行事件转换为 SSE 响应。 */
 async function streamEvents(
   sessionID: string,
-  sessionService: NexumSessionService,
+  sessionService: NexumSessionService | undefined,
   eventHub: NexumEventHub,
   afterEventID: string | null,
   afterSequence: number | undefined,
@@ -3690,14 +4893,20 @@ async function streamEvents(
   executionStore: NexumExecutionStore | undefined,
   heartbeatMs = 15_000,
 ): Promise<Response> {
-  if (!(await sessionService.get(sessionID))) {
+  if (sessionService && !(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
 
   const cursor = afterSequence ?? sequenceFromEventID(afterEventID, sessionID)
   const oldestSequence = await eventHub.oldestSequence?.(sessionID)
   if (cursor !== undefined && oldestSequence !== undefined && cursor < oldestSequence - 1) {
-    return errorResponse(410, "NEXUM_EVENT_CURSOR_EXPIRED", "事件游标已过期，请通过 Session state 和 messages 重建状态", traceId)
+    return errorResponse(410, "NEXUM_EVENT_CURSOR_EXPIRED", "事件游标已过期，请通过 authoritative snapshot 重建状态", traceId, {
+      cursor: { oldestSequence, latestSequence: eventHub.lastSequence(sessionID) },
+      snapshot: {
+        state: `/api/nexum/session/${encodeURIComponent(sessionID)}/state`,
+        messages: `/api/experimental/nexum/session/${encodeURIComponent(sessionID)}/messages`,
+      },
+    })
   }
 
   const encoder = new TextEncoder()
@@ -3874,6 +5083,7 @@ function taskTimingForTerminalEvent(
 ): NexumTaskTimingSummary | undefined {
   const persisted = taskTimingFromExecution(record)
   if (persisted?.status === "final") return persisted
+  if (persisted?.status === "waiting") return persisted
   const started = cached ?? taskTimingFromExecution(record)
   if (!started?.taskStartedAt) return undefined
   const taskCompletedAt = record?.taskCompletedAt ?? occurredAt
@@ -3908,6 +5118,9 @@ async function getSessionState(
   eventHub: NexumEventHub,
   traceId: string,
   interactionStore: NexumInteractionStore | undefined,
+  goalStore: NexumGoalStore | undefined,
+  capabilityManifestStore: NexumCapabilityManifestStore | undefined,
+  orchestrationExecutor: NexumOrchestrationExecutor | undefined,
 ): Promise<Response> {
   const session = await sessionService.get(sessionID)
   if (!session) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
@@ -3926,23 +5139,49 @@ async function getSessionState(
     }))
   const terminalAt = session.status === "completed" || session.status === "failed" || session.status === "cancelled" ? session.updatedAt : undefined
   const task = await latestTaskTiming(sessionID, executionStore, terminalAt)
+  const orchestrations = orchestrationExecutor
+    ? (await orchestrationExecutor.list(sessionID)).map(toPublicOrchestrationState)
+    : []
   return jsonResponse(
     {
       data: {
         session: {
           ...toPublicSession(session),
         },
-        canContinue: codingLoop?.canContinue ? await codingLoop.canContinue(sessionID) : false,
+        canContinue: session.status !== "running" && codingLoop?.canContinue ? await codingLoop.canContinue(sessionID) : false,
         canCancel: canCancelSessionStatus(session.status),
         pendingPermissions,
         pendingQuestions,
+        goals: goalStore ? (await goalStore.list(sessionID)).map(toPublicGoal) : [],
+        capabilityPins: capabilityManifestStore ? await listReconciledCapabilityPins(sessionID, capabilityManifestStore) : [],
         recoveryRequired,
+        queuedPrompts: codingLoop?.listPrompts ? (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) : [],
         ...(task ? { task } : {}),
+        ...(orchestrations.length > 0 ? { orchestrations } : {}),
         lastSequence: eventHub.lastSequence(sessionID),
       },
     },
     traceId,
   )
+}
+
+/** 将内部编排快照压缩为可安全刷新和展示的完成屏障摘要。 */
+function toPublicOrchestrationState(execution: Awaited<ReturnType<NexumOrchestrationExecutor["list"]>>[number]): NexumOrchestrationState {
+  const completedTaskIDs = new Set(
+    execution.delegations
+      .filter((delegation) => delegation.state === "completed")
+      .flatMap((delegation) => execution.plan.delegations.find((item) => item.id === delegation.id)?.taskIDs ?? []),
+  )
+  return {
+    planID: execution.planID,
+    state: execution.state,
+    totalTasks: execution.plan.tasks.length,
+    verifiedTasks: completedTaskIDs.size,
+    activeChildren: execution.delegations.filter((delegation) => delegation.state === "running").length,
+    queuedChildren: execution.delegations.filter((delegation) => delegation.state === "queued").length,
+    failedChildren: execution.delegations.filter((delegation) => delegation.state === "failed").length,
+    updatedAt: execution.updatedAt,
+  }
 }
 
 /** 返回 Session 的安全执行恢复状态，不暴露内部路径、锁或原始异常。 */
@@ -3963,6 +5202,232 @@ async function getSessionRecovery(
     },
     traceId,
   )
+}
+
+/** 返回指定执行的 append-only journal，供客户端在重启后重建执行状态。 */
+async function getExecutionJournal(
+  sessionID: string,
+  executionID: string,
+  sessionService: NexumSessionService,
+  executionJournal: NexumExecutionJournalStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  const entries = executionJournal
+    ? await executionJournal.list({ sessionID, executionID })
+    : []
+  return jsonResponse({ data: { executionID, sessionID, entries } satisfies NexumExecutionJournal }, traceId)
+}
+
+async function handleGoalRequest(
+  request: Request,
+  sessionID: string,
+  goalID: string | undefined,
+  operation: string | undefined,
+  sessionService: NexumSessionService,
+  goalStore: NexumGoalStore | undefined,
+  idempotencyStore: NexumIdempotencyStore | undefined,
+  traceId: string,
+): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!goalStore) return errorResponse(503, "NEXUM_GOAL_NOT_CONFIGURED", "Goal Runtime 尚未配置", traceId)
+  if (!goalID && request.method === "GET") return jsonResponse({ data: (await goalStore.list(sessionID)).map(toPublicGoal) }, traceId)
+  if (!goalID && request.method === "POST") {
+    const payload = await readJsonRequest(request)
+    if (!isRecord(payload) || typeof payload.objective !== "string" || !Array.isArray(payload.successCriteria) || payload.successCriteria.some((item) => typeof item !== "string")) {
+      return errorResponse(400, "NEXUM_INVALID_REQUEST", "objective 和 successCriteria 必须有效", traceId)
+    }
+    try {
+      const goal = await goalStore.create({ sessionID, objective: payload.objective.trim(), successCriteria: payload.successCriteria.map((item) => item.trim()).filter(Boolean) })
+      return jsonResponse({ data: toPublicGoal(goal) }, traceId)
+    } catch (error) {
+      return errorResponse(409, "NEXUM_GOAL_CONFLICT", error instanceof Error ? error.message : "Session 已有未完成 Goal", traceId)
+    }
+  }
+  if (!goalID) return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Goal 路径方法不匹配", traceId)
+  const current = await goalStore.get(goalID)
+  if (!current || current.sessionID !== sessionID) return errorResponse(404, "NEXUM_GOAL_NOT_FOUND", "Goal 不存在", traceId)
+  if (!operation && request.method === "GET") return jsonResponse({ data: toPublicGoal(current) }, traceId)
+  if (!operation && request.method === "PATCH") {
+    const payload = await readJsonRequest(request)
+    if (!isRecord(payload) || (payload.progress !== undefined && typeof payload.progress !== "string")) return errorResponse(400, "NEXUM_INVALID_REQUEST", "progress 必须是字符串", traceId)
+    const updated = { ...current, ...(payload.progress === undefined ? {} : { progress: payload.progress }), updatedAt: new Date().toISOString() }
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, updated)) }, traceId)
+  }
+  if (request.method !== "POST" || !operation) return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "Goal 操作方法不匹配", traceId)
+  const payload = await readJsonRequest(request)
+  const control = operation === "pause" || operation === "resume" || operation === "replace" || operation === "cancel"
+  const idempotencyKey = control ? parseIdempotencyKey(request, isRecord(payload) ? payload : {}, traceId) : undefined
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = idempotencyKey
+    ? await claimControlIdempotency({
+        idempotencyStore,
+        operation: "goal",
+        scope: `session:${sessionID}:goal:${goalID}`,
+        key: idempotencyKey,
+        requestHash: requestHash({ operation, sessionID, goalID, payload: isRecord(payload) ? Object.fromEntries(Object.entries(payload).filter(([key]) => key !== "idempotencyKey")) : {} }),
+      }, traceId)
+    : undefined
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  const reject = async (status: number, code: string, message: string): Promise<Response> => {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, code)
+    return errorResponse(status, code, message, traceId)
+  }
+  const respond = async (goal: NexumGoal): Promise<Response> => {
+    const response = toPublicGoal(goal)
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
+  }
+  const now = new Date().toISOString()
+  if (operation === "pause") {
+    if (current.status !== "active" && current.status !== "created" && current.status !== "blocked") return reject(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能暂停")
+    return respond(await goalStore.update(goalID, { ...current, status: "paused", updatedAt: now }))
+  }
+  if (operation === "resume") {
+    if (current.status === "active") return respond(current)
+    if (current.status !== "paused" && current.status !== "created" && current.status !== "blocked") return reject(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能恢复")
+    const executionID = isRecord(payload) && typeof payload.executionID === "string" ? payload.executionID : randomUUID()
+    return respond(await goalStore.update(goalID, { ...current, status: "active", executionID, startedAt: current.startedAt ?? now, updatedAt: now }))
+  }
+  if (operation === "replace") {
+    if (current.status === "active") return reject(409, "NEXUM_GOAL_INVALID_TRANSITION", "Active Goal 不能直接替换")
+    if (!isRecord(payload) || typeof payload.objective !== "string" || !Array.isArray(payload.successCriteria) || payload.successCriteria.some((item) => typeof item !== "string")) return reject(400, "NEXUM_INVALID_REQUEST", "objective 和 successCriteria 必须有效")
+    return respond(await goalStore.update(goalID, { ...current, objective: payload.objective.trim(), successCriteria: payload.successCriteria.map((item) => item.trim()).filter(Boolean), status: "created", progress: undefined, executionID: undefined, verification: undefined, failureCode: undefined, completedAt: undefined, updatedAt: now }))
+  }
+  if (operation === "verify") {
+    if (!isRecord(payload) || typeof payload.passed !== "boolean" || typeof payload.summary !== "string") return errorResponse(400, "NEXUM_INVALID_REQUEST", "passed 和 summary 必须有效", traceId)
+    if (current.status !== "active" && current.status !== "blocked") return errorResponse(409, "NEXUM_GOAL_INVALID_TRANSITION", "Goal 当前状态不能验证", traceId)
+    const verification = { status: payload.passed ? "passed" as const : "failed" as const, summary: payload.summary, ...(Array.isArray(payload.evidence) && payload.evidence.every((item) => typeof item === "string") ? { evidence: payload.evidence } : {}), verifiedAt: now }
+    return jsonResponse({ data: toPublicGoal(await goalStore.update(goalID, { ...current, status: payload.passed ? "completed" : "blocked", ...(payload.passed ? { completedAt: now } : {}), verification, updatedAt: now })) }, traceId)
+  }
+  if (operation === "cancel") {
+    if (["completed", "failed", "cancelled"].includes(current.status)) return respond(current)
+    return respond(await goalStore.update(goalID, { ...current, status: "cancelled", completedAt: now, updatedAt: now }))
+  }
+  return errorResponse(404, "NEXUM_GOAL_OPERATION_NOT_FOUND", "Goal 操作不存在", traceId)
+}
+
+function toPublicGoal(goal: NexumGoal): NexumProtocolGoal {
+  return goal
+}
+
+async function listCapabilityManifests(store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  return jsonResponse({ data: (await store.list()).map(toPublicCapabilityManifest) }, traceId)
+}
+
+async function registerCapabilityManifest(request: Request, sessionService: NexumSessionService, eventHub: NexumEventHub, store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  const payload = await readJsonRequest(request)
+  if (!isRecord(payload)) return errorResponse(400, "NEXUM_INVALID_REQUEST", "Capability manifest 字段不完整", traceId)
+  const capabilityID = typeof payload.capabilityID === "string" && payload.capabilityID.trim().length > 0 ? payload.capabilityID.trim() : undefined
+  const name = typeof payload.name === "string" && payload.name.trim().length > 0 ? payload.name.trim() : undefined
+  const version = typeof payload.version === "string" && payload.version.trim().length > 0 ? payload.version.trim() : undefined
+  const source = typeof payload.source === "string" && payload.source.trim().length > 0 ? payload.source.trim() : undefined
+  const digest = typeof payload.digest === "string" && payload.digest.trim().length > 0 ? payload.digest.trim() : undefined
+  const capabilities = Array.isArray(payload.capabilities) && payload.capabilities.every((item) => typeof item === "string" && item.trim().length > 0) ? payload.capabilities.map((item) => item.trim()) : undefined
+  const declaredPermissions = Array.isArray(payload.declaredPermissions) && payload.declaredPermissions.every((item) => typeof item === "string" && item.trim().length > 0) ? payload.declaredPermissions.map((item) => item.trim()) : undefined
+  if (![capabilityID, name, version, source, digest, capabilities, declaredPermissions].every(Boolean) || !["skill", "plugin", "mcp"].includes(String(payload.kind))) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", "Capability manifest 字段不完整", traceId)
+  }
+  const now = new Date().toISOString()
+  const trust = payload.trust === "builtin" || payload.trust === "verified" || payload.trust === "local" || payload.trust === "blocked" ? payload.trust : "unknown"
+  const requestedStatus = payload.status === "ready" || payload.status === "blocked" || payload.status === "unavailable" ? payload.status : "review_required"
+  const manifest: NexumCapabilityManifest = {
+    capabilityID: capabilityID!,
+    kind: payload.kind as NexumCapabilityManifest["kind"],
+    name: name!,
+    version: version!,
+    source: source!,
+    digest: digest!,
+    capabilities: capabilities!,
+    declaredPermissions: declaredPermissions!,
+    trust,
+    status: trust === "blocked" || requestedStatus === "blocked" ? "blocked" : trust === "unknown" ? "review_required" : requestedStatus,
+    createdAt: now,
+    updatedAt: now,
+  }
+  const saved = await store.upsert(manifest)
+  await publishCapabilityManifestUpdate(sessionService, eventHub, saved)
+  return jsonResponse({ data: toPublicCapabilityManifest(saved) }, traceId)
+}
+
+async function listSessionCapabilityPins(sessionID: string, sessionService: NexumSessionService, store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  return jsonResponse({ data: await listReconciledCapabilityPins(sessionID, store) }, traceId)
+}
+
+async function pinSessionCapability(sessionID: string, capabilityID: string, sessionService: NexumSessionService, eventHub: NexumEventHub, store: NexumCapabilityManifestStore | undefined, traceId: string): Promise<Response> {
+  if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
+  if (!store) return errorResponse(503, "NEXUM_CAPABILITY_MANIFEST_NOT_CONFIGURED", "Capability manifest Runtime 尚未配置", traceId)
+  const manifest = await store.get(capabilityID)
+  if (!manifest) {
+    await publishCapabilityActivation(eventHub, sessionID, { capabilityID, status: "rejected", reason: "manifest_not_found" })
+    return errorResponse(404, "NEXUM_CAPABILITY_NOT_FOUND", "Capability manifest 不存在", traceId)
+  }
+  const previous = (await store.listPins(sessionID)).find((pin) => pin.capabilityID === capabilityID)
+  const status = manifest.trust === "blocked" || manifest.status === "blocked" || previous?.status === "unavailable" ? "unavailable" : previous && previous.manifestDigest !== manifest.digest ? "review_required" : manifest.trust === "unknown" || manifest.status !== "ready" ? "review_required" : "active"
+  await publishCapabilityActivation(eventHub, sessionID, {
+    capabilityID,
+    manifestDigest: manifest.digest,
+    status: "accepted",
+    activationStatus: status,
+    reason: status === "active" ? "trusted_manifest" : status === "unavailable" ? "blocked_or_missing_policy" : previous && previous.manifestDigest !== manifest.digest ? "digest_changed" : "review_required",
+  })
+  const pin: NexumSessionCapabilityPin = {
+    sessionID,
+    capabilityID,
+    manifestDigest: manifest.digest,
+    status,
+    updatedAt: new Date().toISOString(),
+  }
+  return jsonResponse({ data: toPublicSessionCapabilityPin(await store.pin(pin)) }, traceId)
+}
+
+function toPublicCapabilityManifest(manifest: NexumCapabilityManifest): NexumProtocolCapabilityManifest { return manifest }
+function toPublicSessionCapabilityPin(pin: NexumSessionCapabilityPin): NexumProtocolSessionCapabilityPin { return pin }
+
+async function listReconciledCapabilityPins(sessionID: string, store: NexumCapabilityManifestStore): Promise<readonly NexumProtocolSessionCapabilityPin[]> {
+  const pins = await store.listPins(sessionID)
+  return Promise.all(pins.map(async (pin) => {
+    const manifest = await store.get(pin.capabilityID)
+    if (!manifest) {
+      const unavailable = { ...pin, status: "unavailable" as const, updatedAt: new Date().toISOString() }
+      await store.pin(unavailable)
+      return toPublicSessionCapabilityPin(unavailable)
+    }
+    if (manifest.digest !== pin.manifestDigest && pin.status !== "unavailable") {
+      const reviewRequired = { ...pin, status: "review_required" as const, updatedAt: new Date().toISOString() }
+      await store.pin(reviewRequired)
+      return toPublicSessionCapabilityPin(reviewRequired)
+    }
+    return toPublicSessionCapabilityPin(pin)
+  }))
+}
+
+async function publishCapabilityActivation(eventHub: NexumEventHub, sessionID: string, data: Record<string, string>): Promise<void> {
+  await eventHub.publish({
+    eventID: randomUUID(),
+    runID: `capability:${randomUUID()}`,
+    type: "capability.activation",
+    sessionID,
+    sequence: await eventHub.nextSequence(sessionID),
+    occurredAt: new Date().toISOString(),
+    data,
+  })
+}
+
+async function publishCapabilityManifestUpdate(sessionService: NexumSessionService, eventHub: NexumEventHub, manifest: NexumCapabilityManifest): Promise<void> {
+  await Promise.all((await sessionService.list()).map((session) => publishCapabilityActivation(eventHub, session.sessionID, {
+    capabilityID: manifest.capabilityID,
+    kind: manifest.kind,
+    manifestDigest: manifest.digest,
+    trust: manifest.trust,
+    manifestStatus: manifest.status,
+    status: "discovered",
+  })))
 }
 
 /** 将执行记录映射为恢复端点的 caller-safe 响应。 */
@@ -4019,6 +5484,7 @@ async function replyPermission(
   sessionService: NexumSessionService,
   permissionBroker: NexumPermissionBroker | undefined,
   interactionStore: NexumInteractionStore | undefined,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
 ): Promise<Response> {
   if (!permissionBroker) {
@@ -4027,11 +5493,25 @@ async function replyPermission(
   if (!(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
-  if (recovery) return recovery
   const payload = await readJsonRequest(request)
   if (!isRecord(payload) || typeof payload.decision !== "string") {
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "decision 必须是有效的权限决策", traceId)
+  }
+  const idempotencyKey = parseIdempotencyKey(request, payload, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = await claimInteractionReplyIdempotency({
+    idempotencyStore,
+    sessionID,
+    requestID,
+    key: idempotencyKey ?? requestID,
+    requestHash: requestHash({ kind: "permission", sessionID, requestID, decision: payload.decision }),
+  }, traceId)
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
+  if (recovery) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_INTERACTION_RECOVERY_REQUIRED")
+    return recovery
   }
 
   try {
@@ -4040,17 +5520,23 @@ async function replyPermission(
       requestID,
       decision: payload.decision as "allow_once" | "allow_always" | "deny",
     })
-    return jsonResponse({ data: { status: decision === "deny" ? "denied" : "approved" } }, traceId)
+    const response = { status: decision === "deny" ? "denied" as const : "approved" as const }
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
   } catch (error) {
     if (error instanceof NexumPermissionError && error.code === "not_found") {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PERMISSION_NOT_FOUND")
       return errorResponse(404, "NEXUM_PERMISSION_NOT_FOUND", "权限请求不存在", traceId)
     }
     if (error instanceof NexumPermissionError && error.code === "session_mismatch") {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PERMISSION_SESSION_MISMATCH")
       return errorResponse(409, "NEXUM_PERMISSION_SESSION_MISMATCH", "权限请求不属于当前 Session", traceId)
     }
     if (error instanceof NexumPermissionError && error.code === "invalid_decision") {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_INVALID_REQUEST")
       return errorResponse(400, "NEXUM_INVALID_REQUEST", "无效的权限决策", traceId)
     }
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_PERMISSION_REPLY_FAILED")
     return errorResponse(500, "NEXUM_PERMISSION_REPLY_FAILED", "权限审批失败", traceId)
   }
 }
@@ -4287,6 +5773,7 @@ async function replyQuestion(
   sessionService: NexumSessionService,
   questionPort: NexumQuestionPort | undefined,
   interactionStore: NexumInteractionStore | undefined,
+  idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
 ): Promise<Response> {
   if (!questionPort) {
@@ -4295,8 +5782,6 @@ async function replyQuestion(
   if (!(await sessionService.get(sessionID))) {
     return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   }
-  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
-  if (recovery) return recovery
   const payload = await readJsonRequest(request)
   if (
     !isRecord(payload) ||
@@ -4305,12 +5790,43 @@ async function replyQuestion(
   ) {
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "answers 必须是二维字符串数组", traceId)
   }
+  const idempotencyKey = parseIdempotencyKey(request, payload, traceId)
+  if (idempotencyKey instanceof Response) return idempotencyKey
+  const idempotency = await claimInteractionReplyIdempotency({
+    idempotencyStore,
+    sessionID,
+    requestID,
+    key: idempotencyKey ?? requestID,
+    requestHash: requestHash({ kind: "question", sessionID, requestID, answers: payload.answers }),
+  }, traceId)
+  if (idempotency instanceof Response) return idempotency
+  if (idempotency && "replayed" in idempotency) return replayControlIdempotency(idempotency.record, traceId)
+  const recovery = await interactionRecoveryResponse(interactionStore, sessionID, requestID, traceId)
+  if (recovery) {
+    if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_INTERACTION_RECOVERY_REQUIRED")
+    return recovery
+  }
 
   try {
     const result = await questionPort.reply(sessionID, requestID, payload.answers as string[][])
-    if (!result.ok) return errorResponse(409, "NEXUM_QUESTION_CANCELLED", result.output, traceId)
-    return jsonResponse({ data: { status: "answered" } }, traceId)
+    if (!result.ok) {
+      if (idempotency) await settleControlIdempotency(idempotency, "failed", undefined, "NEXUM_QUESTION_CANCELLED")
+      return errorResponse(409, "NEXUM_QUESTION_CANCELLED", result.output, traceId)
+    }
+    const response = { status: "answered" as const }
+    if (idempotency) await settleControlIdempotency(idempotency, "completed", response)
+    return jsonResponse({ data: response }, traceId)
   } catch (error) {
+    if (idempotency) {
+      const code = error instanceof NexumQuestionError && error.code === "not_found"
+        ? "NEXUM_QUESTION_NOT_FOUND"
+        : error instanceof NexumQuestionError && error.code === "session_mismatch"
+          ? "NEXUM_QUESTION_SESSION_MISMATCH"
+          : error instanceof NexumQuestionError && error.code === "invalid_answers"
+            ? "NEXUM_INVALID_REQUEST"
+            : "NEXUM_QUESTION_FAILED"
+      await settleControlIdempotency(idempotency, "failed", undefined, code)
+    }
     return questionErrorResponse(error, traceId)
   }
 }
@@ -5421,12 +6937,13 @@ function jsonResponse(body: object, traceId: string, includeMeta = true): Respon
  * @author lvdaxianer@yeah.net
  * @date 2026-11-19
  */
-function errorResponse(status: number, errorCode: string, message: string, traceId: string): Response {
+function errorResponse(status: number, errorCode: string, message: string, traceId: string, data?: Record<string, unknown>): Response {
   return Response.json(
     {
       errorCode,
       message,
       traceId,
+      ...(data ? { data } : {}),
       meta: {
         protocolVersion: NEXUM_PROTOCOL_VERSION,
         traceId,

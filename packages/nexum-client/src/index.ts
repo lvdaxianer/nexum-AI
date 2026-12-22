@@ -8,6 +8,7 @@ import {
   type NexumEnvelope,
   type NexumErrorPayload,
   type NexumEvent,
+  type NexumEventCursor,
   type NexumImageAttachment,
   type NexumModelConfig,
   type NexumModelConfigInput,
@@ -25,6 +26,7 @@ import {
   type NexumPermissionPolicyRuleInput,
   type NexumPermissionPolicyRuleUpdate,
   type NexumQuestion,
+  type NexumInteraction,
   type NexumRolePrompt,
   type NexumRolePromptInput,
   type NexumResponse,
@@ -34,16 +36,27 @@ import {
   type NexumSessionContinueInput,
   type NexumSessionModeInput,
   type NexumSessionGoalModeInput,
+  type NexumGoal,
+  type NexumGoalCreateInput,
+  type NexumCapabilityManifest,
+  type NexumSessionCapabilityPin,
   type NexumSessionModelInput,
   type NexumSessionModelUpdateInput,
   type NexumSessionDeleteResult,
   type NexumExecutionRecovery,
+  type NexumExecutionJournal,
   type NexumSessionForkInput,
   type NexumSessionMessages,
   type NexumSessionPromptInput,
   type NexumSessionPromptResponse,
+  type NexumPromptQueueItem,
   type NexumSessionUpdateInput,
   type NexumSessionState,
+  type NexumTodoCreateRequest,
+  type NexumTodoCreateResponse,
+  type NexumWorkItem,
+  type NexumWorkItemDetail,
+  type NexumWorkspaceDetail,
   type NexumSkillDeleteResult,
   type NexumSkillSourceDeleteResult,
   type NexumSkillRegisterInput,
@@ -78,12 +91,36 @@ import {
   type NexumSubagentResult,
   type NexumSubagentPermissionRequest,
   type NexumSubagentPermissionDecision,
+  type NexumNotification,
+  type NexumNotificationCreateInput,
+  type NexumNotificationCreateResult,
+  type NexumNotificationListQuery,
+  type NexumNotificationPage,
+  type NexumNotificationUnreadCount,
+  type NexumNotificationPreference,
+  type NexumNotificationPreferenceUpdate,
+  type NexumNotificationMarkAllInput,
+  type NexumNotificationMarkAllResponse,
+  type NexumNotificationDeleteResponse,
+  type AgentDescriptor,
+  type AgentDescriptorUpdate,
+  type AgentHealthResponse,
+  type AgentRegistrationInput,
+  type BrowserAction,
+  type BrowserArtifact,
+  type BrowserObservation,
+  type BrowserPage,
+  type BrowserPageCreateInput,
+  type BrowserSession,
+  type BrowserSessionCreateInput,
+  type BrowserObserveInput,
 } from "@nexum/protocol"
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
 export type { NexumAgentMode, NexumLocale, NexumPromptProfile } from "@nexum/protocol"
 export type { NexumModelCatalog } from "@nexum/protocol"
 export type { NexumAttachment } from "@nexum/protocol"
+export type { NexumOrchestrationState } from "@nexum/protocol"
 
 export type {
   JsonObject,
@@ -121,17 +158,28 @@ export type {
   NexumSessionContinueInput,
   NexumSessionModeInput,
   NexumSessionGoalModeInput,
+  NexumGoal,
+  NexumGoalCreateInput,
+  NexumCapabilityManifest,
+  NexumSessionCapabilityPin,
   NexumSessionModelInput,
   NexumSessionModelUpdateInput,
   NexumSessionDeleteResult,
   NexumSessionForkInput,
   NexumExecutionRecovery,
+  NexumExecutionJournal,
   NexumTaskTimingSummary,
   NexumSessionMessages,
   NexumSessionPromptInput,
   NexumSessionPromptResponse,
+  NexumPromptQueueItem,
   NexumSessionUpdateInput,
   NexumSessionState,
+  NexumTodoCreateRequest,
+  NexumTodoCreateResponse,
+  NexumWorkItem,
+  NexumWorkItemDetail,
+  NexumWorkspaceDetail,
   NexumWorkflowToolCatalog,
   NexumSkillMention,
   NexumSkillReference,
@@ -169,10 +217,37 @@ export type {
   NexumSubagentResult,
   NexumSubagentPermissionRequest,
   NexumSubagentPermissionDecision,
+  BrowserAction,
+  BrowserArtifact,
+  BrowserObservation,
+  BrowserPage,
+  BrowserPageCreateInput,
+  BrowserSession,
+  BrowserSessionCreateInput,
+  BrowserObserveInput,
 } from "@nexum/protocol"
 export type { NexumMcpTransport, NexumMcpErrorSummary } from "@nexum/protocol"
 
 export type { NexumInteractionRecovery } from "@nexum/protocol"
+export type { NexumInteraction } from "@nexum/protocol"
+
+export type {
+  NexumNotification,
+  NexumNotificationCategory,
+  NexumNotificationSeverity,
+  NexumNotificationStatus,
+  NexumNotificationCreateInput,
+  NexumNotificationCreateResult,
+  NexumNotificationListQuery,
+  NexumNotificationPage,
+  NexumNotificationUnreadCount,
+  NexumNotificationPreference,
+  NexumNotificationPreferenceUpdate,
+  NexumNotificationMarkAllInput,
+  NexumNotificationMarkAllResponse,
+  NexumNotificationDeleteResponse,
+  NexumNotificationEventData,
+} from "@nexum/protocol"
 
 export type NexumFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
@@ -184,11 +259,14 @@ export type NexumClientOptions = {
 export type NexumEventOptions = {
   readonly signal?: AbortSignal
   readonly afterSequence?: number
+  readonly afterEventID?: string
   readonly headers?: Headers | ReadonlyArray<readonly [string, string]> | Record<string, string>
   readonly maxReconnects?: number
   readonly maxReconnectTimeMs?: number
   readonly reconnectBaseDelayMs?: number
   readonly reconnectMaxDelayMs?: number
+  /** 短连接传输可在响应流结束时正常返回；默认继续重连。 */
+  readonly closeOnStreamEnd?: boolean
   /** 事件 gap 时由调用方通过 state/messages 重建，并返回已恢复的最后 sequence。 */
   readonly onGap?: (input: {
     readonly sessionID: string
@@ -210,6 +288,7 @@ export class NexumClientError extends Error {
     readonly code: string,
     message: string,
     readonly traceId?: string,
+    readonly data?: JsonObject,
   ) {
     super(message)
     this.name = "NexumClientError"
@@ -267,8 +346,66 @@ export const Nexum = {
 
     return {
       capabilities: () => request<NexumCapabilities>("/capabilities"),
+      notifications: {
+        list: (query: NexumNotificationListQuery = {}) => {
+          const search = new URLSearchParams()
+          if (query.status !== undefined) search.set("status", query.status)
+          if (query.category !== undefined) search.set("category", query.category)
+          if (query.severity !== undefined) search.set("severity", query.severity)
+          if (query.sessionID !== undefined) search.set("sessionID", query.sessionID)
+          if (query.cursor !== undefined) search.set("cursor", query.cursor)
+          if (query.limit !== undefined) search.set("limit", String(query.limit))
+          const suffix = search.size > 0 ? `?${search.toString()}` : ""
+          return request<NexumNotificationPage>(`/notifications${suffix}`)
+        },
+        unreadCount: () => request<NexumNotificationUnreadCount>("/notifications/unread-count"),
+        preferences: () => request<NexumNotificationPreference>("/notifications/preferences"),
+        updatePreferences: (input: NexumNotificationPreferenceUpdate) =>
+          request<NexumNotificationPreference>("/notifications/preferences", {
+            method: "PUT",
+            body: JSON.stringify(input),
+          }),
+        create: (input: NexumNotificationCreateInput) =>
+          request<NexumNotificationCreateResult>("/notifications", {
+            method: "POST",
+            body: JSON.stringify(input),
+          }),
+        markRead: (notificationID: string) =>
+          request<NexumNotification>(`/notifications/${encodeURIComponent(notificationID)}/read`, { method: "POST" }),
+        markUnread: (notificationID: string) =>
+          request<NexumNotification>(`/notifications/${encodeURIComponent(notificationID)}/unread`, { method: "POST" }),
+        markAllRead: (input?: NexumNotificationMarkAllInput) =>
+          request<NexumNotificationMarkAllResponse>("/notifications/read-all", {
+            method: "POST",
+            ...(input === undefined ? {} : { body: JSON.stringify(input) }),
+          }),
+        remove: (notificationID: string) =>
+          request<NexumNotificationDeleteResponse>(`/notifications/${encodeURIComponent(notificationID)}`, {
+            method: "DELETE",
+          }),
+      },
       session: {
         prompt: promptSession,
+        prompts: (input: { readonly sessionID: string }) =>
+          request<readonly NexumPromptQueueItem[]>(`/session/${encodeURIComponent(input.sessionID)}/prompts`),
+        steer: (input: { readonly sessionID: string; readonly text: string; readonly promptID?: string; readonly idempotencyKey?: string } & Pick<NexumSessionPromptInput, "skills" | "attachments" | "workflowId" | "toolCatalog">) =>
+          request<NexumPromptQueueItem>(`/session/${encodeURIComponent(input.sessionID)}/steer`, {
+            method: "POST",
+            body: JSON.stringify({
+              text: input.text,
+              ...(input.promptID !== undefined ? { promptID: input.promptID } : {}),
+              ...(input.skills ? { skills: input.skills } : {}),
+              ...(input.attachments ? { attachments: input.attachments } : {}),
+              ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+              ...(input.toolCatalog ? { toolCatalog: input.toolCatalog } : {}),
+              ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+            }),
+          }),
+        cancelPrompt: (input: { readonly sessionID: string; readonly promptID: string; readonly idempotencyKey?: string }) =>
+          request<NexumPromptQueueItem>(
+            `/session/${encodeURIComponent(input.sessionID)}/prompt/${encodeURIComponent(input.promptID)}/cancel`,
+            { method: "POST", body: JSON.stringify(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) },
+          ),
         messages: messagesSession,
         fork: forkSession,
         continue: continueSession,
@@ -288,10 +425,88 @@ export const Nexum = {
       },
       experimental: {
         nexum: {
+          workItem: {
+            createTodo: (input: NexumTodoCreateRequest) =>
+              experimentalRequest<NexumTodoCreateResponse>("/work-items/todo", {
+                method: "POST",
+                body: JSON.stringify({
+                  title: input.title,
+                  ...(input.description === undefined ? {} : { description: input.description }),
+                  ...(input.providerRef === undefined ? {} : { providerRef: input.providerRef }),
+                  ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
+                  ...(input.requestID === undefined ? {} : { requestID: input.requestID }),
+                }),
+              }),
+            list: () => experimentalRequest<{ readonly workItems: readonly NexumWorkItem[] }>("/work-items"),
+            get: (input: { readonly workItemID: string }) =>
+              experimentalRequest<NexumWorkItemDetail>(`/work-items/${encodeURIComponent(input.workItemID)}`),
+            events: (input: { readonly workItemID: string }, eventOptions: NexumEventOptions = {}) =>
+              requestEvents(
+                fetcher,
+                workItemEventStreamUrl(baseUrl, input.workItemID, eventOptions.afterSequence),
+                eventOptions,
+                `work-item:${input.workItemID}`,
+              ),
+          },
+          workspace: {
+            get: (input: { readonly workspaceID: string }) =>
+              experimentalRequest<NexumWorkspaceDetail>(`/workspaces/${encodeURIComponent(input.workspaceID)}`),
+          },
+          capabilities: {
+            list: () => experimentalRequest<readonly NexumCapabilityManifest[]>('/capabilities/manifests'),
+            register: (input: Omit<NexumCapabilityManifest, "createdAt" | "updatedAt">) =>
+              experimentalRequest<NexumCapabilityManifest>('/capabilities/manifests', { method: "POST", body: JSON.stringify(input) }),
+          },
           locale: {
             get: () => experimentalRequest<NexumLocaleResponse>("/locale"),
             update: (input: NexumLocaleInput) =>
               experimentalRequest<NexumLocaleResponse>("/locale", { method: "PUT", body: JSON.stringify(input) }),
+          },
+          browser: {
+            listSessions: (input: { readonly sessionID: string }) =>
+              experimentalRequest<readonly BrowserSession[]>(`/session/${encodeURIComponent(input.sessionID)}/browser`),
+            createSession: (input: BrowserSessionCreateInput & { readonly sessionID: string }) =>
+              experimentalRequest<BrowserSession>(`/session/${encodeURIComponent(input.sessionID)}/browser`, { method: "POST", body: JSON.stringify(input) }),
+            getSession: (input: { readonly sessionID: string; readonly browserSessionID: string }) =>
+              experimentalRequest<BrowserSession>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}`),
+            closeSession: (input: { readonly sessionID: string; readonly browserSessionID: string }) =>
+              experimentalRequest<{ readonly closed: true; readonly browserSessionID: string }>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}`, { method: "DELETE" }),
+            createPage: (input: { readonly sessionID: string; readonly browserSessionID: string } & BrowserPageCreateInput) =>
+              experimentalRequest<BrowserPage>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/page`, { method: "POST", body: JSON.stringify({ url: input.url, title: input.title }) }),
+            observe: (input: { readonly sessionID: string; readonly browserSessionID: string; readonly pageID: string } & BrowserObserveInput) =>
+              experimentalRequest<BrowserObservation>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/page/${encodeURIComponent(input.pageID)}/observe`, { method: "POST", body: JSON.stringify({ includeDOM: input.includeDOM, includeAccessibility: input.includeAccessibility, includeScreenshot: input.includeScreenshot }) }),
+            act: (input: { readonly sessionID: string; readonly browserSessionID: string; readonly pageID: string } & BrowserAction) =>
+              experimentalRequest<{ readonly actionID: string; readonly pageID: string; readonly status: string }>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/page/${encodeURIComponent(input.pageID)}/action`, { method: "POST", body: JSON.stringify(input) }),
+            artifacts: (input: { readonly sessionID: string; readonly browserSessionID: string }) =>
+              experimentalRequest<readonly BrowserArtifact[]>(`/session/${encodeURIComponent(input.sessionID)}/browser/${encodeURIComponent(input.browserSessionID)}/artifacts`),
+          },
+          agent: {
+            list: () => experimentalRequest<readonly AgentDescriptor[]>("/agents"),
+            get: (input: { readonly id: string }) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`),
+            register: (input: AgentRegistrationInput) =>
+              experimentalRequest<AgentDescriptor>("/agents", { method: "POST", body: JSON.stringify(input) }),
+            health: (input: { readonly id: string }) =>
+              experimentalRequest<AgentHealthResponse>(`/agents/${encodeURIComponent(input.id)}/health`),
+            update: (input: { readonly id: string } & AgentDescriptorUpdate) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                  ...(input.status === undefined ? {} : { status: input.status }),
+                  ...(input.roles === undefined ? {} : { roles: input.roles }),
+                  ...(input.capabilities === undefined ? {} : { capabilities: input.capabilities }),
+                }),
+              }),
+            enable: (input: { readonly id: string }) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: "available" }),
+              }),
+            disable: (input: { readonly id: string }) =>
+              experimentalRequest<AgentDescriptor>(`/agents/${encodeURIComponent(input.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: "disabled" }),
+              }),
           },
           model: {
             get: () => request<NexumModelConfig | null>("/model"),
@@ -354,6 +569,59 @@ export const Nexum = {
             list: () => request<readonly NexumSession[]>("/session"),
             state: (input: { readonly sessionID: string }) => request<NexumSessionState>(`/session/${encodeURIComponent(input.sessionID)}/state`),
             recovery: (input: { readonly sessionID: string }) => request<readonly NexumExecutionRecovery[]>(`/session/${encodeURIComponent(input.sessionID)}/recovery`),
+            interactions: (input: { readonly sessionID: string }) =>
+              experimentalRequest<readonly NexumInteraction[]>(`/session/${encodeURIComponent(input.sessionID)}/interactions`),
+            replayEvents: (input: { readonly sessionID: string; readonly afterSequence?: number; readonly limit?: number }) => {
+              const query = new URLSearchParams()
+              if (input.afterSequence !== undefined) query.set("afterSequence", String(input.afterSequence))
+              if (input.limit !== undefined) query.set("limit", String(input.limit))
+              const suffix = query.size > 0 ? `?${query.toString()}` : ""
+              return experimentalRequest<{
+                readonly events: readonly NexumEvent[]
+                readonly cursor: NexumEventCursor
+                readonly nextSequence: number
+                readonly hasMore: boolean
+              }>(`/session/${encodeURIComponent(input.sessionID)}/events${suffix}`)
+            },
+            capabilityPins: (input: { readonly sessionID: string }) => experimentalRequest<readonly NexumSessionCapabilityPin[]>(`/session/${encodeURIComponent(input.sessionID)}/capabilities`),
+            pinCapability: (input: { readonly sessionID: string; readonly capabilityID: string }) =>
+              experimentalRequest<NexumSessionCapabilityPin>(`/session/${encodeURIComponent(input.sessionID)}/capabilities/${encodeURIComponent(input.capabilityID)}`, { method: "POST" }),
+            goals: (input: { readonly sessionID: string }) => experimentalRequest<readonly NexumGoal[]>(`/session/${encodeURIComponent(input.sessionID)}/goals`),
+            goal: (input: { readonly sessionID: string; readonly goalID: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}`),
+            createGoal: (input: { readonly sessionID: string } & NexumGoalCreateInput) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals`, {
+                method: "POST",
+                body: JSON.stringify({ objective: input.objective, successCriteria: input.successCriteria }),
+              }),
+            updateGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly progress?: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ ...(input.progress === undefined ? {} : { progress: input.progress }) }),
+              }),
+            pauseGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly idempotencyKey?: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/pause`, { method: "POST", body: JSON.stringify(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) }),
+            resumeGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly executionID?: string; readonly idempotencyKey?: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/resume`, {
+                method: "POST",
+                body: JSON.stringify({ ...(input.executionID === undefined ? {} : { executionID: input.executionID }), ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) }),
+              }),
+            replaceGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly idempotencyKey?: string } & NexumGoalCreateInput) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/replace`, {
+                method: "POST",
+                body: JSON.stringify({ objective: input.objective, successCriteria: input.successCriteria, ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) }),
+              }),
+            verifyGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly passed: boolean; readonly summary: string; readonly evidence?: readonly string[] }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/verify`, {
+                method: "POST",
+                body: JSON.stringify({ passed: input.passed, summary: input.summary, ...(input.evidence ? { evidence: input.evidence } : {}) }),
+              }),
+            cancelGoal: (input: { readonly sessionID: string; readonly goalID: string; readonly idempotencyKey?: string }) =>
+              experimentalRequest<NexumGoal>(`/session/${encodeURIComponent(input.sessionID)}/goals/${encodeURIComponent(input.goalID)}/cancel`, { method: "POST", body: JSON.stringify(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) }),
+            journal: (input: { readonly sessionID: string; readonly executionID: string }) =>
+              experimentalRequest<NexumExecutionJournal>(
+                `/session/${encodeURIComponent(input.sessionID)}/executions/${encodeURIComponent(input.executionID)}/journal`,
+              ),
             messages: (input: {
               readonly sessionID: string
               readonly before?: number
@@ -471,19 +739,19 @@ export const Nexum = {
             permission: {
               list: (input: { readonly sessionID: string }) =>
                 request<readonly NexumPermission[]>(`/session/${encodeURIComponent(input.sessionID)}/permission`),
-              reply: (input: { readonly sessionID: string; readonly requestID: string; readonly decision: "allow_once" | "allow_always" | "deny" }) =>
+              reply: (input: { readonly sessionID: string; readonly requestID: string; readonly decision: "allow_once" | "allow_always" | "deny"; readonly idempotencyKey?: string }) =>
                 request<{ readonly status: "approved" | "denied" }>(
                   `/session/${encodeURIComponent(input.sessionID)}/permission/${encodeURIComponent(input.requestID)}/reply`,
-                  { method: "POST", body: JSON.stringify({ decision: input.decision }) },
+                  { method: "POST", body: JSON.stringify({ decision: input.decision, ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) }) },
                 ),
             },
             question: {
               list: (input: { readonly sessionID: string }) =>
                 request<readonly NexumQuestion[]>(`/session/${encodeURIComponent(input.sessionID)}/question`),
-              reply: (input: { readonly sessionID: string; readonly requestID: string; readonly answers: readonly (readonly string[])[] }) =>
+              reply: (input: { readonly sessionID: string; readonly requestID: string; readonly answers: readonly (readonly string[])[]; readonly idempotencyKey?: string }) =>
                 request<{ readonly status: "answered" }>(
                   `/session/${encodeURIComponent(input.sessionID)}/question/${encodeURIComponent(input.requestID)}/reply`,
-                  { method: "POST", body: JSON.stringify({ answers: input.answers }) },
+                  { method: "POST", body: JSON.stringify({ answers: input.answers, ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) }) },
                 ),
               cancel: (input: { readonly sessionID: string; readonly requestID: string }) =>
                 request<{ readonly status: "cancelled" }>(
@@ -651,6 +919,12 @@ function eventStreamUrl(baseUrl: string, sessionID: string, afterSequence: numbe
   return url
 }
 
+function workItemEventStreamUrl(baseUrl: string, workItemID: string, afterSequence: number | undefined): URL {
+  const url = new URL(`${baseUrl}${NEXUM_EXPERIMENTAL_API_PREFIX}/work-items/${encodeURIComponent(workItemID)}/events`)
+  if (afterSequence !== undefined) url.searchParams.set("afterSequence", String(afterSequence))
+  return url
+}
+
 async function requestJson<T>(fetcher: NexumFetch, url: string, init?: RequestInit): Promise<NexumResponse<T>> {
   const response = await fetcher(url, {
     ...init,
@@ -678,7 +952,8 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
   const reconnectMaxDelayMs = Math.max(reconnectBaseDelayMs, Math.floor(options.reconnectMaxDelayMs ?? 5_000))
   let reconnectCount = 0
   let lastSequence = options.afterSequence ?? 0
-  let lastEventId: string | undefined
+  let lastEventId: string | undefined = options.afterEventID
+  let cursorInitialized = options.afterEventID === undefined
   let recoveredGap = false
   const reconnectStartedAt = Date.now()
 
@@ -698,6 +973,10 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
         const event = item.event
         const eventID = item.eventID
         if (event.sequence === 0) continue
+        if (!cursorInitialized) {
+          lastSequence = event.sequence - 1
+          cursorInitialized = true
+        }
         if (event.sequence <= lastSequence) continue
         if (event.sequence > lastSequence + 1) {
           if (recoveredGap) throw eventGapError()
@@ -727,6 +1006,7 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
       }
       if (terminal) return
       if (restartFromRecovery) continue
+      if (options.closeOnStreamEnd) return
       throw new Error("Nexum 事件流在终态前断开")
     } catch (error) {
       if (options.signal?.aborted) throw error
@@ -811,7 +1091,7 @@ function isTerminalEvent(type: string): boolean {
 }
 
 function readError(status: number, payload: unknown): NexumClientError {
-  if (isErrorPayload(payload)) return new NexumClientError(status, payload.errorCode, payload.message, payload.traceId)
+  if (isErrorPayload(payload)) return new NexumClientError(status, payload.errorCode, payload.message, payload.traceId, payload.data)
   return new NexumClientError(status, "NEXUM_HTTP_ERROR", `Nexum 请求失败（${status}）`)
 }
 

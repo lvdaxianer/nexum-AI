@@ -13,6 +13,7 @@ import type {
   ChatSubagentPermission,
   ChatSubagentResult,
   NexumEvent,
+  NexumGoal,
   NexumModelCatalog,
   NexumPermission,
   NexumQuestion,
@@ -45,8 +46,64 @@ export type ChatTaskTiming = TaskTimingSummary & { readonly displayStatus: ChatT
 type PermissionRequest = NexumPermission
 type QuestionRequest = NexumQuestion
 type ContextSource = { readonly sourceID: string; readonly kind: string; readonly path: string }
+type StatusQueryInput = {
+  readonly id: string
+  readonly rawText: string
+  readonly message: ReturnType<typeof buildChatMessageInput>
+  readonly selectedSkills: readonly NexumSkillReference[]
+  readonly previousAttachments: readonly PendingAttachment[]
+  readonly attachmentName?: string
+  readonly attachmentViews?: readonly { readonly name: string; readonly imageUrl?: string; readonly messageIndex?: number; readonly attachmentIndex?: number }[]
+}
 type SurfaceStatus = ChatStatus | ChatStateSnapshot["session"]["status"] | "no session" | "retrying" | "recovering" | "awaiting permission" | "awaiting question"
+export type ChatPromptAdmission = "prompt" | "steer" | "status_query" | "blocked"
 const NEXUM_EVENT_GAP_CODE = "NEXUM_EVENT_GAP"
+
+/**
+ * 根据当前 Session 状态选择输入的 admission 方式。
+ *
+ * 运行中的输入默认转为 steer，但只读进度询问走本地状态快照；权限或问题等待期间不能绕过交互确认。
+ * @param status - ChatSurface 当前展示的 Session 状态
+ * @param text - 用户输入
+ * @returns 普通 prompt、运行中 steer、状态询问或阻断标记
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function resolveChatPromptAdmission(status: SurfaceStatus, text = ""): ChatPromptAdmission {
+  if ((status === "running" || status === "retrying") && isChatStatusQuery(text)) return "status_query"
+  if (status === "running" || status === "retrying") return "steer"
+  if (status === "awaiting permission" || status === "awaiting question" || status === "no session") return "blocked"
+  return "prompt"
+}
+
+/**
+ * 判断当前 Session 是否允许展示人工继续入口。
+ *
+ * @param status - 当前 Session 的交互状态
+ * @param canContinue - Runtime 计算出的可继续标记
+ * @returns 是否允许展示人工继续入口
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-22
+ */
+export function canOfferContinue(status: SurfaceStatus, canContinue: boolean): boolean {
+  if (!canContinue) return false
+  return status !== "running" && status !== "retrying" && status !== "recovering" && status !== "awaiting permission" && status !== "awaiting question"
+}
+
+/**
+ * 判断输入是否是不会改变运行方向的只读状态询问。
+ *
+ * @param text - 用户当前输入
+ * @returns 是否为只读状态询问
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function isChatStatusQuery(text: string): boolean {
+  const normalized = text.trim().toLowerCase()
+  if (!normalized) return false
+  if (/(改成|改为|改一下|请改|停止|不要|换成|change|switch|stop|instead|do not)/.test(normalized) && !/(什么|哪|怎样|如何|what|where|how)/.test(normalized)) return false
+  return /(进度|进展|状态|做到哪|执行到哪|进行到哪|做什么|还要多久|卡住|还在跑|完成了吗|当前任务|current progress|what.*doing|where.*at|how long|status|stuck|still running|done yet|進捗|状態|どこまで|何をして|あとどのくらい|止ま)/.test(normalized)
+}
 
 /**
  * 合并 Global 与当前 Session 的 Skill，保留同名项的作用域差异。
@@ -296,6 +353,7 @@ export function resolveHistoryPageSize(value: number | undefined): number {
 
 export const CHAT_FILE_MAX_BYTES = ATTACHMENT_LIMITS.textBytes
 export const CHAT_TABLE_MAX_BYTES = ATTACHMENT_LIMITS.tableBytes
+const SESSION_STATE_RECONCILIATION_MS = 5_000
 
 type FrameCancellation = () => void
 type FrameScheduler = (callback: () => void) => FrameCancellation
@@ -493,8 +551,9 @@ export function taskTimingAfterCancel(current: ChatTaskTiming | undefined, occur
   return taskTimingAsFinal(current, occurredAt)
 }
 
-function isTaskTerminalEvent(type: string): boolean {
-  return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "run.settled" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
+export function isTaskTerminalEvent(type: string, data: Record<string, unknown> = {}): boolean {
+  if (type === "run.settled") return runResultFromEvent(data) !== undefined
+  return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
 }
 
 /** 合并任务计时事件，拒绝旧序号和已冻结终态的回退。 */
@@ -779,6 +838,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [goalMode, setGoalMode] = createSignal(false)
   const [goalModeBusy, setGoalModeBusy] = createSignal(false)
   const [goalModeError, setGoalModeError] = createSignal("")
+  const [goals, setGoals] = createSignal<readonly NexumGoal[]>([])
+  const [goalBusy, setGoalBusy] = createSignal("")
+  const [goalError, setGoalError] = createSignal("")
+  const [goalCancelConfirm, setGoalCancelConfirm] = createSignal("")
   const [adapterModel, setAdapterModel] = createSignal<string | undefined>(undefined)
   const [modelPools, setModelPools] = createSignal<NexumModelCatalog | undefined>()
   const [selectedLLM, setSelectedLLM] = createSignal("")
@@ -905,6 +968,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   let surfaceRoot: HTMLElement | undefined
   let gapRecoveryAttempted = false
   let recoveryGeneration = 0
+  let stateReconciliationKey = ""
   const [followTail, setFollowTail] = createSignal(true)
   /** 内容变化（输入、发送清空、外部回填）后把输入框高度收敛到内容实际高度。 */
   createEffect(() => {
@@ -953,7 +1017,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
     requestAnimationFrame(() => { programmaticScroll = false })
   }
 
-  const inputLocked = createMemo(() => ["running", "retrying", "awaiting permission", "awaiting question"].includes(status()))
+  const inputAdmission = createMemo(() => resolveChatPromptAdmission(status()))
+  const inputLocked = createMemo(() => inputAdmission() === "blocked")
+  const activeRunLocked = createMemo(() => inputAdmission() === "steer")
   const orderedChatItems = createMemo(() => orderChatItems(chatItems()))
   // 内容不变时返回上一次的 Set：流式增量不该让每一行的 turnStart 判定都重跑。
   const agentTurnStarts = createMemo(
@@ -1040,6 +1106,16 @@ export function ChatSurface(props: ChatSurfaceProps) {
    * <For> 按引用复用行，流式增量只更新文本节点，不再整棵重建条目 DOM（闪烁根源）。
    */
   const streamRowMap = new Map<string, { readonly id: string; readonly item: Accessor<ChatItem>; readonly set: (item: ChatItem) => void }>()
+  /** 流式光标的归属条目：只有时间线最后一个流式 assistant 块显示光标。 */
+  const liveAssistantTailID = createMemo(() => {
+    const items = orderedChatItems()
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i]
+      if (item.kind !== "assistant") continue
+      return item.status === "streaming" ? item.id : undefined
+    }
+    return undefined
+  })
   const streamRows = createMemo(() => orderedChatItems().map((item) => {
     const existing = streamRowMap.get(item.id)
     if (existing) return existing
@@ -1097,6 +1173,18 @@ export function ChatSurface(props: ChatSurfaceProps) {
     void initialize(id, currentLifecycle)
   })
 
+  createEffect(() => {
+    const id = props.sessionID
+    const currentLifecycle = lifecycle
+    const active = ["running", "retrying", "awaiting permission", "awaiting question", "recovering"].includes(status())
+    if (!id || !active) return
+    const timer = globalThis.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+      void reconcileTerminalState(id, currentLifecycle)
+    }, SESSION_STATE_RECONCILIATION_MS)
+    onCleanup(() => globalThis.clearInterval(timer))
+  })
+
   onCleanup(() => {
     streamController?.abort()
     connectionCoordinator.finish()
@@ -1139,6 +1227,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setNotice(messageFrom(error, copy("historyLoadFailed")))
     } finally {
       if (isCurrent(id, currentLifecycle)) setHistoryLoading(false)
+    }
+  }
+
+  async function reconcileTerminalState(id: string, currentLifecycle: number) {
+    const key = `${id}:${currentLifecycle}`
+    if (stateReconciliationKey === key) return
+    stateReconciliationKey = key
+    try {
+      const state = await adapter.loadState(id)
+      if (!isCurrent(id, currentLifecycle) || !isTerminalSessionStatus(state.session.status)) return
+      await recoverSessionSnapshot(id, currentLifecycle, recoveryGeneration)
+    } catch {
+      // SSE 重连和下一次对账会继续恢复；对账失败不覆盖当前可见的运行状态。
+    } finally {
+      if (stateReconciliationKey === key) stateReconciliationKey = ""
     }
   }
 
@@ -1407,6 +1510,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       if (id !== props.sessionID) return
       setPermissions([...state.pendingPermissions])
       setQuestions([...state.pendingQuestions])
+      setGoals([...(state.goals ?? [])])
     } catch (error) {
       if (id === props.sessionID) setNotice(messageFrom(error, copy("interactionRefreshFailed")))
     }
@@ -1499,6 +1603,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
         if (isTerminalEventForSurface(event.type) && !terminal) {
           terminal = true
           void loadSubagents(id, currentLifecycle)
+          void adapter.loadHistory({ sessionID: id, limit: MAX_HISTORY_PAGE_SIZE }).then((history) => {
+            if (isCurrent(id, currentLifecycle)) applyHistory(history)
+          }).catch(() => undefined)
         }
       }
       if (!controller.signal.aborted && !terminal && isCurrent(id, currentLifecycle)) {
@@ -1569,10 +1676,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const nextSessionPrompt = state.session.sessionPrompt ?? ""
     const replaceDraft = !sessionPromptOpen() || !sessionPromptDirty()
     setStatus(state.session.status)
-    setContinueAvailable(state.canContinue)
+    setContinueAvailable(canOfferContinue(state.session.status, state.canContinue))
     setCanCancel(state.canCancel)
     setPermissions([...state.pendingPermissions])
     setQuestions([...state.pendingQuestions])
+    setGoals([...(state.goals ?? [])])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
     setSelectedLLM(state.session.modelBindings?.llm.modelID ?? state.session.modelSnapshot?.modelID ?? props.model ?? "")
@@ -1662,9 +1770,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const noModelMatches = createMemo(() => Boolean(normalizedModelQuery()) && filteredLLMModels().length === 0 && filteredMultimodalModels().length === 0 && !showMultimodalNone())
   const effectiveMode = (): ChatAgentMode => props.mode ?? agentMode()
   const modeBusyNow = () => props.modeBusy ?? internalModeBusy()
-  const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)
-  const goalModeControlDisabled = () => !props.sessionID || busy() || inputLocked() || goalModeBusy() || Boolean(props.composerDisabledHint)
-  const modelControlDisabled = () => !props.sessionID || busy() || inputLocked() || modelBusy() || Boolean(props.composerDisabledHint)
+  const modeControlDisabled = () => !props.sessionID || busy() || inputLocked() || activeRunLocked() || Boolean(props.composerDisabledHint)
+  const goalModeControlDisabled = () => !props.sessionID || busy() || inputLocked() || activeRunLocked() || goalModeBusy() || Boolean(props.composerDisabledHint)
+  const modelControlDisabled = () => !props.sessionID || busy() || inputLocked() || activeRunLocked() || modelBusy() || Boolean(props.composerDisabledHint)
 
   function toggleModelPicker() {
     if (!modelPickerOpen() && modelPickerElement) {
@@ -1756,6 +1864,38 @@ export function ChatSurface(props: ChatSurfaceProps) {
     } finally {
       if (isCurrent(sessionID, currentLifecycle)) setGoalModeBusy(false)
     }
+  }
+
+  async function handleGoalAction(goalID: string, action: "pause" | "resume" | "cancel") {
+    if (!props.sessionID || goalBusy()) return
+    if (action === "pause" && !adapter.pauseGoal) return
+    if (action === "resume" && !adapter.resumeGoal) return
+    if (action === "cancel" && !adapter.cancelGoal) return
+    const sessionID = props.sessionID
+    setGoalBusy(`${goalID}:${action}`)
+    setGoalError("")
+    try {
+      const next = action === "pause"
+        ? await adapter.pauseGoal!({ sessionID, goalID })
+        : action === "resume"
+          ? await adapter.resumeGoal!({ sessionID, goalID })
+          : await adapter.cancelGoal!({ sessionID, goalID })
+      if (sessionID !== props.sessionID) return
+      setGoals((current) => current.map((goal) => goal.goalID === next.goalID ? next : goal))
+      setGoalCancelConfirm("")
+    } catch (error) {
+      if (sessionID === props.sessionID) setGoalError(messageFrom(error, copy("goalActionFailed")))
+    } finally {
+      if (sessionID === props.sessionID) setGoalBusy("")
+    }
+  }
+
+  function confirmCancelGoal(goalID: string) {
+    if (goalCancelConfirm() === goalID) {
+      void handleGoalAction(goalID, "cancel")
+      return
+    }
+    setGoalCancelConfirm(goalID)
   }
 
   /** 读取全局权限模式与逐次放行规则数量；能力缺失时静默跳过。无 Session 时也加载（权限模式是全局的）。 */
@@ -1916,7 +2056,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const current = taskTiming()
     const next = summary
       ? taskTimingFromSummary(summary)
-      : isTaskTerminalEvent(event.type) && current && current.displayStatus !== "final"
+      : isTaskTerminalEvent(event.type, data) && current && current.displayStatus !== "final"
         ? taskTimingAsFinal(current, event.occurredAt)
         : undefined
     if (!next) return
@@ -1944,6 +2084,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   }
 
   function applyEventState(event: NexumEvent, id: string, currentLifecycle: number) {
+    if (!shouldApplyChatStatusEvent(status(), event.type)) return
     const data = eventDataOf(event.data)
     applyTaskTimingEvent(event, data)
     if (event.type === "session.name.updated") {
@@ -1953,15 +2094,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     if (event.type === "model.attempt") {
       setStatus("running")
+      setContinueAvailable(false)
       setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "run.started" || event.type === "context.compaction.started") {
       setStatus("running")
+      setContinueAvailable(false)
       setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "model.retry") {
       setStatus("retrying")
+      setContinueAvailable(false)
       setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "run.settled") {
       const result = runResultFromEvent(data)
@@ -1994,6 +2141,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     if (["assistant.thinking", "assistant.reasoning", "assistant.text", "tool.request", "tool.result"].includes(event.type)) {
       setStatus("running")
+      setContinueAvailable(false)
       setCanCancel(true)
     }
     if (event.type === "tool.request" && stringValue(data.toolName) === "skill_registry") {
@@ -2008,6 +2156,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       const request = permissionFromEvent(data, id)
       if (request) setPermissions((current) => upsertRequest(current, request))
       setStatus("awaiting permission")
+      setContinueAvailable(false)
       setCanCancel(true)
       void refreshPending(id)
     }
@@ -2015,6 +2164,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       const request = questionFromEvent(data, id)
       if (request) setQuestions((current) => upsertRequest(current, request))
       setStatus("awaiting question")
+      setContinueAvailable(false)
       setCanCancel(true)
       void refreshPending(id)
     }
@@ -2059,6 +2209,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const id = props.sessionID
     const rawText = prompt()
     const text = rawText.trim()
+    const admission = resolveChatPromptAdmission(status(), text)
+    const previousStatus = status()
     const selectedSkills = rebaseSkillReferences(rawText, text, selectedSkillReferences())
     const previousAttachments = pendingAttachments()
     const readyAttachments = previousAttachments.flatMap((entry) => entry.context ? [entry.context] : [])
@@ -2066,35 +2218,47 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const attachmentViews = readyAttachments.map((attachment) => attachment.kind === "image" ? { name: attachment.name, imageUrl: imageDataUrl(attachment) } : { name: attachment.name })
     const attachmentName = attachmentViews[0]?.name
     if (!id || (!text && readyAttachments.length === 0) || busy() || fileBusy() || fileError() || historyLoading() || inputLocked() || props.composerDisabledHint) return
+    if (admission === "status_query") {
+      await answerStatusQuery({ id, rawText, message, selectedSkills, previousAttachments, attachmentName, attachmentViews })
+      return
+    }
+    const isSteer = admission === "steer"
     setBusy(true)
     setFollowTail(true)
-    const thinkingID = `thinking:${id}:${Date.now()}:${promptSequence++}`
+    const userID = `user:${Date.now()}:${promptSequence++}`
+    const thinkingID = isSteer ? undefined : `thinking:${id}:${Date.now()}:${promptSequence++}`
     const sentAt = Date.now()
     setChatItems((current) => [
       ...current,
-      { ...userChatItem(message.text, `user:${Date.now()}:${promptSequence++}`, formatLocalTime(), selectedSkills, attachmentName, undefined, attachmentViews), at: sentAt },
-      { ...thinkingChatItem(thinkingID, locale()), at: sentAt },
+      { ...userChatItem(message.text, userID, formatLocalTime(), selectedSkills, attachmentName, undefined, attachmentViews), at: sentAt },
+      ...(thinkingID ? [{ ...thinkingChatItem(thinkingID, locale()), at: sentAt }] : []),
     ])
-    setStatus("running")
-    setTaskTiming(undefined)
-    taskTimingSequence = eventSequences.get(id) ?? 0
-    setTaskClock(Date.now())
-    setContinueAvailable(false)
-    setCanCancel(true)
+    if (!isSteer) {
+      setStatus("running")
+      setTaskTiming(undefined)
+      taskTimingSequence = eventSequences.get(id) ?? 0
+      setTaskClock(Date.now())
+      setContinueAvailable(false)
+      setCanCancel(true)
+    }
+    // 消息发出即清空输入区：草稿、Skill chip 与附件都不保留到本轮运行期。
+    setPrompt("")
+    setSelectedSkillReferences([])
+    setActiveSkillIDs([])
+    clearFileContext()
     try {
-      await adapter.sendMessage({ sessionID: id, skills: selectedSkills, ...message })
-      // 只有服务端确认接收后才清空草稿，网络失败时保留用户的完整输入。
-      setPrompt("")
-      setSelectedSkillReferences([])
-      setActiveSkillIDs([])
-      clearFileContext()
+      if (isSteer) {
+        if (!adapter.steerMessage) throw new ChatProtocolError({ code: "CHAT_STEER_UNSUPPORTED", message: copy("steerUnsupported") })
+        await adapter.steerMessage({ sessionID: id, skills: selectedSkills, ...message })
+      }
+      if (!isSteer) await adapter.sendMessage({ sessionID: id, skills: selectedSkills, ...message })
       // @ 引用的 Skill 自动启用为当前 Session 的绑定，之后各轮无需重复 @。
       if (adapter.enableSessionSkill) {
         for (const skill of selectedSkills) {
           void adapter.enableSessionSkill({ sessionID: id, skillID: skill.id }).catch(() => undefined)
         }
       }
-      setNotice(copy("messageSubmitted"))
+      setNotice(copy(isSteer ? "steerSubmitted" : "messageSubmitted"))
       // Prompt admission can race the initial SSE subscription; replay from the last known sequence.
       void connectEvents(id)
       void refreshPending(id)
@@ -2103,18 +2267,90 @@ export function ChatSurface(props: ChatSurfaceProps) {
       }, 50)
     } catch (error) {
       // 发送失败时恢复草稿，避免已输入内容和引用丢失。
+      const failureMessage = messageFrom(error, isSteer ? copy("steerSendFailed") : copy("messageSendFailed"))
       setPrompt(rawText)
-      setSelectedSkillReferences(selectedSkills)
+      setSelectedSkillReferences([...selectedSkills])
       setActiveSkillIDs(selectedSkills.map((skill) => skill.id))
       setPendingAttachments(previousAttachments)
-      setStatus("failed")
-      setCanCancel(false)
-      setTaskTiming(undefined)
-      setChatItems((current) => [...current.filter((item) => item.id !== thinkingID), { ...failureChatItem(messageFrom(error, copy("messageSendFailed")), locale()), at: Date.now() }])
-      setNotice(messageFrom(error, copy("messageSendFailed")))
+      if (isSteer) {
+        setStatus(previousStatus)
+        setChatItems((current) => [...current.filter((item) => item.id !== userID), { ...failureChatItem(failureMessage, locale()), at: Date.now() }])
+      } else {
+        setStatus("failed")
+        setCanCancel(false)
+        setTaskTiming(undefined)
+        setChatItems((current) => [...current.filter((item) => item.id !== thinkingID), { ...failureChatItem(failureMessage, locale()), at: Date.now() }])
+      }
+      setNotice(failureMessage)
     } finally {
       setBusy(false)
     }
+  }
+
+  /**
+   * 直接从 Runtime 快照回答运行中的只读状态询问，不启动新的模型调用。
+   *
+   * @param input - 状态询问及待恢复的输入上下文
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  async function answerStatusQuery(input: StatusQueryInput) {
+    const sentAt = Date.now()
+    setBusy(true)
+    appendStatusQueryUserMessage(input, sentAt)
+    clearStatusQueryComposer()
+    try {
+      const state = await adapter.loadState(input.id)
+      if (input.id !== props.sessionID) return
+      applyState(state)
+      setChatItems((current) => [...current, { ...statusQueryChatItem(state, locale()), at: Date.now() }])
+      setNotice(copy("statusQueryAnswered"))
+    } catch {
+      restoreStatusQueryComposer(input)
+      setChatItems((current) => [...current, { ...failureChatItem(copy("statusQueryFailed"), locale()), at: Date.now() }])
+      setNotice(copy("statusQueryFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * 追加状态询问的用户气泡，并保留 Skill 与附件摘要。
+   *
+   * @param input - 状态询问输入
+   * @param sentAt - 用户提交时间
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  function appendStatusQueryUserMessage(input: StatusQueryInput, sentAt: number) {
+    setChatItems((current) => [...current, { ...userChatItem(input.message.text, `user:status:${sentAt}`, formatLocalTime(), input.selectedSkills, input.attachmentName, undefined, input.attachmentViews), at: sentAt }])
+  }
+
+  /**
+   * 清空已经发送的状态询问输入，避免重复提交。
+   *
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  function clearStatusQueryComposer() {
+    setPrompt("")
+    setSelectedSkillReferences([])
+    setActiveSkillIDs([])
+    clearFileContext()
+  }
+
+  /**
+   * 状态读取失败时恢复原始输入和附件，保证用户可以重试。
+   *
+   * @param input - 状态询问输入
+   * @author lvdaxianer@yeah.net
+   * @date 2026-12-20
+   */
+  function restoreStatusQueryComposer(input: StatusQueryInput) {
+    setPrompt(input.rawText)
+    setSelectedSkillReferences([...input.selectedSkills])
+    setActiveSkillIDs(input.selectedSkills.map((skill) => skill.id))
+    setPendingAttachments(input.previousAttachments)
   }
 
   /**
@@ -2233,7 +2469,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   async function continueRun() {
     const id = props.sessionID
-    if (!id || !continueAvailable() || continueBusy()) return
+    if (!id || !canOfferContinue(status(), continueAvailable()) || continueBusy()) return
     setContinueBusy(true)
     setStatus("running")
     setTaskTiming(undefined)
@@ -2575,7 +2811,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   const head = streakFollowerHead()
                   return head !== undefined && !expandedStreakIDs().has(head)
                 }
-                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
+                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} isLiveTail={liveAssistantTailID() === row.id} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
               }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
@@ -2791,6 +3027,32 @@ export function ChatSurface(props: ChatSurfaceProps) {
               </Show>
             </div>
             <div class="nexum-chat-composer-entry">
+            <Show when={goals().length > 0}>
+              <div class="nexum-chat-goal-panel" aria-label={copy("goalPanel")}>
+                <For each={goals()}>{(goal) => {
+                  const actionBusy = () => goalBusy().startsWith(`${goal.goalID}:`)
+                  const canPause = () => goal.status === "active" || goal.status === "created" || goal.status === "blocked"
+                  const canResume = () => goal.status === "created" || goal.status === "paused" || goal.status === "blocked"
+                  const canCancel = () => !["completed", "failed", "cancelled"].includes(goal.status)
+                  return <div class="nexum-chat-goal-card">
+                    <div class="nexum-chat-goal-card-head"><strong>{goal.objective}</strong><span class={`nexum-chat-goal-status is-${goal.status}`}>{goal.status}</span></div>
+                    <ul class="nexum-chat-goal-criteria"><For each={goal.successCriteria}>{(criterion) => <li>{criterion}</li>}</For></ul>
+                    <Show when={goal.progress}><p class="nexum-chat-goal-progress">{goal.progress}</p></Show>
+                    <Show when={goal.verification}><p class="nexum-chat-goal-verification" role={goal.verification?.status === "failed" ? "alert" : undefined}>{goal.verification?.summary}</p></Show>
+                    <div class="nexum-chat-goal-actions">
+                      <Show when={canPause()}><button type="button" class="nexum-chat-button" disabled={actionBusy()} onClick={() => void handleGoalAction(goal.goalID, "pause")}>{copy("pauseGoal")}</button></Show>
+                      <Show when={canResume()}><button type="button" class="nexum-chat-button" disabled={actionBusy()} onClick={() => void handleGoalAction(goal.goalID, "resume")}>{copy("resumeGoal")}</button></Show>
+                      <Show when={canCancel()}>
+                        <Show when={goalCancelConfirm() === goal.goalID} fallback={<button type="button" class="nexum-chat-button is-danger" disabled={actionBusy()} onClick={() => confirmCancelGoal(goal.goalID)}>{copy("cancelGoal")}</button>}>
+                          <span class="nexum-chat-confirm"><span>{copy("confirmCancelGoal")}</span><button type="button" class="is-danger" disabled={actionBusy()} onClick={() => void handleGoalAction(goal.goalID, "cancel")}>{copy("confirm")}</button><button type="button" disabled={actionBusy()} onClick={() => setGoalCancelConfirm("")}>{copy("back")}</button></span>
+                        </Show>
+                      </Show>
+                    </div>
+                  </div>
+                }}</For>
+                <Show when={goalError()}><p class="nexum-chat-goal-error" role="alert">{goalError()}</p></Show>
+              </div>
+            </Show>
             <Show when={skillSuggestions().length > 0}><div class="nexum-chat-suggestions" role="listbox" aria-label={copy("skillSuggestions")}><For each={skillSuggestions()}>{(skill, index) => <button type="button" role="option" classList={{ "is-active": index() === activeSuggestion() % skillSuggestions().length }} aria-selected={index() === activeSuggestion() % skillSuggestions().length} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}><span class="nexum-chat-suggestion-name">@{skill.id}</span><small class="nexum-chat-suggestion-desc">{copy(skill.namespace === "session" ? "skillScopeSession" : "skillScopeGlobal")} · {skill.description}</small></button>}</For></div></Show>
             <textarea aria-label={copy("codingPrompt")} ref={(element) => { composerTextarea = element; resizeComposerToContent(element) }} rows={3} value={prompt()} onPaste={(event) => void handleComposerPaste(event)} onInput={(event) => { const nextValue = event.currentTarget.value; const nextReferences = rebaseSkillReferences(prompt(), nextValue, selectedSkillReferences()); setSelectedSkillReferences(nextReferences); setActiveSkillIDs(nextReferences.map((skill) => skill.id)); setActiveSuggestion(0); setSuggestionsDismissed(false); setPrompt(nextValue) }} onKeyDown={(event) => {
               const suggestions = skillSuggestions()
@@ -2801,7 +3063,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                 if (event.key === "Escape") { event.preventDefault(); setSuggestionsDismissed(true); return }
               }
               if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void sendPrompt() }
-            }} placeholder={props.composerDisabledHint ?? (inputLocked() ? copy("replyingPlaceholder") : copy("promptPlaceholder"))} disabled={!props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)} />
+            }} placeholder={props.composerDisabledHint ?? (inputLocked() ? copy("replyingPlaceholder") : inputAdmission() === "steer" ? copy("steerPlaceholder") : copy("promptPlaceholder"))} disabled={!props.sessionID || busy() || inputLocked() || Boolean(props.composerDisabledHint)} />
             </div>
             <div class="nexum-chat-composer-bar prompt-bar">
               <input ref={(element) => (fileInput = element)} class="nexum-chat-file-input" type="file" multiple accept={ATTACHMENT_ACCEPT} aria-label={copy("chooseAttachment")} tabindex="-1" onChange={(event) => void handleFileSelection(event)} disabled={!props.sessionID || busy() || fileBusy() || inputLocked() || Boolean(props.composerDisabledHint)} />
@@ -2825,7 +3087,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                 </Show>
               </Show>
               <span class="nexum-chat-hint" classList={{ "is-blocked": Boolean(props.composerDisabledHint) }}>
-                {props.composerDisabledHint ?? (inputLocked() ? copy("agentReplying") : (<><span class="hint-enter">{copy("enterSend")}<span class="hint-sep"> · </span></span><span class="hint-shift">{copy("shiftNewline")} · </span>{copy("citeSkill")}</>))}
+                {props.composerDisabledHint ?? (inputLocked() ? copy("agentReplying") : inputAdmission() === "steer" ? copy("steerHint") : (<><span class="hint-enter">{copy("enterSend")}<span class="hint-sep"> · </span></span><span class="hint-shift">{copy("shiftNewline")} · </span>{copy("citeSkill")}</>))}
               </span>
               <Show when={props.sessionID && canCancel()}>
                 <Show
@@ -3166,11 +3428,22 @@ function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; read
   )
 }
 
-function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly isLiveTail?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+  /** 抽屉里的初始任务 prompt 往往很长：默认限高折叠，点击展开。 */
+  const [userExpanded, setUserExpanded] = createSignal(false)
+  /** 短内容不折叠：测量气泡实际高度，未超出限高时移除折叠态与按钮。 */
+  const [bubbleNeverOverflows, setBubbleNeverOverflows] = createSignal(false)
+  let bubbleEl: HTMLDivElement | undefined
+  createEffect(() => {
+    props.item.content
+    const element = bubbleEl
+    if (!element || !props.transcript) return
+    setBubbleNeverOverflows(element.scrollHeight <= element.clientHeight + 1)
+  })
   return <Switch>
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
-        <div class="nexum-chat-user-bubble">
+        <div ref={(element) => { bubbleEl = element }} class="nexum-chat-user-bubble" classList={{ "is-clamped": Boolean(props.transcript) && !userExpanded() && !bubbleNeverOverflows(), "is-expanded": userExpanded() }}>
           <For each={splitAttachmentDerived(props.item.content ?? "")}>{(segment) => (
             <Show
               when={segment.derived}
@@ -3224,6 +3497,9 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
             </div>
           </Show>
           <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
+          <Show when={props.transcript}>
+            <button type="button" class="nexum-chat-user-bubble-toggle" aria-expanded={userExpanded()} onClick={() => setUserExpanded((current) => !current)}>{chatSurfaceText(props.locale, userExpanded() ? "showLess" : "showMore")}</button>
+          </Show>
         </div>
         <div class="nexum-chat-user-meta">
           <span>{props.item.localTime}</span>
@@ -3250,7 +3526,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
         </Show>
         <div class={props.turnStart === false ? "nexum-chat-turn-continuation" : "nexum-chat-turn"}>
           <div class="nexum-chat-turn-main">
-            <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} reasoningStreakCount={props.reasoningStreakCount} reasoningHidden={props.reasoningHidden} onToggleStreak={props.onToggleStreak} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
+            <AgentItemBody item={props.item} locale={props.locale} transcript={props.transcript} isLiveTail={props.isLiveTail} subagentActivity={props.subagentActivity} subagentPermissions={props.subagentPermissions} reasoningStreakCount={props.reasoningStreakCount} reasoningHidden={props.reasoningHidden} onToggleStreak={props.onToggleStreak} onSubagentPermission={props.onSubagentPermission} onOpenSubagent={props.onOpenSubagent} />
           </div>
         </div>
         <Show when={props.item.kind === "assistant" && (props.item.content ?? "").trim().length > 0 && props.item.status !== "streaming" && props.item.status !== "running"}>
@@ -3278,17 +3554,39 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
 }
 
 /** 回合内单个条目的正文：思考折叠行、执行记录、子代理卡或 Markdown 输出。 */
-function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+function AgentItemBody(props: { readonly item: ChatItem; readonly locale?: string; readonly transcript?: boolean; readonly isLiveTail?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void }) {
+  /** 已结算的长回答默认限高折叠，点击展开全文。 */
+  const [copyExpanded, setCopyExpanded] = createSignal(false)
+  /** 短回答不折叠：测量实际高度，未超出限高时移除折叠态与按钮。 */
+  const [copyNeverOverflows, setCopyNeverOverflows] = createSignal(false)
+  let copyClampEl: HTMLDivElement | undefined
+  createEffect(() => {
+    const status = props.item.status
+    const element = copyClampEl
+    if (!element || status === "streaming") return
+    setCopyNeverOverflows(element.scrollHeight <= element.clientHeight + 1)
+  })
   return <Switch>
     <Match when={props.item.kind === "assistant"}>
       {/* 流式期间边输出边排版：空行分隔的稳定块走缓存 HTML，只有尾块
           纯文本更新；结算后一次性切换为完整 Markdown 排版。 */}
       <Show
         when={props.item.status === "streaming"}
-        fallback={<MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />}
+        fallback={props.transcript ? (
+          /* 抽屉里的长回答默认限高折叠，点击展开全文；主界面保持完整渲染 */
+          <div ref={(element) => { copyClampEl = element }} class="nexum-chat-copy-clamp" classList={{ "is-clamped": !copyExpanded() && !copyNeverOverflows(), "is-expanded": copyExpanded() }}>
+            <MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
+            <button type="button" class="nexum-chat-copy-clamp-toggle" aria-expanded={copyExpanded()} onClick={() => setCopyExpanded((current) => !current)}>{chatSurfaceText(props.locale, copyExpanded() ? "showLess" : "showMore")}</button>
+          </div>
+        ) : (
+          <MarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
+        )}
       >
         <LiveMarkdownView class="nexum-chat-copy" content={props.item.content ?? ""} />
-        <span class="nexum-chat-cursor" aria-hidden="true" />
+        {/* 只有时间线最后一个流式块显示光标：中间过渡块同时闪烁会显得整屏在闪 */}
+        <Show when={props.isLiveTail}>
+          <span class="nexum-chat-cursor" aria-hidden="true" />
+        </Show>
       </Show>
       <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
     </Match>
@@ -3562,7 +3860,7 @@ function numberValue(value: unknown, fallback: number): number {
 }
 
 function subagentActivityState(value: unknown): ChatSubagentCatalogItem["activityState"] | undefined {
-  return value === "active" || value === "waiting_permission" || value === "waiting_response" || value === "fallback" || value === "closed" ? value : undefined
+  return value === "queued" || value === "active" || value === "waiting_permission" || value === "waiting_response" || value === "fallback" || value === "closed" ? value : undefined
 }
 
 function subagentNotice(type: SubagentEventType, locale?: string): string {
@@ -3705,7 +4003,12 @@ function SubagentRail(props: {
               data-subagent-live
               onClick={() => props.onToggleLive(item.childSessionID)}
             >
-              <span class="nexum-chat-subagent-rail-glyph" aria-hidden="true">{railGlyph(item.status)}</span>
+              <span
+                class={`nexum-chat-subagent-rail-glyph${item.status === "starting" || item.status === "running" ? " is-spinner" : ""}`}
+                aria-hidden="true"
+              >
+                {item.status === "starting" || item.status === "running" ? "" : railGlyph(item.status)}
+              </span>
               <span class="nexum-chat-subagent-rail-info">
                 <strong>{item.label || item.name}</strong>
                 <span>{props.results[item.childSessionID]?.summary ? item.taskPreview || item.name : props.activity[item.childSessionID] || item.taskPreview || item.name}</span>
@@ -3906,15 +4209,25 @@ function SubagentTranscriptModal(props: {
                   <Show when={props.items.length > 0} fallback={<p class="nexum-chat-subagent-transcript-state">{chatSurfaceText(props.locale, "subagentLiveEmpty")}</p>}>
                     <For each={drawerRows()}>{(row, index) => {
                       const entry = row.item()
+                      const isLiveTail = () => {
+                        const items = props.items
+                        for (let i = items.length - 1; i >= 0; i -= 1) {
+                          const item = items[i]
+                          if (item.kind !== "assistant") continue
+                          return item.status === "streaming" && item.id === entry.id
+                        }
+                        return false
+                      }
                       return <>
                         <Show when={index() > 0 && entry.runID !== undefined && entry.runID !== props.items[index() - 1]?.runID}>
                           <div class="nexum-chat-subagent-run-sep" aria-hidden="true">
                             <span class="nexum-chat-subagent-run-sep-rule" />
                             <span class="nexum-chat-subagent-run-sep-label">run {drawerStats().runNumbers.get(entry.runID ?? "") ?? index() + 1}</span>
+                            <span class="nexum-chat-subagent-run-sep-rule" />
                           </div>
                         </Show>
-                        <div class={`nexum-chat-subagent-transcript-entry ${entry.kind === "user" ? "is-user" : "is-agent"}`}>
-                          <ChatItemView item={entry} locale={props.locale} turnStart={turns().has(entry.id)} transcript />
+                        <div class={`nexum-chat-subagent-transcript-entry status-${entry.status} ${entry.kind === "user" ? "is-user" : "is-agent"}`}>
+                          <ChatItemView item={entry} locale={props.locale} turnStart={turns().has(entry.id)} isLiveTail={isLiveTail()} transcript />
                         </div>
                       </>
                     }}</For>
@@ -3967,6 +4280,7 @@ function subagentStatusLabel(status: ChatSubagentCatalogItem["status"], locale?:
 
 function subagentDisplayLabel(item: ChatSubagentCatalogItem, locale?: string, permissions: readonly ChatSubagentPermission[] = []): string {
   if (permissions.length > 0) return chatSurfaceText(locale, "subagentWaitingPermission")
+  if (item.activityState === "queued") return chatSurfaceText(locale, "subagentQueued")
   if (item.activityState === "waiting_permission") return chatSurfaceText(locale, "subagentWaitingPermission")
   if (item.activityState === "waiting_response") return chatSurfaceText(locale, "subagentWaitingResponse", { missed: item.missedAttempts ?? 0 })
   if (item.activityState === "fallback") return chatSurfaceText(locale, "subagentFallback")
@@ -4193,12 +4507,80 @@ export function projectChatEvent(items: ChatItem[], event: NexumEvent, locale = 
   })
 }
 
+export function projectBrowserChatEvent(items: ChatItem[], event: NexumEvent, locale = "zh-CN"): ChatItem[] {
+  const type = String(event.type)
+  if (!type.startsWith("browser.")) return items
+  const data = eventDataOf(event.data)
+  const timestamp = formatLocalTime(event.occurredAt)
+  const detail = JSON.stringify(data, null, 2)
+  const value = (key: string) => stringValue(data[key])
+  if (type === "browser.page.observed") return upsertChatItem(items, {
+    id: `browser-observation:${value("observationID") || event.sequence}`,
+    kind: "execution",
+    title: "Browser 快照",
+    content: `页面状态已更新 · revision ${String(data.revision ?? "")}`,
+    detail,
+    status: "completed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  if (type === "browser.action.started" || type === "browser.action.completed" || type === "browser.action.failed") {
+    const failed = type === "browser.action.failed" || data.status === "failed"
+    const completed = type === "browser.action.completed"
+    return upsertChatItem(items, {
+      id: `browser-action:${value("actionID") || event.sequence}`,
+      kind: "execution",
+      title: `Browser ${value("actionType") || "action"}`,
+      content: failed ? "Browser 动作失败" : completed ? "Browser 动作已完成" : "Browser 动作执行中",
+      detail,
+      status: failed ? "failed" : completed ? "completed" : "running",
+      localTime: timestamp,
+      eventType: event.type,
+    })
+  }
+  if (type === "browser.console.error" || type === "browser.network.failed") return upsertChatItem(items, {
+    id: `browser-diagnostic:${type}:${event.sequence}`,
+    kind: "execution",
+    title: type === "browser.console.error" ? "Browser Console Error" : "Browser Network Failure",
+    content: value("message") || "Browser 诊断错误",
+    detail,
+    status: "failed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  if (type === "browser.session.created" || type === "browser.page.created") return upsertChatItem(items, {
+    id: `browser-lifecycle:${type}:${value("browserSessionID")}:${event.sequence}`,
+    kind: "status",
+    title: "Browser Runtime",
+    content: type === "browser.session.created" ? "Browser Session 已就绪" : "Browser Page 已创建",
+    detail,
+    status: "completed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  const artifact = eventDataOf(data.artifact)
+  const artifactValue = (key: string) => value(key) || stringValue(artifact?.[key])
+  if (type.endsWith(".created")) return upsertChatItem(items, {
+    id: `browser-artifact:${artifactValue("contentRef") || artifactValue("artifactID") || event.sequence}`,
+    kind: "status",
+    title: "Browser Artifact",
+    content: artifactValue("contentRef") || artifactValue("screenshotRef") || artifactValue("domRef") || "Browser Artifact 已生成",
+    detail,
+    status: "completed",
+    localTime: timestamp,
+    eventType: event.type,
+  })
+  return items
+}
+
 function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = "zh-CN"): ChatItem[] {
   const data = eventDataOf(event.data)
   const timestamp = formatLocalTime(event.occurredAt)
   const detail = JSON.stringify(data, null, 2)
   const value = (key: string) => stringValue(data[key])
   const pluginModel = readChatPluginModelEvent(event)
+  const browserItems = projectBrowserChatEvent(items, event, locale)
+  if (browserItems !== items) return browserItems
   if (pluginModel) {
     const plugin = pluginModel.data
     const pluginTitle = `${chatSurfaceText(locale, "pluginReasoning")} · ${plugin.pluginID}`
@@ -4391,12 +4773,30 @@ function statusLabel(value: SurfaceStatus | ChatStatus, locale?: string): string
   return chatSurfaceText(locale, key[value])
 }
 
-function isTerminalSessionStatus(value: NexumSession["status"]): boolean {
+/**
+ * 判断事件是否仍可更新已经结束的 Session。
+ *
+ * @param currentStatus - 当前 Session 状态
+ * @param eventType - 即将应用的事件类型
+ * @returns 是否允许应用事件
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+export function shouldApplyChatStatusEvent(currentStatus: SurfaceStatus, eventType: string): boolean {
+  if (!isTerminalSessionStatus(currentStatus)) return true
+  return isTerminalEventForSurface(eventType) || isActiveEventForSurface(eventType)
+}
+
+function isTerminalSessionStatus(value: string): boolean {
   return value === "completed" || value === "failed" || value === "cancelled"
 }
 
 function isTerminalEventForSurface(type: string): boolean {
   return type === "run.settled" || type === "run.timeout" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
+}
+
+function isActiveEventForSurface(type: string): boolean {
+  return type === "model.attempt" || type === "model.retry" || type === "run.started" || type === "context.compaction.started"
 }
 
 function isEventGapError(error: unknown): error is ChatProtocolError {
@@ -4413,6 +4813,36 @@ function thinkingChatItem(id: string, locale?: string): ChatItem {
 
 function failureChatItem(content: string, locale?: string): ChatItem {
   return { id: `status:failure:${Date.now()}`, kind: "status", title: chatSurfaceText(locale, "messageSendFailed"), content, status: "failed", localTime: formatLocalTime() }
+}
+
+/**
+ * 将 Runtime 状态快照转换为状态询问结果卡片。
+ *
+ * @param state - Runtime 返回的 Session 状态快照
+ * @param locale - 当前界面语言
+ * @returns 状态询问结果卡片
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-20
+ */
+function statusQueryChatItem(state: ChatStateSnapshot, locale?: string): ChatItem {
+  const task = taskSummaryFromUnknown(state.task)
+  const taskElapsed = task?.taskElapsedMs ?? (task?.taskStartedAt ? Math.max(0, Date.now() - Date.parse(task.taskStartedAt)) : undefined)
+  const waiting = state.pendingPermissions.length + state.pendingQuestions.length
+  const queued = state.queuedPrompts?.filter((item) => item.status === "queued" || item.status === "steered" || item.status === "delivering").length ?? 0
+  const details = [
+    chatSurfaceText(locale, "statusQueryStatus", { value: statusLabel(state.session.status, locale) }),
+    ...(taskElapsed === undefined ? [] : [chatSurfaceText(locale, "statusQueryElapsed", { value: formatTaskElapsed(taskElapsed) })]),
+    ...(waiting === 0 ? [] : [chatSurfaceText(locale, "statusQueryWaiting", { value: waiting })]),
+    ...(queued === 0 ? [] : [chatSurfaceText(locale, "statusQueryQueued", { value: queued })]),
+  ]
+  return {
+    id: `status:query:${Date.now()}`,
+    kind: "status",
+    title: chatSurfaceText(locale, "statusQueryTitle"),
+    content: details.join(" · "),
+    status: state.session.status === "cancelled" ? "cancelled" : state.session.status === "failed" ? "failed" : "completed",
+    localTime: formatLocalTime(),
+  }
 }
 
 function permissionChatItem(request: PermissionRequest, locale = "zh-CN"): ChatItem {

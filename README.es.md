@@ -37,6 +37,7 @@ Una sola grabación muestra toda la historia: el Agent principal razona, delega 
 
 - **Function Calling perezoso basado en Skills** — catálogos resueltos por Session; Providers diferidos hasta que se necesitan
 - **Paquetes Plugin de primera clase** — activación `@plugin` única para Skills, Functions, Workflows y Hooks; plugin de orquestación integrado
+- **Ciclo de vida de orquestación recuperable** — Runtime recibe el plan validado por el Plugin, persiste Run/Task/Dispatch/Outbox junto con Sessions hijas aisladas y valida cada `WorkerDone`. Despierta automáticamente la Session padre después de cada settlement: terminar una ronda del modelo no significa terminar el objetivo. Mantiene hasta 8 hijos detrás de una barrera, continúa hasta que cada tarea tenga estado terminal y evidencia, y hace que los settlements duplicados, la recuperación tras reinicio y la cancelación converjan de forma idempotente; el trabajo terminado permanece review-ready hasta un `integrate` o `cleanup` explícito.
 - **Durable Inbox** — admisión persistente antes de ejecutar; reanudación desde `lastSequence` tras caídas
 - **Permisos impuestos por protocolo** — llamadas peligrosas pausan en Core y esperan una decisión estructurada
 - **Goal Mode** — autoaprueba permisos de solo consulta manteniendo denegaciones y comprobaciones de seguridad

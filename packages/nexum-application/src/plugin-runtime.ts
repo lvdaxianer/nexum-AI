@@ -59,6 +59,7 @@ export function createNexumPluginModelPort(options: {
   readonly sessions: Pick<NexumSessionService, "get">
   readonly events?: EventSink
   readonly timeoutMs?: number
+  readonly maxDurationMs?: number
 }): NexumPluginModelPort {
   return {
     stream: (input) => streamPluginModelResponse(options, input),
@@ -83,6 +84,7 @@ async function* streamPluginModelResponse(
     readonly sessions: Pick<NexumSessionService, "get">
     readonly events?: EventSink
     readonly timeoutMs?: number
+    readonly maxDurationMs?: number
   },
   input: NexumPluginModelInput,
 ): AsyncIterable<NexumPluginModelChunk> {
@@ -92,19 +94,15 @@ async function* streamPluginModelResponse(
   const controller = new AbortController()
   const abort = () => controller.abort()
   let timedOut = false
+  let maxDurationExceeded = false
   let reasoningSeen = false
   let completed = false
   input.signal?.addEventListener("abort", abort, { once: true })
   if (input.signal?.aborted) controller.abort()
-  const timeout = options.timeoutMs && options.timeoutMs > 0
-    ? setTimeout(() => {
-        timedOut = true
-        controller.abort()
-      }, options.timeoutMs)
-    : undefined
+  const startedAt = Date.now()
   try {
     await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.started", { purpose: input.purpose })
-    for await (const chunk of options.model.prompt({
+    const iterator = options.model.prompt({
       sessionID: `plugin:${options.sessionID}`,
       text: "",
       messages: input.messages,
@@ -112,7 +110,18 @@ async function* streamPluginModelResponse(
       tools: [],
       toolChoice: "none",
       signal: controller.signal,
-    })) {
+    })[Symbol.asyncIterator]()
+    while (true) {
+      const chunkResult = await nextPluginModelChunk(iterator, {
+        timeoutMs: options.timeoutMs,
+        maxDurationMs: options.maxDurationMs,
+        startedAt,
+        controller,
+        onTimeout: () => { timedOut = true },
+        onMaxDuration: () => { maxDurationExceeded = true },
+      })
+      if (chunkResult.done) break
+      const chunk = chunkResult.value
       if (chunk.type === "reasoning") {
         const content = chunk.reasoningContent ?? ""
         if (!content) continue
@@ -138,6 +147,7 @@ async function* streamPluginModelResponse(
       })
       yield { type: "completed", ...(chunk.finishReason ? { finishReason: chunk.finishReason } : {}), ...(chunk.usage ? { usage: chunk.usage } : {}) }
     }
+    if (maxDurationExceeded) throw new Error("Plugin 模型调用总时限")
     if (timedOut) throw new Error("Plugin 模型调用超时")
     if (!completed) {
       if (!reasoningSeen) await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.reasoning.unavailable", { reason: "not_returned" })
@@ -145,11 +155,63 @@ async function* streamPluginModelResponse(
       yield { type: "completed" }
     }
   } catch (error) {
-    await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.failed", { errorCode: error instanceof Error && error.message === "Plugin 模型调用超时" ? "timeout" : "plugin_model_failed" })
-    throw error
+    const failure = maxDurationExceeded
+      ? new Error("Plugin 模型调用总时限")
+      : timedOut
+        ? new Error("Plugin 模型调用超时")
+        : error
+    await publishPluginModelEvent(options.events, options, input, invocationID, "plugin.model.failed", {
+      errorCode: failure instanceof Error && (failure.message === "Plugin 模型调用超时" || failure.message === "Plugin 模型调用总时限")
+        ? "timeout"
+        : "plugin_model_failed",
+    })
+    throw failure
   } finally {
-    if (timeout) clearTimeout(timeout)
     input.signal?.removeEventListener("abort", abort)
+  }
+}
+
+async function nextPluginModelChunk<T>(
+  iterator: AsyncIterator<T>,
+  options: {
+    readonly timeoutMs?: number
+    readonly maxDurationMs?: number
+    readonly startedAt: number
+    readonly controller: AbortController
+    readonly onTimeout: () => void
+    readonly onMaxDuration: () => void
+  },
+): Promise<IteratorResult<T>> {
+  const remainingDuration = options.maxDurationMs && options.maxDurationMs > 0
+    ? options.maxDurationMs - (Date.now() - options.startedAt)
+    : Number.POSITIVE_INFINITY
+  if (remainingDuration <= 0) {
+    options.onMaxDuration()
+    options.controller.abort()
+    throw new Error("Plugin 模型调用总时限")
+  }
+  const idleTimeout = options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : Number.POSITIVE_INFINITY
+  const waitMs = Math.min(idleTimeout, remainingDuration)
+  if (!Number.isFinite(waitMs)) return iterator.next()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const next = iterator.next()
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      if (remainingDuration <= idleTimeout) {
+        options.onMaxDuration()
+        options.controller.abort()
+        reject(new Error("Plugin 模型调用总时限"))
+        return
+      }
+      options.onTimeout()
+      options.controller.abort()
+      reject(new Error("Plugin 模型调用超时"))
+    }, waitMs)
+  })
+  try {
+    return await Promise.race([next, timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 
@@ -187,6 +249,36 @@ async function publishPluginModelEvent(
   }
 }
 
+/** 发布 Plugin Loop 失败事件；观测链路失败时不改变 Loop 结果。 */
+async function publishPluginRuntimeEvent(
+  events: EventSink | undefined,
+  input: NexumLoopHookInput,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  if (!events) return
+  const event = {
+    eventID: crypto.randomUUID(),
+    type,
+    sessionID: input.sessionID,
+    ...(input.runID ? { runID: input.runID } : {}),
+    occurredAt: new Date().toISOString(),
+    data: {
+      ...(input.executionID ? { executionID: input.executionID } : {}),
+      ...data,
+    },
+  }
+  try {
+    if (events.append) {
+      await events.append(event)
+      return
+    }
+    await events.publish({ ...event, sequence: events.nextSequence ? await events.nextSequence(input.sessionID) : 0 })
+  } catch {
+    return
+  }
+}
+
 /** 当前 Session 已挂载的 Plugin 快照。 */
 export interface NexumActivePlugin {
   readonly sessionID: string
@@ -208,6 +300,7 @@ export interface NexumPluginRuntimeDiagnostic {
   readonly pluginID: string
   readonly sessionID: string
   readonly eventType?: string
+  readonly message?: string
 }
 
 /** Plugin 作用域生命周期错误。 */
@@ -239,6 +332,7 @@ export interface NexumPluginRuntimeOptions {
   readonly permission?: PermissionPort
   readonly model?: (sessionID: string, pluginID?: string) => Promise<NexumPluginModelPort>
   readonly automaticLoopPluginIDs?: readonly string[]
+  readonly events?: EventSink
 }
 
 /** Plugin 作用域运行时端口。 */
@@ -398,6 +492,7 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
   ): Promise<NexumLoopHookResult> {
     let currentInput = input
     let runtimeMessages: ModelMessage[] = []
+    let orchestrationPlan: NexumLoopHookResult["orchestrationPlan"]
     let modelPrompt = input.modelPrompt
     let toolRequest = input.toolRequest
     for (const active of hooks) {
@@ -405,6 +500,12 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
         const result = await active.hook.handle(currentInput)
         if (!result) continue
         runtimeMessages = [...runtimeMessages, ...(result.runtimeMessages ?? [])]
+        if (result.orchestrationPlan) {
+          if (!orchestrationPlan) orchestrationPlan = result.orchestrationPlan
+          else if (orchestrationPlan.planID !== result.orchestrationPlan.planID) {
+            diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID })
+          }
+        }
         modelPrompt = result.modelPrompt ?? modelPrompt
         toolRequest = result.toolRequest ?? toolRequest
         currentInput = {
@@ -413,12 +514,19 @@ export function createNexumPluginRuntime(options: NexumPluginRuntimeOptions): Ne
           ...(modelPrompt ? { modelPrompt } : {}),
           ...(toolRequest ? { toolRequest } : {}),
         }
-      } catch {
-        diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        diagnostics.push({ code: "plugin_loop_hook_failed", pluginID: active.pluginID, sessionID: input.sessionID, message })
+        await publishPluginRuntimeEvent(options.events, input, "plugin.loop.failed", {
+          pluginID: active.pluginID,
+          errorCode: "plugin_loop_hook_failed",
+          message,
+        })
       }
     }
     return {
       ...(runtimeMessages.length > 0 ? { runtimeMessages } : {}),
+      ...(orchestrationPlan ? { orchestrationPlan } : {}),
       ...(modelPrompt ? { modelPrompt } : {}),
       ...(toolRequest ? { toolRequest } : {}),
     }

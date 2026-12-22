@@ -22,6 +22,108 @@ import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 export {
+  createNexumAgentPerformanceStore,
+  createNexumAgentSelector,
+  parseNexumAgentRouteProposal,
+  NexumAgentSelectionError,
+} from "./agent-selector.ts"
+export type {
+  NexumAgentPerformanceQuery,
+  NexumAgentPerformanceStore,
+  NexumAgentSelectionErrorCode,
+  NexumAgentSelectionInput,
+  NexumAgentSelector,
+  NexumAgentSelectorOptions,
+} from "./agent-selector.ts"
+export {
+  createNexumAgentInboxStore,
+  NexumAgentInboxError,
+} from "./agent-inbox.ts"
+export type {
+  NexumAgentInboxEnqueueInput,
+  NexumAgentInboxErrorCode,
+  NexumAgentInboxStore,
+  NexumAgentInboxStoreOptions,
+} from "./agent-inbox.ts"
+export {
+  createNexumAgentTaskGraph,
+  NexumAgentTaskGraphError,
+} from "./agent-task-graph.ts"
+export type {
+  NexumAgentTaskGraph,
+  NexumAgentTaskGraphErrorCode,
+} from "./agent-task-graph.ts"
+export {
+  createNexumAgentCoordinator,
+  NexumAgentCoordinatorError,
+} from "./agent-coordinator.ts"
+export {
+  createNexumAgentBindingStore,
+  createNexumAgentRecoveryCoordinator,
+  NexumAgentRecoveryError,
+} from "./agent-recovery.ts"
+export { createNexumAgentExecutor } from "./agent-executor.ts"
+export type {
+  NexumAgentExecutableAdapter,
+  NexumAgentExecutor,
+  NexumAgentExecutorOptions,
+  NexumAgentRunInput,
+  NexumAgentRunResult,
+} from "./agent-executor.ts"
+export {
+  createNexumAgentTriggerIntake,
+  NexumAgentTriggerError,
+} from "./agent-trigger.ts"
+export {
+  createNexumAgentReviewFeedbackStore,
+  NexumAgentReviewFeedbackError,
+} from "./agent-review-feedback.ts"
+export { remapNexumAgentReviewFeedback } from "./agent-review-remap.ts"
+export type { NexumAgentReviewRemapInput } from "./agent-review-remap.ts"
+export {
+  evaluateNexumAgentFleetGate,
+  formatNexumAgentFleetGateResult,
+  runNexumAgentFleetGate,
+  runNexumAgentFleetWorkload,
+} from "./agent-fleet-performance.ts"
+export type {
+  NexumAgentFleetPerformanceGateResult,
+  NexumAgentFleetPerformanceMetrics,
+  NexumAgentFleetPerformanceThresholds,
+  NexumAgentFleetWorkloadOptions,
+} from "./agent-fleet-performance.ts"
+export type {
+  NexumAgentReviewFeedbackCreateResult,
+  NexumAgentReviewFeedbackDeliveryResult,
+  NexumAgentReviewFeedbackErrorCode,
+  NexumAgentReviewFeedbackRemapResult,
+  NexumAgentReviewFeedbackRemapInput,
+  NexumAgentReviewFeedbackPromptAdmission,
+  NexumAgentReviewFeedbackStore,
+  NexumAgentReviewFeedbackStoreOptions,
+} from "./agent-review-feedback.ts"
+export type {
+  NexumAgentTriggerErrorCode,
+  NexumAgentTriggerIntake,
+  NexumAgentTriggerIntakeOptions,
+  NexumAgentTriggerResult,
+} from "./agent-trigger.ts"
+export type {
+  NexumAgentBindingStore,
+  NexumAgentBindingStoreOptions,
+  NexumAgentRecoveryCoordinator,
+  NexumAgentRecoveryCoordinatorOptions,
+  NexumAgentRecoveryErrorCode,
+  NexumAgentRecoveryPlanInput,
+} from "./agent-recovery.ts"
+export type {
+  NexumAgentCoordinator,
+  NexumAgentCoordinatorErrorCode,
+  NexumAgentCoordinatorOptions,
+  NexumAgentDispatchSettlement,
+  NexumAgentSettlementResult,
+} from "./agent-coordinator.ts"
+export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
   type NexumSkillRegistration,
@@ -80,10 +182,36 @@ import type { NexumPluginInvocationPort } from "./plugin-invocation.js"
 import type { NexumLoopHookInput, NexumLoopHookPort, NexumLoopHookResult } from "./loop-hook.js"
 export type {
   NexumLoopHookInput,
+  NexumLoopHookOrchestrationContext,
   NexumLoopHookPhase,
   NexumLoopHookPort,
   NexumLoopHookResult,
 } from "./loop-hook.js"
+export {
+  NEXUM_ORCHESTRATION_PLAN_SCHEMA_VERSION,
+  type NexumOrchestrationDelegation,
+  type NexumOrchestrationDelegationState,
+  type NexumOrchestrationParentExecution,
+  type NexumOrchestrationPlan,
+  type NexumOrchestrationPlanSchemaVersion,
+  type NexumOrchestrationPlanState,
+  type NexumOrchestrationStrategy,
+  type NexumOrchestrationTask,
+  type NexumOrchestrationWorktreePolicy,
+  type NexumOrchestrationDelegationStatus,
+  type NexumOrchestrationDispatchIdentity,
+  type NexumOrchestrationDispatchState,
+  type NexumOrchestrationEvidence,
+  type NexumOrchestrationExecution,
+  type NexumOrchestrationExecutionState,
+  type NexumOrchestrationOutboxMessage,
+  type NexumOrchestrationWorkerDone,
+  type NexumOrchestrationWorkerOutcome,
+  validateNexumOrchestrationPlan,
+  validateNexumWorkerDone,
+} from "./orchestration-plan.js"
+export { NexumOrchestrationStoreConflictError } from "./orchestration-store.js"
+export type { NexumOrchestrationExecutionRecord, NexumOrchestrationStore } from "./orchestration-store.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
@@ -469,6 +597,92 @@ export interface NexumExecutionStore {
     status: Extract<NexumExecutionRecord["status"], "completed" | "failed" | "cancelled" | "recovery_waiting" | "recovery_exhausted">,
     errorCode?: NexumExecutionRecord["errorCode"],
   ) => Promise<NexumExecutionRecord>
+  readonly deleteSession: (sessionID: string) => Promise<void>
+}
+
+/** Durable execution journal 中不可由其他事实推导出的事件类型。 */
+export type NexumExecutionJournalFactType =
+  | "execution.claimed"
+  | "execution.started"
+  | "execution.step.started"
+  | "execution.step.completed"
+  | "execution.tool.completed"
+  | "execution.permission.resolved"
+  | "execution.compaction.started"
+  | "execution.compaction.completed"
+  | "execution.compaction.failed"
+  | "execution.completed"
+  | "execution.failed"
+  | "execution.cancelled"
+  | "orchestration.plan.accepted"
+  | "orchestration.delegation.started"
+  | "orchestration.worker_done"
+  | "orchestration.delegation.completed"
+  | "orchestration.delegation.failed"
+  | "orchestration.delegation.cancelled"
+  | "orchestration.workspace.integrated"
+  | "orchestration.workspace.cleaned"
+  | "orchestration.plan.completed"
+  | "orchestration.plan.failed"
+  | "orchestration.plan.cancelled"
+
+export interface NexumExecutionJournalEntry {
+  readonly journalID: string
+  readonly sessionID: string
+  readonly executionID: string
+  readonly sequence: number
+  readonly type: NexumExecutionJournalFactType
+  readonly occurredAt: string
+  readonly data?: Record<string, unknown>
+}
+
+export type NexumExecutionJournalAppendInput = Omit<NexumExecutionJournalEntry, "journalID" | "sequence" | "occurredAt"> & {
+  readonly journalID?: string
+  readonly occurredAt?: string
+}
+
+/** Durable execution facts 的追加与回放端口。 */
+export interface NexumExecutionJournalStore {
+  readonly append: (input: NexumExecutionJournalAppendInput) => Promise<NexumExecutionJournalEntry>
+  readonly list: (input?: { readonly sessionID?: string; readonly executionID?: string }) => Promise<readonly NexumExecutionJournalEntry[]>
+  readonly deleteSession: (sessionID: string) => Promise<void>
+}
+
+/** Prompt queue 中保存的用户输入快照；原始附件只在 admission 边界短暂存在。 */
+export interface NexumPromptQueueItem {
+  readonly promptID: string
+  readonly executionID: string
+  readonly sessionID: string
+  readonly text: string
+  readonly status: "queued" | "steered" | "delivering" | "delivered" | "cancelled" | "completed" | "failed"
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly requestId?: string
+  readonly traceId?: string
+  readonly workflowId?: string
+  readonly skills?: readonly NexumSkillReference[]
+  readonly attachments?: readonly ModelImageAttachment[]
+  readonly toolCatalog?: NexumToolCatalog
+  readonly errorCode?: string
+}
+
+/** Prompt queue 的写入输入。 */
+export type NexumPromptQueueEnqueueInput = Omit<NexumPromptQueueItem, "promptID" | "status" | "createdAt" | "updatedAt"> & {
+  readonly promptID?: string
+  readonly status?: Extract<NexumPromptQueueItem["status"], "queued" | "steered">
+}
+
+/** Durable Prompt admission 的最小存储端口。 */
+export interface NexumPromptQueueStore {
+  readonly list: (sessionID: string) => Promise<readonly NexumPromptQueueItem[]>
+  readonly get: (promptID: string) => Promise<NexumPromptQueueItem | undefined>
+  readonly enqueue: (input: NexumPromptQueueEnqueueInput) => Promise<NexumPromptQueueItem>
+  /** 原子领取下一个待交付 Prompt；queued/steered 才能被领取。 */
+  readonly claimNext: (sessionID: string) => Promise<NexumPromptQueueItem | undefined>
+  readonly update: (promptID: string, input: {
+    readonly status: NexumPromptQueueItem["status"]
+    readonly errorCode?: string
+  }) => Promise<NexumPromptQueueItem>
   readonly deleteSession: (sessionID: string) => Promise<void>
 }
 
@@ -966,6 +1180,9 @@ export interface NexumExecutionContext {
   readonly traceId?: string
   readonly workflowId?: string
   readonly executionID?: string
+  /** Continuation-only runtime state that is injected into the next model call without persistence. */
+  readonly continuationHint?: string
+  readonly promptID?: string
 }
 
 /** Coding Loop 的一次 Prompt 输入。 */
@@ -1008,6 +1225,8 @@ export interface NexumCodingLoopOptions {
   readonly loopHooks?: NexumLoopHookPort
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
   readonly executionStore?: NexumExecutionStore
+  readonly executionJournal?: NexumExecutionJournalStore
+  readonly promptQueue?: NexumPromptQueueStore
   readonly tools?: readonly ModelToolDefinition[]
   readonly toolCatalog?: NexumToolCatalogResolver
   readonly contextCompaction?: ContextCompactionPort
@@ -1033,12 +1252,18 @@ export interface NexumCodingLoopOptions {
   readonly maxRetryDelayMs?: number
   /** 单次模型增量等待的最大毫秒数；0 或省略表示不启用该边界。 */
   readonly modelTimeoutMs?: number
+  /** 首个有效模型增量等待的最大毫秒数；0 或省略复用 modelTimeoutMs。 */
+  readonly firstTokenTimeoutMs?: number
+  /** 取消等待活动运行本地结算的最大毫秒数；0 表示使用默认值。 */
+  readonly cancelSettleTimeoutMs?: number
   /** 单次工具执行等待的最大毫秒数；省略使用安全默认值，0 表示关闭该边界。 */
   readonly toolTimeoutMs?: number
   /** 一次 Coding Loop 运行的总最大毫秒数；0 或省略表示不启用该边界。 */
   readonly runTimeoutMs?: number
   /** 父 Agent 进入子代理编排态后暂缓总超时，由子代理协调器负责收敛 child。 */
   readonly shouldDeferRunTimeout?: (sessionID: string) => boolean | Promise<boolean>
+  /** 当前回合产出完成但持久化编排仍未收敛时，暂缓 Session 终态。 */
+  readonly shouldDeferTerminal?: (sessionID: string, executionID?: string) => boolean | Promise<boolean>
   /** 由工具自身生命周期负责收敛的长任务工具，不使用通用工具超时。 */
   readonly isLongRunningTool?: (request: ToolRequest) => boolean
   /** 模型无增量输出时仍向交互层发送思考心跳；设为 0 可关闭。 */
@@ -1059,6 +1284,9 @@ export interface NexumCodingLoop {
   readonly continueStart?: (sessionID: string, context?: NexumExecutionContext) => Promise<NexumCodingLoopContinueStart>
   readonly continue?: (sessionID: string) => Promise<SessionRecord>
   readonly cancel: (sessionID: string) => Promise<SessionRecord>
+  readonly listPrompts?: (sessionID: string) => Promise<readonly NexumPromptQueueItem[]>
+  readonly steer?: (input: NexumPromptQueueEnqueueInput) => Promise<NexumPromptQueueItem>
+  readonly cancelPrompt?: (promptID: string) => Promise<NexumPromptQueueItem>
   readonly recover?: () => Promise<readonly NexumExecutionRecord[]>
 }
 
@@ -1072,7 +1300,13 @@ type NexumCodingLoopStartInput =
 
 /** 用于在 HTTP admission 与异步执行之间保持同一 Session 的运行占用。 */
 export type NexumCodingLoopStart =
-  | { readonly accepted: true; readonly admission: Promise<SessionRecord>; readonly promise: Promise<SessionRecord> }
+  | {
+      readonly accepted: true
+      readonly admission: Promise<SessionRecord>
+      readonly promise: Promise<SessionRecord>
+      readonly queued?: boolean
+      readonly promptID?: string
+    }
   | { readonly accepted: false }
 
 /**
@@ -1101,10 +1335,45 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     options.toolTimeoutMs === 0 ? undefined : (normalizeTimeout(options.toolTimeoutMs) ?? DEFAULT_TOOL_TIMEOUT_MS)
   const messageStore = options.messageStore
   const activeRuns = new Map<string, ActiveRun>()
+  const queuedWaiters = new Map<string, { readonly resolve: (session: SessionRecord) => void; readonly reject: (error: unknown) => void }>()
+  const queueDrainPromises = new Map<string, Promise<void>>()
+  const sessionAdmissionEpochs = new Map<string, number>()
   const continuationAdmissions = new Set<string>()
+  const goalRecoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const sessionSequences = new Map<string, number>()
   const sessionSequenceSeeds = new Map<string, Promise<void>>()
   let recoveryPromise: Promise<readonly NexumExecutionRecord[]> | undefined
+
+  const scheduleGoalRecovery = (sessionID: string, executionID?: string): void => {
+    if (goalRecoveryTimers.has(sessionID)) return
+    const timer = setTimeout(() => {
+      goalRecoveryTimers.delete(sessionID)
+      void (async () => {
+        const session = await options.sessions.get(sessionID)
+        if (!session || session.goalMode !== true || session.status !== "idle") return
+        if (!(await canContinue(sessionID))) return
+        if (executionID && options.executionStore) {
+          const execution = await options.executionStore.get(executionID)
+          if (execution && execution.attempt >= Math.min(execution.maxAttempts, maxRecoveryAttempts)) {
+            await options.executionStore.settle(executionID, "recovery_exhausted", "attempt_limit")
+            await options.sessions.setStatus(sessionID, "failed")
+            return
+          }
+        }
+        const started = start({
+          sessionID,
+          mode: executionID ? "recovery" : "continue",
+          executionID: executionID ?? crypto.randomUUID(),
+        })
+        if (started.accepted) {
+          void started.promise.catch(() => undefined)
+          return
+        }
+        scheduleGoalRecovery(sessionID, executionID)
+      })().catch(() => scheduleGoalRecovery(sessionID, executionID))
+    }, 50)
+    goalRecoveryTimers.set(sessionID, timer)
+  }
 
   /**
    * 首次为 Session 发布事件前读取 EventSink 已有的最后序号，跨服务重启延续编号。
@@ -1134,6 +1403,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let runModelBindings: NexumRunModelSnapshot | undefined
     let eventCount = 0
     const runID = executionID
+    const appendJournal = async (type: NexumExecutionJournalFactType, data?: Record<string, unknown>): Promise<void> => {
+      await options.executionJournal?.append({
+        sessionID: input.sessionID,
+        executionID,
+        type,
+        ...(data ? { data } : {}),
+      }).catch(() => undefined)
+    }
     let settled = false
     /** 本轮模型用量累计：随 run.usage 在结算时上报。 */
     let runPromptTokens = 0
@@ -1148,6 +1425,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       ...(input.requestId ? { requestId: input.requestId } : {}),
       ...(input.traceId ? { traceId: input.traceId } : {}),
       ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+      ...(input.promptID ? { promptID: input.promptID } : {}),
     }
     const contextualLifecycle = Object.keys(context).length > 0
     const publish = async (type: string, data?: Record<string, unknown>) => {
@@ -1192,7 +1470,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (!result?.runtimeMessages || result.runtimeMessages.length === 0) return
       loopRuntimeMessages = [...loopRuntimeMessages, ...result.runtimeMessages]
     }
-    const beforeTerminal = async (reason: NexumCodingLoopTerminalReason): Promise<void> => {
+    const beforeTerminal = async (reason: NexumCodingLoopTerminalReason): Promise<boolean> => {
       const result = await runLoopHook({
         phase: "before.terminal",
         sessionID: input.sessionID,
@@ -1203,9 +1481,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       })
       applyLoopHookResult(result)
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason })
+      return reason === "completed" && Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
     }
     const publishSettled = async (
-      result: "completed" | "failed" | "cancelled" | "timeout",
+      result: "completed" | "failed" | "cancelled" | "timeout" | "recovery_waiting",
       data?: Record<string, unknown>,
     ) => {
       if (settled) return
@@ -1243,6 +1522,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       data: Record<string, unknown> | undefined,
       result: "completed" | "failed" | "cancelled" | "timeout",
     ) => {
+      await appendJournal(result === "completed" ? "execution.completed" : result === "cancelled" ? "execution.cancelled" : "execution.failed", result === "timeout" ? { errorCode: "timeout" } : undefined)
       if (contextualLifecycle) {
         const timeoutMs = normalizeTimeout(options.runTimeoutMs)
         const summaryData = {
@@ -1271,6 +1551,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       return settledEvent
     }
 
+    const deferCompletedTerminal = async (): Promise<SessionRecord> => {
+      const data = { recovery: "orchestration_waiting", reason: "required_children_active" }
+      await publish("session.recovery.pending", data)
+      await publishSettled("recovery_waiting", data)
+      await settleExecution(executionID, "recovery_waiting")
+      return options.sessions.setStatus(input.sessionID, "idle")
+    }
+
     try {
       const session = await options.sessions.get(input.sessionID).catch((error) => {
         if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
@@ -1296,16 +1584,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       if (runModelSnapshot && options.modelRuntime) {
         runModel = await options.modelRuntime.resolve({ role: "llm", snapshot: runModelSnapshot })
       }
+      await appendJournal("execution.started")
       const agentMode = session.mode === "plan" ? "plan" : "build"
       let toolDefinitions: readonly ModelToolDefinition[] | undefined
 
       const history = (await messageStore.load(input.sessionID)).map(sanitizeCanonicalMessage)
       const continuation = "mode" in input && (input.mode === "continue" || input.mode === "recovery")
       const lastMessage = history.at(-1)
-      if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool"))) {
+      if (continuation && (!lastMessage || (lastMessage.role !== "user" && lastMessage.role !== "tool")) && !input.continuationHint?.trim()) {
         throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
       }
-      const promptText = "mode" in input ? (lastMessage?.content ?? "") : input.text
+      const promptText = "mode" in input ? (input.continuationHint ?? lastMessage?.content ?? "") : input.text
       const promptSkills = "mode" in input ? (lastMessage?.role === "user" ? lastMessage.skills ?? [] : []) : input.skills ?? []
       const promptAttachmentSummaries =
         "mode" in input
@@ -1358,6 +1647,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     }
     /** 只用于本轮模型请求：临时注入 skill 与项目上下文，不影响落盘历史。 */
     const injectTemporaryContext = async (history: readonly ModelMessage[]): Promise<ModelMessage[]> => {
+      const continuationHistory = continuation && input.continuationHint?.trim()
+        ? [
+            ...history,
+            {
+              role: "user" as const,
+              source: "runtime" as const,
+              sourceID: "runtime:continuation-hint",
+              content: input.continuationHint,
+            },
+          ]
+        : history
+      if (continuationHistory !== history) temporarySourceIDs.add("runtime:continuation-hint")
       const productSystemMessages = [{
         role: "system" as const,
         content: NEXUM_PRODUCT_CONTEXT,
@@ -1396,6 +1697,19 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             sourceID: "runtime:agent-mode",
           }]
         : []
+      const goalModePrompt = session.goalMode
+        ? await loadNexumPromptResource(
+            new URL("./prompts/goal-mode.txt", import.meta.url),
+            "目标模式：持续推进原始目标；阶段性计划、部分完成、等待中的工作或模型自称完成都不是终点。只有目标成功或不可恢复失败时才结束。",
+          )
+        : undefined
+      const goalModeMessages = goalModePrompt
+        ? [{
+            role: "system" as const,
+            content: goalModePrompt,
+            sourceID: "runtime:goal-mode",
+          }]
+        : []
       for (const message of productSystemMessages) {
         if (message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
@@ -1411,6 +1725,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       for (const message of agentModeMessages) {
         if (message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
+      for (const message of goalModeMessages) {
+        if (message.sourceID) temporarySourceIDs.add(message.sourceID)
+      }
       for (const message of skillSystemMessages) {
         if (message.role === "system" && message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
@@ -1418,8 +1735,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         if (message.role === "system" && message.sourceID) temporarySourceIDs.add(message.sourceID)
       }
       const withTemporarySystemMessages = insertSystemMessages(
-        [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...skillSystemMessages, ...loopRuntimeMessages],
-        history,
+        [...productSystemMessages, ...roleSystemMessages, ...sessionSystemMessages, ...languageSystemMessages, ...agentModeMessages, ...goalModeMessages, ...skillSystemMessages, ...loopRuntimeMessages],
+        continuationHistory,
       )
       return restoreProjectContext(
         input.sessionID,
@@ -1458,6 +1775,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         sessionID: input.sessionID,
         runID,
         executionID,
+        continuation,
         text: promptText,
         messages: canonicalHistory,
         signal: runState.controller.signal,
@@ -1524,6 +1842,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               : {}),
         })
         prompt = createStepPrompt()
+        await appendJournal("execution.step.started", { step: step + 1 })
         const beforeCompaction = await runLoopHook({
           phase: "before.compaction",
           sessionID: input.sessionID,
@@ -1536,7 +1855,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         })
         await refreshLoopHookRuntime(beforeCompaction)
         if (beforeCompaction?.runtimeMessages?.length) prompt = createStepPrompt()
-        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel)
+        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel, appendJournal)
         if (compaction.compacted) {
           // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
           canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
@@ -1580,8 +1899,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               options,
               publish,
               async (error) => {
-                if (retryCompacted || !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent)) return
-                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel)
+                const firstTokenTimeout = isFirstTokenTimeout(error)
+                if (retryCompacted || (!firstTokenTimeout && !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent))) return
+                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
                 if (!recovered.compacted) return
                 retryCompacted = true
                 canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
@@ -1655,7 +1975,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 }
                 appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
                 await persist()
-                await beforeTerminal("completed")
+                step += 1
+                await appendJournal("execution.step.completed", { step, finishReason: "completed" })
+                if (await beforeTerminal("completed")) return deferCompletedTerminal()
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -1665,7 +1987,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               if (finalizing) {
                 appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
                 await persist()
-                await beforeTerminal("completed")
+                step += 1
+                await appendJournal("execution.step.completed", { step, finishReason: "completed" })
+                if (await beforeTerminal("completed")) return deferCompletedTerminal()
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -1720,8 +2044,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   toolCalls,
                 },
               ])
+              // Persist the assistant tool-call envelope before any child can settle. A child
+              // settlement may wake a goal Session while this batch is still executing; the
+              // resumed model must never observe an assistant tool call without its durable
+              // result envelope.
+              await persist()
               const toolResults: ToolResult[] = []
-              for (const toolCall of toolCalls) {
+              for (const [toolIndex, toolCall] of toolCalls.entries()) {
                 const originalRequest = makeToolRequest(input.sessionID, toolCall, runState.controller.signal)
                 const beforeTool = await runLoopHook({
                   phase: "before.tool",
@@ -1761,6 +2090,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     output: result.output,
                   })
                   await publish("tool.completed", { toolCallID, ok: false, errorCode: result.errorCode, status: result.status })
+                  await appendJournal("execution.tool.completed", {
+                    toolCallID,
+                    ok: false,
+                    errorCode: result.errorCode,
+                    status: result.status,
+                  })
                   appendCanonical([{ role: "tool", toolCallID, content: result.output }])
                   continue
                 }
@@ -1781,8 +2116,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   effect = await options.permission.evaluate(request)
                 } catch (error) {
                   stopObserving?.()
+                  await appendJournal("execution.permission.resolved", { toolCallID, outcome: "error" })
                   throw error
                 }
+                await appendJournal("execution.permission.resolved", { toolCallID, outcome: effect })
                 if (effect !== "allow") {
                   stopObserving?.()
                   if (contextualLifecycle) await publish("tool.completed", { toolCallID, ok: false, errorCode: "permission_denied", status: "failed" })
@@ -1826,12 +2163,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                       status: "timeout",
                     }
                   } else {
+                    const failureOutput = cancelled ? "工具执行已取消" : safeErrorMessage(error)
                     await publish("tool.result", {
                       toolCallID,
                       ok: false,
                       errorCode: cancelled ? "cancelled" : "tool_failed",
                       status: cancelled ? "cancelled" : "failed",
-                      output: cancelled ? "工具执行已取消" : safeErrorMessage(error),
+                      output: failureOutput,
                     })
                     if (contextualLifecycle) {
                       await publish("tool.completed", {
@@ -1841,6 +2179,19 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                         status: cancelled ? "cancelled" : "failed",
                       })
                     }
+                    await appendJournal("execution.tool.completed", {
+                      toolCallID,
+                      ok: false,
+                      errorCode: cancelled ? "cancelled" : "tool_failed",
+                      status: cancelled ? "cancelled" : "failed",
+                    })
+                    appendCanonical([{ role: "tool", toolCallID, content: failureOutput }])
+                    appendCanonical(toolCalls.slice(toolIndex + 1).map((remaining) => ({
+                      role: "tool" as const,
+                      toolCallID: remaining.id,
+                      content: "工具执行因同一批次前序失败而未执行",
+                    })))
+                    await persist()
                     throw error
                   }
                 } finally {
@@ -1876,7 +2227,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     ...(result.status ? { status: result.status } : {}),
                   })
                 }
+                await appendJournal("execution.tool.completed", {
+                  toolCallID,
+                  ok: result.ok,
+                  ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+                  ...(result.status ? { status: result.status } : {}),
+                })
                 appendCanonical([{ role: "tool", toolCallID, content: result.output }])
+                await persist()
                 if (result.status === "cancelled") throw new NexumCancellationError()
               }
               await persist()
@@ -1905,7 +2263,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           } catch (error) {
             if (!isContextOverflowError(error) || overflowCompacted || !options.contextCompaction) throw error
             overflowCompacted = true
-            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel)
+            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
             if (!recovered.compacted) throw error
             canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
             await persist()
@@ -1923,10 +2281,11 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         }
 
         step += 1
+        await appendJournal("execution.step.completed", { step, finishReason: modelFinished ? "completed" : "continued" })
         if (continued) continue
         appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
         await persist()
-        await beforeTerminal("completed")
+        if (await beforeTerminal("completed")) return deferCompletedTerminal()
         await publishTerminalEvents("session.completed", undefined, "completed")
         const completed = await options.sessions.setStatus(input.sessionID, "completed")
         await settleExecution(executionID, "completed")
@@ -1952,7 +2311,35 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         await settleExecution(executionID, "cancelled")
         return cancelled
       }
-      if (runState.timedOut || (error instanceof NexumRunError && error.code === "timeout")) {
+      const currentSession = await options.sessions.get(input.sessionID)
+      const timedOut = runState.timedOut || (error instanceof NexumRunError && error.code === "timeout")
+      const modelTimedOut = error instanceof NexumModelError && error.code === "timeout"
+      const pluginModelTimedOut = error instanceof Error && error.message === "Plugin 模型调用超时"
+      const hasPendingGoalChildren = currentSession?.goalMode === true && Boolean(await options.shouldDeferRunTimeout?.(input.sessionID))
+      const goalRecovery = currentSession?.goalMode === true && (
+        timedOut ||
+        modelTimedOut ||
+        pluginModelTimedOut ||
+        hasPendingGoalChildren ||
+        isGoalRecoverableError(error)
+      )
+      if (goalRecovery) {
+        const recoveryResult = timedOut || modelTimedOut || pluginModelTimedOut ? "timeout" as const : "failed" as const
+        const failureCode = recoveryResult === "timeout" ? "NEXUM_RUN_TIMEOUT" : failureCodeFor(error)
+        const failureData = {
+          message: safeErrorMessage(error),
+          failureCode,
+          failureFingerprint: createFailureFingerprint(failureCode, "recovery_pending"),
+          recovery: "goal_mode",
+        }
+        await beforeTerminal(recoveryResult)
+        await publishTerminalEvents("session.recovery.pending", failureData, recoveryResult)
+        await options.sessions.setStatus(input.sessionID, "idle")
+        await settleExecution(executionID, "recovery_waiting", recoveryResult === "timeout" ? "timeout" : undefined)
+        if (!hasPendingGoalChildren) scheduleGoalRecovery(input.sessionID, executionID)
+        throw error
+      }
+      if (timedOut) {
         const failureCode = "NEXUM_RUN_TIMEOUT"
         const failureData = contextualLifecycle
           ? {
@@ -1991,27 +2378,126 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       throw error
     } finally {
       if (runState.timeoutTimer) clearTimeout(runState.timeoutTimer)
-      if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
+      if (activeRuns.get(input.sessionID) === runState) {
+        activeRuns.delete(input.sessionID)
+        void drainPromptQueue(input.sessionID).catch(() => undefined)
+      }
     }
   }
   const settleExecution = async (
     executionID: string,
-    status: Extract<NexumExecutionRecord["status"], "completed" | "failed" | "cancelled">,
+    status: Extract<NexumExecutionRecord["status"], "completed" | "failed" | "cancelled" | "recovery_waiting">,
     errorCode?: NexumExecutionRecord["errorCode"],
   ) => {
     if (!options.executionStore) return
     await options.executionStore.settle(executionID, status, errorCode)
   }
-  const canContinue = async (sessionID: string) => {
+  const canContinue = async (sessionID: string, context?: NexumExecutionContext) => {
     const history = await messageStore.load(sessionID)
     const lastMessage = history.at(-1)
     return Boolean(
-      lastMessage && (lastMessage.role === "user" || lastMessage.role === "tool") && lastMessage.content.trim(),
+      context?.continuationHint?.trim() || (lastMessage && (lastMessage.role === "user" || lastMessage.role === "tool") && lastMessage.content.trim()),
     )
   }
+  const settleQueuedPrompt = (promptID: string, session?: SessionRecord, error?: unknown): void => {
+    const waiter = queuedWaiters.get(promptID)
+    if (!waiter) return
+    queuedWaiters.delete(promptID)
+    if (error !== undefined) {
+      waiter.reject(error)
+      return
+    }
+    if (session) waiter.resolve(session)
+  }
+  const drainPromptQueue = async (sessionID: string): Promise<void> => {
+    if (!options.promptQueue || activeRuns.has(sessionID) || queueDrainPromises.has(sessionID)) return
+    const drain = (async () => {
+      if (activeRuns.has(sessionID)) return
+      const admissionEpoch = sessionAdmissionEpochs.get(sessionID) ?? 0
+      const session = await options.sessions.get(sessionID)
+      if (!session || session.status === "cancelled") return
+      const item = await options.promptQueue!.claimNext(sessionID)
+      if (!item) return
+      const current = await options.promptQueue!.get(item.promptID)
+      const latestSession = await options.sessions.get(sessionID)
+      if (
+        !current ||
+        current.status === "cancelled" ||
+        (sessionAdmissionEpochs.get(sessionID) ?? 0) !== admissionEpoch ||
+        !latestSession ||
+        latestSession.status === "cancelled"
+      ) {
+        await options.promptQueue!.update(item.promptID, { status: "cancelled" })
+        settleQueuedPrompt(item.promptID, undefined, new NexumRunError("cancelled", "Prompt 已取消", sessionID))
+        return
+      }
+      if (activeRuns.has(sessionID)) {
+        await options.promptQueue!.update(item.promptID, { status: item.status === "steered" ? "steered" : "queued" })
+        return
+      }
+      const started = start({
+        sessionID,
+        promptID: item.promptID,
+        text: item.text,
+        executionID: item.executionID,
+        ...(item.skills ? { skills: item.skills } : {}),
+        ...(item.attachments ? { attachments: item.attachments } : {}),
+        ...(item.requestId ? { requestId: item.requestId } : {}),
+        ...(item.traceId ? { traceId: item.traceId } : {}),
+        ...(item.workflowId ? { workflowId: item.workflowId } : {}),
+        ...(item.toolCatalog ? { toolCatalog: item.toolCatalog } : {}),
+      })
+      if (!started.accepted || started.queued === true) {
+        await options.promptQueue!.update(item.promptID, { status: item.status === "steered" ? "steered" : "queued" })
+        return
+      }
+      await options.promptQueue!.update(item.promptID, { status: "delivered" })
+      void started.promise.then(
+        async (session) => {
+          await options.promptQueue!.update(item.promptID, {
+            status: session.status === "failed" ? "failed" : session.status === "cancelled" ? "cancelled" : "completed",
+          })
+          settleQueuedPrompt(item.promptID, session)
+        },
+        async (error) => {
+          await options.promptQueue!.update(item.promptID, { status: "failed", errorCode: error instanceof Error ? error.name : "NEXUM_PROMPT_FAILED" })
+          settleQueuedPrompt(item.promptID, undefined, error)
+        },
+      )
+    })()
+    queueDrainPromises.set(sessionID, drain)
+    await drain.finally(() => {
+      if (queueDrainPromises.get(sessionID) === drain) queueDrainPromises.delete(sessionID)
+    })
+  }
   const start = (input: NexumCodingLoopStartInput): NexumCodingLoopStart => {
-    if (activeRuns.has(input.sessionID)) return { accepted: false }
+    if (activeRuns.has(input.sessionID)) {
+      if (!options.promptQueue || "mode" in input) return { accepted: false }
+      const promptID = input.promptID ?? crypto.randomUUID()
+      const executionID = input.executionID ?? crypto.randomUUID()
+      const queuedPromise = new Promise<SessionRecord>((resolve, reject) => queuedWaiters.set(promptID, { resolve, reject }))
+      const enqueue = options.promptQueue.enqueue({
+        promptID,
+        executionID,
+        sessionID: input.sessionID,
+        text: input.text,
+        ...(input.skills ? { skills: input.skills } : {}),
+        ...(input.attachments ? { attachments: input.attachments } : {}),
+        ...(input.toolCatalog ? { toolCatalog: input.toolCatalog } : {}),
+        ...(input.requestId ? { requestId: input.requestId } : {}),
+        ...(input.traceId ? { traceId: input.traceId } : {}),
+        ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+      })
+      const admission = enqueue.then(async () => {
+        const session = await options.sessions.get(input.sessionID)
+        if (!session) throw new NexumSessionError("session_not_found", "Session 不存在", input.sessionID)
+        return session
+      })
+      void admission.catch((error) => settleQueuedPrompt(promptID, undefined, error))
+      return { accepted: true, queued: true, promptID, admission, promise: queuedPromise }
+    }
     const executionID = input.executionID ?? crypto.randomUUID()
+    const promptID = "mode" in input ? undefined : input.promptID ?? crypto.randomUUID()
     const runState: ActiveRun = {
       controller: new AbortController(),
       cancelled: false,
@@ -2043,10 +2529,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       runState.refreshTimeout = scheduleTimeout
       scheduleTimeout()
     }
-    const requiresPreparation =
-      "mode" in input ? false : options.promptPreparer !== undefined || (input.attachments?.length ?? 0) > 0
-    let sessionAdmission: Promise<SessionRecord> | undefined
-    if (!requiresPreparation) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
+    const sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
     const admissionResult = (async () => {
       try {
         const preparedInput: NexumPreparedPrompt | undefined = "mode" in input
@@ -2055,7 +2538,6 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         const executionInput: NexumCodingLoopExecutionInput = "mode" in input
           ? input
           : mergePreparedCodingLoopInput(input, preparedInput, executionID)
-        if (!sessionAdmission) sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
         const session = await sessionAdmission
         const taskStartedAt = "mode" in input && input.mode === "recovery" ? undefined : new Date().toISOString()
         const modelBindings = executionInput.modelBindings ?? normalizeSessionModelBindings(session).modelBindings
@@ -2067,10 +2549,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           ...(taskStartedAt ? { taskStartedAt } : {}),
           ...(modelBindings ? { modelBindings: cloneNexumSessionModelBindings(modelBindings) } : {}),
         })
+        await options.executionJournal?.append({
+          sessionID: input.sessionID,
+          executionID,
+          type: "execution.claimed",
+          data: { mode: "mode" in input ? input.mode : "prompt" },
+        }).catch(() => undefined)
         return { session, input: executionInput }
       } catch (error) {
         if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
-        await sessionAdmission?.then(
+        await sessionAdmission.then(
           (session) => session.status === "running" ? options.sessions.setStatus(input.sessionID, "failed") : session,
           () => undefined,
         )
@@ -2082,10 +2570,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     runState.promise = promise
     const cleanup = () => {
       if (runState.timeoutTimer) clearTimeout(runState.timeoutTimer)
-      if (activeRuns.get(input.sessionID) === runState) activeRuns.delete(input.sessionID)
+      if (activeRuns.get(input.sessionID) === runState) {
+        activeRuns.delete(input.sessionID)
+        void drainPromptQueue(input.sessionID).catch(() => undefined)
+      }
     }
     void promise.then(cleanup, cleanup)
-    return { accepted: true, admission, promise }
+    return { accepted: true, admission, promise, ...(promptID ? { promptID } : {}) }
   }
 
   return {
@@ -2106,7 +2597,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
       continuationAdmissions.add(sessionID)
       try {
-        if (!(await canContinue(sessionID))) return { accepted: false, reason: "not_continuable" }
+        if (!(await canContinue(sessionID, context))) return { accepted: false, reason: "not_continuable" }
         const started = start({ sessionID, mode: "continue", executionID: context?.executionID ?? crypto.randomUUID(), ...context })
         if (!started.accepted) return { accepted: false, reason: "session_busy" }
         return started
@@ -2129,17 +2620,27 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
       }
       // 只有运行中的 Session 存在可取消的活动任务，空闲和终态都不能伪造取消成功。
-      if (!canCancelSessionStatus(current.status)) {
+      if (!canCancelSessionStatus(current.status) && !activeRuns.has(sessionID) && !continuationAdmissions.has(sessionID)) {
         if (current.status === "completed" || current.status === "failed" || current.status === "cancelled") return current
         throw new NexumSessionError("session_not_cancellable", "Session 当前状态不允许取消", sessionID)
       }
+      sessionAdmissionEpochs.set(sessionID, (sessionAdmissionEpochs.get(sessionID) ?? 0) + 1)
       const active = activeRuns.get(sessionID)
       if (active) {
         active.cancelled = true
         active.controller.abort()
         await options.permission.cancel?.(sessionID)
-        await active.promise?.catch(() => undefined)
+        if (active.promise) await waitForPromiseOrTimeout(active.promise, normalizeTimeout(options.cancelSettleTimeoutMs) ?? DEFAULT_CANCEL_SETTLE_TIMEOUT_MS)
       }
+      const queuedPrompts = await options.promptQueue?.list(sessionID) ?? []
+      await Promise.all(
+        queuedPrompts
+          .filter((prompt) => prompt.status === "queued" || prompt.status === "steered" || prompt.status === "delivering")
+          .map(async (prompt) => {
+            await options.promptQueue!.update(prompt.promptID, { status: "cancelled" })
+            settleQueuedPrompt(prompt.promptID, undefined, new NexumRunError("cancelled", "Session 已取消", sessionID))
+          }),
+      )
       const latest = await options.sessions.get(sessionID)
       if (!latest) {
         throw new NexumSessionError("session_not_found", "Session 不存在", sessionID)
@@ -2149,17 +2650,40 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
       return latest
     },
+    listPrompts(sessionID) {
+      if (!options.promptQueue) return Promise.resolve([])
+      return options.promptQueue.list(sessionID)
+    },
+    async steer(input) {
+      if (!options.promptQueue) throw new NexumSessionError("invalid_update", "Prompt queue 尚未配置", input.sessionID)
+      const item = await options.promptQueue.enqueue({
+        ...input,
+        status: "steered",
+        executionID: input.executionID ?? crypto.randomUUID(),
+      })
+      if (!activeRuns.has(input.sessionID)) void drainPromptQueue(input.sessionID).catch(() => undefined)
+      return item
+    },
+    async cancelPrompt(promptID) {
+      if (!options.promptQueue) throw new NexumSessionError("invalid_update", "Prompt queue 尚未配置")
+      const item = await options.promptQueue.update(promptID, { status: "cancelled" })
+      settleQueuedPrompt(promptID, undefined, new NexumRunError("cancelled", "Prompt 已取消", item.sessionID))
+      return item
+    },
     recover() {
       if (recoveryPromise) return recoveryPromise
-      recoveryPromise = recoverPendingExecutions()
-      return recoveryPromise
+      const pending = recoverPendingExecutions().finally(() => {
+        recoveryPromise = undefined
+      })
+      recoveryPromise = pending
+      return pending
     },
   }
 
   async function recoverPendingExecutions(): Promise<readonly NexumExecutionRecord[]> {
     if (!options.executionStore) return []
     const records = await options.executionStore.list()
-    const stale = records.filter((record) => record.status === "running")
+    const stale = records.filter((record) => record.status === "running" || record.status === "recovery_waiting")
     const recovered = await Promise.all(stale.map(async (record) => recoverExecution(record)))
     return recovered
   }
@@ -2432,24 +2956,54 @@ function waitForAbortable<T>(
   })
 }
 
+function waitForPromiseOrTimeout(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs)
+    void promise.then(
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+    )
+  })
+}
+
 /** 为模型流的每次 next 增加可取消的空闲等待边界。 */
-async function* readModelWithTimeout(
-  source: AsyncIterable<ModelChunk>,
-  runState: ActiveRun,
-  timeoutMs: number | undefined,
-  onTimeout?: () => void,
-): AsyncGenerator<ModelChunk, void> {
-  const iterator = source[Symbol.asyncIterator]()
+async function* readModelWithTimeout(options: {
+  readonly source: AsyncIterable<ModelChunk>
+  readonly runState: ActiveRun
+  readonly modelTimeoutMs?: number
+  readonly firstTokenTimeoutMs?: number
+  readonly onTimeout?: () => void
+  readonly onFirstTokenTimeout?: () => void
+}): AsyncGenerator<ModelChunk, void> {
+  const iterator = options.source[Symbol.asyncIterator]()
+  let receivedEffectiveChunk = false
+  let receivedVisibleChunk = false
   try {
     while (true) {
+      const firstTokenTimeout = options.firstTokenTimeoutMs ?? options.modelTimeoutMs
+      const baseTimeoutMs = receivedEffectiveChunk ? options.modelTimeoutMs : firstTokenTimeout
+      const timeoutMs = baseTimeoutMs
+      const timeoutError = receivedEffectiveChunk && !receivedVisibleChunk
+        ? new NexumModelError("timeout", "模型持续思考超时", { phase: "reasoning" })
+        : receivedEffectiveChunk || options.firstTokenTimeoutMs === undefined
+          ? new NexumModelError("timeout", "模型响应超时")
+          : new NexumModelError("timeout", "模型首个有效增量超时", { phase: "first-token" })
       const next = await waitForAbortable(
         iterator.next(),
-        runState.controller.signal,
+        options.runState.controller.signal,
         timeoutMs,
-        new NexumModelError("timeout", "模型响应超时"),
-        onTimeout,
+        timeoutError,
+        receivedEffectiveChunk ? options.onTimeout : options.onFirstTokenTimeout ?? options.onTimeout,
       )
       if (next.done) return
+      if (isEffectiveModelChunk(next.value)) receivedEffectiveChunk = true
+      if (isVisibleModelChunk(next.value)) receivedVisibleChunk = true
       yield next.value
     }
   } finally {
@@ -2460,6 +3014,7 @@ async function* readModelWithTimeout(
 
 const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
 const DEFAULT_TOOL_TIMEOUT_MS = 120_000
+const DEFAULT_CANCEL_SETTLE_TIMEOUT_MS = 5_000
 const RETRYABLE_MODEL_ERROR_CODES = new Set([
   "network_error",
   "timeout",
@@ -2517,6 +3072,7 @@ async function* promptWithRetry(
   let retryCount = 0
   while (true) {
     let yielded = false
+    let yieldedVisible = false
     const modelController = new AbortController()
     const onRunAbort = () => modelController.abort()
     runState.controller.signal.addEventListener("abort", onRunAbort, { once: true })
@@ -2524,20 +3080,30 @@ async function* promptWithRetry(
       throwIfCancelled(runState)
       await publish("model.attempt", { attempt: retryCount + 1, maxRetries })
       for await (const chunk of readModelWithTimeout(
-        model.prompt({ ...getPrompt(), signal: modelController.signal }),
-        runState,
-        options.modelTimeoutMs,
-        () => modelController.abort(),
+        {
+          source: model.prompt({ ...getPrompt(), signal: modelController.signal }),
+          runState,
+          modelTimeoutMs: options.modelTimeoutMs,
+          firstTokenTimeoutMs: options.firstTokenTimeoutMs,
+          onTimeout: () => modelController.abort(),
+          onFirstTokenTimeout: () => modelController.abort(),
+        },
       )) {
         yielded = true
+        yieldedVisible ||= isVisibleModelChunk(chunk)
         yield chunk
       }
       return
     } catch (error) {
       throwIfCancelled(runState)
-      if (yielded || !isRetryableModelError(error) || retryCount >= maxRetries) throw error
+      if (isFirstTokenTimeout(error)) {
+        await publish("model.first_token.timeout", { attempt: retryCount + 1 })
+      }
+      if (isReasoningTimeout(error)) await publish("model.reasoning.timeout", { attempt: retryCount + 1 })
+      if (yieldedVisible || (yielded && !isReasoningTimeout(error)) || !isRetryableModelError(error) || retryCount >= maxRetries) throw error
       retryCount += 1
       if (error instanceof NexumModelError) await beforeRetry?.(error)
+      throwIfCancelled(runState)
       const delayMs = calculateRetryDelay(baseDelay, retryCount, error, maxDelay)
       await publish("model.retry", {
         attempt: retryCount,
@@ -2547,6 +3113,7 @@ async function* promptWithRetry(
         ...(error instanceof NexumModelError
           ? {
               errorCode: error.code,
+              ...(isFirstTokenTimeout(error) ? { reason: "first-token-timeout" } : {}),
               ...(modelErrorDiagnostics(error) ? { modelDiagnostics: modelErrorDiagnostics(error) } : {}),
             }
           : {}),
@@ -2575,6 +3142,28 @@ async function* promptWithRetry(
 function isRetryableModelError(error: unknown): boolean {
   if (!(error instanceof NexumModelError)) return false
   return RETRYABLE_MODEL_ERROR_CODES.has(error.code)
+}
+
+function isFirstTokenTimeout(error: unknown): error is NexumModelError {
+  return error instanceof NexumModelError && error.code === "timeout" && error.details.phase === "first-token"
+}
+
+function isReasoningTimeout(error: unknown): error is NexumModelError {
+  return error instanceof NexumModelError && error.code === "timeout" && error.details.phase === "reasoning"
+}
+
+function isEffectiveModelChunk(chunk: ModelChunk): boolean {
+  if (chunk.type === "reasoning" || chunk.type === "text") return Boolean(chunk.content || chunk.reasoningContent)
+  if (chunk.type === "tool-call") return Boolean(chunk.toolName || chunk.toolCalls?.length)
+  if (chunk.type === "question") return Boolean(chunk.questionID || chunk.questions?.length)
+  return false
+}
+
+function isVisibleModelChunk(chunk: ModelChunk): boolean {
+  if (chunk.type === "text") return Boolean(chunk.content)
+  if (chunk.type === "tool-call") return Boolean(chunk.toolName || chunk.toolCalls?.length)
+  if (chunk.type === "question") return Boolean(chunk.questionID || chunk.questions?.length)
+  return false
 }
 
 /**
@@ -2737,6 +3326,7 @@ async function compactMessagesIfNeeded(
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
   force = false,
   model = options.model,
+  appendJournal?: (type: NexumExecutionJournalFactType, data?: Record<string, unknown>) => Promise<void>,
 ): Promise<{ messages: ModelMessage[]; compacted: boolean }> {
   const compaction = options.contextCompaction
   const threshold = normalizeCompactionThreshold(options, prompt.modelSnapshot, model)
@@ -2760,8 +3350,20 @@ async function compactMessagesIfNeeded(
     breakdown: estimate.breakdown,
     ...(force ? { reason: "context_overflow" } : {}),
   })
-  const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
-  return { messages: compacted, compacted: true }
+  await appendJournal?.("execution.compaction.started", {
+    estimatedTokens: estimate.inputTokens,
+    ...(force ? { reason: "context_overflow" } : {}),
+  })
+  try {
+    const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
+    await appendJournal?.("execution.compaction.completed", { messageCount: compacted.length })
+    return { messages: compacted, compacted: true }
+  } catch (error) {
+    await appendJournal?.("execution.compaction.failed", {
+      errorCode: error instanceof Error ? error.name : "compaction_failed",
+    })
+    throw error
+  }
 }
 
 /**
@@ -2982,6 +3584,17 @@ function failureCodeFor(error: unknown): string {
   return "NEXUM_RUN_FAILED"
 }
 
+function isGoalRecoverableError(error: unknown): boolean {
+  if (error instanceof NexumModelError) {
+    return ["network_error", "rate_limited", "upstream_error", "unavailable"].includes(error.code)
+  }
+  if (error instanceof NexumRunError) return error.code === "transport" || error.code === "session_disconnected"
+  if (!(error instanceof Error)) return false
+  const code = "code" in error && typeof error.code === "string" ? error.code : ""
+  if (["connection_failed", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "query_timeout", "transaction_timeout"].includes(code)) return true
+  return /connectionrefused|failedtoopensocket|socket hang up|network error|temporarily unavailable/i.test(`${error.name} ${error.message}`)
+}
+
 function createFailureFingerprint(failureCode: string, terminalState: string): string {
   return `sha256:${createHash("sha256").update(JSON.stringify({ failureCode, terminalState, operation: "coding-loop" })).digest("hex")}`
 }
@@ -2989,8 +3602,9 @@ function createFailureFingerprint(failureCode: string, terminalState: string): s
 /** 判断 Session 是否允许进入目标状态。 */
 function isAllowedTransition(from: NexumSessionStatus, to: NexumSessionStatus): boolean {
   if (from === "idle") return to === "running" || to === "cancelled"
-  if (from === "running") return to === "completed" || to === "failed" || to === "cancelled"
-  if (from === "completed" || from === "failed" || from === "cancelled") return to === "running"
+  if (from === "running") return to === "idle" || to === "completed" || to === "failed" || to === "cancelled"
+  if (from === "completed" || from === "cancelled") return to === "running"
+  if (from === "failed") return to === "running" || to === "idle"
   return false
 }
 
@@ -3262,6 +3876,9 @@ export type {
   NexumPluginRouteDecision,
 } from "./plugin-invocation.js"
 export type { MemoryItem, MemoryPort, MemoryQuery } from "./memory.js"
+export { NEXUM_GOAL_STATUSES } from "./goal.js"
+export type { NexumGoal, NexumGoalCreateInput, NexumGoalStatus, NexumGoalStore, NexumGoalVerification } from "./goal.js"
+export type { NexumCapabilityKind, NexumCapabilityManifest, NexumCapabilityManifestStore, NexumCapabilityManifestStatus, NexumCapabilityTrust, NexumSessionCapabilityPin } from "./capability-manifest.js"
 export {
   NEXUM_SUBAGENT_MODES,
   NEXUM_SUBAGENT_STATUSES,
@@ -3283,11 +3900,134 @@ export type {
   NexumSubagentSummary,
   NexumSubagentCoordinator,
   NexumSubagentActivityState,
+  NexumSubagentCompletionGate,
+  NexumSubagentCompletionGateResult,
+  NexumSubagentEvidence,
+  NexumSubagentAcceptance,
   NexumSubagentCloseReceipt,
   NexumSubagentParentTerminalReason,
+  NexumSubagentWorkspace,
+  NexumSubagentWorkspaceCleanupStatus,
+  NexumSubagentWorkspaceManager,
+  NexumSubagentWorkspaceControlInput,
 } from "./subagent.js"
 export { createNexumSubagentCoordinator } from "./subagent-coordinator.js"
 export type { NexumSubagentCoordinatorOptions } from "./subagent-coordinator.js"
+export {
+  NEXUM_EXECUTION_ATTEMPT_STATUSES,
+  NEXUM_MISSION_STATUSES,
+  NEXUM_WORKSPACE_BACKENDS,
+  NEXUM_WORKSPACE_CLEANUP_STATUSES,
+  NEXUM_WORKSPACE_STATUSES,
+  NEXUM_WORK_ITEM_KINDS,
+  NEXUM_WORK_ITEM_STATUSES,
+  NexumWorkspaceLifecycleError,
+  transitionNexumWorkspaceStatus,
+} from "./workspace-lifecycle.js"
+export type {
+  NexumExecutionAttempt,
+  NexumExecutionAttemptStatus,
+  NexumMission,
+  NexumMissionStatus,
+  NexumProviderRef,
+  NexumWorkItem,
+  NexumWorkItemKind,
+  NexumWorkItemStatus,
+  NexumWorkspace,
+  NexumWorkspaceBackend,
+  NexumWorkspaceCleanupStatus,
+  NexumWorkspaceStatus,
+} from "./workspace-lifecycle.js"
+export {
+  NexumWorkspaceLifecycleStoreError,
+} from "./workspace-lifecycle-store.js"
+export type {
+  NexumExecutionAttemptCreateInput,
+  NexumExecutionAttemptStore,
+  NexumExecutionAttemptUpdateInput,
+  NexumMissionCreateInput,
+  NexumMissionStore,
+  NexumMissionUpdateInput,
+  NexumWorkItemCreateInput,
+  NexumWorkItemStore,
+  NexumWorkItemUpdateInput,
+  NexumWorkspaceCreateInput,
+  NexumWorkspaceLifecycleSnapshot,
+  NexumWorkspaceLifecycleStoreErrorCode,
+  NexumWorkspaceLifecycleStores,
+  NexumWorkspaceStore,
+  NexumWorkspaceUpdateInput,
+} from "./workspace-lifecycle-store.js"
+export { NexumWorkspaceProviderError } from "./workspace-provider.js"
+export type {
+  NexumWorkspaceCleanupInput,
+  NexumWorkspaceCleanupResult,
+  NexumWorkspaceIntegrationInput,
+  NexumWorkspaceIntegrationResult,
+  NexumWorkspaceProvisionInput,
+  NexumWorkspaceProvisionResult,
+  NexumWorkspaceProvider,
+  NexumWorkspaceProviderErrorCode,
+} from "./workspace-provider.js"
+export {
+  createNexumAgentRegistry,
+  NexumAgentRegistryError,
+} from "./agent-registry.js"
+export type {
+  NexumAgentAdapter,
+  NexumAgentRegistry,
+  NexumAgentRegistryErrorCode,
+  NexumAgentRegistryOptions,
+} from "./agent-registry.js"
+export {
+  classifyNexumAgentError,
+  createNexumAgentSession,
+} from "./agent-session.js"
+export type { NexumAgentSession } from "./agent-session.js"
+export {
+  projectNexumAgentEvent,
+} from "./agent-event-projector.js"
+export type { NexumAgentEventProjectionContext } from "./agent-event-projector.js"
+export {
+  createNexumAgentEventBuffer,
+} from "./agent-event-buffer.js"
+export type {
+  NexumAgentEventBuffer,
+  NexumAgentEventBufferOptions,
+} from "./agent-event-buffer.js"
+export {
+  createNexumBrowserController,
+  NexumBrowserError,
+} from "./browser-controller.js"
+export type {
+  NexumBrowserBackend,
+  NexumBrowserCallerContext,
+  NexumBrowserController,
+  NexumBrowserControllerOptions,
+  NexumBrowserEventSink,
+  NexumBrowserPermissionPolicy,
+} from "./browser-controller.js"
+export { createNexumBrowserArtifactStore } from "./browser-artifact.js"
+export type {
+  NexumBrowserArtifactContent,
+  NexumBrowserArtifactInput,
+  NexumBrowserArtifactRecord,
+  NexumBrowserArtifactStore,
+  NexumBrowserArtifactStoreOptions,
+} from "./browser-artifact.js"
+export { createNexumBrowserPermissionPolicy } from "./browser-permission.js"
+export type { NexumBrowserNavigationAction, NexumBrowserPermissionOptions } from "./browser-permission.js"
+export { createNexumBrowserSessionState } from "./browser-session.js"
+export type { NexumBrowserSessionState } from "./browser-session.js"
+export { projectNexumBrowserEvent } from "./browser-event-projector.js"
+export { createNexumBrowserAnnotation, toNexumBrowserAnnotationAttachment } from "./browser-annotation.js"
+export type { NexumBrowserAnnotation, NexumBrowserAnnotationInput, NexumBrowserSourceLocation } from "./browser-annotation.js"
+export { createNexumBrowserDebugBundle } from "./browser-debug-bundle.js"
+export type { NexumBrowserDebugBundle } from "./browser-debug-bundle.js"
+export { createNexumBrowserAnnotationQueue } from "./browser-annotation-inbox.js"
+export type { NexumBrowserAnnotationQueue, NexumBrowserAnnotationQueueEntry } from "./browser-annotation-inbox.js"
+export { createNexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
+export type { NexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
 export {
   normalizeNexumHostResource,
   type HostPort,
@@ -3337,3 +4077,31 @@ export type {
   NexumRuntimeOptions,
   NexumRuntimeStatus,
 } from "./runtime.js"
+export {
+  NEXUM_NOTIFICATION_CATEGORIES,
+  NEXUM_NOTIFICATION_SEVERITIES,
+  NEXUM_NOTIFICATION_STATUSES,
+  NEXUM_NOTIFICATION_DEFAULT_RECIPIENT,
+  NEXUM_NOTIFICATION_DEFAULT_LIMIT,
+  NEXUM_NOTIFICATION_MAX_LIMIT,
+  NEXUM_NOTIFICATION_DEFAULT_PREFERENCE_UPDATED_AT,
+  NexumNotificationStoreError,
+} from "./notification.js"
+export type {
+  NexumNotification,
+  NexumNotificationCategory,
+  NexumNotificationCreateInput,
+  NexumNotificationCreateResult,
+  NexumNotificationEvent,
+  NexumNotificationEventType,
+  NexumNotificationFilter,
+  NexumNotificationPage,
+  NexumNotificationPreference,
+  NexumNotificationPreferenceUpdate,
+  NexumNotificationSeverity,
+  NexumNotificationStatus,
+  NexumNotificationStore,
+  NexumNotificationStoreErrorCode,
+  NexumNotificationStorePage,
+  NexumNotificationStoreQuery,
+} from "./notification.js"

@@ -348,6 +348,17 @@ test("keeps session state transitions explicit and restartable", async () => {
   expect((await service.setStatus(session.sessionID, "running")).status).toBe("running")
 })
 
+test("allows an admission failure to return a failed Session to idle", async () => {
+  const directory = await makeDirectory()
+  const service = createNexumSessionService()
+  const session = await service.create({ directory })
+
+  await service.setStatus(session.sessionID, "running")
+  await service.setStatus(session.sessionID, "failed")
+
+  expect((await service.setStatus(session.sessionID, "idle")).status).toBe("idle")
+})
+
 test("allows a completed session to start a later run", async () => {
   const directory = await makeDirectory()
   const service = createNexumSessionService()

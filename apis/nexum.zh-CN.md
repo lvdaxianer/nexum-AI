@@ -25,6 +25,9 @@
 | Session     | `POST /api/experimental/nexum/session/:sessionID/continue`                        | [实验性：继续运行](#实验性继续运行)                                      | 已覆盖   |
 | Session     | `POST /api/nexum/session/:sessionID/cancel`                                       | [Session 运行端点](#session-运行端点)                                    | 已覆盖   |
 | Session     | `GET /api/nexum/session/:sessionID/events`                                        | [事件语义](#事件语义)                                                    | 已覆盖   |
+| Prompt queue | `GET /api/nexum/session/:sessionID/prompts`、`POST /steer`、`POST /prompt/:promptID/cancel` | [Session 运行端点](#session-运行端点)                              | 已覆盖   |
+| Goal         | `/api/experimental/nexum/session/:sessionID/goals...`                              | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已覆盖   |
+| Interaction  | `GET /api/experimental/nexum/session/:sessionID/interactions`                       | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已覆盖   |
 | Permission  | `/api/nexum/permission/policy`、`/api/nexum/permission/policy/:ruleID`            | [Permission 与策略](#permission-与策略)                                  | 已覆盖   |
 | Permission  | `/api/nexum/session/:sessionID/permission`、`/permission/:requestID/reply`        | [Permission 与策略](#permission-与策略)                                  | 已覆盖   |
 | Question    | `/api/nexum/session/:sessionID/question`、`/question/:requestID/reply`、`/cancel` | [Question 反问](#question-反问)                                          | 已覆盖   |
@@ -51,6 +54,19 @@
 | `POST`                   | `/api/experimental/nexum/session/:sessionID/continue`       | [实验性：继续运行](#实验性继续运行)       | 已记录 `{}`、原子 admission 和错误               | curl      |
 | `POST`                   | `/api/nexum/session/:sessionID/cancel`                      | [Session 运行端点](#session-运行端点)     | 已记录取消冲突与不删除历史                       | curl      |
 | `GET`                    | `/api/nexum/session/:sessionID/events`                      | [事件语义](#事件语义)                     | 已记录 SSE 帧、游标、断线恢复和错误              | curl      |
+| `GET`                    | `/api/experimental/nexum/session/:sessionID/events`         | [事件语义](#事件语义)                     | 已记录 bounded replay、cursor 和 snapshot        | curl      |
+| `GET`                    | `/api/nexum/session/:sessionID/prompts`                     | [Session 运行端点](#session-运行端点)     | 已记录 Prompt 生命周期查询                       | curl      |
+| `POST`                   | `/api/nexum/session/:sessionID/steer`                       | [Session 运行端点](#session-运行端点)     | 已记录安全边界、幂等和队列错误                   | curl      |
+| `POST`                   | `/api/nexum/session/:sessionID/prompt/:promptID/cancel`     | [Session 运行端点](#session-运行端点)     | 已记录 queued cancel、幂等和 not found           | curl      |
+| `GET`                    | `/api/experimental/nexum/session/:sessionID/interactions`   | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录 pending/recovery_required 与 requestID | curl      |
+| `GET` / `POST`           | `/api/experimental/nexum/session/:sessionID/goals`          | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录 Goal object 查询和创建                    | curl      |
+| `GET`                    | `/api/experimental/nexum/session/:sessionID/goals/:goalID` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录单个 Goal 查询                             | curl      |
+| `PATCH`                  | `/api/experimental/nexum/session/:sessionID/goals/:goalID` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录 Goal progress 更新                        | curl      |
+| `POST`                   | `/api/experimental/nexum/session/:sessionID/goals/:goalID/pause` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录状态转换与幂等                            | curl      |
+| `POST`                   | `/api/experimental/nexum/session/:sessionID/goals/:goalID/resume` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录 execution identity 与幂等                | curl      |
+| `POST`                   | `/api/experimental/nexum/session/:sessionID/goals/:goalID/replace` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录非 active 替换与幂等                      | curl      |
+| `POST`                   | `/api/experimental/nexum/session/:sessionID/goals/:goalID/verify` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录 verification evidence                    | curl      |
+| `POST`                   | `/api/experimental/nexum/session/:sessionID/goals/:goalID/cancel` | [Prompt queue、Goal 与 interaction 恢复](#prompt-queuegoal-与-interaction-恢复) | 已记录终态保护与幂等                            | curl      |
 | `GET` / `POST`           | `/api/nexum/permission/policy`                              | [Permission Policy](#permission-policy)   | 已记录 scope、action、effect、冲突和策略错误     | curl      |
 | `PUT` / `DELETE`         | `/api/nexum/permission/policy/:ruleID`                      | [Permission Policy](#permission-policy)   | 已记录部分更新、删除和 not found                 | 文字示例  |
 | `GET`                    | `/api/nexum/session/:sessionID/permission`                  | [Pending Permission](#pending-permission) | 已记录 pending 快照和未配置/不存在错误           | curl      |
@@ -387,6 +403,40 @@ Session 不存在返回 `404 NEXUM_SESSION_NOT_FOUND`；Session 不是 `running`
 curl --request POST 'http://127.0.0.1:4097/api/nexum/session/session_001/cancel' \
   --header 'X-Trace-Id: trace_cancel_001'
 ```
+
+### Prompt queue、Goal 与 interaction 恢复
+
+除活动运行 Cancel 外，Runtime 还提供以下控制端点：
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` | 查询 Prompt queue 生命周期记录 |
+| `POST` | `/api/nexum/session/{sessionID}/steer` | 在安全边界 enqueue 或 steer Prompt，支持 `idempotencyKey` |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` | 取消尚未交付的 Prompt，支持 `Idempotency-Key` 或 `idempotencyKey` |
+| `GET`、`POST` | `/api/experimental/nexum/session/{sessionID}/goals` | 查询或创建持久化 Goal object |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | 查询单个 Goal |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | 更新 Goal progress |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` | 暂停 Goal，支持 `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` | 恢复 Goal 并关联 execution identity，支持 `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` | 替换非 active Goal，支持 `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` | 记录 Goal verification evidence |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` | 取消 Goal，支持 `Idempotency-Key` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/interactions` | 查询 pending 或 recovery-required 的 Permission/Question |
+
+Goal object 与 `goalMode` Permission 策略开关完全分离，拥有独立的
+`goalID`、objective、success criteria、progress、execution identity、生命周期
+和 verification evidence。状态包括 `created`、`active`、`paused`、`blocked`、
+`completed`、`failed` 和 `cancelled`。
+
+Permission/Question reply 接受可选的 `Idempotency-Key` Header 或 JSON 字段
+`idempotencyKey`。稳定的 `requestID` 是默认幂等身份；重复相同回复会回放原结果，
+同一 key 携带不同回复返回 `NEXUM_IDEMPOTENCY_CONFLICT`。
+
+实验性 events replay 支持 `afterSequence` 和 `limit`。游标过期时返回
+`410 NEXUM_EVENT_CURSOR_EXPIRED`，并在 `data.cursor` 中返回游标边界，在
+`data.snapshot.state` 与 `data.snapshot.messages` 中返回 authoritative snapshot
+链接。调用方应通过 snapshot 重建状态后重新连接，不要重新提交 Prompt 或把 Session
+标记为 failed。
 
 ## 默认角色提示词
 
@@ -1129,3 +1179,87 @@ bun run --cwd packages/nexum-test dev
 ```
 
 客户端实现详见 [`@nexum/client`](../packages/nexum-client/README.md)。
+
+## 实验性 Workspace 生命周期
+
+`workspace_lifecycle` capability 提供与 Git 或文件系统无关的 Todo、WorkItem、
+Mission、Attempt 和 Workspace 记录。使用前先通过 `GET /api/nexum/capabilities`
+发现能力及操作。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | 创建幂等 Todo，并生成 Mission/Attempt |
+| `GET` | `/api/experimental/nexum/work-items` | 查询 WorkItem 列表 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | 查询 WorkItem、Mission、Attempt 和 Workspace 详情 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | 通过 SSE 订阅可重放的 WorkItem 生命周期事件 |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | 查询 Workspace 及其关联记录 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 集成已完成的子代理 Workspace |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 安全清理已完成的子代理 Workspace |
+
+Todo 请求支持 `title`、可选 `description`、`sessionID` 和 provider-neutral 的
+`providerRef`（`provider`、`externalID`，以及可选 `repository`、`url`）。使用
+`Idempotency-Key` 或 `requestID` 重试时会返回首次创建的记录。响应继续使用
+`{ data, meta }` envelope，并保留 `meta.traceId`。
+
+WorkItem 事件接口不要求 Session。它会先回放该 WorkItem 已持久化的
+`work-item.created`、`mission.created` 以及后续 Workspace 生命周期事件，
+然后保持 SSE 连接等待新事件。重连时使用 `Last-Event-ID` 或 `afterSequence`。
+
+集成和清理复用 Subagent Coordinator 的状态门禁；重复调用幂等。运行中的
+child、dirty/conflicted Workspace 或无法确认归属的资源会返回稳定错误，不会
+静默删除现场。现有 `GET /api/nexum/session/{sessionID}/events` SSE 会发送
+`subagent.workspace.integration.completed`、`subagent.workspace.integration.conflicted`、
+`subagent.workspace.cleanup.completed` 和 `subagent.workspace.cleanup.failed`，并保留
+request/trace 关联。
+
+## 实验性：外部 Agent 注册
+
+实验性前缀为 `/api/experimental/nexum`。外部 Agent 注册只保存协议描述，凭证
+只能通过 `authRef` 引用，不能把凭证值或任意授权 Header 放进注册请求。真正执行
+远程 endpoint 的 HTTP 适配器属于独立的运行时模块。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/agents` | 查询已注册 Agent 描述 |
+| `POST` | `/agents` | 注册 HTTP Agent 描述 |
+| `GET` | `/agents/{id}` | 查询单个描述 |
+| `PATCH` | `/agents/{id}` | 启用/禁用 Agent 或更新角色、能力 |
+| `GET` | `/agents/{id}/health` | 查询 Registry 健康快照 |
+
+注册请求示例：
+
+```json
+{
+  "id": "remote-coder",
+  "displayName": "Remote Coder",
+  "roles": ["coder"],
+  "capabilities": ["text", "streaming", "code_edit"],
+  "endpoint": "https://agent.example.test/v1",
+  "authRef": "secret://remote-coder/api-key"
+}
+```
+
+如果省略，服务端会补充 `adapterID: "http-agent"`、`transport: "http"` 和当前
+Agent Protocol 版本。endpoint 只能使用 `http` 或 `https`，不能包含用户信息、查询
+参数或片段。健康接口返回 Registry 中的描述状态和 `checkedAt` 时间戳；在 HTTP
+适配器启用前，它不会主动探测远端网络。
+
+使用 `PATCH /agents/{id}` 搭配 `{ "disabled": true }` 或
+`{ "status": "available" }` 改变可用状态；同一个请求可以替换 `roles` 或
+`capabilities` 数组，作为最新能力快照。Registry 在解析阶段拒绝 disabled 和
+unavailable Agent，因此被禁用的 Agent 不能被选择或启动。
+
+### HTTP Agent 线协议
+
+`HttpAgentAdapter` 会向注册 endpoint 发送 `POST`，请求头使用
+`Content-Type: application/json`、`Accept: text/event-stream, application/json`。
+同一次逻辑投递的有限重试会复用 `X-Nexum-Request-Id`、`Idempotency-Key` 和
+`X-Nexum-Agent-Protocol: nexum.agent.v1`。JSON 请求体包含 `operation`（`start`、
+`resume` 或 `recover`）、Task/Dispatch/Provider Session 标识、`text`、`attempt` 和
+同值的 `idempotencyKey`。
+
+响应可以是 SSE、NDJSON 或 JSON。每个事件必须包含已知的 `type` 和结构化 `data`；
+SSE 的 `id` 或 `sourceEventID` 作为 delivery key。适配器会在断线恢复后丢弃重复
+delivery，重新注入本地 Task/Dispatch/Agent 关联，并只产生一个终态事件。响应在终态
+前结束时，会在有限重试预算内重试。认证失败、超时、限流、协议错误和连接错误都会
+映射为稳定的 `AgentAdapterError`，不会把远端响应体转发给用户。

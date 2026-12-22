@@ -84,6 +84,32 @@ test("restores file persistence composition from one data directory", async () =
   expect(await reopened.sessionToolBindingStore.list("session-file")).toMatchObject([{ skillID: "skill", names: ["tool"] }])
 })
 
+test("restores workspace lifecycle aggregates from file persistence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-workspace-persistence-"))
+  directories.push(directory)
+  const first = createFilePersistence({ dataDirectory: directory })
+
+  const workItem = await first.workspaceLifecycle!.workItems.create({ kind: "todo", title: "文件持久化 Todo" })
+  const mission = await first.workspaceLifecycle!.missions.create({ workItemID: workItem.workItemID, objective: workItem.title })
+  const attempt = await first.workspaceLifecycle!.attempts.create({ missionID: mission.missionID })
+  const workspace = await first.workspaceLifecycle!.workspaces.create({
+    backend: "filesystem",
+    path: join(directory, "workspace"),
+    workItemID: workItem.workItemID,
+    missionID: mission.missionID,
+    attemptID: attempt.attemptID,
+  })
+
+  const reopened = createFilePersistence({ dataDirectory: directory })
+
+  expect(await reopened.workspaceLifecycle!.snapshot()).toEqual({
+    workItems: [workItem],
+    missions: [mission],
+    attempts: [attempt],
+    workspaces: [workspace],
+  })
+})
+
 test("keeps the previous file locale after a failed replacement", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-locale-failure-"))
   directories.push(directory)

@@ -16,6 +16,7 @@ import {
 } from "../src/index.ts"
 import { createNexumCodingLoop, createNexumSessionService, withoutLanguageProfile } from "./test-ports.ts"
 import { createInMemoryExecutionStore } from "../../nexum-persistence/src/execution-store.ts"
+import type { ContextCompactionPort } from "../src/context.ts"
 
 function dependencies(events: EventSink, model: ModelPort, options: Record<string, unknown> = {}) {
   return createNexumCodingLoop({
@@ -229,6 +230,294 @@ test("publishes one settled event after a model timeout", async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
+test("compacts once and retries after the first effective model chunk times out", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: string[] = []
+  let modelCalls = 0
+  let compactCalls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      modelCalls += 1
+      if (modelCalls === 1) {
+        const aborted = await new Promise<boolean>((resolve) => {
+          const timer = setTimeout(() => resolve(false), 100)
+          input.signal?.addEventListener("abort", () => {
+            clearTimeout(timer)
+            resolve(true)
+          }, { once: true })
+        })
+        if (!aborted) throw new Error("首增量 watchdog 未取消模型流")
+        return
+      }
+      yield { type: "text", content: "恢复后完成" }
+      yield { type: "completed" }
+    },
+  }
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: `压缩了 ${input.messages.length} 条消息`, recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    model,
+    { sessions, contextCompaction, firstTokenTimeoutMs: 10, maxModelRetries: 1, retryDelayMs: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "首增量超时恢复" })).resolves.toMatchObject({ status: "completed" })
+  expect(modelCalls).toBe(2)
+  expect(compactCalls).toBe(1)
+  expect(events).toEqual([
+    "assistant.thinking",
+    "model.attempt",
+    "model.first_token.timeout",
+    "context.compaction.started",
+    "context.compaction.completed",
+    "model.retry",
+    "model.attempt",
+    "assistant.text",
+    "session.completed",
+    "run.usage",
+    "run.settled",
+  ])
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("does not compact when reasoning is the first effective model chunk", async () => {
+  const { directory, session, sessions } = await createSession()
+  let compactCalls = 0
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: "不应触发", recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt() {
+        yield { type: "reasoning", reasoningContent: "正在分析" }
+        yield { type: "text", content: "完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, contextCompaction, firstTokenTimeoutMs: 10, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "首增量及时到达" })).resolves.toMatchObject({ status: "completed" })
+  expect(compactCalls).toBe(0)
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("keeps a continuous reasoning heartbeat running without a total thinking limit", async () => {
+  const { directory, session, sessions } = await createSession()
+  let compactCalls = 0
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: "不应触发", recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt() {
+        for (const reasoningContent of ["一", "二", "三", "四", "五"]) {
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          yield { type: "reasoning", reasoningContent }
+        }
+        yield { type: "text", content: "完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, contextCompaction, modelTimeoutMs: 20, firstTokenTimeoutMs: 10, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "持续思考心跳" })).resolves.toMatchObject({ status: "completed" })
+  expect(compactCalls).toBe(0)
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("compacts once when a reasoning stream stalls", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: string[] = []
+  let modelCalls = 0
+  let compactCalls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      modelCalls += 1
+      if (modelCalls === 1) {
+        yield { type: "reasoning", reasoningContent: "持续分析" }
+        await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+        return
+      }
+      yield { type: "text", content: "压缩后完成" }
+      yield { type: "completed" }
+    },
+  }
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: `压缩 ${input.messages.length} 条消息`, recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    model,
+    {
+      sessions,
+      contextCompaction,
+      modelTimeoutMs: 10,
+      compactionKeepRecent: 0,
+      maxModelRetries: 1,
+      retryDelayMs: 0,
+    },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "持续思考恢复" })).resolves.toMatchObject({ status: "completed" })
+  expect(modelCalls).toBe(2)
+  expect(compactCalls).toBe(1)
+  expect(events).toContain("model.reasoning.timeout")
+  expect(events).toContain("context.compaction.started")
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("returns cancellation while terminal cleanup is still pending", async () => {
+  const { directory, session, sessions } = await createSession()
+  let releaseCleanup!: () => void
+  const cleanup = new Promise<void>((resolve) => { releaseCleanup = resolve })
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt(input) {
+        await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+      },
+    },
+    {
+      sessions,
+      cancelSettleTimeoutMs: 10,
+      beforeTerminal: async () => cleanup,
+    },
+  )
+
+  const run = loop.run({ sessionID: session.sessionID, text: "取消清理" })
+  await new Promise((resolve) => setTimeout(resolve, 1))
+  await expect(loop.cancel(session.sessionID)).resolves.toMatchObject({ status: "cancelled" })
+  releaseCleanup()
+  await expect(run).resolves.toMatchObject({ status: "cancelled" })
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("fails stably after the retry also misses its first effective model chunk", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: string[] = []
+  let modelCalls = 0
+  let compactCalls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      modelCalls += 1
+      await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      compactCalls += 1
+      return { summary: "已压缩", recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    model,
+    { sessions, contextCompaction, firstTokenTimeoutMs: 10, maxModelRetries: 1, retryDelayMs: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "重复首增量超时" })).rejects.toMatchObject({ code: "timeout" })
+  expect(modelCalls).toBe(2)
+  expect(compactCalls).toBe(1)
+  expect(events.filter((type) => type === "model.first_token.timeout")).toHaveLength(2)
+  expect(events.filter((type) => type === "context.compaction.started")).toHaveLength(1)
+  expect(events.filter((type) => type === "model.retry")).toHaveLength(1)
+  expect(events.filter((type) => type === "run.settled")).toHaveLength(1)
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("keeps the original error when forced compaction fails after a first-token timeout", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: string[] = []
+  let modelCalls = 0
+  const model: ModelPort = {
+    async *prompt(input) {
+      modelCalls += 1
+      await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    model,
+    {
+      sessions,
+      contextCompaction: { async compact() { throw new Error("压缩服务不可用") } },
+      firstTokenTimeoutMs: 10,
+      maxModelRetries: 1,
+      retryDelayMs: 0,
+    },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "压缩失败" })).rejects.toThrow("压缩服务不可用")
+  expect(modelCalls).toBe(1)
+  expect(events).toEqual([
+    "assistant.thinking",
+    "model.attempt",
+    "model.first_token.timeout",
+    "context.compaction.started",
+    "context.compaction.failed",
+    "session.failed",
+    "run.usage",
+    "run.settled",
+  ])
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("does not retry after cancellation during forced first-token compaction", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: string[] = []
+  let modelCalls = 0
+  let loop: ReturnType<typeof createNexumCodingLoop>
+  let cancelObserved!: () => void
+  const cancellationObserved = new Promise<void>((resolve) => { cancelObserved = resolve })
+  const model: ModelPort = {
+    async *prompt(input) {
+      modelCalls += 1
+      await new Promise<void>((resolve) => input.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const contextCompaction: ContextCompactionPort = {
+    async compact(input) {
+      void loop.cancel(session.sessionID)
+      await cancellationObserved
+      return { summary: "取消前的摘要", recentMessages: input.messages.slice(-1), context: [] }
+    },
+  }
+  loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "unused" } } },
+    permission: { async evaluate() { return "allow" }, async cancel() { cancelObserved() } },
+    sessions,
+    events: { async publish(event) { events.push(event.type) } },
+    contextCompaction,
+    firstTokenTimeoutMs: 10,
+    maxModelRetries: 1,
+    retryDelayMs: 0,
+  })
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "压缩期间取消" })).resolves.toMatchObject({ status: "cancelled" })
+  expect(modelCalls).toBe(1)
+  expect(events).not.toContain("model.retry")
+  expect(events.filter((type) => type === "run.settled")).toHaveLength(1)
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("settles a run when its model snapshot is unavailable before the model call", async () => {
   const { directory, sessions } = await createSession()
   const executionStore = createInMemoryExecutionStore()
@@ -316,6 +605,69 @@ test("aborts the model stream when a model increment times out", async () => {
   expect(aborted).toBe(true)
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   expect(await executionStore.get("exec_model_timeout")).toMatchObject({ status: "failed" })
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("keeps a goal session recoverable and retries after a model timeout", async () => {
+  const { directory, session, sessions } = await createSession()
+  await sessions.setGoalMode(session.sessionID, true)
+  const events: string[] = []
+  const executionStore = createInMemoryExecutionStore()
+  let modelCalls = 0
+  const loop = dependencies(
+    { async publish(event) { events.push(event.type) } },
+    {
+      async *prompt() {
+        modelCalls += 1
+        if (modelCalls === 1) throw new NexumModelError("timeout", "模型响应超时")
+        yield { type: "text", content: "目标已完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, executionStore, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "完成一个需要持续推进的目标", executionID: "exec_goal_timeout" })).rejects.toMatchObject({ code: "timeout" })
+
+  for (let attempt = 0; attempt < 100 && (await sessions.get(session.sessionID))?.status !== "completed"; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  expect(modelCalls).toBe(2)
+  expect((await sessions.get(session.sessionID))?.status).toBe("completed")
+  expect(events).toContain("session.recovery.pending")
+  expect(events).not.toContain("session.failed")
+  expect(await executionStore.get("exec_goal_timeout")).toMatchObject({ status: "completed", attempt: 2 })
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("keeps a goal session recoverable after a transient network failure", async () => {
+  const { directory, session, sessions } = await createSession()
+  await sessions.setGoalMode(session.sessionID, true)
+  const executionStore = createInMemoryExecutionStore()
+  let modelCalls = 0
+  const loop = dependencies(
+    { async publish() {} },
+    {
+      async *prompt() {
+        modelCalls += 1
+        if (modelCalls === 1) throw new NexumModelError("network_error", "上游连接被拒绝")
+        yield { type: "text", content: "网络恢复后完成" }
+        yield { type: "completed" }
+      },
+    },
+    { sessions, executionStore, maxModelRetries: 0, maxRecoveryAttempts: 2 },
+  )
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "网络失败后继续完成目标", executionID: "exec_goal_network" })).rejects.toBeInstanceOf(NexumModelError)
+
+  for (let attempt = 0; attempt < 100 && (await sessions.get(session.sessionID))?.status !== "completed"; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  expect(modelCalls).toBe(2)
+  expect((await sessions.get(session.sessionID))?.status).toBe("completed")
+  expect(await executionStore.get("exec_goal_network")).toMatchObject({ status: "completed", attempt: 2 })
   await rm(directory, { recursive: true, force: true })
 })
 

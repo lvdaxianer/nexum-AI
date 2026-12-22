@@ -103,6 +103,7 @@ test("preserves built-in orchestration tools when a workflow catalog is explicit
       { name: "read", description: "read", parameters: {} },
       { name: "subagent", description: "subagent", parameters: {} },
       { name: "subagent_fork", description: "fork", parameters: {} },
+      { name: "subagent_collect", description: "collect", parameters: {} },
     ],
     catalog: {
       version: "workflow-v1",
@@ -111,7 +112,7 @@ test("preserves built-in orchestration tools when a workflow catalog is explicit
     },
   })
 
-  expect(catalog.definitions.map((definition) => definition.name)).toEqual(["read", "subagent", "subagent_fork"])
+  expect(catalog.definitions.map((definition) => definition.name)).toEqual(["read", "subagent", "subagent_fork", "subagent_collect"])
 })
 
 test("reconciles added and removed Skill Tools before the next catalog", async () => {

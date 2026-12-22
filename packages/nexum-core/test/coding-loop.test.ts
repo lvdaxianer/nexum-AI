@@ -104,6 +104,72 @@ test("injects the one-product context into every model call without naming a con
   expect(await sessions.get(session.sessionID)).toBeDefined()
 })
 
+test("keeps a goal Session recoverable when orchestration is still active", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-orchestration-waiting-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory, goalMode: true })
+  const events: string[] = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        yield { type: "text", content: "父回合已经完成，子任务仍在执行" }
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish(event) { events.push(event.type) } },
+    shouldDeferTerminal: async () => true,
+  })
+
+  const result = await loop.run({ sessionID: session.sessionID, text: "执行一个仍有子任务的目标" })
+
+  expect(result.status).toBe("idle")
+  expect(events).not.toContain("session.completed")
+  expect(events).toContain("session.recovery.pending")
+})
+
+test("injects a temporary goal-mode execution contract without persisting it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-goal-mode-context-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const goalSession = await sessions.create({ directory, goalMode: true })
+  const normalSession = await sessions.create({ directory: `${directory}-normal` })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "completed" }
+    },
+  }
+  const messageStore = createInMemoryMessageStore()
+  const loop = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  await loop.run({ sessionID: goalSession.sessionID, text: "完成复杂目标" })
+  await loop.run({ sessionID: normalSession.sessionID, text: "普通任务" })
+
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    role: "system",
+    sourceID: "runtime:goal-mode",
+    content: expect.stringContaining("目标"),
+  }))
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    sourceID: "runtime:goal-mode",
+    content: expect.stringContaining("子代理结算会自动唤醒父 Session"),
+  }))
+  expect(prompts[1]?.messages).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:goal-mode" }))
+  expect(await messageStore.load(goalSession.sessionID)).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:goal-mode" }))
+})
+
 test("injects loop hook runtime messages without persisting them in Session history", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-hook-context-"))
   temporaryDirectories.push(directory)
@@ -299,7 +365,7 @@ test("publishes run.usage with accumulated tokens and context estimate before se
   expect(usageEvents[0]?.contextTokenBreakdown).not.toHaveProperty("content")
 })
 
-test("rejects attachment interpretation during admission before status and claim", async () => {
+test("marks attachment interpretation failure after reserving the Session", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-image-"))
   temporaryDirectories.push(directory)
   const baseSessions = createNexumSessionService()
@@ -360,7 +426,7 @@ test("rejects attachment interpretation during admission before status and claim
   await started.promise.catch(() => undefined)
 
   expect(admissionError).toMatchObject({ code: "attachment_interpretation_failed" })
-  expect(statusCalls).toEqual([])
+  expect(statusCalls).toEqual(["running", "failed"])
   expect(claimCalls).toEqual([])
 })
 
@@ -823,7 +889,7 @@ test("rejects a generic file before it reaches the model as an image", async () 
   await started.promise.catch(() => undefined)
 
   expect(modelCalls).toBe(0)
-  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
+  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "failed" })
 })
 
 test("rejects an image when neither selected binding supports it", async () => {
@@ -863,7 +929,7 @@ test("rejects an image when neither selected binding supports it", async () => {
   await started.promise.catch(() => undefined)
 
   expect(modelCalls).toBe(0)
-  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "idle" })
+  expect(await sessions.get(session.sessionID)).toMatchObject({ status: "failed" })
 })
 
 test("preserves legacy raw image history for the next model request", async () => {
@@ -976,6 +1042,79 @@ test("runs model text, tool request, tool result, continuation, and completion i
   expect(events[3]?.data).toMatchObject({ toolName: "read", input: { path: "README.md" } })
   expect(events[4]?.data).toMatchObject({ ok: true, output: "README 内容" })
   expect(permissionRequests[0]).toMatchObject({ action: "read", resource: "README.md" })
+})
+
+test("puts a settlement continuation hint at the end of the model context", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-continuation-hint-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [{ role: "user", content: "原始任务" }])
+  await sessions.setStatus(session.sessionID, "running")
+  await sessions.setStatus(session.sessionID, "completed")
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt(input) {
+        prompts.push(input)
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  const started = await loop.continueStart!(session.sessionID, {
+    continuationHint: "子代理结算进度：已结算 8，完成 8，失败 0，取消/停止 0，进行中 0。",
+  })
+
+  expect(started.accepted).toBe(true)
+  if (!started.accepted) throw new Error("继续执行未被接受")
+  await started.promise
+  expect(prompts[0]?.messages?.at(-1)).toEqual({
+    role: "user",
+    source: "runtime",
+    sourceID: "runtime:continuation-hint",
+    content: "子代理结算进度：已结算 8，完成 8，失败 0，取消/停止 0，进行中 0。",
+  })
+})
+
+test("accepts a settlement continuation after an assistant terminal message", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-assistant-continuation-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const messageStore = createInMemoryMessageStore()
+  await messageStore.save(session.sessionID, [
+    { role: "user", content: "原始任务" },
+    { role: "assistant", content: "当前回合已完成，等待子任务" },
+  ])
+  await sessions.setStatus(session.sessionID, "running")
+  await sessions.setStatus(session.sessionID, "completed")
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore,
+  })
+
+  const started = await loop.continueStart!(session.sessionID, {
+    continuationHint: "子代理结算进度：已结算 1，完成 1，失败 0，取消/停止 0，进行中 0。",
+  })
+
+  expect(started.accepted).toBe(true)
+  if (!started.accepted) throw new Error("继续执行未被接受")
+  await started.promise
 })
 
 test("limits Plan mode tools and injects the current plan path", async () => {
@@ -1620,6 +1759,59 @@ test("executes every tool call in one assistant response before continuing", asy
   })
 
   expect(executedTools).toEqual(["read", "read"])
+})
+
+test("durably closes a failed tool batch before a goal Session can recover", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-tool-batch-recovery-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory, goalMode: true })
+  const messageStore = createInMemoryMessageStore()
+  let executed = 0
+  const model: ModelPort = {
+    async *prompt() {
+      yield {
+        type: "tool-call",
+        toolCalls: [
+          { id: "call_batch_001", name: "read", input: { path: "first.txt" } },
+          { id: "call_batch_002", name: "read", input: { path: "second.txt" } },
+          { id: "call_batch_003", name: "read", input: { path: "third.txt" } },
+        ],
+      } as never
+      return
+    },
+  }
+  const loop = createNexumCodingLoop({
+    model,
+    messageStore,
+    tool: {
+      async execute() {
+        executed += 1
+        if (executed === 1) return { ok: true, output: "first result" }
+        throw new Error("second tool failed")
+      },
+    },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+  })
+
+  await expect(loop.run({ sessionID: session.sessionID, text: "执行一批读取" })).rejects.toThrow("second tool failed")
+
+  expect(await messageStore.load(session.sessionID)).toEqual([
+    { role: "user", content: "执行一批读取" },
+    {
+      role: "assistant",
+      toolCalls: [
+        { id: "call_batch_001", name: "read", input: { path: "first.txt" } },
+        { id: "call_batch_002", name: "read", input: { path: "second.txt" } },
+        { id: "call_batch_003", name: "read", input: { path: "third.txt" } },
+      ],
+    },
+    { role: "tool", toolCallID: "call_batch_001", content: "first result" },
+    { role: "tool", toolCallID: "call_batch_002", content: "Coding Loop 执行失败" },
+    { role: "tool", toolCallID: "call_batch_003", content: "工具执行因同一批次前序失败而未执行" },
+  ])
 })
 
 test("includes the previous user and assistant turns in the next run of the same session", async () => {

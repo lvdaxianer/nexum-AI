@@ -20,6 +20,7 @@ import type {
   NexumSession,
   NexumLocale,
   NexumSkill,
+  NexumOrchestrationState,
 } from "@nexum/client"
 import { localeDisplayName, sessionLocale } from "./locale-state"
 
@@ -118,6 +119,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
   const [directory, setDirectory] = createSignal("")
   const [sessionID, setSessionID] = createSignal("")
   const [sessions, setSessions] = createSignal<SessionSummary[]>([])
+  const [orchestrationStates, setOrchestrationStates] = createSignal<readonly NexumOrchestrationState[]>([])
   const [locale, setLocale] = createSignal<NexumLocale>("zh-CN")
   const [localeBusy, setLocaleBusy] = createSignal(false)
   const [localeError, setLocaleError] = createSignal("")
@@ -746,6 +748,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
       if (current) {
         const snapshot = await client.experimental.nexum.session.state({ sessionID: current.id })
         setSessions((items) => mergeSessionSnapshot(items, snapshot.data.session))
+        setOrchestrationStates(snapshot.data.orchestrations ?? [])
       }
       await loadSkills()
       setNotice("运行状态已刷新")
@@ -1196,6 +1199,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
     setDeleteState("idle")
     setDeleteMessage("")
     setSessions((current) => mergeSessionSnapshot(current, snapshot.data.session))
+    setOrchestrationStates(snapshot.data.orchestrations ?? [])
     setSessionID(session.id)
     setDirectory(snapshot.data.session.directory)
     sessionStorage.setItem("nexum.sessionID", session.id)
@@ -1224,6 +1228,16 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
 
   function currentSession(): SessionSummary | undefined {
     return sessions().find((session) => session.id === sessionID())
+  }
+
+  async function refreshOrchestrationState(id: string) {
+    const snapshot = await client.experimental.nexum.session.state({ sessionID: id }).catch(() => undefined)
+    if (id === sessionID()) setOrchestrationStates(snapshot?.data.orchestrations ?? [])
+  }
+
+  function orchestrationLabel(state: NexumOrchestrationState): string {
+    const status = state.state === "waiting_children" ? "等待子任务" : state.state === "recovering" ? "恢复中" : state.state === "cancelling" ? "取消中" : state.state === "blocked" ? "阻塞" : state.state
+    return `${status} · ${state.verifiedTasks}/${state.totalTasks} · 子任务 ${state.activeChildren} 运行中`
   }
 
   function currentAgentMode(): NexumAgentMode {
@@ -1316,6 +1330,7 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
    */
   function applyCreatedSession(created: SessionSummary) {
     ++sessionSelectSequence
+    setOrchestrationStates([])
     setSessionID(created.id)
     setDirectory(created.directory)
     sessionStorage.setItem("nexum.sessionID", created.id)
@@ -2604,11 +2619,20 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
             model={savedModel() || undefined}
             composerDisabledHint={savedModel() ? undefined : "尚未配置全局模型，请先在左侧「模型配置」保存模型服务"}
             showSessionSkills={false}
-            onSessionStatusChange={(id, status) => setSessions((current) => mergeSessionStatus(current, id, status))}
+            onSessionStatusChange={(id, status) => {
+              setSessions((current) => mergeSessionStatus(current, id, status))
+              void refreshOrchestrationState(id)
+            }}
             onSessionNameChange={(id, name, updatedAt) => setSessions((current) => current.map((session) => session.id === id ? { ...session, name, updatedAt } : session))}
             onSkillUpdated={scheduleSkillReload}
             footerExtras={
-              <Drawer
+              <>
+                <Show when={orchestrationStates().length > 0}>
+                  <span class="status-badge orchestration-status" title="回合结束不等于目标完成">
+                    编排：{orchestrationLabel(orchestrationStates()[0]!)}
+                  </span>
+                </Show>
+                <Drawer
                 scoped
                 title="MCP Servers"
                 description="Runtime 统一管理当前可用的 MCP 连接；禁用 Global MCP 会影响全部 Session。"
@@ -2693,7 +2717,8 @@ export function NexumSurfaces(props: NexumSurfacesProps = {}) {
                     </For>
                   </div>
                 </Show>
-              </Drawer>
+                </Drawer>
+              </>
             }
           />
         </section>

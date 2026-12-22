@@ -44,7 +44,8 @@ test("runs the parent Tool to child Session to parent summary event and catalog 
   expect(result.ok).toBe(true)
   expect(catalog[0]).toMatchObject({ childSessionID: receipt.childSessionID, status: "completed", taskPreview: "检查代码" })
   expect(child?.sessionID).toBe(receipt.childSessionID)
-  expect(events.map((event) => event.type)).toEqual(["subagent.started", "subagent.completed", "subagent.result.ready"])
+  expect(events.map((event) => event.type)).toEqual(["subagent.started", "subagent.completed", "subagent.review.ready", "subagent.result.ready"])
+  expect(events[2]?.data).toMatchObject({ workspaceStatus: "awaiting_review" })
   expect(events.every((event) => event.sessionID === parent.sessionID)).toBe(true)
   expect(await messageStore.load(parent.sessionID)).toMatchObject([
     { role: "user", source: "runtime", sourceID: expect.stringContaining("runtime:subagent-settlement:") },
@@ -113,6 +114,10 @@ test("keeps a pending settlement recoverable through idempotent collection", asy
       const sourceID = "sourceID" in message ? message.sourceID : undefined
       throw new Error(`通知失败：${sessionID}:${sourceID ?? "unknown"}`)
     },
+    async upsert(sessionID: string, message: Parameters<NonNullable<typeof backingStore.upsert>>[1]) {
+      const sourceID = "sourceID" in message ? message.sourceID : undefined
+      throw new Error(`通知失败：${sessionID}:${sourceID ?? "unknown"}`)
+    },
   }
   const runtime = createNexumSubagentRuntime({
     store: createInMemorySubagentStore(),
@@ -135,6 +140,49 @@ test("keeps a pending settlement recoverable through idempotent collection", asy
   const second = await runtime.collect({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })
 
   expect(second).toEqual(first)
+})
+
+test("waits for thirty child settlements before releasing the parent", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const parent = await sessions.create({ directory: "/tmp/nexum-integration", name: "parent" })
+  const backingMessageStore = createInMemoryMessageStore()
+  const messageStore = {
+    ...backingMessageStore,
+    async append(sessionID: string, message: Parameters<NonNullable<typeof backingMessageStore.append>>[1]) {
+      if ("source" in message && message.source === "runtime") await new Promise((resolve) => setTimeout(resolve, 10))
+      const append = backingMessageStore.append
+      if (!append) return false
+      return append(sessionID, message)
+    },
+  }
+  const runtime = createNexumSubagentRuntime({
+    store: createInMemorySubagentStore(),
+    sessions,
+    messageStore,
+    events: { publish: async () => undefined },
+    maxConcurrentChildren: 30,
+    codingLoop: () => ({
+      async run(input) {
+        await sessions.setStatus(input.sessionID, "running")
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        return sessions.setStatus(input.sessionID, "completed")
+      },
+      async cancel(sessionID) { return sessions.setStatus(sessionID, "cancelled") },
+    }),
+  })
+
+  await Promise.all(Array.from({ length: 30 }, (_, index) => runtime.spawn({
+    parentSessionID: parent.sessionID,
+    name: `worker-${index + 1}`,
+    text: "执行任务",
+    mode: "one_shot",
+  })))
+  if (!runtime.waitForChildren) throw new Error("协调器未提供 waitForChildren")
+  await runtime.waitForChildren(parent.sessionID)
+
+  const entries = await runtime.list(parent.sessionID)
+  expect(entries).toHaveLength(30)
+  expect(entries.every((entry) => entry.settlement?.status === "delivered")).toBe(true)
 })
 
 test("cancelling a collection wait does not cancel the child", async () => {

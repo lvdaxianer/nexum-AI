@@ -35,6 +35,7 @@ Common limits include:
 | Option | Meaning |
 | --- | --- |
 | `modelTimeoutMs` | Maximum wait between model stream chunks |
+| `pluginModelMaxDurationMs` | Total wall-clock limit for requirement-orchestration Plugin analysis |
 | `toolTimeoutMs` | Maximum time for one tool execution |
 | `runTimeoutMs` | Maximum duration of one run |
 | `maxModelRetries` | Maximum retry count for retryable model failures |

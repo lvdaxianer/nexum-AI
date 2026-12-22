@@ -29,9 +29,10 @@ import type { NexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 import type { NexumPluginRuntime } from "./plugin-runtime.ts"
 import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
 import type { NexumMcpRuntime } from "./index.ts"
+import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 
 /** POC 首期内置工具名称。 */
-export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect"
+export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot"
 
 export type NexumToolSource =
   | { readonly kind: "builtin" }
@@ -56,6 +57,7 @@ export interface NexumToolRegistryOptions {
   readonly localFunctions?: NexumLocalFunctionRegistry
   readonly pluginRuntime?: NexumPluginRuntime
   readonly subagent?: NexumSubagentCoordinator
+  readonly browser?: NexumBrowserToolRuntime
 }
 
 /** 内置工具注册表和统一执行端口。 */
@@ -120,7 +122,8 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     "shell",
     ...(options.skillRegistry ? ["skill_registry" as const] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? ["mcp_registry" as const] : []),
-    ...(options.subagent ? ["subagent" as const, "subagent_fork" as const] : []),
+    ...(options.subagent ? ["subagent" as const, "subagent_fork" as const, "subagent_collect" as const] : []),
+    ...(options.browser ? options.browser.definitions.map((definition) => definition.name) : []),
   ]
   const builtinDefinitions: readonly ModelToolDefinition[] = [
     {
@@ -171,7 +174,8 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     },
     ...(options.skillRegistry ? [skillRegistryDefinition] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? [mcpRegistryDefinition] : []),
-    ...(options.subagent ? [subagentDefinition, subagentForkDefinition] : []),
+    ...(options.subagent ? [subagentDefinition, subagentForkDefinition, subagentCollectDefinition] : []),
+    ...(options.browser?.definitions ?? []),
   ]
   const definitions: ModelToolDefinition[] = [...builtinDefinitions]
   const mcpBindings = new Map<string, { serverID: string; toolName: string; scope?: McpServerScope }>()
@@ -207,6 +211,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
         if (request.toolName === "shell") {
           return host.runShell({ directory: session.directory, command: request.input.command, signal: request.signal })
         }
+        if (options.browser?.definitions.some((definition) => definition.name === request.toolName)) return options.browser.execute(request)
         if (request.toolName === "skill_registry") {
           return options.skillRegistry
             ? executeSkillRegistryTool(options.skillRegistry, options.sessionSkillRuntime, request)
@@ -249,13 +254,13 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
       const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID) : { definitions: [], bindings: new Map() }
       loaded.bindings.forEach((binding, name) => mcpBindings.set(`${sessionID}:${name}`, binding))
       const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
-      return [...baseDefinitions(), ...loaded.definitions, ...pluginDefinitions]
+      return [...(await baseDefinitionsFor(sessionID)), ...loaded.definitions, ...pluginDefinitions]
     },
   }
 
   async function sourcesFor(sessionID: string): Promise<ReadonlyMap<string, NexumToolSource>> {
     const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID) : { definitions: [], bindings: new Map() }
-    const sources = new Map<string, NexumToolSource>(builtinDefinitions.map((definition) => [definition.name, { kind: "builtin" }]))
+    const sources = new Map<string, NexumToolSource>((await baseDefinitionsFor(sessionID)).map((definition) => [definition.name, { kind: "builtin" }]))
     options.localFunctions?.sources.forEach((source, name) => sources.set(name, source))
     loaded.bindings.forEach((binding, name) => {
       sources.set(name, {
@@ -275,6 +280,12 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
 
   function baseDefinitions(): readonly ModelToolDefinition[] {
     return [...builtinDefinitions, ...localFunctionDefinitions]
+  }
+
+  async function baseDefinitionsFor(sessionID: string): Promise<readonly ModelToolDefinition[]> {
+    const child = await options.subagent?.get(sessionID)
+    if (!child) return baseDefinitions()
+    return baseDefinitions().filter((definition) => definition.name !== "subagent" && definition.name !== "subagent_fork" && definition.name !== "subagent_collect")
   }
 
   async function refreshMcpTools(): Promise<void> {
@@ -581,8 +592,8 @@ const subagentParameters = {
 }
 
 const subagentDelegationGuidance = "对于跨模块、可并行或需要独立验证的复杂任务，应主动委派"
-const subagentSettlementGuidance = "Runtime 会自动推送安全结算摘要；只剩等待时请结束当前回合，不要轮询或调用 collect"
-const subagentDescription = `启动一个独立的本地子代理处理任务。${subagentDelegationGuidance}；${subagentSettlementGuidance}`
+const subagentSettlementGuidance = "Runtime 会自动推送安全结算摘要；只剩等待时请结束当前回合；收到结算后可按 childSessionID 调用 subagent_collect 获取完整结果"
+const subagentDescription = `启动一个独立的本地子代理处理任务。子代理是叶子执行单元，禁止再次调用 subagent 或 subagent_fork；${subagentDelegationGuidance}；${subagentSettlementGuidance}`
 
 const subagentDefinition: ModelToolDefinition = {
   name: "subagent",
@@ -592,8 +603,21 @@ const subagentDefinition: ModelToolDefinition = {
 
 const subagentForkDefinition: ModelToolDefinition = {
   name: "subagent_fork",
-  description: `从当前 Session 历史创建一个独立子代理。${subagentDelegationGuidance}；${subagentSettlementGuidance}`,
+  description: `从当前 Session 历史创建一个独立子代理。子代理是叶子执行单元，禁止再次调用 subagent 或 subagent_fork；${subagentDelegationGuidance}；${subagentSettlementGuidance}`,
   parameters: subagentParameters,
+}
+
+const subagentCollectDefinition: ModelToolDefinition = {
+  name: "subagent_collect",
+  description: "读取已结束子代理的最终结果。收到 Runtime 结算摘要后，使用 childSessionID 获取完整结果；不要重复调用或等待同一个结果。",
+  parameters: {
+    type: "object",
+    properties: {
+      childSessionID: { type: "string", description: "子代理 Session ID" },
+    },
+    required: ["childSessionID"],
+    additionalProperties: false,
+  },
 }
 
 function executeSubagentTool(

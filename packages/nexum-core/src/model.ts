@@ -159,7 +159,7 @@ export interface NexumModelErrorDetails {
   readonly status?: number
   readonly providerCode?: string
   readonly retryAfterMs?: number
-  readonly phase?: "fetch" | "response" | "stream"
+  readonly phase?: "fetch" | "response" | "stream" | "first-token" | "reasoning"
   readonly errorName?: string
   readonly requestBytes?: number
   readonly providerRequestID?: string

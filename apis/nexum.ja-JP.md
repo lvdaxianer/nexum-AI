@@ -373,6 +373,42 @@ action and refresh the Session list after success.
 terminal event to determine completion; do not treat the HTTP response as the
 final answer.
 
+## Prompt queue, Goal objects, and interaction recovery
+
+The Runtime exposes the following control routes in addition to the active-run
+cancel endpoint:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` | List Prompt queue lifecycle records |
+| `POST` | `/api/nexum/session/{sessionID}/steer` | Enqueue or safely steer a Prompt; accepts `idempotencyKey` |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` | Cancel a queued Prompt; accepts `Idempotency-Key` or `idempotencyKey` |
+| `GET`, `POST` | `/api/experimental/nexum/session/{sessionID}/goals` | List or create a persisted Goal object |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Read one Goal |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Update Goal progress |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` | Pause a Goal; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` | Resume a Goal and create an execution identity; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` | Replace a non-active Goal; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` | Record Goal verification evidence |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` | Cancel a Goal; accepts `Idempotency-Key` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/interactions` | List pending or recovery-required Permission/Question requests |
+
+Goal objects are separate from the `goalMode` permission-policy switch. They
+have their own `goalID`, objective, success criteria, progress, execution
+identity, lifecycle, and verification evidence. Goal statuses are `created`,
+`active`, `paused`, `blocked`, `completed`, `failed`, and `cancelled`.
+
+Permission and Question reply routes accept an optional `Idempotency-Key` header
+or `idempotencyKey` JSON field. The stable `requestID` is the fallback identity;
+repeating the same reply replays the original result, while changing the reply
+for the same key returns `NEXUM_IDEMPOTENCY_CONFLICT`.
+
+The experimental events replay endpoint accepts `afterSequence` and `limit`.
+When a cursor is expired, the Server returns `410 NEXUM_EVENT_CURSOR_EXPIRED`
+with `data.cursor` and authoritative `data.snapshot.state` and
+`data.snapshot.messages` links. Rebuild state from those links and reconnect;
+do not resubmit the Prompt or mark the Session failed.
+
 ## Experimental subagents
 
 Subagents are parent-scoped child Sessions. The start body is JSON with a
@@ -664,6 +700,7 @@ Errors keep a stable `errorCode`, human-readable `message`, and optional
 | Model and role | `/api/nexum/model`, `/api/nexum/model/probe`, `/api/nexum/role-prompt` | `/api/experimental/nexum/models...` |
 | Session | `/api/nexum/session`, `/api/nexum/session/{sessionID}`, `/api/nexum/session/{sessionID}/mode`, `/api/nexum/session/{sessionID}/skills...` | `messages`, `continue`, `fork` |
 | Run and events | `prompt`, `cancel`, `events` | — |
+| Prompt queue and Goals | `prompts`, `steer`, `prompt/{promptID}/cancel` | `goals...`, `interactions`, event replay |
 | Permission and Question | pending/list/reply/cancel routes | — |
 | Skills | global list/detail/register/refresh/validate/activate/unregister/remove-source; Session list/enable/disable | — |
 | MCP | — | `/api/experimental/nexum/mcp/...` |
@@ -700,13 +737,26 @@ must be encoded as path segments.
 | `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `POST` | `/api/nexum/session/{sessionID}/prompt` |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` |
+| `POST` | `/api/nexum/session/{sessionID}/steer` |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` |
 | `GET` | `/api/nexum/session/{sessionID}/events` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/events` |
 | `GET` | `/api/nexum/session/{sessionID}/permission` |
 | `POST` | `/api/nexum/session/{sessionID}/permission/{requestID}/reply` |
 | `GET` | `/api/nexum/session/{sessionID}/question` |
 | `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/reply` |
 | `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/cancel` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/interactions` |
+| `GET`, `POST` | `/api/experimental/nexum/session/{sessionID}/goals` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` |
 | `GET` | `/api/nexum/permission/policy` |
 | `POST` | `/api/nexum/permission/policy` |
 | `PUT` | `/api/nexum/permission/policy/{ruleID}` |
@@ -1260,3 +1310,35 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## 実験的 Workspace ライフサイクル
+
+`workspace_lifecycle` capability は、Git とファイルシステムの違いを隠した
+Todo、WorkItem、Mission、Attempt、Workspace の記録を提供します。利用前に
+`GET /api/nexum/capabilities` で操作を確認してください。
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | 冪等な Todo と Mission/Attempt を作成 |
+| `GET` | `/api/experimental/nexum/work-items` | WorkItem の一覧を取得 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | WorkItem と関連するライフサイクルを取得 |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | SSE で再生可能な WorkItem ライフサイクルイベントを購読 |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Workspace と関連レコードを取得 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | 完了した child Workspace を統合 |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | 完了した child Workspace を安全に清掃 |
+
+Todo は `title`、任意の `description`、`sessionID`、provider-neutral な
+`providerRef` を受け取ります。`Idempotency-Key` または `requestID` により再試行は
+最初のレコードを返します。レスポンスは通常の `{ data, meta }` envelope と
+`meta.traceId` を使用します。
+
+WorkItem イベント API に Session は必要ありません。対象 WorkItem の永続化済みの
+`work-item.created`、`mission.created` と後続の Workspace ライフサイクルイベントを
+再生した後、新しいイベントを待つ SSE 接続を維持します。再接続時は
+`Last-Event-ID` または `afterSequence` を使用します。
+
+統合と清掃は Subagent Coordinator の状態ゲートを再利用し、同じ操作を繰り返しても
+冪等です。実行中の child、dirty/conflicted Workspace、所有者を確認できないリソース
+は安定したエラーとなり、Workspace は保持されます。既存の
+`GET /api/nexum/session/{sessionID}/events` SSE には、統合・競合・清掃の lifecycle
+イベントと request/trace の相関情報が流れます。

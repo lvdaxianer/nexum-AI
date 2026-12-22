@@ -8,6 +8,8 @@ export interface MessageStore {
   readonly save: (sessionID: string, messages: readonly ModelMessage[]) => Promise<void>
   /** 原子追加一条 canonical 消息；返回 false 表示同一 sourceID 已存在。 */
   readonly append?: (sessionID: string, message: ModelMessage) => Promise<boolean>
+  /** 原子追加或替换同一 sourceID 的 canonical 消息。 */
+  readonly upsert?: (sessionID: string, message: ModelMessage) => Promise<void>
   readonly delete: (sessionID: string) => Promise<void>
 }
 

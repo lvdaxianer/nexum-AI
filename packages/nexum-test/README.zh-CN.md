@@ -57,6 +57,16 @@ UI 会使用同一个端口：
 NEXUM_TEST_API_PORT=4099 bun run dev
 ```
 
+## 首个有效增量超时
+
+如果模型在 10 秒内没有产生 reasoning、文本或工具调用增量，Workbench 会中断当前模型流，压缩上下文，然后只重试当前步骤一次。只要已经产生 reasoning 增量，就视为模型仍在正常思考，不会被这个 watchdog 打断。可以通过 `NEXUM_TEST_FIRST_TOKEN_TIMEOUT_MS` 覆盖默认值：
+
+```bash
+NEXUM_TEST_FIRST_TOKEN_TIMEOUT_MS=15000 bun run dev
+```
+
+第二次首个有效增量超时会稳定结束本轮运行，不会无限重试。
+
 支持的场景是 `normal`、`slow`、`flaky`、`error` 和 `needs-auth`；未识别的值安全回退为 `normal`。测试代码可使用 `createTestMcpFixture()` 注入进程内 Connector，或使用 `startTestMcpStdio()`、`startTestMcpHttp()` 验证真实协议。HTTP fixture 只监听本机随机端口，所有真实传输都必须在测试结束时调用返回的 `close()`；stdio 客户端关闭后会回收子进程。
 
 ## 滚动条样式约定

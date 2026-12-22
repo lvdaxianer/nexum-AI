@@ -24,6 +24,7 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 - Tools/Permission：`ToolPort`、`ToolRequest`、`ToolResult`、`PermissionPort`、`PermissionEffect`。
 - Session：`SessionRecord`、`SessionStore`、`NexumSessionService` 及稳定错误类型。
 - Runtime：Runtime、Memory、Host、MCP、Context 和 EventSink 端口。
+- Browser Runtime：`NexumBrowserController`、`NexumBrowserBackend`、Observation revision、权限策略、Artifact 引用和 Browser Event 投影。
 - Skill/Role Prompt：Skill 注册、调用和角色提示存储契约。
 
 实现文件按能力拆分在 [`src/model.ts`](../../packages/nexum-core/src/model.ts)、[`src/tools.ts`](../../packages/nexum-core/src/tools.ts)、[`src/permission.ts`](../../packages/nexum-core/src/permission.ts)、[`src/context.ts`](../../packages/nexum-core/src/context.ts)、[`src/runtime.ts`](../../packages/nexum-core/src/runtime.ts) 和 [`src/skill-registry.ts`](../../packages/nexum-core/src/skill-registry.ts)。
@@ -39,6 +40,21 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 `ModelPrompt.messages` 是模型可见的消息列表；一般由 Coding Loop 组合历史、角色提示词、Skill 和项目上下文，普通使用者不需要手动维护。用户本轮输入使用 `NexumCodingLoopInput.text`，不是角色提示词字段。
 
 ## 端口与运行边界
+
+### Browser Runtime
+
+Core 只定义厂商无关的 BrowserPort/Controller，不导入 Playwright。Browser Session 绑定当前 Nexum Session owner 和 workspace；动作必须携带最近一次 `browser_snapshot` 返回的 `observationID` 与 `revision`，页面刷新后旧引用会稳定返回 `browser_observation_stale`。
+
+`@nexum/integrations` 提供 `createPlaywrightBrowserBackend({ headed })`：`headed: false` 是默认的 headless 调试模式，`headed: true` 打开可见 Chromium。两者都使用同一套 snapshot → action → snapshot 协议；Console、Network failure、DOM、Accessibility 和 Screenshot 只通过诊断事件或 `browser://...` Artifact 引用回传，不把大内容放进普通事件。
+
+Application 可选注入 Browser Runtime，随后 Session Tool catalog 会出现 `browser_snapshot`、`browser_navigate`、`browser_click`、`browser_fill`、`browser_press`、`browser_scroll`、`browser_wait` 和 `browser_screenshot`。Codex/Claude 等外部 CLI 只需实现 JSON Tool contract，不需要依赖 Playwright 类型。
+
+```ts
+const backend = createPlaywrightBrowserBackend({ headed: false })
+const runtime = createNexumApplicationBrowserRuntime({ backend })
+```
+
+调试流程应保持：先 snapshot，使用结构化 element ref 执行动作，再 snapshot 验证页面变化。远程 CDP/Headless Backend 通过可替换 Transport 接入，不能因为远程不可用而静默回退到本地 Chromium。
 
 一次 Coding Loop 由 Model 产生增量；Core 根据增量决定输出文本、执行工具、请求 Permission/Question 或完成运行。工具只有在权限结果允许后才能执行；工作目录和 Session 隔离由 Host/Directory 端口配合校验。
 
@@ -61,6 +77,17 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 ## 依赖边界
 
 Core 是领域层，不依赖 Persistence、Application、Server、Client 或任何 UI 包。Application 负责组合 Core 端口；Integrations 和 Persistence 分别提供外部系统与存储适配。
+
+## Agent Fleet 合成性能门禁
+
+Core 提供隔离的 FakeAdapter/Fake Inbox workload，不创建真实 Session、不读取凭证，也不启动外部 Provider。默认门禁覆盖 4 个 Workspace、每个 Workspace 4 个 Session，并输出事件发布、Store 通知、无变化通知、无效事件、无效唤醒、重复消费、耗时和每 Chat 常驻内存。
+
+```bash
+bun run --cwd packages/nexum-core test test/agent-fleet-performance.test.ts
+bun run --cwd packages/nexum-core perf:fleet
+```
+
+`perf:fleet` 只输出一行 JSON：`PASS` 对应退出码 `0`，阈值超限为 `FAIL(1)`，关键指标缺失为 `INCOMPLETE(2)`。CI 在事件、Inbox、调度或 SSE 热路径变更时应运行该命令，并将 JSON 作为构建产物保存；缺失指标绝不能被当作 PASS。
 
 ## 修改同步清单
 

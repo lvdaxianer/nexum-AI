@@ -33,6 +33,14 @@ reasoning 摘要的语言约束。Profile 不会写入消息历史，因此不�
 
 Core 只定义运行规则和端口，不直接选择数据库、HTTP 框架或 UI。通常由 `nexum-ai/application` 负责组装；需要完全自定义运行时，也可以自行实现 Port 后调用 Core 工厂。`defaultAgentMode` 只为未指定模式的新 Session 提供默认值，`create({ mode })` 可以逐个 Session 覆盖。
 
+### Browser Runtime
+
+Browser 能力位于独立的 `BrowserPort` 边界。Core 负责 Session/Page ownership、Observation revision、stale action、显式导航权限、Artifact 引用和有序事件；Playwright、CDP 或远程浏览器只在 Integrations 层实现 `NexumBrowserBackend`。
+
+Browser 调用遵循 `snapshot → action → snapshot`：动作携带 observation ID 与 revision，页面变化后旧引用会被拒绝。截图、DOM、Accessibility 和诊断以 `browser://...` 引用传递，避免将大内容或凭证塞进普通消息；headed/headless 由 Backend descriptor 决定。
+
 主要边界包括模型流式输出、工具与 Host、Session 生命周期、权限决策、反问、上下文压缩、Skill 注册/调用和运行事件。Session 持久化 `plan | build` Agent 模式；Plan 模式只允许读取项目或写入相对路径 `.nexum/plans/`，Core 会在 PermissionPort 之前拒绝其他工具调用。所有工具执行都应经过宿主边界和 Permission；不要在 Surface 中复制 Coding Loop。
 
 仓库内开发：`bun test --cwd packages/nexum-core`、`bun run --cwd packages/nexum-core typecheck`。
+
+Agent Fleet 性能门禁：`bun run --cwd packages/nexum-core perf:fleet`。该命令只使用 FakeAdapter 和隔离内存 Store，输出机器可读的 `PASS(0)`、`FAIL(1)` 或 `INCOMPLETE(2)` 结果，不触碰真实凭证或 Provider。

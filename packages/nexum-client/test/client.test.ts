@@ -28,6 +28,72 @@ test("uses the Nexum runtime protocol for capability requests", async () => {
   expect(requests[0]?.method).toBe("GET")
 })
 
+test("manages external Agent registrations through the experimental client namespace", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({
+        data: {
+          id: "remote-coder",
+          displayName: "Remote Coder",
+          adapterID: "http-agent",
+          protocolVersion: "nexum.agent.v1",
+          roles: ["coder"],
+          capabilities: ["text", "streaming", "code_edit"],
+          status: "available",
+          transport: "http",
+          endpoint: "https://agent.example.test/v1",
+          authRef: "secret://remote-coder/api-key",
+        },
+        meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_agent" },
+      })
+    },
+  })
+
+  await client.experimental.nexum.agent.register({
+    id: "remote-coder",
+    displayName: "Remote Coder",
+    roles: ["coder"],
+    capabilities: ["text", "streaming", "code_edit"],
+    endpoint: "https://agent.example.test/v1",
+    authRef: "secret://remote-coder/api-key",
+  })
+  await client.experimental.nexum.agent.list()
+  await client.experimental.nexum.agent.health({ id: "remote-coder" })
+
+  expect(requests[0]?.url).toBe("http://nexum.test/api/experimental/nexum/agents")
+  expect(requests[0]?.method).toBe("POST")
+  expect(requests[1]?.url).toBe("http://nexum.test/api/experimental/nexum/agents")
+  expect(requests[1]?.method).toBe("GET")
+  expect(requests[2]?.url).toBe("http://nexum.test/api/experimental/nexum/agents/remote-coder/health")
+  expect(requests[2]?.method).toBe("GET")
+})
+
+test("updates external Agent status and capability snapshots", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({ data: {}, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_agent_update" } })
+    },
+  })
+
+  await client.experimental.nexum.agent.update({ id: "remote-coder", status: "disabled", capabilities: ["text"] })
+  await client.experimental.nexum.agent.enable({ id: "remote-coder" })
+  await client.experimental.nexum.agent.disable({ id: "remote-coder" })
+
+  expect(requests[0]?.url).toBe("http://nexum.test/api/experimental/nexum/agents/remote-coder")
+  expect(requests[0]?.method).toBe("PATCH")
+  expect(await requests[0]?.clone().json()).toEqual({ status: "disabled", capabilities: ["text"] })
+  expect(await requests[1]?.clone().json()).toEqual({ status: "available" })
+  expect(await requests[2]?.clone().json()).toEqual({ status: "disabled" })
+})
+
 test("queries the provider catalog through the model client namespace", async () => {
   const requests: Request[] = []
   const client = Nexum.make({
@@ -233,6 +299,50 @@ test("uses the experimental subagent catalog and control endpoints", async () =>
   expect(await requests[1]?.json()).toMatchObject({ kind: "spawn", name: "worker", text: "inspect" })
 })
 
+test("exposes the protocol-neutral WorkItem and Workspace lifecycle surface", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      if (request.url.endsWith("/events")) {
+        return new Response(
+          `id: event_1\ndata: ${JSON.stringify({
+            eventID: "event_1",
+            runID: "workspace-lifecycle:work-item-001",
+            type: "work-item.created",
+            sessionID: "work-item:work-item-001",
+            sequence: 1,
+            occurredAt: "2026-12-20T00:00:00.000Z",
+            data: { workItemID: "work-item-001", kind: "todo", status: "backlog" },
+          })}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        )
+      }
+      return Response.json({ data: request.method === "GET" ? { workItems: [] } : { workItem: { workItemID: "work-item-001" } }, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_work_item" } })
+    },
+  })
+
+  await client.experimental.nexum.workItem.createTodo({ title: "验证生命周期" })
+  await client.experimental.nexum.workItem.list()
+  await client.experimental.nexum.workItem.get({ workItemID: "work-item-001" })
+  await client.experimental.nexum.workspace.get({ workspaceID: "workspace-001" })
+  const events = []
+  for await (const event of client.experimental.nexum.workItem.events({ workItemID: "work-item-001" }, { closeOnStreamEnd: true })) {
+    events.push(event)
+  }
+
+  expect(events[0]?.type).toBe("work-item.created")
+  expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
+    "POST /api/experimental/nexum/work-items/todo",
+    "GET /api/experimental/nexum/work-items",
+    "GET /api/experimental/nexum/work-items/work-item-001",
+    "GET /api/experimental/nexum/workspaces/workspace-001",
+    "GET /api/experimental/nexum/work-items/work-item-001/events",
+  ])
+})
+
 test("sends structured Skill references without inferring them from text", async () => {
   const requests: Request[] = []
   const client = Nexum.make({
@@ -355,6 +465,21 @@ test("reconnects an SSE stream from the last event cursor", async () => {
   expect(events.map((item) => item.sequence)).toEqual([1, 2])
   expect(requests[1]?.headers.get("last-event-id")).toBe("event_1")
   expect(new URL(requests[1]!.url).searchParams.get("afterSequence")).toBe("1")
+})
+
+test("starts an SSE stream from the caller-provided event ID cursor", async () => {
+  const requests: Request[] = []
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      requests.push(new Request(typeof input === "string" ? input : input.toString(), init))
+      return new Response("data: " + JSON.stringify({ eventID: "event_2", runID: "run_001", type: "session.completed", sessionID: "session_001", sequence: 2 }) + "\n\n", { headers: { "content-type": "text/event-stream" } })
+    },
+  })
+
+  for await (const _event of client.experimental.nexum.session.events({ sessionID: "session_001" }, { afterEventID: "event_1" })) {}
+
+  expect(requests[0]?.headers.get("last-event-id")).toBe("event_1")
 })
 
 test("does not duplicate a completed Tool after SSE reconnect", async () => {

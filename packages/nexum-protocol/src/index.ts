@@ -28,6 +28,13 @@ export const NEXUM_SUBAGENT_RECOVERY_EXHAUSTED = "NEXUM_SUBAGENT_RECOVERY_EXHAUS
 export const NEXUM_SUBAGENT_RESULT_PENDING = "NEXUM_SUBAGENT_RESULT_PENDING" as const
 export const NEXUM_SUBAGENT_NO_RESPONSE = "NEXUM_SUBAGENT_NO_RESPONSE" as const
 export const NEXUM_SUBAGENT_INVALID_TRANSITION = "NEXUM_SUBAGENT_INVALID_TRANSITION" as const
+export const NEXUM_WORKSPACE_INVALID_TRANSITION = "NEXUM_WORKSPACE_INVALID_TRANSITION" as const
+export const NEXUM_WORKSPACE_CONFLICT = "NEXUM_WORKSPACE_CONFLICT" as const
+export const NEXUM_WORKSPACE_DIRTY = "NEXUM_WORKSPACE_DIRTY" as const
+export const NEXUM_WORKSPACE_NOT_FOUND = "NEXUM_WORKSPACE_NOT_FOUND" as const
+export const NEXUM_NOTIFICATION_NOT_FOUND = "NEXUM_NOTIFICATION_NOT_FOUND" as const
+export const NEXUM_NOTIFICATION_FORBIDDEN = "NEXUM_NOTIFICATION_FORBIDDEN" as const
+export const NEXUM_NOTIFICATION_PREFERENCE_INVALID = "NEXUM_NOTIFICATION_PREFERENCE_INVALID" as const
 export const NEXUM_ERROR_CODES = [
   NEXUM_MULTIMODAL_UNSUPPORTED,
   NEXUM_ATTACHMENT_INTERPRETATION_FAILED,
@@ -53,6 +60,13 @@ export const NEXUM_ERROR_CODES = [
   NEXUM_SUBAGENT_RESULT_PENDING,
   NEXUM_SUBAGENT_NO_RESPONSE,
   NEXUM_SUBAGENT_INVALID_TRANSITION,
+  NEXUM_WORKSPACE_INVALID_TRANSITION,
+  NEXUM_WORKSPACE_CONFLICT,
+  NEXUM_WORKSPACE_DIRTY,
+  NEXUM_WORKSPACE_NOT_FOUND,
+  NEXUM_NOTIFICATION_NOT_FOUND,
+  NEXUM_NOTIFICATION_FORBIDDEN,
+  NEXUM_NOTIFICATION_PREFERENCE_INVALID,
 ] as const
 
 export type NexumErrorCode = (typeof NEXUM_ERROR_CODES)[number]
@@ -88,6 +102,13 @@ export const NEXUM_EVENT_TYPES = [
   "session.started",
   "session.name.updated",
   "session.model.changed",
+  "prompt.submitted",
+  "prompt.queued",
+  "prompt.steered",
+  "prompt.cancelled",
+  "prompt.delivered",
+  "prompt.completed",
+  "prompt.failed",
   "run.started",
   "assistant.thinking",
   "assistant.reasoning",
@@ -135,6 +156,11 @@ export const NEXUM_EVENT_TYPES = [
   "subagent.cancelled",
   "subagent.inactive",
   "subagent.result.ready",
+  "subagent.review.ready",
+  "subagent.workspace.integration.completed",
+  "subagent.workspace.integration.conflicted",
+  "subagent.workspace.cleanup.completed",
+  "subagent.workspace.cleanup.failed",
   "subagent.permission.requested",
   "subagent.permission.resolved",
   "subagent.heartbeat",
@@ -142,6 +168,24 @@ export const NEXUM_EVENT_TYPES = [
   "subagent.fallback.started",
   "subagent.close.requested",
   "subagent.closed",
+  "work-item.created",
+  "work-item.status.changed",
+  "mission.created",
+  "mission.started",
+  "mission.completed",
+  "mission.failed",
+  "workspace.requested",
+  "workspace.provisioning",
+  "workspace.ready",
+  "workspace.started",
+  "workspace.task.completed",
+  "workspace.review.requested",
+  "workspace.integration.requested",
+  "workspace.integration.completed",
+  "workspace.integration.conflicted",
+  "workspace.cleanup.requested",
+  "workspace.cleaned",
+  "workspace.failed",
 ] as const
 
 export type NexumEventType = (typeof NEXUM_EVENT_TYPES)[number]
@@ -157,6 +201,37 @@ export type NexumReasoningEventData = {
 
 export type NexumTextEventData = {
   readonly content: string
+}
+
+export type NexumPromptQueueStatus = "queued" | "steered" | "delivering" | "delivered" | "cancelled" | "completed" | "failed"
+
+export type NexumWorkItemCorrelation = {
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID: string
+  readonly workspaceID: string
+}
+
+export type NexumPromptQueueItem = {
+  readonly promptID: string
+  readonly executionID: string
+  readonly sessionID: string
+  readonly text: string
+  readonly status: NexumPromptQueueStatus
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly requestId?: string
+  readonly traceId?: string
+  readonly workflowId?: string
+  readonly errorCode?: string
+}
+
+export type NexumPromptQueueEventData = {
+  readonly promptID: string
+  readonly executionID: string
+  readonly status: NexumPromptQueueStatus
+  readonly errorCode?: string
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumPluginModelReasoningUnavailableReason = "not_returned" | "provider_suppressed" | "provider_unsupported"
@@ -209,10 +284,12 @@ export type NexumTaskTimingSummary = {
   readonly taskStartedAt?: string
   readonly taskCompletedAt?: string
   readonly taskElapsedMs?: number
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumRunStartedEventData = {
   readonly task?: NexumTaskTimingSummary
+  readonly correlation?: NexumWorkItemCorrelation
   /** 本次 Run admission 时冻结的双模型快照；旧事件可省略。 */
   readonly modelBindings?: NexumRunModelSnapshot
 }
@@ -226,6 +303,7 @@ export type NexumRunSettledEventData = {
   readonly eventCount?: number
   readonly terminalState?: string
   readonly task?: NexumTaskTimingSummary
+  readonly correlation?: NexumWorkItemCorrelation
   /** 本次 Run 终结时使用的冻结双模型快照；旧事件可省略。 */
   readonly modelBindings?: NexumRunModelSnapshot
 }
@@ -234,8 +312,51 @@ export const NEXUM_SUBAGENT_MODES = ["continuable", "one_shot"] as const
 export type NexumSubagentMode = (typeof NEXUM_SUBAGENT_MODES)[number]
 export const NEXUM_SUBAGENT_STATUSES = ["starting", "running", "completed", "failed", "cancelled", "inactive"] as const
 export type NexumSubagentStatus = (typeof NEXUM_SUBAGENT_STATUSES)[number]
-export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
+export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["queued", "active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
 export type NexumSubagentActivityState = (typeof NEXUM_SUBAGENT_ACTIVITY_STATES)[number]
+
+export type NexumSubagentWorkspace = {
+  readonly workspaceID: string
+  readonly path: string
+  readonly reference?: string
+  readonly backend?: "git" | "filesystem"
+  readonly sourceDirectory?: string
+  readonly branch?: string
+  readonly baselineRevision?: string
+  readonly lifecycleStatus?: NexumWorkspaceStatus
+  readonly cleanupStatus: "active" | "cleaned" | "failed"
+  readonly cleanedAt?: string
+  readonly cleanupFailureCode?: string
+}
+
+export type NexumTodoCreateRequest = {
+  readonly title: string
+  readonly description?: string
+  readonly providerRef?: {
+    readonly provider: string
+    readonly repository?: string
+    readonly externalID: string
+    readonly url?: string
+  }
+  readonly sessionID?: string
+  readonly requestID?: string
+}
+
+export type NexumTodoCreateResponse = {
+  readonly workItem: NexumWorkItem
+  readonly mission: NexumMission
+  readonly attempt: NexumExecutionAttempt
+}
+
+export type NexumWorkItemDetail = NexumWorkItem & {
+  readonly missions: readonly (NexumMission & { readonly attempts: readonly (NexumExecutionAttempt & { readonly workspaces: readonly NexumWorkspace[] })[] })[]
+}
+
+export type NexumWorkspaceDetail = NexumWorkspace & {
+  readonly attempt?: NexumExecutionAttempt
+  readonly mission?: NexumMission
+  readonly workItem?: NexumWorkItem
+}
 
 export type NexumSubagentCatalogItem = {
   readonly parentSessionID: string
@@ -263,6 +384,7 @@ export type NexumSubagentCatalogItem = {
   readonly closedAt?: string
   readonly elapsedMs?: number
   readonly resultID?: string
+  readonly workspace?: NexumSubagentWorkspace
 }
 
 export type NexumSubagentDetail = NexumSubagentCatalogItem & {
@@ -343,6 +465,7 @@ export type NexumSubagentEventData = {
   readonly lastEventAt?: string
   readonly activityState?: NexumSubagentActivityState
   readonly closedAt?: string
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumSubagentClosedEventData = Omit<NexumSubagentEventData, "status"> & {
@@ -355,6 +478,29 @@ export type NexumSubagentResultReadyEventData = {
   readonly executionID: string
   readonly resultID: string
   readonly status: Extract<NexumSubagentStatus, "completed" | "failed" | "cancelled" | "inactive">
+  readonly correlation?: NexumWorkItemCorrelation
+}
+
+export type NexumSubagentReviewReadyEventData = {
+  readonly parentSessionID: string
+  readonly childSessionID: string
+  readonly executionID: string
+  readonly resultID: string
+  readonly workspaceID: string
+  readonly workspaceStatus: "awaiting_review"
+  readonly correlation?: NexumWorkItemCorrelation
+}
+
+export type NexumSubagentWorkspaceEventData = {
+  readonly parentSessionID: string
+  readonly childSessionID: string
+  readonly workspaceID: string
+  readonly workspaceStatus: NexumWorkspaceStatus
+  readonly cleanupStatus: "active" | "cleaned" | "failed"
+  readonly branch?: string
+  readonly baselineRevision?: string
+  readonly failureCode?: string
+  readonly correlation?: NexumWorkItemCorrelation
 }
 
 export type NexumSubagentPermissionDecision = "allow_once" | "allow_always" | "deny"
@@ -377,6 +523,127 @@ export type NexumSubagentPermissionResolvedEventData = {
   readonly requestID: string
   readonly decision: NexumSubagentPermissionDecision
   readonly status: "approved" | "denied"
+}
+
+export const NEXUM_WORKSPACE_BACKENDS = ["git", "filesystem"] as const
+export type NexumWorkspaceBackend = (typeof NEXUM_WORKSPACE_BACKENDS)[number]
+
+export const NEXUM_WORKSPACE_STATUSES = [
+  "requested",
+  "provisioning",
+  "ready",
+  "active",
+  "task_completed",
+  "awaiting_review",
+  "integration_pending",
+  "integrated",
+  "cleanup_pending",
+  "cleaned",
+  "failed",
+  "conflicted",
+  "cancelled",
+  "orphaned",
+] as const
+export type NexumWorkspaceStatus = (typeof NEXUM_WORKSPACE_STATUSES)[number]
+
+export const NEXUM_WORK_ITEM_KINDS = ["todo", "issue"] as const
+export type NexumWorkItemKind = (typeof NEXUM_WORK_ITEM_KINDS)[number]
+
+export const NEXUM_WORK_ITEM_STATUSES = ["backlog", "ready", "in_progress", "blocked", "review", "completed", "cancelled"] as const
+export type NexumWorkItemStatus = (typeof NEXUM_WORK_ITEM_STATUSES)[number]
+
+export type NexumProviderRef = {
+  readonly provider: string
+  readonly repository?: string
+  readonly externalID: string
+  readonly url?: string
+}
+
+export type NexumWorkItem = {
+  readonly workItemID: string
+  readonly requestID?: string
+  readonly kind: NexumWorkItemKind
+  readonly title: string
+  readonly description?: string
+  readonly providerRef?: NexumProviderRef
+  readonly status: NexumWorkItemStatus
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumMission = {
+  readonly missionID: string
+  readonly requestID?: string
+  readonly workItemID: string
+  readonly objective: string
+  readonly status: "pending" | "ready" | "running" | "review" | "completed" | "failed" | "cancelled" | "blocked"
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumExecutionAttempt = {
+  readonly attemptID: string
+  readonly requestID?: string
+  readonly missionID: string
+  readonly workspaceID?: string
+  readonly sessionID?: string
+  readonly status: "requested" | "provisioning" | "running" | "completed" | "failed" | "cancelled" | "conflicted" | "recovery_waiting"
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly failureCode?: string
+}
+
+export type NexumWorkspace = {
+  readonly workspaceID: string
+  readonly requestID?: string
+  readonly backend: NexumWorkspaceBackend
+  readonly path: string
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID: string
+  readonly sessionID?: string
+  readonly baselineRevision?: string
+  readonly branch?: string
+  readonly status: NexumWorkspaceStatus
+  readonly cleanupStatus: "active" | "blocked" | "cleaned" | "failed"
+  readonly integrationRevision?: string
+  readonly failureCode?: string
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumWorkspaceLifecycleEventData = {
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID: string
+  readonly workspaceID: string
+  readonly sessionID?: string
+  readonly childSessionID?: string
+  readonly backend: NexumWorkspaceBackend
+  readonly status: NexumWorkspaceStatus
+  readonly path?: string
+  readonly branch?: string
+  readonly baselineRevision?: string
+  readonly integrationRevision?: string
+  readonly failureCode?: string
+}
+
+export type NexumWorkItemEventData = {
+  readonly workItemID: string
+  readonly kind: NexumWorkItemKind
+  readonly status: NexumWorkItemStatus
+  readonly title?: string
+  readonly provider?: string
+  readonly externalID?: string
+}
+
+export type NexumMissionEventData = {
+  readonly workItemID: string
+  readonly missionID: string
+  readonly attemptID?: string
+  readonly status: "pending" | "ready" | "running" | "review" | "completed" | "failed" | "cancelled" | "blocked"
+  readonly objective?: string
+  readonly failureCode?: string
 }
 
 /**
@@ -497,6 +764,13 @@ export type NexumPluginLifecycleEventData = {
 }
 
 export type NexumEventDataByType = {
+  "prompt.submitted": NexumPromptQueueEventData
+  "prompt.queued": NexumPromptQueueEventData
+  "prompt.steered": NexumPromptQueueEventData
+  "prompt.cancelled": NexumPromptQueueEventData
+  "prompt.delivered": NexumPromptQueueEventData
+  "prompt.completed": NexumPromptQueueEventData
+  "prompt.failed": NexumPromptQueueEventData
   "session.name.updated": NexumSessionNameUpdatedEventData
   "session.model.changed": NexumSessionModelChangedEventData
   "skill.updated": NexumSkillRegistryUpdateEventData
@@ -525,6 +799,11 @@ export type NexumEventDataByType = {
   "subagent.cancelled": NexumSubagentEventData
   "subagent.inactive": NexumSubagentEventData
   "subagent.result.ready": NexumSubagentResultReadyEventData
+  "subagent.review.ready": NexumSubagentReviewReadyEventData
+  "subagent.workspace.integration.completed": NexumSubagentWorkspaceEventData
+  "subagent.workspace.integration.conflicted": NexumSubagentWorkspaceEventData
+  "subagent.workspace.cleanup.completed": NexumSubagentWorkspaceEventData
+  "subagent.workspace.cleanup.failed": NexumSubagentWorkspaceEventData
   "subagent.permission.requested": NexumSubagentPermissionRequestedEventData
   "subagent.permission.resolved": NexumSubagentPermissionResolvedEventData
   "subagent.heartbeat": NexumSubagentEventData
@@ -532,6 +811,24 @@ export type NexumEventDataByType = {
   "subagent.fallback.started": NexumSubagentEventData
   "subagent.close.requested": NexumSubagentEventData
   "subagent.closed": NexumSubagentClosedEventData
+  "work-item.created": NexumWorkItemEventData
+  "work-item.status.changed": NexumWorkItemEventData
+  "mission.created": NexumMissionEventData
+  "mission.started": NexumMissionEventData
+  "mission.completed": NexumMissionEventData
+  "mission.failed": NexumMissionEventData
+  "workspace.requested": NexumWorkspaceLifecycleEventData
+  "workspace.provisioning": NexumWorkspaceLifecycleEventData
+  "workspace.ready": NexumWorkspaceLifecycleEventData
+  "workspace.started": NexumWorkspaceLifecycleEventData
+  "workspace.task.completed": NexumWorkspaceLifecycleEventData
+  "workspace.review.requested": NexumWorkspaceLifecycleEventData
+  "workspace.integration.requested": NexumWorkspaceLifecycleEventData
+  "workspace.integration.completed": NexumWorkspaceLifecycleEventData
+  "workspace.integration.conflicted": NexumWorkspaceLifecycleEventData
+  "workspace.cleanup.requested": NexumWorkspaceLifecycleEventData
+  "workspace.cleaned": NexumWorkspaceLifecycleEventData
+  "workspace.failed": NexumWorkspaceLifecycleEventData
 }
 
 export type NexumEnvelope<T> = {
@@ -546,6 +843,7 @@ export type NexumErrorPayload = {
   readonly errorCode: string
   readonly message: string
   readonly traceId: string
+  readonly data?: JsonObject
   readonly meta: {
     readonly protocolVersion: typeof NEXUM_PROTOCOL_VERSION
     readonly traceId: string
@@ -678,7 +976,7 @@ export type NexumPublicModelRef = {
   readonly configDigest: string
 }
 
-export type NexumIdempotencyOperation = "prompt" | "continue" | "fork"
+export type NexumIdempotencyOperation = "prompt" | "continue" | "fork" | "prompt_queue" | "goal" | "interaction"
 
 export type NexumIdempotencyStatus = "pending" | "accepted" | "completed" | "failed" | "cancelled" | "expired"
 
@@ -697,6 +995,18 @@ export type NexumIdempotencyRecord = {
 }
 
 export type NexumInteractionRecoveryStatus = "pending" | "replied" | "cancelled" | "expired" | "recovery_required"
+
+/** 面向 ChatSurface 的编排 Run 状态摘要，不暴露内部 Prompt 或工具输入。 */
+export type NexumOrchestrationState = {
+  readonly planID: string
+  readonly state: "validated" | "running" | "waiting" | "waiting_children" | "recovering" | "cancelling" | "blocked" | "completed" | "failed" | "cancelled"
+  readonly totalTasks: number
+  readonly verifiedTasks: number
+  readonly activeChildren: number
+  readonly queuedChildren: number
+  readonly failedChildren: number
+  readonly updatedAt: string
+}
 
 export type NexumEventCursor = {
   readonly oldestSequence: number
@@ -788,6 +1098,57 @@ export type NexumSessionModeInput = {
 
 export type NexumSessionGoalModeInput = {
   readonly enabled: boolean
+}
+
+export type NexumGoalStatus = "created" | "active" | "paused" | "blocked" | "completed" | "failed" | "cancelled"
+
+export type NexumGoal = {
+  readonly goalID: string
+  readonly sessionID: string
+  readonly objective: string
+  readonly successCriteria: readonly string[]
+  readonly status: NexumGoalStatus
+  readonly progress?: string
+  readonly executionID?: string
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly startedAt?: string
+  readonly completedAt?: string
+  readonly verification?: {
+    readonly status: "pending" | "passed" | "failed"
+    readonly summary: string
+    readonly evidence?: readonly string[]
+    readonly verifiedAt: string
+  }
+  readonly failureCode?: string
+}
+
+export type NexumGoalCreateInput = {
+  readonly objective: string
+  readonly successCriteria: readonly string[]
+}
+
+export type NexumCapabilityManifest = {
+  readonly capabilityID: string
+  readonly kind: "skill" | "plugin" | "mcp"
+  readonly name: string
+  readonly version: string
+  readonly source: string
+  readonly digest: string
+  readonly capabilities: readonly string[]
+  readonly declaredPermissions: readonly string[]
+  readonly trust: "builtin" | "verified" | "local" | "unknown" | "blocked"
+  readonly status: "ready" | "review_required" | "unavailable" | "blocked"
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export type NexumSessionCapabilityPin = {
+  readonly sessionID: string
+  readonly capabilityID: string
+  readonly manifestDigest: string
+  readonly status: "active" | "review_required" | "unavailable"
+  readonly updatedAt: string
 }
 
 export type NexumSessionModelInput = {
@@ -919,7 +1280,8 @@ export type NexumSessionPromptInput = {
 }
 
 export type NexumSessionPromptResponse = {
-  readonly status: "accepted" | "completed" | "failed" | "cancelled"
+  readonly status: "accepted" | "queued" | "completed" | "failed" | "cancelled"
+  readonly promptID?: string
   readonly executionID?: string
   readonly idempotent?: boolean
   readonly task?: NexumTaskTimingSummary
@@ -1035,6 +1397,35 @@ export type NexumInteractionRecovery = {
   readonly status: "recovery_required" | "orphaned" | "expired"
   readonly updatedAt: string
 }
+
+/** 跨 Web、CLI、ACP 复用的交互请求快照。 */
+export type NexumInteraction =
+  | {
+      readonly requestID: string
+      readonly sessionID: string
+      readonly kind: "permission"
+      readonly status: "pending" | "recovery_required" | "orphaned"
+      readonly createdAt: string
+      readonly updatedAt: string
+      readonly action: string
+      readonly resource: string
+      readonly reason?: string
+    }
+  | {
+      readonly requestID: string
+      readonly sessionID: string
+      readonly kind: "question"
+      readonly status: "pending" | "recovery_required" | "orphaned"
+      readonly createdAt: string
+      readonly updatedAt: string
+      readonly toolCallID: string
+      readonly questions: readonly {
+        readonly header: string
+        readonly question: string
+        readonly options: readonly { readonly label: string; readonly description: string }[]
+        readonly multiple?: boolean
+      }[]
+    }
 
 export type NexumSkill = {
   readonly id: string
@@ -1206,9 +1597,16 @@ export type NexumSessionState = {
   readonly canCancel: boolean
   readonly pendingPermissions: readonly NexumPermission[]
   readonly pendingQuestions: readonly NexumQuestion[]
+  readonly queuedPrompts?: readonly NexumPromptQueueItem[]
+  /** 当前 Session 的持久化 Goal；旧服务可省略该字段。 */
+  readonly goals?: readonly NexumGoal[]
+  /** 当前 Session 的 capability digest pin 状态；旧服务可省略该字段。 */
+  readonly capabilityPins?: readonly NexumSessionCapabilityPin[]
   /** Older clients may omit this field; current Runtime always returns it. */
   readonly recoveryRequired?: readonly NexumInteractionRecovery[]
   readonly task?: NexumTaskTimingSummary
+  /** 当前 Session 的持久化编排摘要；父回合结束但子任务未完成时仍会保留。 */
+  readonly orchestrations?: readonly NexumOrchestrationState[]
   readonly lastSequence: number
 }
 
@@ -1224,6 +1622,45 @@ export type NexumExecutionRecovery = {
   readonly updatedAt: string
   readonly errorCode?: "not_continuable" | "attempt_limit" | "session_not_found" | "timeout"
   readonly task?: NexumTaskTimingSummary
+}
+
+export type NexumExecutionJournalEntry = {
+  readonly journalID: string
+  readonly sessionID: string
+  readonly executionID: string
+  readonly sequence: number
+  readonly type:
+    | "execution.claimed"
+    | "execution.started"
+    | "execution.step.started"
+    | "execution.step.completed"
+    | "execution.tool.completed"
+    | "execution.permission.resolved"
+    | "execution.compaction.started"
+    | "execution.compaction.completed"
+    | "execution.compaction.failed"
+    | "execution.completed"
+    | "execution.failed"
+    | "execution.cancelled"
+    | "orchestration.plan.accepted"
+    | "orchestration.delegation.started"
+    | "orchestration.worker_done"
+    | "orchestration.delegation.completed"
+    | "orchestration.delegation.failed"
+    | "orchestration.delegation.cancelled"
+    | "orchestration.workspace.integrated"
+    | "orchestration.workspace.cleaned"
+    | "orchestration.plan.completed"
+    | "orchestration.plan.failed"
+    | "orchestration.plan.cancelled"
+  readonly occurredAt: string
+  readonly data?: JsonObject
+}
+
+export type NexumExecutionJournal = {
+  readonly executionID: string
+  readonly sessionID: string
+  readonly entries: readonly NexumExecutionJournalEntry[]
 }
 
 export type NexumEvent<T extends NexumEventType = NexumEventType> = {
@@ -1245,3 +1682,269 @@ export type NexumModelProbe = {
 }
 
 export type NexumResponse<T> = NexumEnvelope<T>
+
+/** 通知中心（Notification Center）协议契约；见 docs/superpowers/plans/2026-12-21-notification-center.md 第 2.3 节。 */
+export const NEXUM_NOTIFICATION_CATEGORIES = ["session", "subagent", "workspace", "plugin", "system"] as const
+export type NexumNotificationCategory = (typeof NEXUM_NOTIFICATION_CATEGORIES)[number]
+export const NEXUM_NOTIFICATION_SEVERITIES = ["info", "success", "warning", "error"] as const
+export type NexumNotificationSeverity = (typeof NEXUM_NOTIFICATION_SEVERITIES)[number]
+export const NEXUM_NOTIFICATION_STATUSES = ["unread", "read"] as const
+export type NexumNotificationStatus = (typeof NEXUM_NOTIFICATION_STATUSES)[number]
+export const NEXUM_NOTIFICATION_DEFAULT_RECIPIENT = "local" as const
+export const NEXUM_NOTIFICATION_RECIPIENT_HEADER = "x-nexum-recipient" as const
+export const NEXUM_NOTIFICATION_DEFAULT_LIMIT = 20 as const
+export const NEXUM_NOTIFICATION_MAX_LIMIT = 100 as const
+/** 通知 SSE 端点的事件类型；与 NEXUM_EVENT_TYPES 相互独立，不并入运行时事件枚举。 */
+export const NEXUM_NOTIFICATION_EVENT_TYPES = [
+  "notification.created",
+  "notification.updated",
+  "notification.deleted",
+  "notification.read_all",
+] as const
+export type NexumNotificationEventType = (typeof NEXUM_NOTIFICATION_EVENT_TYPES)[number]
+
+export type NexumNotification = {
+  readonly notificationID: string
+  readonly recipientID: string
+  readonly category: NexumNotificationCategory
+  readonly severity: NexumNotificationSeverity
+  readonly title: string
+  readonly body: string
+  readonly sessionID?: string
+  readonly sourceType?: string
+  readonly sourceID?: string
+  readonly dedupeKey?: string
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly readAt?: string
+}
+
+export type NexumNotificationCreateInput = {
+  readonly recipientID?: string
+  readonly category: NexumNotificationCategory
+  readonly severity: NexumNotificationSeverity
+  readonly title: string
+  readonly body: string
+  readonly sessionID?: string
+  readonly sourceType?: string
+  readonly sourceID?: string
+  readonly dedupeKey?: string
+}
+
+export type NexumNotificationCreateResult = {
+  /** 偏好抑制（mutedCategories/mutedSeverities）时为 null。 */
+  readonly notification: NexumNotification | null
+  readonly suppressed: boolean
+}
+
+export type NexumNotificationListQuery = {
+  readonly status?: NexumNotificationStatus
+  readonly category?: NexumNotificationCategory
+  readonly severity?: NexumNotificationSeverity
+  readonly sessionID?: string
+  readonly cursor?: string
+  readonly limit?: number
+}
+
+export type NexumNotificationPage = {
+  readonly items: readonly NexumNotification[]
+  readonly nextCursor?: string
+  readonly unreadCount: number
+  /** 满足筛选条件的记录总数，不受 cursor/limit 影响。 */
+  readonly total: number
+}
+
+export type NexumNotificationUnreadCount = {
+  readonly unreadCount: number
+}
+
+export type NexumNotificationPreference = {
+  readonly recipientID: string
+  readonly mutedCategories: readonly NexumNotificationCategory[]
+  readonly mutedSeverities: readonly NexumNotificationSeverity[]
+  readonly realtimeEnabled: boolean
+  readonly updatedAt: string
+}
+
+export type NexumNotificationPreferenceUpdate = {
+  readonly mutedCategories?: readonly NexumNotificationCategory[]
+  readonly mutedSeverities?: readonly NexumNotificationSeverity[]
+  readonly realtimeEnabled?: boolean
+}
+
+export type NexumNotificationMarkAllInput = {
+  readonly category?: NexumNotificationCategory
+  readonly severity?: NexumNotificationSeverity
+  readonly sessionID?: string
+}
+
+export type NexumNotificationMarkAllResponse = {
+  readonly updated: number
+  readonly unreadCount: number
+}
+
+export type NexumNotificationDeleteResponse = {
+  readonly notificationID: string
+  readonly deleted: boolean
+}
+
+/** 通知 SSE 事件 data；4 类事件共用，未使用的字段省略。 */
+export type NexumNotificationEventData = {
+  readonly recipientID?: string
+  readonly notification?: NexumNotification
+  readonly notificationID?: string
+  readonly updated?: number
+  readonly unreadCount: number
+  readonly occurredAt: string
+}
+export {
+  NEXUM_AGENT_ADAPTER_ERROR_CODES,
+  NEXUM_AGENT_AVAILABILITY_STATUSES,
+  NEXUM_AGENT_BINDING_STATUSES,
+  NEXUM_AGENT_CAPABILITIES,
+  NEXUM_AGENT_DISPATCH_STATUSES,
+  NEXUM_AGENT_DISPATCH_STRATEGIES,
+  NEXUM_AGENT_EVENT_TYPES,
+  NEXUM_AGENT_INBOX_MESSAGE_STATUSES,
+  NEXUM_AGENT_INBOX_MESSAGE_TYPES,
+  NEXUM_AGENT_RECOVERY_ACTIONS,
+  NEXUM_AGENT_TRIGGER_KINDS,
+  NEXUM_REVIEW_FEEDBACK_DELIVERY_STATUSES,
+  NEXUM_REVIEW_FEEDBACK_SIDES,
+  NEXUM_REVIEW_FEEDBACK_STATUSES,
+  NEXUM_REVIEW_FEEDBACK_EVENT_TYPES,
+  NEXUM_REVIEW_FEEDBACK_MAPPING_STATUSES,
+  NEXUM_AGENT_PROTOCOL_VERSION,
+  NEXUM_AGENT_ROLES,
+  NEXUM_AGENT_TASK_STATUSES,
+  NEXUM_AGENT_SELECTION_FALLBACK_POLICIES,
+  NEXUM_AGENT_TRANSPORTS,
+} from "./agent-runtime.ts"
+
+export type {
+  AgentAdapterError,
+  AgentAdapterErrorCode,
+  AgentArtifact,
+  AgentArtifactCreatedEvent,
+  AgentAvailabilityStatus,
+  AgentBinding,
+  AgentBindingStatus,
+  AgentCancelledEvent,
+  AgentCapability,
+  AgentCheckpoint,
+  AgentCompletedEvent,
+  AgentDescriptor,
+  AgentDispatch,
+  AgentDispatchStatus,
+  AgentDispatchStrategy,
+  AgentDescriptorUpdate,
+  AgentEvent,
+  AgentEventBase,
+  AgentEventInput,
+  AgentExecutionInput,
+  AgentEventType,
+  AgentFailedEvent,
+  AgentHeartbeatEvent,
+  AgentHealthResponse,
+  AgentInboxMessage,
+  AgentInboxMessageStatus,
+  AgentInboxMessageType,
+  AgentInboxPayload,
+  AgentMessageCompletedEvent,
+  AgentMessageDeltaEvent,
+  AgentMetadata,
+  AgentPermissionRequestedEvent,
+  AgentPermissionResolvedEvent,
+  AgentPlanUpdatedEvent,
+  AgentQuestionRequestedEvent,
+  AgentQuestionResolvedEvent,
+  AgentReasoningDeltaEvent,
+  AgentRequirements,
+  AgentRegistrationInput,
+  AgentRecoveryAction,
+  AgentRecoveryPlan,
+  AgentReviewFeedback,
+  AgentReviewFeedbackDelivery,
+  AgentReviewFeedbackInput,
+  AgentReviewFeedbackEvent,
+  AgentReviewFeedbackLocation,
+  AgentReviewFeedbackRemap,
+  AgentRole,
+  AgentRouteProposal,
+  AgentScore,
+  AgentScoreWeights,
+  AgentSelectionCandidate,
+  AgentSelectionFallbackPolicy,
+  AgentSelectionPolicy,
+  AgentSelectionResult,
+  AgentPerformanceDimensions,
+  AgentPerformanceRecord,
+  AgentPerformanceSnapshot,
+  AgentSessionIdentity,
+  AgentSessionStatus,
+  AgentRuntimeSession,
+  AgentStartedEvent,
+  AgentTask,
+  AgentTaskSettlementSummary,
+  AgentTaskRequirements,
+  AgentTaskStatus,
+  AgentTriggerInput,
+  AgentTriggerKind,
+  AgentTriggerRule,
+  ReviewFeedbackDeliveryStatus,
+  ReviewFeedbackSide,
+  ReviewFeedbackStatus,
+  ReviewFeedbackEventType,
+  ReviewFeedbackMappingStatus,
+  AgentToolCompletedEvent,
+  AgentToolStartedEvent,
+  AgentToolUpdatedEvent,
+  AgentTransport,
+} from "./agent-runtime.ts"
+
+export {
+  NEXUM_BROWSER_ACTION_STATUSES,
+  NEXUM_BROWSER_ACTION_TYPES,
+  NEXUM_BROWSER_BACKENDS,
+  NEXUM_BROWSER_CAPABILITIES,
+  NEXUM_BROWSER_DIAGNOSTIC_KINDS,
+  NEXUM_BROWSER_ERROR_CODES,
+  NEXUM_BROWSER_EVENT_TYPES,
+  NEXUM_BROWSER_PAGE_STATUSES,
+  NEXUM_BROWSER_PROTOCOL_VERSION,
+  NEXUM_BROWSER_SESSION_STATUSES,
+  NEXUM_BROWSER_TOOL_NAMES,
+} from "./browser-runtime.ts"
+
+export type {
+  BrowserAction,
+  BrowserActionError,
+  BrowserActionResult,
+  BrowserActionStatus,
+  BrowserActionType,
+  BrowserArtifact,
+  BrowserBackend,
+  BrowserBackendDescriptor,
+  BrowserCapability,
+  BrowserDiagnostic,
+  BrowserDiagnosticInput,
+  BrowserDiagnosticKind,
+  BrowserElementRef,
+  BrowserErrorCode,
+  BrowserEvent,
+  BrowserEventBase,
+  BrowserEventType,
+  BrowserObservation,
+  BrowserObservationEvent,
+  BrowserObserveInput,
+  BrowserPage,
+  BrowserPageCreateInput,
+  BrowserPageEvent,
+  BrowserPageStatus,
+  BrowserSession,
+  BrowserSessionCreateInput,
+  BrowserSessionEvent,
+  BrowserSessionStatus,
+  BrowserToolName,
+  BrowserWaitCondition,
+} from "./browser-runtime.ts"

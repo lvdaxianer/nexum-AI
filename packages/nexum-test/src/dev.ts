@@ -9,7 +9,7 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { superviseWorkbench } from "./dev-workbench"
 import { resolveCompactionThreshold } from "./compaction-config"
-import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort } from "./dev-config"
+import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort, resolveTestWorkbenchFirstTokenTimeout } from "./dev-config"
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
 import { createNexumTestWebOptions } from "./web-config"
 
@@ -23,6 +23,7 @@ const UI_ORIGINS = [`http://127.0.0.1:${UI_PORT}`, `http://localhost:${UI_PORT}`
 // 面向快速失败测试；开发工作台使用更宽的窗口，避免正常的长模型调用被误判为失联。
 const subagentResponseWindowMs = readPositiveIntegerEnv("NEXUM_TEST_SUBAGENT_RESPONSE_WINDOW_MS", 60_000)
 const subagentMaxMissedAttempts = readPositiveIntegerEnv("NEXUM_TEST_SUBAGENT_MAX_MISSED_ATTEMPTS", 180)
+const maxSubagentConcurrentChildren = readPositiveIntegerEnv("NEXUM_TEST_SUBAGENT_MAX_CONCURRENT_CHILDREN", 8)
 const testMcpScenario = parseTestMcpScenario(process.env.NEXUM_TEST_MCP_SCENARIO)
 const testMcpServers = [createTestMcpStdioConfig({ cwd: workbenchDirectory, scenario: testMcpScenario })]
 const compactionThresholdOverride = process.env.NEXUM_TEST_COMPACTION_THRESHOLD
@@ -32,6 +33,8 @@ const automaticLoopPluginIDs = [...NEXUM_WORKBENCH_AUTOMATIC_LOOP_PLUGIN_IDS]
 const web = createNexumTestWebOptions(process.env.NEXUM_AI_USE)
 const configuredModelTimeoutMs = Number(process.env.NEXUM_TEST_MODEL_TIMEOUT_MS ?? 120_000)
 const modelTimeoutMs = Number.isFinite(configuredModelTimeoutMs) && configuredModelTimeoutMs >= 0 ? Math.floor(configuredModelTimeoutMs) : 120_000
+const pluginModelMaxDurationMs = readPositiveIntegerEnv("NEXUM_TEST_PLUGIN_MODEL_MAX_DURATION_MS", 60_000)
+const firstTokenTimeoutMs = resolveTestWorkbenchFirstTokenTimeout(process.env.NEXUM_TEST_FIRST_TOKEN_TIMEOUT_MS)
 const configuredRequestContextBudget = Number(process.env.NEXUM_MODEL_REQUEST_TOKEN_BUDGET)
 const requestContextBudget = Number.isFinite(configuredRequestContextBudget) && configuredRequestContextBudget > 0
   ? Math.floor(configuredRequestContextBudget)
@@ -56,8 +59,8 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
     }
   : undefined
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
-  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
-  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, subagentResponseWindowMs, subagentMaxMissedAttempts })
+  ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
+  : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
 const server = await startNexumServer({
   port: API_PORT,
   runtime,

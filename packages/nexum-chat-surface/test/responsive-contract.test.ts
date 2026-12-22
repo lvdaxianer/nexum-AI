@@ -7,6 +7,9 @@ test("ChatSurface composer publishes semantic top control and action rows", asyn
   expect(source).toContain('class="nexum-chat-goal-toggle"')
   expect(source).toContain('type="checkbox"')
   expect(source).toContain("handleGoalModeChange")
+  expect(source).toContain('class="nexum-chat-goal-panel"')
+  expect(source).toContain("handleGoalAction")
+  expect(source).toContain("confirmCancelGoal")
 })
 
 test("ChatSurface composer keeps actions usable in narrow containers", async () => {

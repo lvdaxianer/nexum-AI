@@ -845,14 +845,27 @@
 }
 
 .nexum-chat-subagent-rail-count {
-  padding: 0 8px;
-  border: 1px solid var(--nexum-chat-border);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--nexum-chat-accent) 30%, transparent);
   border-radius: 999px;
-  background: var(--nexum-chat-bg);
+  background: var(--nexum-chat-accent-soft);
+  color: var(--nexum-chat-accent);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   line-height: 1.6;
   white-space: nowrap;
+}
+
+.nexum-chat-subagent-rail-count::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: nexum-chat-pulse 1.6s ease-in-out infinite;
 }
 
 .nexum-chat-subagent-rail-list {
@@ -881,12 +894,14 @@
 }
 
 .nexum-chat-subagent-rail-item:hover {
-  border-color: var(--nexum-chat-muted);
+  border-color: color-mix(in srgb, var(--nexum-chat-accent) 45%, var(--nexum-chat-border));
+  box-shadow: 0 2px 8px var(--nexum-chat-shadow-soft);
 }
 
 .nexum-chat-subagent-rail-item.is-active {
   border-color: var(--nexum-chat-accent);
   background: var(--nexum-chat-accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexum-chat-accent) 14%, transparent);
 }
 
 .nexum-chat-subagent-rail-item.status-failed {
@@ -907,10 +922,15 @@
   color: var(--nexum-chat-muted);
 }
 
-.nexum-chat-subagent-rail-item.status-running .nexum-chat-subagent-rail-glyph,
-.nexum-chat-subagent-rail-item.status-starting .nexum-chat-subagent-rail-glyph {
-  color: var(--nexum-chat-accent);
-  animation: nexum-chat-spin 1.1s linear infinite;
+.nexum-chat-subagent-rail-glyph.is-spinner::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--nexum-chat-accent) 25%, transparent);
+  border-top-color: var(--nexum-chat-accent);
+  animation: nexum-chat-spin 0.9s linear infinite;
+  will-change: transform;
 }
 
 .nexum-chat-subagent-rail-item.status-completed .nexum-chat-subagent-rail-glyph { color: var(--nexum-chat-success); }
@@ -957,6 +977,28 @@
 
 .nexum-chat-subagent-rail-item.status-running .nexum-chat-subagent-rail-meta {
   color: var(--nexum-chat-accent);
+}
+
+/* “Working”尾部省略号：伪元素 translateX + steps，只走合成层，不触发布局 */
+.nexum-chat-subagent-rail-item.status-running .nexum-chat-subagent-rail-meta::after,
+.nexum-chat-subagent-rail-item.status-starting .nexum-chat-subagent-rail-meta::after,
+.nexum-chat-subagent.status-running .nexum-chat-subagent-status::after,
+.nexum-chat-subagent.status-starting .nexum-chat-subagent-status::after {
+  content: "…";
+  display: inline-block;
+  width: 1.2ch;
+  overflow: hidden;
+  vertical-align: bottom;
+  animation: nexum-chat-dots 1.2s steps(4, end) infinite;
+}
+
+@keyframes nexum-chat-dots {
+  from {
+    transform: translateX(-1.2ch);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 .nexum-chat-subagent-rail-footnote {
@@ -1038,6 +1080,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--nexum-chat-border);
+  border-radius: 999px;
+  background: var(--nexum-chat-panel);
   color: var(--nexum-chat-muted);
   font-size: 12px;
 }
@@ -1049,10 +1095,24 @@
   background: currentColor;
 }
 
-.nexum-chat-subagent-transcript-status.status-running { color: var(--nexum-chat-accent); }
-.nexum-chat-subagent-transcript-status.status-completed { color: var(--nexum-chat-success); }
+.nexum-chat-subagent-transcript-status.status-running {
+  border-color: color-mix(in srgb, var(--nexum-chat-accent) 35%, transparent);
+  background: var(--nexum-chat-accent-soft);
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-subagent-transcript-status.status-completed {
+  border-color: color-mix(in srgb, var(--nexum-chat-success) 35%, transparent);
+  background: color-mix(in srgb, var(--nexum-chat-success) 8%, transparent);
+  color: var(--nexum-chat-success);
+}
+
 .nexum-chat-subagent-transcript-status.status-failed,
-.nexum-chat-subagent-transcript-status.status-inactive { color: var(--nexum-chat-danger); }
+.nexum-chat-subagent-transcript-status.status-inactive {
+  border-color: color-mix(in srgb, var(--nexum-chat-danger) 35%, transparent);
+  background: var(--nexum-chat-danger-soft);
+  color: var(--nexum-chat-danger);
+}
 
 /* 结算回执：固定在头部下方，产出/失败摘要常驻；不铺底色不限高，随抽屉整体滚动 */
 .nexum-chat-subagent-transcript-receipt {
@@ -1082,10 +1142,21 @@
 }
 
 .nexum-chat-subagent-run-sep-label {
+  padding: 0 4px;
   color: var(--nexum-chat-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10.5px;
   white-space: nowrap;
+}
+
+/* 抽屉内失败的工具行标红，与主聊天一致 */
+.nexum-chat-subagent-transcript-entry.status-failed .nexum-chat-execution {
+  border-color: color-mix(in srgb, var(--nexum-chat-danger) 35%, transparent);
+  background: var(--nexum-chat-danger-soft);
+}
+
+.nexum-chat-subagent-transcript-entry.status-failed .nexum-chat-exec-glyph {
+  color: var(--nexum-chat-danger);
 }
 
 .nexum-chat-subagent-transcript-close {
@@ -1093,15 +1164,17 @@
   height: 32px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 50%;
   background: transparent;
   color: var(--nexum-chat-muted);
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .nexum-chat-subagent-transcript-close:hover,
 .nexum-chat-subagent-transcript-close:focus-visible {
   border-color: var(--nexum-chat-border);
+  background: color-mix(in srgb, var(--nexum-chat-muted) 10%, transparent);
   color: var(--nexum-chat-text);
   outline: none;
 }
@@ -1463,6 +1536,7 @@
 }
 
 .nexum-chat-user-bubble {
+  position: relative;
   max-width: 78%;
   padding: 9px 14px;
   border: 0;
@@ -1472,6 +1546,109 @@
   font-size: var(--nexum-chat-fs-transcript);
   line-height: 1.62;
   overflow-wrap: anywhere;
+}
+
+/* 抽屉内长任务 prompt：限高折叠 + 底部渐变，展开按钮浮在气泡内 */
+.nexum-chat-user-bubble.is-clamped {
+  max-height: 72px;
+  overflow: hidden;
+}
+
+/* 抽屉里的初始任务 prompt 气泡被折叠时，渐变压矮与三行限高匹配 */
+.nexum-chat-user-bubble.is-clamped::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 32px;
+  background: linear-gradient(to bottom, transparent, var(--nexum-chat-accent-soft));
+  pointer-events: none;
+}
+
+.nexum-chat-user-bubble-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 1;
+  padding: 1px 10px;
+  border: 1px solid color-mix(in srgb, var(--nexum-chat-accent) 35%, transparent);
+  border-radius: 999px;
+  background: var(--nexum-chat-panel);
+  color: var(--nexum-chat-accent);
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+/* 短内容不显示展开按钮，只有真正被折叠（或展开过）才出现 */
+.nexum-chat-user-bubble:not(.is-clamped):not(.is-expanded) .nexum-chat-user-bubble-toggle {
+  display: none;
+}
+
+.nexum-chat-user-bubble-toggle:hover {
+  border-color: var(--nexum-chat-accent);
+}
+
+/* 展开态：按钮落到气泡底部流式位置，避免悬浮压住文字 */
+.nexum-chat-user-bubble.is-expanded .nexum-chat-user-bubble-toggle {
+  position: static;
+  display: inline-flex;
+  margin-top: 6px;
+}
+
+/* 已结算的长回答：默认限高折叠（约三行）+ 底部渐变，展开按钮浮在右下 */
+.nexum-chat-copy-clamp {
+  position: relative;
+}
+
+.nexum-chat-copy-clamp.is-clamped {
+  max-height: 72px;
+  overflow: hidden;
+}
+
+.nexum-chat-copy-clamp.is-clamped::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 32px;
+  background: linear-gradient(to bottom, transparent, var(--nexum-chat-bg));
+  pointer-events: none;
+}
+
+.nexum-chat-copy-clamp-toggle {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  z-index: 1;
+  padding: 1px 10px;
+  border: 1px solid color-mix(in srgb, var(--nexum-chat-accent) 35%, transparent);
+  border-radius: 999px;
+  background: var(--nexum-chat-panel);
+  color: var(--nexum-chat-accent);
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.nexum-chat-copy-clamp-toggle:hover {
+  border-color: var(--nexum-chat-accent);
+}
+
+/* 展开态：按钮落到正文下方，避免悬浮压住文字 */
+.nexum-chat-copy-clamp.is-expanded .nexum-chat-copy-clamp-toggle {
+  position: static;
+  display: inline-flex;
+  margin-top: 6px;
+}
+
+/* 短回答不显示展开按钮 */
+.nexum-chat-copy-clamp:not(.is-clamped):not(.is-expanded) .nexum-chat-copy-clamp-toggle {
+  display: none;
 }
 
 .nexum-chat-user-bubble a {
@@ -1806,13 +1983,27 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 8px 3px 0;
-  border: 0;
-  background: transparent;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--nexum-chat-muted) 16%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nexum-chat-muted) 7%, transparent);
   color: var(--nexum-chat-muted);
   font-size: 12.5px;
   cursor: pointer;
   user-select: none;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.nexum-chat-reasoning-head:hover {
+  background: color-mix(in srgb, var(--nexum-chat-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--nexum-chat-accent) 40%, transparent);
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-reasoning.is-live .nexum-chat-reasoning-head {
+  background: var(--nexum-chat-accent-soft);
+  border-color: color-mix(in srgb, var(--nexum-chat-accent) 35%, transparent);
+  color: var(--nexum-chat-accent);
 }
 
 /* 连续思考的组标记：跟在头行按钮后的小药丸，点击展开/收起被合并的思考段 */
@@ -3051,6 +3242,66 @@
   flex: 0 1 100%;
   color: var(--nexum-chat-danger);
   font-size: 11px;
+}
+
+.nexum-chat-goal-panel {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+
+.nexum-chat-goal-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--nexum-chat-border);
+  border-radius: 10px;
+  background: var(--nexum-chat-panel);
+}
+
+.nexum-chat-goal-card-head,
+.nexum-chat-goal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nexum-chat-goal-card-head {
+  justify-content: space-between;
+}
+
+.nexum-chat-goal-status {
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.nexum-chat-goal-status.is-active {
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-goal-status.is-blocked,
+.nexum-chat-goal-status.is-failed {
+  color: var(--nexum-chat-danger);
+}
+
+.nexum-chat-goal-criteria {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+}
+
+.nexum-chat-goal-progress,
+.nexum-chat-goal-verification {
+  margin: 0;
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+}
+
+.nexum-chat-goal-verification[role="alert"] {
+  color: var(--nexum-chat-danger);
 }
 
 /* 组件内置的 Agent 模式开关（Plan/Build 分段胶囊），供未注入

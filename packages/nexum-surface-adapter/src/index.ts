@@ -13,6 +13,8 @@ import type {
   NexumSkillMention,
   NexumSkillReference,
   NexumSessionState,
+  NexumGoal,
+  NexumGoalCreateInput,
   NexumSkill,
   NexumSessionSkill,
   NexumSubagentActivationResponse,
@@ -28,6 +30,7 @@ import type {
 } from "@nexum/client"
 
 export type { NexumAttachment, NexumImageAttachment } from "@nexum/client"
+export type { NexumGoal } from "@nexum/client"
 export type { NexumSessionSkill } from "@nexum/client"
 export type { NexumLocale, NexumLocaleResponse } from "@nexum/client"
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/client"
@@ -42,12 +45,19 @@ export const CHAT_PROTOCOL_METHODS = [
   "enableSessionSkill",
   "disableSessionSkill",
   "sendMessage",
+  "steerMessage",
   "replyPermission",
   "replyQuestion",
   "cancelQuestion",
   "cancelRun",
   "continueRun",
   "updateSessionPrompt",
+  "listGoals",
+  "getGoal",
+  "pauseGoal",
+  "resumeGoal",
+  "replaceGoal",
+  "cancelGoal",
   "loadModelPools",
   "updateSessionModels",
   "listSubagents",
@@ -164,6 +174,8 @@ export interface ChatProtocolAdapter {
   disableSessionSkill?(input: { readonly sessionID: ChatSessionID; readonly skillID: string }): Promise<void>
   /** 向会话发送用户消息。 */
   sendMessage(input: ChatMessageInput): Promise<void>
+  /** 向当前活动运行发送方向调整；旧宿主未提供时由 ChatSurface 显式提示不支持。 */
+  steerMessage?(input: ChatMessageInput): Promise<void>
   /** 回复一个权限请求。 */
   replyPermission(input: ChatPermissionReplyInput): Promise<void>
   /** 回复一个问题请求。 */
@@ -176,6 +188,18 @@ export interface ChatProtocolAdapter {
   continueRun(sessionID: ChatSessionID): Promise<void>
   /** 更新或清除当前 Session 的提示词；缺少该能力时宿主仍可只读使用 ChatSurface。 */
   updateSessionPrompt?(input: { readonly sessionID: ChatSessionID; readonly sessionPrompt: string | null }): Promise<void>
+  /** 读取当前 Session 的持久化 Goal 列表。 */
+  listGoals?(sessionID: ChatSessionID): Promise<readonly NexumGoal[]>
+  /** 读取一个持久化 Goal。 */
+  getGoal?(input: { readonly sessionID: ChatSessionID; readonly goalID: string }): Promise<NexumGoal>
+  /** 暂停 Goal。 */
+  pauseGoal?(input: { readonly sessionID: ChatSessionID; readonly goalID: string }): Promise<NexumGoal>
+  /** 恢复 Goal，并可传入稳定 execution identity。 */
+  resumeGoal?(input: { readonly sessionID: ChatSessionID; readonly goalID: string; readonly executionID?: string }): Promise<NexumGoal>
+  /** 替换未激活 Goal 的内容。 */
+  replaceGoal?(input: { readonly sessionID: ChatSessionID; readonly goalID: string } & NexumGoalCreateInput): Promise<NexumGoal>
+  /** 取消 Goal。 */
+  cancelGoal?(input: { readonly sessionID: ChatSessionID; readonly goalID: string }): Promise<NexumGoal>
   /** 切换会话 Agent 模式；提供后输入栏内置 Plan/Build 开关，无需宿主注入。 */
   setMode?(input: { readonly sessionID: ChatSessionID; readonly mode: ChatAgentMode }): Promise<void>
   /** 切换当前 Session 的目标模式；提供后输入栏显示自动放行复选框。 */
@@ -266,6 +290,9 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     sendMessage: async (input) => {
       await readData(client.experimental.nexum.session.prompt(input))
     },
+    steerMessage: async (input) => {
+      await readData(client.session.steer(input))
+    },
     replyPermission: async (input) => {
       await readData(client.experimental.nexum.session.permission.reply(input))
     },
@@ -284,6 +311,12 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     updateSessionPrompt: async (input) => {
       await readData(client.experimental.nexum.session.update(input))
     },
+    listGoals: async (sessionID) => readData(client.experimental.nexum.session.goals({ sessionID })),
+    getGoal: (input) => readData(client.experimental.nexum.session.goal(input)),
+    pauseGoal: (input) => readData(client.experimental.nexum.session.pauseGoal(input)),
+    resumeGoal: (input) => readData(client.experimental.nexum.session.resumeGoal(input)),
+    replaceGoal: (input) => readData(client.experimental.nexum.session.replaceGoal(input)),
+    cancelGoal: (input) => readData(client.experimental.nexum.session.cancelGoal(input)),
     setMode: async (input) => {
       await readData(client.experimental.nexum.session.setMode(input))
     },

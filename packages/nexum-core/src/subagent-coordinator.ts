@@ -6,6 +6,8 @@
  */
 
 import { createHash, randomUUID } from "node:crypto"
+import { join } from "node:path"
+import { NexumSessionError } from "./index.js"
 import type {
   MessageStore,
   ModelMessage,
@@ -13,6 +15,7 @@ import type {
   PermissionRequestSnapshot,
   NexumSubagentActivationReceipt,
   NexumSubagentCloseReceipt,
+  NexumSubagentCompletionGate,
   NexumSubagentCoordinator,
   NexumSubagentEntry,
   NexumSubagentErrorCode,
@@ -22,14 +25,21 @@ import type {
   NexumSubagentResult,
   NexumSubagentStartInput,
   NexumSubagentStore,
+  NexumSubagentWorkspace,
+  NexumSubagentWorkspaceControlInput,
+  NexumSubagentWorkspaceManager,
   EventSink,
   RuntimeEvent,
+  SessionRecord,
 } from "./index.js"
 import type { NexumPermissionBroker } from "./permission.js"
 import { isNexumSubagentTerminalStatus, NexumSubagentError } from "./subagent.js"
 
 const MAX_SUBAGENT_PROMPT_LENGTH = 64_000
 const MAX_SUBAGENT_RESULT_LENGTH = 32_000
+const MAX_PARENT_SETTLEMENT_LENGTH = 4_000
+const MAX_PARENT_SETTLEMENT_REFERENCES = 8
+const SETTLEMENT_CONTINUATION_RETRY_DELAY_MS = 50
 
 /** 子代理协调器的容量和运行端口。 */
 export interface NexumSubagentCoordinatorOptions {
@@ -48,6 +58,9 @@ export interface NexumSubagentCoordinatorOptions {
   readonly permissions?: Pick<NexumPermissionBroker, "list" | "reply" | "observe">
   /** Fork 子 Session 后复制 Session 私有 Skill、Tool 等运行时元数据。 */
   readonly forkSession?: (sourceSessionID: string, targetSessionID: string) => Promise<void>
+  readonly workspaceManager?: NexumSubagentWorkspaceManager
+  /** 子代理报告 completed 前的交付证据门禁。 */
+  readonly completionGate?: NexumSubagentCompletionGate
 }
 
 /** 创建 Core 子代理协调器；激活只写入目录并异步运行，不阻塞父 Agent。 */
@@ -57,6 +70,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   const maxRecoveryAttempts = normalizeLimit(options.maxRecoveryAttempts, 3)
   const responseWindowMs = normalizeLimit(options.responseWindowMs, 2_000)
   const maxMissedAttempts = normalizeLimit(options.maxMissedAttempts, 10)
+  const workspaceManager = options.workspaceManager ?? createDefaultWorkspaceManager()
   const parentAdmissions = new Map<string, Promise<unknown>>()
   const sequenceAdmissions = new Map<string, Promise<unknown>>()
   const sequences = new Map<string, number>()
@@ -70,6 +84,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
   const closedParentReasons = new Map<string, NexumSubagentParentTerminalReason>()
   const parentAdmissionEpochs = new Map<string, number>()
   const orchestratingParents = new Set<string>()
+  const settlementDrains = new Map<string, Promise<void>>()
+  const settlementContinuations = new Map<string, Promise<unknown>>()
+  const settlementContinuationDepth = new Map<string, number>()
 
   options.permissions?.observe?.((request) => relayPermission(request).catch(() => undefined))
 
@@ -81,6 +98,17 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     }
     const current = previous.then(run, run)
     parentAdmissions.set(parentSessionID, current.then(() => undefined, () => undefined))
+    return current
+  }
+
+  const queueSettlementContinuation = <T>(parentSessionID: string, operation: () => Promise<T>): Promise<T> => {
+    const previous = settlementContinuations.get(parentSessionID) ?? Promise.resolve()
+    const current = previous.then(operation, operation)
+    const settled = current.then(() => undefined, () => undefined)
+    settlementContinuations.set(parentSessionID, settled)
+    void settled.finally(() => {
+      if (settlementContinuations.get(parentSessionID) === settled) settlementContinuations.delete(parentSessionID)
+    }).catch(() => undefined)
     return current
   }
 
@@ -114,26 +142,36 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       }
     }
     const parentEntry = await options.store.get(input.parentSessionID)
-    const depth = (parentEntry?.depth ?? 0) + 1
+    if (parentEntry) {
+      throw subagentError("depth_exceeded", "子代理是叶子执行单元，不能再创建子代理")
+    }
+    const depth = 1
     if (depth > maxDepth) throw subagentError("depth_exceeded", "子代理嵌套深度已达到上限")
     const activeChildren = (await options.store.list(input.parentSessionID)).filter(
-      (entry) => entry.status === "starting" || entry.status === "running",
+      (entry) => (entry.status === "starting" || entry.status === "running") && entry.activityState !== "queued",
     )
-    if (activeChildren.length >= maxConcurrentChildren) throw subagentError("session_busy", "父 Session 的子代理并发数已达到上限")
 
-    const child = await options.runner.sessions.create({
-      sessionID: randomUUID(),
-      directory: parent.directory,
-      name,
-      ...(parent.mode ? { mode: parent.mode } : {}),
-      ...(parent.goalMode !== undefined ? { goalMode: parent.goalMode } : {}),
-      ...(parent.promptProfile ? { promptProfile: parent.promptProfile } : {}),
-      ...(parent.sessionPrompt ? { sessionPrompt: parent.sessionPrompt } : {}),
-      ...(parent.modelSnapshot ? { modelSnapshot: parent.modelSnapshot } : {}),
-      ...(parent.extensionContext ? { extensionContext: parent.extensionContext } : {}),
+    const childSessionID = randomUUID()
+    const createdWorkspace = await workspaceManager.create({
+      parentSessionID: input.parentSessionID,
+      childSessionID,
+      parentDirectory: parent.directory,
     })
+    const workspace = { ...createdWorkspace, lifecycleStatus: createdWorkspace.lifecycleStatus ?? "active" as const }
+    let child: SessionRecord | undefined
     let entryPersisted = false
     try {
+      child = await options.runner.sessions.create({
+        sessionID: childSessionID,
+        directory: workspace.path,
+        name,
+        ...(parent.mode ? { mode: parent.mode } : {}),
+        ...(parent.goalMode !== undefined ? { goalMode: parent.goalMode } : {}),
+        ...(parent.promptProfile ? { promptProfile: parent.promptProfile } : {}),
+        ...(parent.sessionPrompt ? { sessionPrompt: parent.sessionPrompt } : {}),
+        ...(parent.modelSnapshot ? { modelSnapshot: parent.modelSnapshot } : {}),
+        ...(parent.extensionContext ? { extensionContext: parent.extensionContext } : {}),
+      })
       await assertParentAdmission(input.parentSessionID, admissionEpoch, input.signal)
       if (kind === "fork") {
         await options.messageStore.save(child.sessionID, await options.messageStore.load(parent.sessionID))
@@ -146,7 +184,11 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         parentSessionID: input.parentSessionID,
         childSessionID: child.sessionID,
         ...(input.label ? { label: input.label } : {}),
+        ...(input.taskID ? { taskID: input.taskID } : {}),
+        ...(input.dispatchID ? { dispatchID: input.dispatchID } : {}),
+        ...(input.acceptanceCriteria ? { acceptanceCriteria: [...input.acceptanceCriteria] } : {}),
         taskPreview: text.slice(0, 240),
+        taskText: text,
         name,
         mode,
         status: "starting",
@@ -158,20 +200,25 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
         requestHash,
         ...(input.requestId ? { requestId: input.requestId } : {}),
-        executionEpoch: 1,
+        executionEpoch: input.executionEpoch ?? 1,
         attempt: 0,
         missedAttempts: 0,
         lastEventAt: timestamp,
-        activityState: "active",
+        activityState: activeChildren.length < maxConcurrentChildren ? "active" : "queued",
+        workspace,
       }
       await options.store.save(entry)
       entryPersisted = true
       orchestratingParents.add(input.parentSessionID)
       await publishLifecycle("subagent.started", entry, input)
-      void runChild({ entry, input, executionID, text })
+      if (entry.activityState === "active") void runChild({ entry, input, executionID, text })
+      else void scheduleQueuedChildren(input.parentSessionID)
       return toReceipt(entry, false)
     } catch (error) {
-      if (!entryPersisted) await discardChild(child.sessionID)
+      if (!entryPersisted) {
+        if (child) await discardChild(child.sessionID)
+        await workspaceManager.cleanup(workspace).catch(() => undefined)
+      }
       throw error
     }
     }, input.signal)
@@ -230,10 +277,25 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       } else if (result.status === "failed") {
         await finalizeEntry(running, input.executionID, "failed", undefined, baselineMessageCount, input.input)
       } else {
-        await finalizeEntry(running, input.executionID, "completed", undefined, baselineMessageCount, input.input)
+        const provisional = await buildResult(running, input.executionID, "completed", undefined, new Date().toISOString(), baselineMessageCount)
+        const gate = options.completionGate
+          ? await options.completionGate({ entry: running, result: provisional })
+          : { accepted: true }
+        await finalizeEntry(
+          running,
+          input.executionID,
+          gate.accepted ? "completed" : "failed",
+          gate.accepted ? undefined : gate.failureCode ?? "result_pending",
+          baselineMessageCount,
+          input.input,
+        )
       }
     } catch (error) {
       const parentReason = parentCloseReasons.get(running.childSessionID)
+      if (!parentReason) {
+        const current = await options.runner.sessions.get(running.childSessionID)
+        if (current?.status === "running") await options.runner.sessions.setStatus(running.childSessionID, "failed").catch(() => undefined)
+      }
       await finalizeEntry(
         running,
         input.executionID,
@@ -321,6 +383,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       .map((session) => session.sessionID)
       .map((childSessionID) => options.store.get(childSessionID))
     const entries = (await Promise.all(candidates)).filter((entry): entry is NexumSubagentEntry => Boolean(entry))
+    await Promise.all(entries.filter((entry) => isNexumSubagentTerminalStatus(entry.status) && entry.workspace && entry.workspace.cleanupStatus !== "cleaned" && entry.workspace.lifecycleStatus !== "awaiting_review").map((entry) => cleanupWorkspace(entry)))
     const activeEntries = entries.filter((entry) => entry.status === "starting" || entry.status === "running")
     activeEntries.forEach((entry) => orchestratingParents.add(entry.parentSessionID))
     const recovered = await activeEntries.reduce<Promise<readonly NexumSubagentEntry[]>>(
@@ -335,6 +398,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         }
       }),
     )
+    await Promise.all([...new Set(entries.map((entry) => entry.parentSessionID))].map((parentSessionID) => scheduleQueuedChildren(parentSessionID)))
     await Promise.all(entries.filter((entry) => entry.result && entry.settlement?.continuationStatus === "started").map(async (entry) => {
       const parent = await options.runner.sessions.get(entry.parentSessionID)
       if (!parent || parent.status === "running" || parent.status === "cancelled") return
@@ -346,7 +410,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           updatedAt: new Date().toISOString(),
           settlement: {
             ...current.settlement,
-            continuationStatus: parent.status === "failed" ? "blocked" : "pending",
+            continuationStatus: parent.status === "failed" && parent.goalMode !== true ? "blocked" : "pending",
           },
         })
       })
@@ -461,6 +525,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         status: entry.status,
         depth: entry.depth,
         ...(entry.label ? { label: entry.label } : {}),
+        ...(entry.taskID ? { taskID: entry.taskID } : {}),
+        ...(entry.dispatchID ? { dispatchID: entry.dispatchID } : {}),
+        ...(entry.acceptanceCriteria ? { acceptanceCriteria: [...entry.acceptanceCriteria] } : {}),
         ...(entry.taskPreview ? { taskPreview: entry.taskPreview } : {}),
         ...(entry.lastExecutionID ? { executionID: entry.lastExecutionID } : {}),
         ...(entry.failureCode ? { failureCode: entry.failureCode } : {}),
@@ -472,6 +539,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(entry.lastEventAt ? { lastEventAt: entry.lastEventAt } : {}),
         ...(entry.activityState ? { activityState: entry.activityState } : {}),
         ...(entry.closedAt ? { closedAt: entry.closedAt } : {}),
+        ...(entry.workspace ? { workspace: entry.workspace } : {}),
       },
     })
   }
@@ -497,6 +565,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         ...(entry.attempt === undefined ? {} : { attempt: entry.attempt }),
         ...(entry.missedAttempts === undefined ? {} : { missedAttempts: entry.missedAttempts }),
         ...(entry.lastEventAt ? { lastEventAt: entry.lastEventAt } : {}),
+        ...(entry.workspace ? { workspace: entry.workspace } : {}),
         activityState: "closed",
         closedAt: entry.closedAt,
       },
@@ -547,6 +616,9 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     if ((current.lastExecutionID && current.lastExecutionID !== executionID) || isNexumSubagentTerminalStatus(current.status)) return current
     const completedAt = new Date().toISOString()
     const result = await buildResult(current, executionID, status, failureCode, completedAt, baselineMessageCount)
+    const workspace = status === "completed" || failureCode === "result_pending"
+      ? markWorkspaceAwaitingReview(current.workspace)
+      : await cleanupWorkspace(current)
     const settled: NexumSubagentEntry = {
       ...current,
       status,
@@ -554,6 +626,7 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       completedAt,
       ...(failureCode ? { failureCode } : { failureCode: undefined }),
       result,
+      ...(workspace ? { workspace } : {}),
       settlement: {
         notificationID: settlementNotificationID(result.resultID),
         status: "pending",
@@ -562,17 +635,20 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     pendingPermissions.delete(current.childSessionID)
     await options.store.update(current.childSessionID, settled)
     await publishLifecycle(`subagent.${status}`, settled, context)
+    if (status === "completed") await publishReviewReady(settled, context)
     await deliverSettlement(settled).catch(() => undefined)
     await publishResultReady(settled, context)
     if (settled.mode === "one_shot") {
       await closeSubagent({ parentSessionID: settled.parentSessionID, childSessionID: settled.childSessionID }).catch(() => undefined)
       const closed = await options.store.get(settled.childSessionID)
       await refreshOrchestration(settled.parentSessionID)
+      void scheduleQueuedChildren(settled.parentSessionID)
       resolveResultWaiters(closed?.result ?? result)
       return closed ?? settled
     }
     resolveResultWaiters(result)
     await refreshOrchestration(settled.parentSessionID)
+    void scheduleQueuedChildren(settled.parentSessionID)
     return settled
   }
 
@@ -587,13 +663,24 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     const messages = await options.messageStore.load(entry.childSessionID).catch(() => [] as readonly { readonly role: string; readonly content?: string }[])
     const runMessages = baselineMessageCount === undefined ? messages : messages.slice(baselineMessageCount)
     const summary = [...runMessages].reverse().find((message) => message.role === "assistant" && typeof message.content === "string" && message.content.trim())?.content?.trim()
+    const resultID = `${entry.childSessionID}:${executionID}`
     return {
-      resultID: `${entry.childSessionID}:${executionID}`,
+      resultID,
       parentSessionID: entry.parentSessionID,
       childSessionID: entry.childSessionID,
       executionID,
+      ...(entry.taskID ? { taskID: entry.taskID } : {}),
+      ...(entry.dispatchID ? { dispatchID: entry.dispatchID } : {}),
       status,
       ...(summary ? { summary: summary.slice(0, MAX_SUBAGENT_RESULT_LENGTH) } : {}),
+      ...(summary ? {
+        evidence: [{ evidenceID: `${resultID}:summary`, kind: "summary" as const, reference: resultID, accepted: true }],
+      } : {}),
+      acceptance: {
+        accepted: Boolean(summary),
+        criteria: entry.acceptanceCriteria ?? [],
+        verifier: "runtime",
+      },
       ...(failureCode ? { failureCode } : {}),
       ...(entry.executionEpoch === undefined ? {} : { executionEpoch: entry.executionEpoch }),
       completedAt,
@@ -629,9 +716,29 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       if (!current?.result) return undefined
       const parent = await options.runner.sessions.get(current.parentSessionID)
       if (!parent || parent.status === "cancelled" || closedParentReasons.has(current.parentSessionID)) return undefined
+      // A settlement is a new parent-session message. Keep it pending while the
+      // parent is still consuming the current tool batch; otherwise it can be
+      // inserted between the assistant tool-call message and its tool results.
+      // The parent drain flushes these pending settlements after the run reaches
+      // a safe boundary.
+      if (parent.status === "running") {
+        await options.store.update(current.childSessionID, {
+          ...current,
+          updatedAt: new Date().toISOString(),
+          settlement: {
+            notificationID: current.settlement?.notificationID ?? settlementNotificationID(current.result.resultID),
+            status: current.settlement?.status ?? "pending",
+            ...(current.settlement?.deliveredAt ? { deliveredAt: current.settlement.deliveredAt } : {}),
+            ...(current.settlement?.continuationID ? { continuationID: current.settlement.continuationID } : {}),
+            continuationStatus: "pending",
+          },
+        })
+        if (options.runner.continue) scheduleSettlementDrain(current.parentSessionID)
+        return undefined
+      }
       if (current.settlement?.status === "delivered") {
-        if (current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "started" || parent.status === "running") return undefined
-        if (parent.status === "failed") {
+        if (current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "started") return undefined
+        if (parent.status === "failed" && parent.goalMode !== true) {
           await options.store.update(current.childSessionID, {
             ...current,
             updatedAt: new Date().toISOString(),
@@ -642,11 +749,12 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
         return startSettlementContinuation(current)
       }
       const notificationID = current.settlement?.notificationID ?? settlementNotificationID(current.result.resultID)
+      const entries = await options.store.list(current.parentSessionID)
       const message: ModelMessage = {
         role: "user",
         source: "runtime",
-        sourceID: notificationID,
-        content: settlementMessage(current),
+        sourceID: parentSettlementProjectionID(current.parentSessionID),
+        content: settlementMessage(current, entries),
       }
       await appendSettlementMessage(current.parentSessionID, message)
       const deliveredAt = new Date().toISOString()
@@ -658,20 +766,58 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           status: "delivered",
           deliveredAt,
           continuationID: settlementContinuationID(current.result.resultID),
-          continuationStatus: parent.status === "failed" ? "blocked" : "pending",
+          continuationStatus: parent.status === "failed" && parent.goalMode !== true ? "blocked" : "pending",
         },
       }
       await options.store.update(current.childSessionID, delivered)
-      if (parent.status !== "running" && parent.status !== "failed") return startSettlementContinuation(delivered)
+      if (parent.status !== "failed" || parent.goalMode === true) {
+        return startSettlementContinuation(delivered)
+      }
       return undefined
     })
-    if (continuation) await runSettlementContinuation(continuation)
+    if (continuation) await queueSettlementContinuation(continuation.parentSessionID, () => runSettlementContinuation(continuation))
+  }
+
+  function createSettlementDrain(parentSessionID: string): Promise<void> {
+    return (async () => {
+      while (true) {
+        const parent = await options.runner.sessions.get(parentSessionID)
+        if (!parent || parent.status === "cancelled") return
+        if (parent.status === "running") {
+          await wait(10)
+          continue
+        }
+        const pending = (await options.store.list(parentSessionID)).filter((entry) =>
+          entry.result && (entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending"),
+        )
+        if (pending.length === 0) return
+        const next = pending[0]
+        if (!next) {
+          await wait(100)
+          continue
+        }
+        await deliverSettlement(next)
+        const settled = await options.store.get(next.childSessionID)
+        const refreshedParent = await options.runner.sessions.get(parentSessionID)
+        if (refreshedParent?.status === "running") continue
+        if (settled?.settlement?.continuationStatus !== "completed") return
+      }
+    })()
+  }
+
+  function scheduleSettlementDrain(parentSessionID: string): void {
+    if (settlementDrains.has(parentSessionID)) return
+    const drain = createSettlementDrain(parentSessionID)
+    settlementDrains.set(parentSessionID, drain)
+    void drain.finally(() => {
+      if (settlementDrains.get(parentSessionID) === drain) settlementDrains.delete(parentSessionID)
+    }).catch(() => undefined)
   }
 
   async function startSettlementContinuation(entry: NexumSubagentEntry): Promise<NexumSubagentEntry | undefined> {
     if (!entry.result || !options.runner.continue || entry.settlement?.continuationStatus === "completed") return
     const parent = await options.runner.sessions.get(entry.parentSessionID)
-    if (!parent || parent.status === "running" || parent.status === "failed" || parent.status === "cancelled" || closedParentReasons.has(entry.parentSessionID)) return
+    if (!parent || parent.status === "running" || (parent.status === "failed" && parent.goalMode !== true) || parent.status === "cancelled" || closedParentReasons.has(entry.parentSessionID)) return
     const continuationID = entry.settlement?.continuationID ?? settlementContinuationID(entry.result.resultID)
     const startedAt = new Date().toISOString()
     const started: NexumSubagentEntry = {
@@ -691,23 +837,41 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
 
   async function runSettlementContinuation(started: NexumSubagentEntry): Promise<void> {
     if (!started.result || !options.runner.continue || started.settlement?.continuationStatus !== "started") return
+    settlementContinuationDepth.set(started.parentSessionID, (settlementContinuationDepth.get(started.parentSessionID) ?? 0) + 1)
     try {
-      await options.runner.continue(started.parentSessionID, { executionID: started.settlement.continuationID })
+      const settlementProjection = (await options.messageStore.load(started.parentSessionID)).find(
+        (message) => message.role === "user" && message.sourceID === parentSettlementProjectionID(started.parentSessionID),
+      )
+      const resumed = await options.runner.continue(started.parentSessionID, {
+        executionID: started.settlement.continuationID,
+        ...(settlementProjection?.content ? { continuationHint: settlementProjection.content } : {}),
+      })
+      if (resumed.status === "failed") throw new Error("父 Session 恢复后仍处于 failed")
       const completedAt = new Date().toISOString()
       await queueForParent(started.parentSessionID, async () => {
         const current = await options.store.get(started.childSessionID)
-        if (!current?.settlement || current.settlement.continuationStatus !== "started") return
+        if (!current?.settlement || current.settlement.continuationStatus === "blocked" || current.settlement.continuationStatus === "completed") return
         const parent = await options.runner.sessions.get(started.parentSessionID)
         await options.store.update(started.childSessionID, {
           ...current,
           updatedAt: completedAt,
           settlement: {
             ...current.settlement,
-            continuationStatus: !parent || parent.status === "cancelled" || parent.status === "failed" ? "blocked" : "completed",
+            continuationStatus: !parent || parent.status === "cancelled" || (parent.status === "failed" && parent.goalMode !== true) ? "blocked" : "completed",
           },
         })
       })
-    } catch {
+    } catch (error) {
+      if (error instanceof NexumSessionError && error.code === "session_busy") {
+        setTimeout(() => {
+          void (async () => {
+            const current = await options.store.get(started.childSessionID)
+            if (current?.settlement?.continuationStatus !== "started") return
+            await queueSettlementContinuation(started.parentSessionID, () => runSettlementContinuation(current))
+          })().catch(() => undefined)
+        }, SETTLEMENT_CONTINUATION_RETRY_DELAY_MS)
+        return
+      }
       await queueForParent(started.parentSessionID, async () => {
         const current = await options.store.get(started.childSessionID)
         if (!current?.settlement || current.settlement.continuationStatus !== "started") return
@@ -717,29 +881,184 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
           updatedAt: new Date().toISOString(),
           settlement: {
             ...current.settlement,
-            continuationStatus: !parent || parent.status === "cancelled" || parent.status === "failed" ? "blocked" : "pending",
+            continuationStatus: !parent || parent.status === "cancelled" || (parent.status === "failed" && parent.goalMode !== true) ? "blocked" : "pending",
           },
         })
       })
+      scheduleSettlementContinuationRetry(started.parentSessionID, started.childSessionID)
+    }
+    finally {
+      const depth = settlementContinuationDepth.get(started.parentSessionID) ?? 1
+      if (depth <= 1) settlementContinuationDepth.delete(started.parentSessionID)
+      else settlementContinuationDepth.set(started.parentSessionID, depth - 1)
     }
   }
 
-  async function flushSettlements(parentSessionID: string): Promise<void> {
+  function scheduleSettlementContinuationRetry(parentSessionID: string, childSessionID: string): void {
+    setTimeout(() => {
+      void queueSettlementContinuation(parentSessionID, async () => {
+        const current = await options.store.get(childSessionID)
+        if (!current?.result || current.settlement?.continuationStatus !== "pending") return
+        const parent = await options.runner.sessions.get(parentSessionID)
+        if (!parent || parent.status === "cancelled" || parent.goalMode !== true || closedParentReasons.has(parentSessionID)) return
+        if (parent.status === "running") {
+          scheduleSettlementDrain(parentSessionID)
+          return
+        }
+        const retry = await startSettlementContinuation(current)
+        if (retry) await runSettlementContinuation(retry)
+      }).catch(() => undefined)
+    }, SETTLEMENT_CONTINUATION_RETRY_DELAY_MS)
+  }
+
+  async function flushSettlements(parentSessionID: string, dispatchID?: string): Promise<boolean> {
     const parent = await options.runner.sessions.get(parentSessionID)
-    if (!parent || parent.status === "running" || parent.status === "cancelled") return
+    if (!parent || parent.status === "running" || parent.status === "cancelled") return false
+    const matching = (await options.store.list(parentSessionID)).filter((entry) => {
+      if (dispatchID && entry.dispatchID !== dispatchID && entry.result?.dispatchID !== dispatchID) return false
+      return Boolean(entry.result)
+    })
+    const before = matching.filter((entry) => entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending")
+    if (before.length === 0) {
+      return matching.some((entry) => ["started", "completed", "blocked"].includes(entry.settlement?.continuationStatus ?? ""))
+    }
+    scheduleSettlementDrain(parentSessionID)
+    if (!settlementContinuationDepth.has(parentSessionID)) await settlementDrains.get(parentSessionID)
     const entries = await options.store.list(parentSessionID)
-    await Promise.all(entries.filter((entry) => entry.result && (entry.settlement?.status !== "delivered" || entry.settlement.continuationStatus === "pending" || entry.settlement.continuationStatus === "started")).map((entry) => deliverSettlement(entry)))
+    return before.some((entry) => {
+      const current = entries.find((candidate) => candidate.childSessionID === entry.childSessionID)
+      return ["started", "completed", "blocked"].includes(current?.settlement?.continuationStatus ?? "")
+    })
   }
 
   async function appendSettlementMessage(parentSessionID: string, message: ModelMessage): Promise<void> {
+    const sourceID = "sourceID" in message ? message.sourceID : undefined
+    if (sourceID) {
+      const current = await options.messageStore.load(parentSessionID)
+      if (current.some((item) => "sourceID" in item && item.sourceID === sourceID && JSON.stringify(item) === JSON.stringify(message))) return
+    }
+    if (options.messageStore.upsert) {
+      await options.messageStore.upsert(parentSessionID, message)
+      return
+    }
     if (options.messageStore.append) {
+      const current = await options.messageStore.load(parentSessionID)
+      if (sourceID && [...current].some((item) => "sourceID" in item && item.sourceID === sourceID)) {
+        await options.messageStore.save(parentSessionID, current.map((item) =>
+          "sourceID" in item && item.sourceID === sourceID ? message : item,
+        ))
+        return
+      }
       await options.messageStore.append(parentSessionID, message)
       return
     }
     const current = await options.messageStore.load(parentSessionID)
-    const sourceID = "sourceID" in message ? message.sourceID : undefined
-    if (sourceID && [...current].some((item) => "sourceID" in item && item.sourceID === sourceID)) return
-    await options.messageStore.save(parentSessionID, [...current, message])
+    if (!sourceID) {
+      await options.messageStore.save(parentSessionID, [...current, message])
+      return
+    }
+    const index = current.findIndex((item) => "sourceID" in item && item.sourceID === sourceID)
+    await options.messageStore.save(parentSessionID, index < 0
+      ? [...current, message]
+      : current.map((item, currentIndex) => currentIndex === index ? message : item))
+  }
+
+  async function cleanupWorkspace(entry: NexumSubagentEntry): Promise<NexumSubagentWorkspace | undefined> {
+    if (!entry.workspace || entry.workspace.cleanupStatus === "cleaned") return entry.workspace
+    const workspace = await workspaceManager.cleanup(entry.workspace)
+    const current = await options.store.get(entry.childSessionID)
+    if (current && current.workspace?.workspaceID === workspace.workspaceID && current.workspace.cleanupStatus !== workspace.cleanupStatus) {
+      await options.store.update(entry.childSessionID, { ...current, workspace, updatedAt: new Date().toISOString() })
+    }
+    return workspace
+  }
+
+  async function integrateWorkspace(input: NexumSubagentWorkspaceControlInput): Promise<NexumSubagentEntry> {
+    const entry = await requireChild(input.parentSessionID, input.childSessionID)
+    if (!entry.workspace) throw subagentError("invalid_transition", "子代理没有可集成的 workspace", input.childSessionID)
+    if (!isNexumSubagentTerminalStatus(entry.status)) throw subagentError("invalid_transition", "子代理尚未完成，不能集成 workspace", input.childSessionID)
+    if (entry.workspace.lifecycleStatus === "integrated") return entry
+    if (entry.workspace.cleanupStatus === "cleaned") throw subagentError("invalid_transition", "workspace 已清理，不能再次集成", input.childSessionID)
+    if (!workspaceManager.integrate) throw subagentError("invalid_transition", "workspace provider 不支持集成", input.childSessionID)
+    const result = await workspaceManager.integrate(entry.workspace)
+    const conflicted = result.cleanupStatus === "failed"
+    const workspace = {
+      ...result,
+      lifecycleStatus: conflicted ? "conflicted" as const : "integrated" as const,
+    }
+    const updated: NexumSubagentEntry = { ...entry, workspace, updatedAt: new Date().toISOString() }
+    await options.store.update(entry.childSessionID, updated)
+    await publishWorkspaceEvent(conflicted ? "subagent.workspace.integration.conflicted" : "subagent.workspace.integration.completed", updated, input)
+    return updated
+  }
+
+  async function requestWorkspaceCleanup(input: NexumSubagentWorkspaceControlInput): Promise<NexumSubagentEntry> {
+    const entry = await requireChild(input.parentSessionID, input.childSessionID)
+    if (!entry.workspace) throw subagentError("invalid_transition", "子代理没有可清理的 workspace", input.childSessionID)
+    if (!isNexumSubagentTerminalStatus(entry.status)) throw subagentError("invalid_transition", "子代理尚未结束，不能清理 workspace", input.childSessionID)
+    if (entry.workspace.cleanupStatus === "cleaned") return entry
+    const workspace = await cleanupWorkspace(entry)
+    if (!workspace) return entry
+    const updated: NexumSubagentEntry = {
+      ...entry,
+      workspace: {
+        ...workspace,
+        lifecycleStatus: workspace.cleanupStatus === "cleaned" ? "cleaned" : "failed",
+      },
+      updatedAt: new Date().toISOString(),
+    }
+    await options.store.update(entry.childSessionID, updated)
+    await publishWorkspaceEvent(workspace.cleanupStatus === "cleaned" ? "subagent.workspace.cleanup.completed" : "subagent.workspace.cleanup.failed", updated, input)
+    return updated
+  }
+
+  async function publishWorkspaceEvent(
+    type: string,
+    entry: NexumSubagentEntry,
+    context: NexumExecutionContext,
+  ): Promise<void> {
+    if (!entry.workspace) return
+    await publishEvent({
+      type,
+      sessionID: entry.parentSessionID,
+      requestId: context.requestId,
+      traceId: context.traceId,
+      workflowId: context.workflowId,
+      data: {
+        parentSessionID: entry.parentSessionID,
+        childSessionID: entry.childSessionID,
+        workspaceID: entry.workspace.workspaceID,
+        workspaceStatus: entry.workspace.lifecycleStatus,
+        cleanupStatus: entry.workspace.cleanupStatus,
+        ...(entry.workspace.branch ? { branch: entry.workspace.branch } : {}),
+        ...(entry.workspace.baselineRevision ? { baselineRevision: entry.workspace.baselineRevision } : {}),
+        ...(entry.workspace.cleanupFailureCode ? { failureCode: entry.workspace.cleanupFailureCode } : {}),
+      },
+    })
+  }
+
+  function markWorkspaceAwaitingReview(workspace: NexumSubagentWorkspace | undefined): NexumSubagentWorkspace | undefined {
+    if (!workspace) return undefined
+    return { ...workspace, lifecycleStatus: "awaiting_review" }
+  }
+
+  async function publishReviewReady(entry: NexumSubagentEntry, context: NexumExecutionContext): Promise<void> {
+    if (!entry.result || !entry.workspace) return
+    await publishEvent({
+      type: "subagent.review.ready",
+      sessionID: entry.parentSessionID,
+      requestId: context.requestId,
+      traceId: context.traceId,
+      workflowId: context.workflowId,
+      data: {
+        parentSessionID: entry.parentSessionID,
+        childSessionID: entry.childSessionID,
+        executionID: entry.result.executionID,
+        resultID: entry.result.resultID,
+        workspaceID: entry.workspace.workspaceID,
+        workspaceStatus: entry.workspace.lifecycleStatus,
+      },
+    })
   }
 
   async function assertParentAdmission(parentSessionID: string, admissionEpoch: number, signal?: AbortSignal): Promise<void> {
@@ -839,16 +1158,25 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
     })
   }
 
-  async function isOrchestrating(parentSessionID: string): Promise<boolean> {
-    if (orchestratingParents.has(parentSessionID)) return true
+  async function isOrchestrating(parentSessionID: string, ignoredContinuationID?: string): Promise<boolean> {
     const entries = await options.store.list(parentSessionID)
-    const active = entries.some((entry) => entry.status === "starting" || entry.status === "running")
-    if (active) orchestratingParents.add(parentSessionID)
-    return active
+    const pending = entries.some((entry) =>
+      entry.status === "starting" ||
+      entry.status === "running" ||
+      (Boolean(options.runner.continue) && entry.result !== undefined && !(ignoredContinuationID && entry.settlement?.continuationID === ignoredContinuationID) && (
+        entry.settlement?.status !== "delivered" ||
+        entry.settlement.continuationStatus === "pending" ||
+        entry.settlement.continuationStatus === "started"
+      )),
+    )
+    if (pending) orchestratingParents.add(parentSessionID)
+    return pending
   }
 
   async function waitForChildren(parentSessionID: string): Promise<void> {
-    while ((await options.store.list(parentSessionID)).some((entry) => entry.status === "starting" || entry.status === "running")) {
+    while ((await options.store.list(parentSessionID)).some((entry) =>
+      entry.status === "starting" || entry.status === "running" || (entry.result !== undefined && entry.settlement?.status !== "delivered"),
+    )) {
       await new Promise<void>((resolve) => setTimeout(resolve, 250))
     }
     orchestratingParents.delete(parentSessionID)
@@ -864,6 +1192,45 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       return
     }
     orchestratingParents.delete(parentSessionID)
+  }
+
+  async function scheduleQueuedChildren(parentSessionID: string): Promise<void> {
+    await queueForParent(parentSessionID, async () => {
+      const parent = await options.runner.sessions.get(parentSessionID)
+      if (!parent || parent.status === "cancelled" || parent.status === "failed" || closedParentReasons.has(parentSessionID)) return
+      const entries = await options.store.list(parentSessionID)
+      const activeCount = entries.filter((entry) =>
+        (entry.status === "starting" || entry.status === "running") && entry.activityState !== "queued",
+      ).length
+      const available = Math.max(0, maxConcurrentChildren - activeCount)
+      const queued = entries.filter((entry) => entry.status === "starting" && entry.activityState === "queued").slice(0, available)
+      if (queued.length === 0) return
+      const updatedAt = new Date().toISOString()
+      await Promise.all(queued.map(async (entry) => {
+        const current = await options.store.get(entry.childSessionID)
+        if (!current || current.status !== "starting" || current.activityState !== "queued" || !current.taskText) return
+        const started = { ...current, activityState: "active" as const, updatedAt }
+        await options.store.update(current.childSessionID, started)
+        const input: NexumSubagentStartInput = {
+          parentSessionID,
+          name: started.name,
+          text: current.taskText,
+          ...(started.label ? { label: started.label } : {}),
+          ...(started.taskID ? { taskID: started.taskID } : {}),
+          ...(started.dispatchID ? { dispatchID: started.dispatchID } : {}),
+          ...(started.executionEpoch !== undefined ? { executionEpoch: started.executionEpoch } : {}),
+          ...(started.acceptanceCriteria ? { acceptanceCriteria: started.acceptanceCriteria } : {}),
+          mode: started.mode,
+          ...(started.idempotencyKey ? { idempotencyKey: started.idempotencyKey } : {}),
+        }
+        void runChild({
+          entry: started,
+          input,
+          executionID: started.lastExecutionID ?? randomUUID(),
+          text: current.taskText,
+        })
+      }))
+    })
   }
 
   function resolveResultWaiters(result: NexumSubagentResult): void {
@@ -890,10 +1257,12 @@ export function createNexumSubagentCoordinator(options: NexumSubagentCoordinator
       const entry = await options.store.get(childSessionID)
       if (!entry) throw subagentError("child_not_found", "子 Session 不存在", childSessionID)
       if (isNexumSubagentTerminalStatus(entry.status)) return entry
-      await options.runner.cancel(childSessionID)
+      void options.runner.cancel(childSessionID).then(() => undefined, () => undefined)
       return await finalizeEntry(entry, entry.lastExecutionID ?? randomUUID(), "cancelled", "cancelled", undefined, {})
     },
     close: closeSubagent,
+    integrateWorkspace,
+    cleanupWorkspace: requestWorkspaceCleanup,
     closeChildren,
     flushSettlements,
     async collect(input) {
@@ -989,15 +1358,26 @@ function settlementContinuationID(resultID: string): string {
   return `runtime:subagent-continuation:${resultID}`
 }
 
-function settlementMessage(entry: NexumSubagentEntry): string {
-  const result = entry.result
-  if (!result) return `子代理「${entry.name}」已结束，但结果尚未可用。`
-  if (result.status === "completed") {
-    return `子代理「${entry.name}」已完成。\n${result.summary ?? "结果已就绪；如需完整结果可调用 subagent_collect。"}`
-  }
-  if (result.status === "cancelled") return `子代理「${entry.name}」已取消。${result.failureCode ? ` 原因：${result.failureCode}。` : ""}`
-  if (result.status === "inactive") return `子代理「${entry.name}」已停止恢复。${result.failureCode ? ` 原因：${result.failureCode}。` : ""}`
-  return `子代理「${entry.name}」执行失败。${result.failureCode ? ` 原因：${result.failureCode}。` : ""}${result.summary ? `\n${result.summary}` : ""}`
+function parentSettlementProjectionID(parentSessionID: string): string {
+  return `runtime:subagent-settlement:${parentSessionID}`
+}
+
+function settlementMessage(current: NexumSubagentEntry, entries: readonly NexumSubagentEntry[]): string {
+  const allEntries = entries.some((entry) => entry.childSessionID === current.childSessionID) ? entries : [...entries, current]
+  const results = allEntries.filter((entry) => entry.result)
+  const completed = results.filter((entry) => entry.result?.status === "completed").length
+  const failed = results.filter((entry) => entry.result?.status === "failed").length
+  const cancelled = results.filter((entry) => entry.result?.status === "cancelled" || entry.result?.status === "inactive").length
+  const active = allEntries.filter((entry) => entry.status === "starting" || entry.status === "running").length
+  const references = results
+    .slice()
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+    .slice(0, MAX_PARENT_SETTLEMENT_REFERENCES)
+    .map((entry) => `${entry.name}:${entry.result!.status}:${entry.result!.resultID}${entry.result!.failureCode ? `:${entry.result!.failureCode}` : ""}`)
+  const header = `子代理结算进度：已结算 ${results.length}，完成 ${completed}，失败 ${failed}，取消/停止 ${cancelled}，进行中 ${active}。`
+  const referenceLine = references.length > 0 ? `\n最近结果引用：${references.join("；")}` : ""
+  const footer = "\n完整结果保留在子 Session；如需详情请按 resultID 调用 subagent_collect。"
+  return `${header}${referenceLine}${footer}`.slice(0, MAX_PARENT_SETTLEMENT_LENGTH)
 }
 
 function normalizeLimit(value: number | undefined, fallback: number): number {
@@ -1014,4 +1394,25 @@ function subagentError(code: NexumSubagentErrorCode, message: string, childSessi
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new DOMException("子代理激活已取消", "AbortError")
+}
+
+function createDefaultWorkspaceManager(): NexumSubagentWorkspaceManager {
+  return {
+    async create(input) {
+      return {
+        workspaceID: input.childSessionID,
+        path: join(input.parentDirectory, ".nexum", "workspaces", input.childSessionID),
+        reference: "directory",
+        cleanupStatus: "active",
+      }
+    },
+    async cleanup(workspace) {
+      if (workspace.cleanupStatus === "cleaned") return workspace
+      return {
+        ...workspace,
+        cleanupStatus: "cleaned",
+        cleanedAt: new Date().toISOString(),
+      }
+    },
+  }
 }

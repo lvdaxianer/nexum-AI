@@ -36,6 +36,76 @@ test("composes one coordinator with a lazy Coding Loop and keeps activation idem
   expect(runs).toBe(1)
 })
 
+test("goal child completion requires terminal state, evidence, and acceptance", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const parent = await sessions.create({ directory: "/tmp/nexum-application", name: "parent", goalMode: true })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const loop: NexumCodingLoop = {
+    async run(input) {
+      await sessions.setStatus(input.sessionID, "running")
+      await messageStore.save(input.sessionID, [{ role: "assistant", content: "已完成实现、测试和验收证据" }])
+      return sessions.setStatus(input.sessionID, "completed")
+    },
+    async cancel(sessionID) {
+      return sessions.setStatus(sessionID, "cancelled")
+    },
+  }
+  const runtime = createNexumSubagentRuntime({
+    store,
+    sessions,
+    messageStore,
+    events: { publish: async () => undefined },
+    codingLoop: () => loop,
+  })
+
+  const receipt = await runtime.spawn({
+    parentSessionID: parent.sessionID,
+    name: "verified-worker",
+    text: "完成一个需要验收证据的任务",
+    acceptanceCriteria: ["实现可运行", "测试结果可复核"],
+  })
+
+  await waitForTerminal(store, receipt.childSessionID)
+  await expect(runtime.collect({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })).resolves.toMatchObject({
+    status: "completed",
+    evidence: [{ accepted: true }],
+    acceptance: { accepted: true, criteria: ["实现可运行", "测试结果可复核"] },
+  })
+})
+
+test("goal child text without a terminal session is rejected", async () => {
+  const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
+  const parent = await sessions.create({ directory: "/tmp/nexum-application", name: "parent", goalMode: true })
+  const store = createInMemorySubagentStore()
+  const messageStore = createInMemoryMessageStore()
+  const loop: NexumCodingLoop = {
+    async run(input) {
+      await sessions.setStatus(input.sessionID, "running")
+      await messageStore.save(input.sessionID, [{ role: "assistant", content: "我已经完成了" }])
+      return (await sessions.get(input.sessionID))!
+    },
+    async cancel(sessionID) {
+      return sessions.setStatus(sessionID, "cancelled")
+    },
+  }
+  const runtime = createNexumSubagentRuntime({
+    store,
+    sessions,
+    messageStore,
+    events: { publish: async () => undefined },
+    codingLoop: () => loop,
+  })
+
+  const receipt = await runtime.spawn({ parentSessionID: parent.sessionID, name: "non-terminal-worker", text: "完成任务" })
+
+  await waitForTerminal(store, receipt.childSessionID)
+  await expect(runtime.collect({ parentSessionID: parent.sessionID, childSessionID: receipt.childSessionID })).resolves.toMatchObject({
+    status: "failed",
+    failureCode: "child_not_terminal",
+  })
+})
+
 test("passes watchdog settings through Application and closes a one-shot fallback", async () => {
   const sessions = createNexumSessionService({ directoryValidator: { async validate() {} } })
   const parent = await sessions.create({ directory: "/tmp/nexum-application", name: "parent" })

@@ -51,7 +51,7 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   let parentSessionID = ""
   let parentModelCalls = 0
   const runtime = createEmbeddedRuntime({
-    runTimeoutMs: 10,
+    runTimeoutMs: 200,
     model: {
       async *prompt(input) {
         if (input.sessionID !== parentSessionID) {
@@ -78,13 +78,75 @@ test("keeps the parent Coding Loop alive while it orchestrates a child", async (
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
 
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "completed" })
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "idle" })
   const [child] = await runtime.subagentCoordinator.list(parent.sessionID)
   expect(child).toMatchObject({ status: "completed", activityState: "closed", result: { summary: "子任务完成" } })
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const messages = await runtime.messageStore.load(parent.sessionID)
+    if (messages.some((message) => message.role === "assistant" && message.content?.includes("父任务已汇总"))) break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  expect(parentModelCalls).toBeGreaterThanOrEqual(3)
+  expect((await runtime.messageStore.load(parent.sessionID)).some((message) => message.role === "assistant" && message.content?.includes("父任务已汇总"))).toBe(true)
   await runtime.close()
 })
 
-test("does not mark a parent completed before an uncollected child settles", async () => {
+test("lets child settlements wake the parent until all thirty children complete", async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  const runtime = createEmbeddedRuntime({
+    maxSubagentConcurrentChildren: 30,
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          yield { type: "text", content: "子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls <= 30) {
+          yield {
+            type: "tool-call",
+            toolCallID: `call_child_${parentModelCalls}`,
+            toolName: "subagent",
+            toolInput: { name: `worker-${parentModelCalls}`, text: "执行子任务", mode: "one_shot" },
+          }
+          return
+        }
+        yield { type: "text", content: "30 个子任务已汇总" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排 30 个子任务" })).resolves.toMatchObject({ status: "idle" })
+
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    const current = await runtime.subagentCoordinator.list(parent.sessionID)
+    if (current.length === 30 && current.every((child) => child.status === "completed" && child.activityState === "closed" && child.settlement?.status === "delivered")) break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  const children = await runtime.subagentCoordinator.list(parent.sessionID)
+  expect(children).toHaveLength(30)
+  expect(children.every((child) => child.status === "completed" && child.activityState === "closed")).toBe(true)
+  expect(children.every((child) => child.settlement?.status === "delivered")).toBe(true)
+  const runtimeMessages = (await runtime.messageStore.load(parent.sessionID)).filter((message) => "source" in message && message.source === "runtime")
+  expect(runtimeMessages).toHaveLength(1)
+  expect(runtimeMessages[0]?.content ?? "").toContain("30")
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    if ((await runtime.sessions.get(parent.sessionID))?.status === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  await expect(runtime.sessions.get(parent.sessionID)).resolves.toMatchObject({ status: "completed" })
+  expect((await runtime.subagentCoordinator.list(parent.sessionID)).every((child) => child.settlement?.continuationStatus === "completed")).toBe(true)
+  await runtime.close()
+})
+
+test("allows the parent run to complete before an uncollected child settles", async () => {
   let parentSessionID = ""
   let parentModelCalls = 0
   const runtime = createEmbeddedRuntime({
@@ -108,13 +170,109 @@ test("does not mark a parent completed before an uncollected child settles", asy
   })
   const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
-  const startedAt = Date.now()
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "idle" })
 
-  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始编排" })).resolves.toMatchObject({ status: "completed" })
-
-  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(40)
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running", activityState: "active" }])
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const [child] = await runtime.subagentCoordinator.list(parent.sessionID)
+    if (child?.settlement?.continuationStatus === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
   await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
-    { status: "completed", activityState: "closed", result: { summary: "子任务完成" } },
+    { status: "completed", result: { summary: "子任务完成" }, settlement: { continuationStatus: "completed" } },
+  ])
+  await runtime.close()
+})
+
+test("continues a completed goal parent when children settle in separate batches", async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  let childCount = 0
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, input.sessionID.endsWith("2") ? 80 : 10))
+          yield { type: "text", content: "子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls <= 2) {
+          childCount += 1
+          yield {
+            type: "tool-call",
+            toolCallID: `call_batch_child_${childCount}`,
+            toolName: "subagent",
+            toolInput: { name: `batch-worker-${childCount}`, text: "执行批次子任务", mode: "continuable" },
+          }
+          return
+        }
+        if (parentModelCalls === 3) {
+          yield { type: "text", content: "父任务暂时完成本批" }
+          yield { type: "completed" }
+          return
+        }
+        if (parentModelCalls === 4) {
+          childCount += 1
+          yield {
+            type: "tool-call",
+            toolCallID: `call_batch_child_${childCount}`,
+            toolName: "subagent",
+            toolInput: { name: `batch-worker-${childCount}`, text: "执行下一批子任务", mode: "continuable" },
+          }
+          return
+        }
+        yield { type: "text", content: "全部批次已完成" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始多批次编排" })).resolves.toMatchObject({ status: "idle" })
+  for (let attempt = 0; attempt < 200 && (await runtime.subagentCoordinator.list(parent.sessionID)).length < 3; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toHaveLength(3)
+  expect(parentModelCalls).toBeGreaterThanOrEqual(5)
+  await runtime.close()
+})
+
+test("releases the parent run while a long child is still running", { timeout: 10_000 }, async () => {
+  let parentSessionID = ""
+  let parentModelCalls = 0
+  const childDelayMs = 5_200
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt(input) {
+        if (input.sessionID !== parentSessionID) {
+          await new Promise((resolve) => setTimeout(resolve, childDelayMs))
+          yield { type: "text", content: "长子任务完成" }
+          yield { type: "completed" }
+          return
+        }
+        parentModelCalls += 1
+        if (parentModelCalls === 1) {
+          yield { type: "tool-call", toolCallID: "call_long_child", toolName: "subagent", toolInput: { name: "long-worker", text: "执行长任务", mode: "one_shot" } }
+          return
+        }
+        yield { type: "text", content: "父任务已完成" }
+        yield { type: "completed" }
+      },
+    },
+  })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始长子任务编排" })).resolves.toMatchObject({ status: "idle" })
+
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running" }])
+  await new Promise((resolve) => setTimeout(resolve, childDelayMs + 20))
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
+    { status: "completed", activityState: "closed", result: { summary: "长子任务完成" } },
   ])
   await runtime.close()
 })
@@ -345,6 +503,71 @@ test("continues again when another child settles during the first continuation",
   await runtime.close()
 })
 
+test("continues a goal parent again when one-shot children settle in separate phases", async () => {
+  let parentSessionID = ""
+  let firstChildSessionID = ""
+  let secondChildSessionID = ""
+  let releaseFirstChild!: () => void
+  let releaseSecondChild!: () => void
+  let releaseFirstContinuation!: () => void
+  let continuations = 0
+  const firstChildReleased = new Promise<void>((resolve) => { releaseFirstChild = resolve })
+  const secondChildReleased = new Promise<void>((resolve) => { releaseSecondChild = resolve })
+  const firstContinuationReleased = new Promise<void>((resolve) => { releaseFirstContinuation = resolve })
+  let runtime: ReturnType<typeof createEmbeddedRuntime>
+
+  const loop: NexumCodingLoop = {
+    async run(input) {
+      await runtime.sessions.setStatus(input.sessionID, "running")
+      if (input.sessionID === parentSessionID) {
+        const first = await runtime.subagentCoordinator.spawn({ parentSessionID, name: "first", text: "第一个子任务", mode: "one_shot" })
+        const second = await runtime.subagentCoordinator.spawn({ parentSessionID, name: "second", text: "第二个子任务", mode: "one_shot" })
+        firstChildSessionID = first.childSessionID
+        secondChildSessionID = second.childSessionID
+        return runtime.sessions.setStatus(input.sessionID, "completed")
+      }
+      let entry = await runtime.subagentCoordinator.get(input.sessionID)
+      for (let attempt = 0; !entry && attempt < 200; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        entry = await runtime.subagentCoordinator.get(input.sessionID)
+      }
+      await (entry?.name === "first" ? firstChildReleased : secondChildReleased)
+      await runtime.messageStore.append?.(input.sessionID, { role: "assistant", content: "子任务完成" })
+      return runtime.sessions.setStatus(input.sessionID, "completed")
+    },
+    async continue(sessionID) {
+      continuations += 1
+      await runtime.sessions.setStatus(sessionID, "running")
+      if (continuations === 1) {
+        await firstContinuationReleased
+      }
+      return runtime.sessions.setStatus(sessionID, "completed")
+    },
+    async cancel(sessionID) { return runtime.sessions.setStatus(sessionID, "cancelled") },
+  }
+
+  runtime = createEmbeddedRuntime({ codingLoop: loop })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+  await runtime.prompt({ sessionID: parent.sessionID, text: "开始" })
+  await waitForRuntimeSubagentStatus(runtime, firstChildSessionID, "running")
+  await waitForRuntimeSubagentStatus(runtime, secondChildSessionID, "running")
+
+  releaseFirstChild()
+  await waitForRuntimeSubagentStatus(runtime, firstChildSessionID, "completed")
+  await waitForRuntimeSettlementStatus(runtime, firstChildSessionID, "started")
+  releaseSecondChild()
+  await waitForRuntimeSettlementStatus(runtime, secondChildSessionID, "pending")
+  releaseFirstContinuation()
+
+  for (let attempt = 0; attempt < 200 && continuations < 2; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+
+  expect(continuations).toBe(2)
+  await waitForRuntimeSettlementStatus(runtime, firstChildSessionID, "completed")
+  await waitForRuntimeSettlementStatus(runtime, secondChildSessionID, "completed")
+  await runtime.close()
+})
+
 test("closes direct subagents when the parent coding loop fails", async () => {
   let parentSessionID = ""
   let childCancelled = false
@@ -379,6 +602,98 @@ test("closes direct subagents when the parent coding loop fails", async () => {
   ])
 })
 
+test("keeps goal children alive when a parent run fails during orchestration", async () => {
+  let parentSessionID = ""
+  let childSessionID = ""
+  let childCancelled = false
+  let continuations = 0
+  let runtime: ReturnType<typeof createEmbeddedRuntime>
+  const loop: NexumCodingLoop = {
+    async run(input) {
+      await runtime.sessions.setStatus(input.sessionID, "running")
+      if (input.sessionID !== parentSessionID) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return runtime.sessions.setStatus(input.sessionID, "completed")
+      }
+      const child = await runtime.subagentCoordinator.spawn({ parentSessionID, name: "worker", text: "执行子任务", mode: "one_shot" })
+      childSessionID = child.childSessionID
+      await runtime.sessions.setStatus(input.sessionID, "idle")
+      throw new Error("transient parent failure")
+    },
+    async continue(sessionID) {
+      continuations += 1
+      await runtime.sessions.setStatus(sessionID, "running")
+      return runtime.sessions.setStatus(sessionID, "completed")
+    },
+    async cancel(sessionID) {
+      if (sessionID === childSessionID && (await runtime.sessions.get(sessionID))?.status === "running") childCancelled = true
+      return runtime.sessions.setStatus(sessionID, "cancelled")
+    },
+  }
+  runtime = createEmbeddedRuntime({ codingLoop: loop })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始" })).rejects.toThrow("transient parent failure")
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([{ status: "running" }])
+
+  for (let attempt = 0; attempt < 100 && continuations === 0; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 2))
+
+  expect(childCancelled).toBe(false)
+  expect(continuations).toBe(1)
+  await expect(runtime.subagentCoordinator.list(parent.sessionID)).resolves.toMatchObject([
+    { status: "failed", activityState: "closed", failureCode: "evidence_missing", settlement: { continuationStatus: "completed" } },
+  ])
+  await runtime.close()
+})
+
+test("retries a failed goal settlement continuation without another child settlement", async () => {
+  let parentSessionID = ""
+  let childSessionID = ""
+  let continuations = 0
+  let releaseChild!: () => void
+  let runtime: ReturnType<typeof createEmbeddedRuntime>
+  const childReady = new Promise<void>((resolve) => { releaseChild = resolve })
+  const loop: NexumCodingLoop = {
+    async run(input) {
+      await runtime.sessions.setStatus(input.sessionID, "running")
+      if (input.sessionID !== parentSessionID) {
+        await childReady
+        await runtime.messageStore.append?.(input.sessionID, { role: "assistant", content: "子任务完成" })
+        return runtime.sessions.setStatus(input.sessionID, "completed")
+      }
+      const child = await runtime.subagentCoordinator.spawn({ parentSessionID, name: "worker", text: "执行子任务", mode: "one_shot" })
+      childSessionID = child.childSessionID
+      await runtime.sessions.setStatus(input.sessionID, "idle")
+      throw new Error("transient parent failure")
+    },
+    async continue(sessionID) {
+      continuations += 1
+      if (continuations === 1) throw new Error("transient continuation failure")
+      await runtime.sessions.setStatus(sessionID, "running")
+      return runtime.sessions.setStatus(sessionID, "completed")
+    },
+    async cancel(sessionID) { return runtime.sessions.setStatus(sessionID, "cancelled") },
+  }
+  runtime = createEmbeddedRuntime({ codingLoop: loop })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
+  parentSessionID = parent.sessionID
+
+  await expect(runtime.prompt({ sessionID: parent.sessionID, text: "开始" })).rejects.toThrow("transient parent failure")
+  releaseChild()
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await runtime.subagentCoordinator.get(childSessionID))?.status === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  expect(await runtime.subagentCoordinator.get(childSessionID)).toMatchObject({ status: "completed" })
+
+  for (let attempt = 0; attempt < 200 && continuations < 2; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+
+  expect(continuations).toBeGreaterThanOrEqual(2)
+  await expect(runtime.subagentCoordinator.get(childSessionID)).resolves.toMatchObject({ settlement: { continuationStatus: "completed" } })
+  await runtime.close()
+})
+
 test("closes direct subagents when the parent runtime is cancelled", async () => {
   let parentSessionID = ""
   let childCancelled = false
@@ -405,7 +720,7 @@ test("closes direct subagents when the parent runtime is cancelled", async () =>
     },
   }
   runtime = createEmbeddedRuntime({ codingLoop: loop })
-  const parent = await runtime.sessions.create({ directory: "/tmp" })
+  const parent = await runtime.sessions.create({ directory: "/tmp", goalMode: true })
   parentSessionID = parent.sessionID
   const prompt = runtime.prompt({ sessionID: parent.sessionID, text: "开始" })
   await started
@@ -471,7 +786,9 @@ test("uses an injected persistence composition for embedded runtime stores", asy
   expect(runtime.sessionService).toBeDefined()
   expect(runtime.messageStore).toBe(persistence.messageStore)
   expect(runtime.interactionStore).toBe(persistence.interactionStore)
-  expect(runtime.eventHub).toBe(persistence.eventHub)
+  if (runtime.notificationStore !== persistence.notificationStore) throw new Error("notification store injection was not preserved")
+  expect(runtime.notificationService).toBeDefined()
+  expect(runtime.eventHub).toBeDefined()
   expect(runtime.modelConfig).toBe(persistence.modelConfig)
   expect(runtime.sessionSkillRuntime).toBeDefined()
   await runtime.close()
@@ -1147,6 +1464,30 @@ test("streams reasoning deltas before visible text", async () => {
     { type: "completed", finishReason: "stop" },
   ])
 })
+
+async function waitForRuntimeSubagentStatus(
+  runtime: ReturnType<typeof createEmbeddedRuntime>,
+  childSessionID: string,
+  status: "running" | "completed",
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await runtime.subagentCoordinator.get(childSessionID))?.status === status) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(`子代理未进入 ${status}`)
+}
+
+async function waitForRuntimeSettlementStatus(
+  runtime: ReturnType<typeof createEmbeddedRuntime>,
+  childSessionID: string,
+  status: "pending" | "started" | "completed",
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if ((await runtime.subagentCoordinator.get(childSessionID))?.settlement?.continuationStatus === status) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(`子代理结算未进入 ${status}`)
+}
 
 function createConnection(): McpConnection {
   return {

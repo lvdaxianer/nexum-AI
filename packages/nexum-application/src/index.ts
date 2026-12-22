@@ -8,6 +8,9 @@ import {
   createNexumRuntime,
   createNexumSkillInvocationPort,
   createNexumPluginInvocationPort,
+  createNexumAgentRegistry,
+  createNexumAgentCoordinator,
+  createNexumAgentExecutor,
   createMcpRegistry,
   NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
@@ -21,8 +24,16 @@ import {
   type RuntimeEvent,
   type NexumCodingLoop,
   type NexumCodingLoopTerminalReason,
+  type NexumLoopHookPort,
+  type NexumLoopHookInput,
+  type NexumLoopHookOrchestrationContext,
   type NexumInteractionStore,
   type NexumExecutionStore,
+  type NexumExecutionJournalStore,
+  type NexumGoalStore,
+  type NexumNotificationStore,
+  type NexumCapabilityManifestStore,
+  type NexumPromptQueueStore,
   type NexumModelConfigStore,
   type NexumModelAdapterRegistry,
   type NexumModelProtocolRegistry,
@@ -65,14 +76,22 @@ import {
   type ToolRequest,
   type ToolPort,
   type NexumRuntime,
+  type NexumAgentAdapter,
+  type NexumAgentRegistry,
+  type NexumAgentCoordinator,
+  type NexumAgentExecutor,
   type NexumSubagentCoordinator,
   type NexumSubagentEntry,
   type NexumSubagentParentTerminalReason,
   type NexumSubagentStore,
+  type NexumSubagentWorkspaceManager,
   type ContextCompactionPort,
   type SessionStore,
   type NexumSessionCreateInput,
   type NexumBuiltinSkillInput,
+  type NexumOrchestrationPlan,
+  type NexumOrchestrationExecution,
+  type NexumOrchestrationStore,
 } from "@nexum/core"
 import { createHash } from "node:crypto"
 import { createNexumQuestionPort } from "./context.ts"
@@ -89,24 +108,68 @@ import { createNexumConfiguredAttachmentInterpreter, createNexumConfiguredCoding
 import { createNexumSessionTitleGenerator } from "./session-title.ts"
 import { createNexumSessionToolRuntime, type NexumSessionToolRuntime } from "./session-tool-runtime.ts"
 import { createNexumSubagentRuntime } from "./subagent-runtime.ts"
+import { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
+import { createNexumOrchestrationExecutor, NexumOrchestrationExecutorError, type NexumOrchestrationExecutor } from "./orchestration-executor.ts"
 import {
   createNexumApplicationModelCatalog,
   createNexumApplicationModelRuntime,
   createNexumApplicationModelSnapshot,
 } from "./model-pools.ts"
 import type { NexumApplicationModelCatalog, NexumApplicationModelCatalogInput } from "./model-pools.ts"
+import { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
+import { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
+import { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
+export type {
+  NexumLocalForkAdapter,
+  NexumLocalForkAdapterOptions,
+} from "./local-fork-adapter.ts"
 import {
   createNexumSessionSkillInvocationPort,
   createNexumSessionSkillRuntime,
   type NexumSessionSkillRuntime,
 } from "./session-skill-runtime.ts"
+import { createNotificationAwareEventHub, createNexumNotificationService } from "./notification-runtime.ts"
+import type { NexumNotificationService } from "./notification-runtime.ts"
 export { createNexumMcpProviderResolver }
+export { createNexumLocalSubagentWorkspaceManager } from "./subagent-workspace.ts"
+export { createNexumWorkspaceLifecycleService } from "./workspace-lifecycle.ts"
+export { createNexumFilesystemWorkspaceProvider } from "./workspace-provider.ts"
+export { createNexumGitWorkspaceProvider } from "./workspace-provider.ts"
+export type { NexumWorkspaceProvider } from "@nexum/core"
+export type {
+  NexumTodoCreateInput,
+  NexumTodoCreation,
+  NexumWorkspaceLifecycleEvent,
+  NexumWorkspaceLifecycleService,
+  NexumWorkspaceLifecycleServiceOptions,
+  NexumWorkspaceRequestInput,
+} from "./workspace-lifecycle.ts"
 export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProviderResolver } from "./mcp-provider.ts"
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions } from "./session-tool-runtime.ts"
+export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
+export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"
+export {
+  createNexumNotificationService,
+  createNotificationAwareEventHub,
+  mapRuntimeEventToNotification,
+} from "./notification-runtime.ts"
+export type {
+  NexumNotificationListInput,
+  NexumNotificationListener,
+  NexumNotificationMarkAllReadInput,
+  NexumNotificationReadAllResult,
+  NexumNotificationService,
+  NexumNotificationServiceOptions,
+} from "./notification-runtime.ts"
 import {
   createFilePersistence,
   createFilePermissionPolicyStore,
@@ -115,12 +178,17 @@ import {
   createFileMcpServerConfigStore,
 } from "@nexum/persistence-file"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
+import { createInMemoryPromptQueueStore } from "@nexum/persistence-memory"
+import { createInMemoryExecutionJournalStore } from "@nexum/persistence-memory"
+import { createInMemoryGoalStore } from "@nexum/persistence-memory"
+import { createInMemoryCapabilityManifestStore } from "@nexum/persistence-memory"
 import { createSqlitePersistence } from "@nexum/persistence-sqlite"
 import { createPostgresPersistence } from "@nexum/persistence-postgres"
 import type { FilePersistenceOptions } from "@nexum/persistence-file"
 import type { SqlitePersistenceOptions } from "@nexum/persistence-sqlite"
 import type { PostgresPersistenceOptions } from "@nexum/persistence-postgres"
 import type { NexumEventHub, NexumPersistence } from "@nexum/persistence"
+import { createInMemoryNotificationStore } from "@nexum/persistence"
 import { join } from "node:path"
 import {
   createLocalDirectoryValidator,
@@ -193,6 +261,19 @@ export { createNexumSessionTitleGenerator } from "./session-title.ts"
 export { createNexumSubagentRuntime } from "./subagent-runtime.ts"
 export type { NexumSubagentRuntimeOptions } from "./subagent-runtime.ts"
 export {
+  createNexumOrchestrationExecutor,
+  NexumOrchestrationExecutorError,
+} from "./orchestration-executor.ts"
+export type {
+  NexumOrchestrationCoordinatorPort,
+  NexumOrchestrationDelegationStatus,
+  NexumOrchestrationExecution,
+  NexumOrchestrationExecutionState,
+  NexumOrchestrationExecutor,
+  NexumOrchestrationExecutorErrorCode,
+  NexumOrchestrationExecutorOptions,
+} from "./orchestration-executor.ts"
+export {
   createNexumApplicationModelCatalog,
   createNexumApplicationModelDigest,
   createNexumApplicationModelRuntime,
@@ -218,6 +299,10 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly locale?: NexumLocale
   readonly localeStore?: NexumLocaleStore
   readonly modelTimeoutMs?: number
+  /** Plugin 需求分析的总最大毫秒数；与模型流空闲超时分开，避免持续 reasoning 无限阻塞主流程。 */
+  readonly pluginModelMaxDurationMs?: number
+  readonly firstTokenTimeoutMs?: number
+  readonly cancelSettleTimeoutMs?: number
   readonly runTimeoutMs?: number
   readonly toolTimeoutMs?: number
   readonly shellTimeoutMs?: number
@@ -243,9 +328,16 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly sessionStore?: SessionStore
   readonly messageStore?: MessageStore
   readonly executionStore?: NexumExecutionStore
+  readonly executionJournal?: NexumExecutionJournalStore
+  readonly goalStore?: NexumGoalStore
+  readonly capabilityManifestStore?: NexumCapabilityManifestStore
+  readonly promptQueueStore?: NexumPromptQueueStore
   readonly subagentStore?: NexumSubagentStore
+  readonly subagentWorkspaceManager?: NexumSubagentWorkspaceManager
   readonly interactionStore?: NexumInteractionStore
   readonly eventHub?: NexumEventHub
+  readonly notificationStore?: NexumNotificationStore
+  readonly notificationService?: NexumNotificationService
   readonly permissionBroker?: NexumPermissionBroker
   readonly permissionPolicyStore?: NexumPermissionPolicyStore
   readonly questionPort?: NexumQuestionPort
@@ -255,6 +347,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly skillInvocation?: NexumSkillInvocationPort
   readonly skillToolProviders?: readonly NexumSkillToolProvider[]
   readonly sessionToolRuntime?: NexumSessionToolRuntime
+  readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
   readonly sandbox?: NexumSandboxOptions
@@ -278,6 +371,20 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly automaticLoopPluginIDs?: readonly string[]
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
+  readonly orchestrationExecutor?: NexumOrchestrationExecutor
+  readonly orchestrationStore?: NexumOrchestrationStore
+  /** Runtime 接受结构化编排计划前的宿主授权策略。 */
+  readonly orchestrationAuthorize?: (plan: NexumOrchestrationPlan) => Promise<void>
+  /** 编排 watchdog 的恢复扫描间隔；默认 30 秒。 */
+  readonly orchestrationRecoverySweepIntervalMs?: number
+  /** child Dispatch lease；只判断丢失，不中断仍存在的 child。 */
+  readonly orchestrationDispatchLeaseMs?: number
+  /** child Dispatch 最大恢复次数。 */
+  readonly orchestrationMaxDispatchAttempts?: number
+  readonly agentRegistry?: NexumAgentRegistry
+  readonly agentAdapters?: readonly NexumAgentAdapter[]
+  readonly agentCoordinator?: NexumAgentCoordinator
+  readonly agentExecutor?: NexumAgentExecutor
   readonly maxSubagentDepth?: number
   readonly maxSubagentConcurrentChildren?: number
   readonly maxSubagentRecoveryAttempts?: number
@@ -308,6 +415,8 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly rolePrompt: NexumRolePromptStore
   readonly sessionService: NexumSessionService
   readonly eventHub: NexumEventHub
+  readonly notificationService: NexumNotificationService
+  readonly notificationStore: NexumNotificationStore
   readonly messageStore: MessageStore
   readonly interactionStore?: NexumInteractionStore
   readonly skillRegistry: NexumSkillRegistry
@@ -321,8 +430,13 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly providerCatalog: NexumProviderCatalogPort
   readonly codingLoop: NexumCodingLoop
   readonly executionStore: NexumExecutionStore
+  readonly executionJournal: NexumExecutionJournalStore
+  readonly goalStore: NexumGoalStore
+  readonly capabilityManifestStore: NexumCapabilityManifestStore
+  readonly promptQueueStore: NexumPromptQueueStore
   readonly localFunctions: NexumLocalFunctionRegistry
   readonly sessionToolRuntime: NexumSessionToolRuntime
+  readonly browserRuntime?: NexumApplicationBrowserRuntime
   readonly sessionSkillRuntime: NexumSessionSkillRuntime
   readonly mcpReady?: Promise<void>
   readonly mcpConfigStore?: McpServerConfigStore
@@ -331,6 +445,11 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly modelSnapshotPort: NexumModelSnapshotPort
   readonly modelAdapterRegistry: NexumModelAdapterRegistry
   readonly subagentCoordinator: NexumSubagentCoordinator
+  readonly orchestrationExecutor: NexumOrchestrationExecutor
+  readonly orchestrationRecovery: Promise<readonly NexumOrchestrationExecution[]>
+  readonly agentRegistry: NexumAgentRegistry
+  readonly agentCoordinator: NexumAgentCoordinator
+  readonly agentExecutor: NexumAgentExecutor
   readonly subagentRecovery: Promise<readonly NexumSubagentEntry[]>
   readonly web?: NexumWebBindingRegistry
   readonly createSession: (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => Promise<Awaited<ReturnType<NexumSessionService["create"]>>>
@@ -350,31 +469,30 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const persistence = options.persistence ?? createMemoryPersistence({ locale: options.locale })
   const localeStore: NexumLocaleStore = options.localeStore ?? persistence.localeStore
   const executionStore = options.executionStore ?? persistence.executionStore
-  let cleanupSessionArtifacts: ((sessionID: string) => Promise<void>) | undefined
+  const executionJournal = options.executionJournal ?? persistence.executionJournal ?? createInMemoryExecutionJournalStore()
+  const goalStore = options.goalStore ?? persistence.goalStore ?? createInMemoryGoalStore()
+  const capabilityManifestStore = options.capabilityManifestStore ?? persistence.capabilityManifestStore ?? createInMemoryCapabilityManifestStore()
+  const promptQueueStore = options.promptQueueStore ?? persistence.promptQueueStore ?? createInMemoryPromptQueueStore()
+  let cleanupSessionArtifacts: ((sessionID: string, ownedSkills?: readonly { readonly id: string }[]) => Promise<void>) | undefined
   const rawSessions = options.sessions ?? createNexumSessionService({
     store: options.sessionStore ?? persistence.sessionStore,
     executionStore,
     ...(options.defaultAgentMode ? { defaultAgentMode: options.defaultAgentMode } : {}),
     localeStore,
     directoryValidator: createLocalDirectoryValidator(),
-    ...(persistence.atomicDelete ? {
-      atomicDelete: async (sessionID: string) => {
-        await cleanupSessionArtifacts?.(sessionID)
-        await persistence.atomicDelete!(sessionID)
-      },
-    } : {}),
+    ...(persistence.atomicDelete ? { atomicDelete: persistence.atomicDelete } : {}),
   })
-  const sessions: NexumSessionService = web || options.mcpRuntime
-    ? {
-        ...rawSessions,
-        delete: async (sessionID, beforeDelete) => {
-          await rawSessions.delete(sessionID, beforeDelete)
-          await options.mcpRuntime?.removeSession(sessionID)
-          web?.clearSession(sessionID)
-          webCatalogs.delete(sessionID)
-        },
-      }
-    : rawSessions
+  const sessions: NexumSessionService = {
+    ...rawSessions,
+    delete: async (sessionID, beforeDelete) => {
+      const ownedSkills = await skillsForSession(sessionID)
+      await rawSessions.delete(sessionID, beforeDelete)
+      await cleanupSessionArtifacts?.(sessionID, ownedSkills)
+      await options.mcpRuntime?.removeSession(sessionID)
+      web?.clearSession(sessionID)
+      webCatalogs.delete(sessionID)
+    },
+  }
   const modelConfig = options.modelConfig ?? persistence.modelConfig
   const modelPools = options.modelPools ? createNexumApplicationModelCatalog(options.modelPools) : undefined
   const modelRuntime = modelPools ? createNexumApplicationModelRuntime(modelPools) : undefined
@@ -387,7 +505,10 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     : persistence.rolePrompt)
   const messageStore = options.messageStore ?? persistence.messageStore
   const interactionStore = options.interactionStore ?? persistence.interactionStore
-  const eventHub = options.eventHub ?? persistence.eventHub
+  const notificationStore = options.notificationStore ?? persistence.notificationStore ?? createInMemoryNotificationStore()
+  const notificationService = options.notificationService ?? createNexumNotificationService({ store: notificationStore })
+  const rawEventHub = options.eventHub ?? persistence.eventHub
+  const eventHub = createNotificationAwareEventHub(rawEventHub, notificationService)
   const permissionPolicyStore = options.permissionPolicyStore ?? (options.permissionPolicyFile
     ? createFilePermissionPolicyStore({ filePath: options.permissionPolicyFile })
     : persistence.permissionPolicyStore)
@@ -413,6 +534,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     registry: plugins,
     permission,
     automaticLoopPluginIDs: options.automaticLoopPluginIDs,
+    events: eventHub,
     model: async (sessionID, pluginID = "unknown") => {
       if (!runtimeModel) throw new Error("Plugin 模型服务尚未初始化")
       return createNexumPluginModelPort({
@@ -422,6 +544,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
         sessions,
         events: eventHub,
         timeoutMs: options.modelTimeoutMs,
+        maxDurationMs: options.pluginModelMaxDurationMs ?? 60_000,
       })
     },
   })
@@ -456,6 +579,15 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return committed
     },
   }
+  const browserRuntime = options.browser
+    ? createNexumApplicationBrowserRuntime({
+        ...options.browser,
+        events: options.browser.events ?? createNexumBrowserRuntimeEventSink(pluginEvents),
+      })
+    : undefined
+  const browserTools: NexumBrowserToolRuntime | undefined = browserRuntime
+    ? createNexumBrowserToolRuntime({ controller: browserRuntime.controller, sessions, backend: browserRuntime.backend.descriptor.backend })
+    : undefined
   let subagentLoop: NexumCodingLoop | undefined
   let forkSessionMetadata: ((sourceSessionID: string, targetSessionID: string) => Promise<void>) | undefined
   const subagentCoordinator = options.subagentCoordinator ?? createNexumSubagentRuntime({
@@ -473,30 +605,78 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     maxRecoveryAttempts: options.maxSubagentRecoveryAttempts,
     responseWindowMs: options.subagentResponseWindowMs,
     maxMissedAttempts: options.subagentMaxMissedAttempts,
+    workspaceManager: options.subagentWorkspaceManager ?? createNexumLocalSubagentWorkspaceManager(),
     forkSession: async (sourceSessionID, targetSessionID) => {
       if (!forkSessionMetadata) throw new Error("Session Skill/Tool Runtime 尚未初始化")
       await forkSessionMetadata(sourceSessionID, targetSessionID)
     },
+  })
+  const orchestrationExecutor = options.orchestrationExecutor ?? createNexumOrchestrationExecutor({
+    coordinator: subagentCoordinator,
+    maxConcurrentChildren: options.maxSubagentConcurrentChildren,
+    ...(options.orchestrationAuthorize ? { authorize: options.orchestrationAuthorize } : {}),
+    journal: executionJournal,
+    store: options.orchestrationStore ?? persistence.orchestrationStore,
+    recoverySweepIntervalMs: options.orchestrationRecoverySweepIntervalMs ?? 30_000,
+    dispatchLeaseMs: options.orchestrationDispatchLeaseMs ?? 60_000,
+    maxDispatchAttempts: options.orchestrationMaxDispatchAttempts ?? 3,
+    onParentResumeRequired: async (message) => subagentCoordinator.flushSettlements(message.parentExecution.sessionID, message.dispatchID),
+  })
+  const loopHooks: NexumLoopHookPort = {
+    run: async (input) => {
+      const orchestration = input.phase === "prompt.received"
+        ? await readOrchestrationHookContext(orchestrationExecutor, input.sessionID)
+        : undefined
+      const hookInput = orchestration ? { ...input, orchestration } : input
+      const result = await pluginRuntime.loopHooks.run(hookInput)
+      if (!result?.orchestrationPlan) return result
+      if (orchestration?.active && orchestration.planID !== result.orchestrationPlan.planID) {
+        return { ...result, orchestrationPlan: undefined }
+      }
+      if (!input.executionID || result.orchestrationPlan.parentExecution.sessionID !== input.sessionID || result.orchestrationPlan.parentExecution.executionID !== input.executionID) {
+        throw new NexumOrchestrationExecutorError("invalid_plan", "编排计划不属于当前 Session 执行")
+      }
+      try {
+        await orchestrationExecutor.submit(result.orchestrationPlan)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        await publishOrchestrationFailure(eventHub, input, result.orchestrationPlan.planID, message)
+        throw error
+      }
+      return result
+    },
+  }
+  const agentRegistry = options.agentRegistry ?? createNexumAgentRegistry({
+    adapters: [
+      createNexumLocalForkAdapter({ coordinator: subagentCoordinator }),
+      ...(options.agentAdapters ?? []),
+    ],
+  })
+  const agentCoordinator = options.agentCoordinator ?? createNexumAgentCoordinator()
+  const agentExecutor = options.agentExecutor ?? createNexumAgentExecutor({
+    registry: agentRegistry,
+    coordinator: agentCoordinator,
+    events: pluginEvents,
   })
   const sessionSkillRuntime = options.sessionSkillRuntime ?? createNexumSessionSkillRuntime({
     registry: skills,
     store: persistence.sessionSkillBindingStore,
     permission,
   })
-  cleanupSessionArtifacts = async (sessionID: string) => {
-    const ownedSkills = await skillsForSession(sessionID)
-    await ownedSkills.reduce((pending, skill) => pending.then(() => sessionSkillRuntime.remove(sessionID, skill.id)), Promise.resolve())
+  cleanupSessionArtifacts = async (sessionID: string, ownedSkills) => {
+    const skillsToRemove = ownedSkills ?? await skillsForSession(sessionID)
+    await skillsToRemove.reduce(async (pending, skill) => {
+      await pending
+      await sessionSkillRuntime.disable(sessionID, skill.id)
+      await skills.removeFor?.({ namespace: "session", sessionID }, skill.id)
+    }, Promise.resolve())
+    await browserRuntime?.closeOwnerSession(sessionID)
     await persistence.sessionSkillBindingStore.delete(sessionID)
     await persistence.sessionToolBindingStore.delete(sessionID)
     await persistence.skillMetadataStore.deleteSession(sessionID)
+    await orchestrationExecutor.deleteSession(sessionID)
   }
-  const sessionService: NexumSessionService = {
-    ...sessions,
-    delete: async (sessionID, beforeDelete) => sessions.delete(sessionID, async () => {
-      await cleanupSessionArtifacts?.(sessionID)
-      await beforeDelete?.()
-    }),
-  }
+  const sessionService: NexumSessionService = sessions
   const skillInvocation = createNexumSessionSkillInvocationPort({
     invocation: options.skillInvocation ?? createNexumSkillInvocationPort({ registry: skills, permission }),
     sessionSkills: sessionSkillRuntime,
@@ -524,6 +704,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
+    ...(browserTools ? { browser: browserTools } : {}),
   })
   const sessionToolRuntime = options.sessionToolRuntime ?? createNexumSessionToolRuntime({
     registry: skills,
@@ -571,10 +752,14 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     events: pluginEvents,
     messageStore,
     executionStore,
+    executionJournal,
+    goalStore,
+    capabilityManifestStore,
+    promptQueue: promptQueueStore,
     isRecoveryAllowed: (sessionID: string) => isSessionRecoveryAllowed(sessionID, sessions, persistence.subagentStore),
     tools: tools.definitions,
     toolCatalog: sessionToolCatalog,
-    loopHooks: pluginRuntime.loopHooks,
+    loopHooks,
     question,
     skills: skillInvocation,
     plugins: pluginInvocation,
@@ -583,16 +768,22 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(modelRuntime ? { modelRuntime } : {}),
     ...(options.attachmentInterpreter ? { attachmentInterpreter: options.attachmentInterpreter } : {}),
     modelTimeoutMs: options.modelTimeoutMs,
+    firstTokenTimeoutMs: options.firstTokenTimeoutMs,
+    cancelSettleTimeoutMs: options.cancelSettleTimeoutMs,
     runTimeoutMs: options.runTimeoutMs,
     toolTimeoutMs: options.toolTimeoutMs,
     shouldDeferRunTimeout: (sessionID: string) => subagentCoordinator.isOrchestrating(sessionID),
+    shouldDeferTerminal: async (sessionID: string, executionID?: string) => {
+      const session = await sessions.get(sessionID)
+      if (session?.goalMode !== true) return false
+      return (await subagentCoordinator.isOrchestrating(sessionID, executionID)) || await orchestrationExecutor.hasPending(sessionID)
+    },
     isLongRunningTool: (request: ToolRequest) => request.toolName === "subagent_collect",
     beforeTerminal: async (input: { readonly sessionID: string; readonly reason: NexumCodingLoopTerminalReason }) => {
-      if (input.reason === "completed") {
-        await subagentCoordinator.waitForChildren?.(input.sessionID)
-        return
-      }
+      // A completed execution only releases the model call; child settlement may still wake the parent.
+      if (input.reason === "completed") return
       if (input.reason === "timeout") return
+      if (input.reason !== "cancelled" && (await sessions.get(input.sessionID))?.goalMode === true) return
       await subagentCoordinator.closeChildren(input.sessionID, parentTerminalReason(input.reason))
     },
     ...(options.contextCompaction ? { contextCompaction: options.contextCompaction } : {}),
@@ -626,11 +817,17 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       : tools.ready
     : undefined
   const runtimeLoop = mcpReady ? withMcpReady(loop, mcpReady) : loop
-  const coordinatedLoop = withSubagentDrain(runtimeLoop, subagentCoordinator)
+  const coordinatedLoop = withSubagentDrain(
+    runtimeLoop,
+    subagentCoordinator,
+    async (sessionID) => (await subagentCoordinator.isOrchestrating(sessionID)) || await orchestrationExecutor.hasPending(sessionID),
+    async (sessionID) => (await sessions.get(sessionID))?.goalMode === true,
+  )
   subagentLoop = coordinatedLoop
   const subagentRecovery = Promise.resolve()
     .then(() => subagentCoordinator.recover())
     .catch(() => [] as readonly NexumSubagentEntry[])
+  const orchestrationRecovery = subagentRecovery.then(() => orchestrationExecutor.recover())
   const baseRuntime = createNexumRuntime({
     sessions,
     loop: coordinatedLoop,
@@ -647,6 +844,9 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     close: async () => {
       web?.clearAll()
       webCatalogs.clear()
+      await orchestrationExecutor.close()
+      await browserTools?.close()
+      await browserRuntime?.close()
       await Promise.all([pluginRuntime.close(), closeRuntime()])
     },
   })
@@ -690,6 +890,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     rolePrompt,
     sessionService,
     eventHub,
+    notificationService,
+    notificationStore,
     messageStore,
     interactionStore,
     skillRegistry: skills,
@@ -703,8 +905,13 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     providerCatalog,
     codingLoop: coordinatedLoop,
     executionStore,
+    executionJournal,
+    goalStore,
+    capabilityManifestStore,
+    promptQueueStore,
     localFunctions,
     sessionToolRuntime,
+    ...(browserRuntime ? { browserRuntime } : {}),
     sessionSkillRuntime,
     persistence,
     modelSnapshotPort,
@@ -717,8 +924,41 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     bindWeb,
     clearWeb,
     subagentCoordinator,
+    orchestrationExecutor,
+    orchestrationRecovery,
+    agentRegistry,
+    agentCoordinator,
+    agentExecutor,
     subagentRecovery,
   })
+}
+
+async function publishOrchestrationFailure(
+  events: EventSink,
+  input: NexumLoopHookInput,
+  planID: string,
+  message: string,
+): Promise<void> {
+  const event = {
+    eventID: crypto.randomUUID(),
+    runID: input.runID ?? "orchestration",
+    sessionID: input.sessionID,
+    type: "orchestration.plan.failed",
+    occurredAt: new Date().toISOString(),
+    data: { planID, errorCode: "submit_failed", message },
+  }
+  try {
+    if (events.append) {
+      await events.append(event)
+      return
+    }
+    await events.publish({
+      ...event,
+      sequence: events.nextSequence ? await events.nextSequence(input.sessionID) : 0,
+    })
+  } catch {
+    return
+  }
 }
 
 function withMcpReady(loop: NexumCodingLoop, ready: Promise<void>): NexumCodingLoop {
@@ -746,12 +986,17 @@ function createDefaultModelBindings(catalog: NexumApplicationModelCatalog) {
   }
 }
 
-function withSubagentDrain(loop: NexumCodingLoop, coordinator: NexumSubagentCoordinator): NexumCodingLoop {
+function withSubagentDrain(
+  loop: NexumCodingLoop,
+  coordinator: NexumSubagentCoordinator,
+  hasPendingOrchestration: (sessionID: string) => Promise<boolean>,
+  isGoalMode: (sessionID: string) => Promise<boolean>,
+): NexumCodingLoop {
   const settle = async (sessionID: string, operation: () => Promise<Awaited<ReturnType<NexumCodingLoop["run"]>>>) => {
     coordinator.beginRun?.(sessionID)
     try {
       const result = await operation()
-      if (result.status === "completed") {
+      if (result.status === "completed" || await hasPendingOrchestration(sessionID)) {
         await coordinator.flushSettlements(sessionID)
         return result
       }
@@ -764,6 +1009,7 @@ function withSubagentDrain(loop: NexumCodingLoop, coordinator: NexumSubagentCoor
       return result
     } catch (error) {
       if (error instanceof NexumRunError && error.code === "timeout") throw error
+      if (await isGoalMode(sessionID) && await hasPendingOrchestration(sessionID)) throw error
       const reason = error instanceof NexumRunError && error.code === "cancelled"
         ? "parent_cancelled"
         : "parent_failed"
@@ -794,6 +1040,30 @@ function withSubagentDrain(loop: NexumCodingLoop, coordinator: NexumSubagentCoor
       if (result.status === "cancelled") await coordinator.closeChildren(sessionID, "parent_cancelled")
       return result
     },
+  }
+}
+
+/**
+ * 读取父 Session 当前唯一活动编排计划的摘要，供 Loop Hook 防重复提交。
+ *
+ * @param executor - 持久化编排执行器
+ * @param sessionID - 父 Session 标识
+ * @returns 活动计划摘要；没有活动计划时返回 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-21
+ */
+async function readOrchestrationHookContext(
+  executor: NexumOrchestrationExecutor,
+  sessionID: string,
+): Promise<NexumLoopHookOrchestrationContext | undefined> {
+  const execution = (await executor.list(sessionID)).find((item) => !["completed", "failed", "cancelled"].includes(item.state))
+  if (!execution) return undefined
+  return {
+    active: true,
+    planID: execution.planID,
+    state: execution.state,
+    completedDelegations: execution.delegations.filter((item) => item.state === "completed").length,
+    totalDelegations: execution.delegations.length,
   }
 }
 
@@ -833,7 +1103,12 @@ export function createLocalRuntime(options: NexumRuntimeOptions = {}): NexumDefa
     mcpConfigFile: options.mcpConfigFile,
     mcpCredentialFile: options.mcpCredentialFile,
     executionFile: options.executionFile,
+    executionJournalFile: options.executionJournalFile,
+    promptQueueFile: options.promptQueueFile,
+    goalFile: options.goalFile,
+    capabilityManifestFile: options.capabilityManifestFile,
     subagentFile: options.subagentFile,
+    orchestrationFile: options.orchestrationFile,
     sessionToolBindingFile: options.sessionToolBindingFile,
     localeFile: options.localeFile,
   })
@@ -1189,7 +1464,7 @@ async function isSessionRecoveryAllowed(
   if (visiting.has(sessionID)) return false
   visiting.add(sessionID)
   const session = await sessions.get(sessionID)
-  if (!session || session.status === "cancelled" || session.status === "failed") return false
+  if (!session || session.status === "cancelled" || (session.status === "failed" && session.goalMode !== true)) return false
   const entry = await subagentStore.get(sessionID)
   if (!entry) return true
   if (entry.closedAt || entry.status === "completed" || entry.status === "failed" || entry.status === "cancelled" || entry.status === "inactive") return false

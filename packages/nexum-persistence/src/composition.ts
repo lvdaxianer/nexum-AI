@@ -9,9 +9,14 @@ import type {
   NexumInteractionStore,
   NexumIdempotencyStore,
   NexumExecutionStore,
+  NexumExecutionJournalStore,
+  NexumPromptQueueStore,
+  NexumGoalStore,
+  NexumCapabilityManifestStore,
   NexumLocale,
   NexumLocaleStore,
   NexumModelConfigStore,
+  NexumNotificationStore,
   NexumPermissionPolicyStore,
   NexumRolePromptStore,
   NexumSkillRegistrationStore,
@@ -19,6 +24,8 @@ import type {
   NexumSessionSkillBindingStore,
   NexumSessionToolBindingStore,
   NexumSubagentStore,
+  NexumWorkspaceLifecycleStores,
+  NexumOrchestrationStore,
   SessionStore,
 } from "@nexum/core"
 import { createFileInteractionStore, createInMemoryInteractionStore } from "./interaction-store.ts"
@@ -39,15 +46,26 @@ import { createFileSkillRegistrationStore, createInMemorySkillRegistrationStore 
 import { createFileSkillMetadataStore, createInMemorySkillMetadataStore } from "./skill-metadata-store.ts"
 import { createNexumEventHub, type NexumEventHub } from "./events.ts"
 import { createFileExecutionStore, createInMemoryExecutionStore } from "./execution-store.ts"
+import { createFileExecutionJournalStore, createInMemoryExecutionJournalStore } from "./execution-journal-store.ts"
+import { createFilePromptQueueStore, createInMemoryPromptQueueStore } from "./prompt-queue-store.ts"
 import { createFileIdempotencyStore, createInMemoryIdempotencyStore } from "./idempotency-store.ts"
 import { createFileSessionToolBindingStore, createInMemorySessionToolBindingStore } from "./session-tool-binding-store.ts"
 import { createFileSessionSkillBindingStore, createInMemorySessionSkillBindingStore } from "./session-skill-binding-store.ts"
 import { createFileLocaleStore, createInMemoryLocaleStore } from "./locale-store.ts"
 import { createFileSubagentStore, createInMemorySubagentStore } from "./subagent-store.ts"
+import { createFileGoalStore, createInMemoryGoalStore } from "./goal-store.ts"
+import { createFileCapabilityManifestStore, createInMemoryCapabilityManifestStore } from "./capability-manifest-store.ts"
+import { createFileWorkspaceLifecycleStores, createInMemoryWorkspaceLifecycleStores } from "./workspace-lifecycle-store.ts"
+import { createFileOrchestrationStore, createInMemoryOrchestrationStore } from "./orchestration-store.ts"
+import { createFileNotificationStore, createInMemoryNotificationStore } from "./notification-store.ts"
 
 /** Runtime 需要的完整持久化能力组合。 */
 export interface NexumPersistence {
   readonly executionStore: NexumExecutionStore
+  readonly executionJournal?: NexumExecutionJournalStore
+  readonly promptQueueStore?: NexumPromptQueueStore
+  readonly goalStore?: NexumGoalStore
+  readonly capabilityManifestStore?: NexumCapabilityManifestStore
   readonly idempotencyStore: NexumIdempotencyStore
   readonly sessionStore: SessionStore
   readonly messageStore: MessageStore
@@ -65,6 +83,9 @@ export interface NexumPersistence {
   readonly mcpConfigStore: McpServerConfigStore
   readonly mcpCredentialStore: McpCredentialStore
   readonly subagentStore: NexumSubagentStore
+  readonly workspaceLifecycle?: NexumWorkspaceLifecycleStores
+  readonly orchestrationStore?: NexumOrchestrationStore
+  readonly notificationStore?: NexumNotificationStore
   readonly atomicDelete?: (sessionID: string) => Promise<void>
 }
 
@@ -84,11 +105,18 @@ export interface FilePersistenceOptions {
   readonly mcpConfigFile?: string
   readonly mcpCredentialFile?: string
   readonly executionFile?: string
+  readonly executionJournalFile?: string
+  readonly promptQueueFile?: string
+  readonly goalFile?: string
+  readonly capabilityManifestFile?: string
   readonly idempotencyFile?: string
   readonly sessionToolBindingFile?: string
   readonly sessionSkillBindingFile?: string
   readonly localeFile?: string
   readonly subagentFile?: string
+  readonly workspaceLifecycleFile?: string
+  readonly orchestrationFile?: string
+  readonly notificationFile?: string
   readonly locale?: NexumLocale
 }
 
@@ -104,6 +132,10 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
   const directory = options.dataDirectory ?? join(process.cwd(), ".nexum")
   return {
     executionStore: createFileExecutionStore({ filePath: options.executionFile ?? join(directory, "executions.json") }),
+    executionJournal: createFileExecutionJournalStore({ filePath: options.executionJournalFile ?? join(directory, "execution-journal.json") }),
+    promptQueueStore: createFilePromptQueueStore({ filePath: options.promptQueueFile ?? join(directory, "prompt-queue.json") }),
+    goalStore: createFileGoalStore({ filePath: options.goalFile ?? join(directory, "goals.json") }),
+    capabilityManifestStore: createFileCapabilityManifestStore({ filePath: options.capabilityManifestFile ?? join(directory, "capability-manifests.json") }),
     idempotencyStore: createFileIdempotencyStore({ filePath: options.idempotencyFile ?? join(directory, "idempotency.json") }),
     sessionStore: createFileSessionStore({ filePath: options.sessionFile ?? join(directory, "sessions.json") }),
     messageStore: createFileMessageStore({ filePath: options.messageFile ?? join(directory, "messages.json") }),
@@ -136,6 +168,9 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
       filePath: options.mcpCredentialFile ?? join(directory, "mcp-credentials.json"),
     }),
     subagentStore: createFileSubagentStore({ filePath: options.subagentFile ?? join(directory, "subagents.json") }),
+    workspaceLifecycle: createFileWorkspaceLifecycleStores({ filePath: options.workspaceLifecycleFile ?? join(directory, "workspace-lifecycle.json") }),
+    orchestrationStore: createFileOrchestrationStore({ filePath: options.orchestrationFile ?? join(directory, "orchestration.json") }),
+    notificationStore: createFileNotificationStore({ filePath: options.notificationFile ?? join(directory, "notifications.json") }),
   }
 }
 
@@ -150,6 +185,10 @@ export function createFilePersistence(options: FilePersistenceOptions = {}): Nex
 export function createMemoryPersistence(options: { readonly locale?: NexumLocale } = {}): NexumPersistence {
   return {
     executionStore: createInMemoryExecutionStore(),
+    executionJournal: createInMemoryExecutionJournalStore(),
+    promptQueueStore: createInMemoryPromptQueueStore(),
+    goalStore: createInMemoryGoalStore(),
+    capabilityManifestStore: createInMemoryCapabilityManifestStore(),
     idempotencyStore: createInMemoryIdempotencyStore(),
     sessionStore: createInMemorySessionStore(),
     messageStore: createInMemoryMessageStore(),
@@ -167,5 +206,8 @@ export function createMemoryPersistence(options: { readonly locale?: NexumLocale
     mcpConfigStore: createInMemoryMcpServerConfigStore(),
     mcpCredentialStore: createInMemoryMcpCredentialStore(),
     subagentStore: createInMemorySubagentStore(),
+    workspaceLifecycle: createInMemoryWorkspaceLifecycleStores(),
+    orchestrationStore: createInMemoryOrchestrationStore(),
+    notificationStore: createInMemoryNotificationStore(),
   }
 }

@@ -1014,9 +1014,11 @@ test("accepts a prompt and delegates it to the injected coding loop", async () =
   const sessionService = createNexumSessionService()
   const session = await sessionService.create({ directory })
   const prompts: NexumCodingLoopInput[] = []
+  const eventHub = createNexumEventHub()
   const server = await startNexumServer({
     port: 0,
     sessionService,
+    eventHub,
     codingLoop: {
       async run(input) {
         prompts.push(input)
@@ -1034,13 +1036,20 @@ test("accepts a prompt and delegates it to the injected coding loop", async () =
     headers: { "content-type": "application/json", "x-request-id": "request_prompt", "x-trace-id": "trace_prompt" },
     body: JSON.stringify({ text: "请读取 README.md" }),
   })
-  const body = (await response.json()) as { data: { status: string } }
+  const body = (await response.json()) as { data: { status: string; promptID: string } }
 
   expect(response.status).toBe(200)
-  expect(body.data).toEqual({ status: "accepted" })
+  expect(body.data.status).toBe("accepted")
+  expect(body.data.promptID).toBeString()
   expect(prompts[0]).toMatchObject({ sessionID: session.sessionID, text: "请读取 README.md" })
+  expect(typeof prompts[0]?.promptID).toBe("string")
+  expect(prompts[0]?.promptID).toBe(body.data.promptID)
   expect(prompts[0]?.requestId).toBe("request_prompt")
   expect(prompts[0]?.traceId).toBe("trace_prompt")
+  expect(await eventHub.replay(session.sessionID)).toContainEqual(expect.objectContaining({
+    type: "prompt.submitted",
+    data: expect.objectContaining({ promptID: body.data.promptID }),
+  }))
   expect(response.headers.get("x-request-id")).toBe("request_prompt")
   expect(response.headers.get("x-trace-id")).toBe("trace_prompt")
 
@@ -2195,7 +2204,16 @@ test("completes a function-calling task after an allow-once permission reply", a
   expect(completionText).toContain("文件已写入")
   const codingRequests = modelRequests.filter((requestBody) => Array.isArray(requestBody.tools))
   expect(codingRequests).toHaveLength(2)
-  expect(codingRequests[1]?.messages).toEqual([
+  const messages = codingRequests[1]?.messages
+  expect(Array.isArray(messages)).toBe(true)
+  const messagesWithoutOptionalSkillCatalog = Array.isArray(messages)
+    ? messages.filter((message: unknown) => {
+        if (typeof message !== "object" || message === null || Array.isArray(message)) return true
+        const record = message as Record<string, unknown>
+        return !(record.role === "system" && typeof record.content === "string" && record.content.startsWith("<skill_catalog>"))
+      })
+    : []
+  expect(messagesWithoutOptionalSkillCatalog).toEqual([
     {
       role: "system",
       content: NEXUM_PRODUCT_CONTEXT,

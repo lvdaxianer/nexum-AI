@@ -52,6 +52,7 @@ export async function atomicDeletePostgresSession(database: PostgresDatabase, se
       delete from nexum_record
       where payload->>'sessionID' = any(${sql.array(sessionIDs)})
         or payload->>'namespace' = any(${sql.array(sessionIDs)})
+        or (namespace in ('orchestration', 'execution-journal') and (payload->'execution'->'parentExecution'->>'sessionID' = any(${sql.array(sessionIDs)}) or payload->>'sessionID' = any(${sql.array(sessionIDs)})))
         or (namespace = 'memory' and record_key like any(${sql.array(sessionIDs.map((id) => `${id}:%`))}))
     `
   })

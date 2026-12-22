@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { NEXUM_EVENT_TYPES } from "@nexum/protocol"
-import { createEmbeddedRuntime } from "@nexum/application"
+import { createEmbeddedRuntime, type NexumOrchestrationExecutor } from "@nexum/application"
+import type { NexumCodingLoop, NexumOrchestrationExecution } from "@nexum/core"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
 import { createNexumSessionService } from "./test-ports.ts"
 import { createNexumEventHub } from "../src/events.ts"
@@ -139,6 +140,97 @@ test("returns a session snapshot with pending collections and last sequence", as
   const completedResponse = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
   const completedBody = (await completedResponse.json()) as { data: { canCancel: boolean } }
   expect(completedBody.data.canCancel).toBe(false)
+})
+
+test("does not expose manual continue while the Session is running", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-running-continue-"))
+  directories.push(directory)
+  const sessionService = createNexumSessionService()
+  const session = await sessionService.create({ directory })
+  const codingLoop = {
+    run: async () => session,
+    cancel: async () => session,
+    canContinue: async () => true,
+  } satisfies NexumCodingLoop
+  const server = await startNexumServer({ port: 0, sessionService, codingLoop })
+  servers.push(server)
+
+  await sessionService.setStatus(session.sessionID, "running")
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const body = (await response.json()) as { data: { canContinue: boolean } }
+
+  expect(response.status).toBe(200)
+  expect(body.data.canContinue).toBe(false)
+})
+
+test("exposes orchestration barrier state in the Session snapshot", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-orchestration-state-"))
+  directories.push(directory)
+  const sessionService = createNexumSessionService()
+  const session = await sessionService.create({ directory })
+  const task = {
+    id: "task-api",
+    title: "API contract",
+    description: "verify the public state projection",
+    dependsOn: [],
+    parallelizable: true,
+    inputs: ["session"],
+    outputs: ["state snapshot"],
+    acceptanceCriteria: ["state exposes the barrier"],
+    priority: "high" as const,
+  }
+  const execution = {
+    planID: "plan-api-state",
+    parentExecution: { sessionID: session.sessionID, executionID: "parent-api-state" },
+    strategy: "parallel-by-domain" as const,
+    state: "waiting_children" as const,
+    plan: {
+      schemaVersion: "1" as const,
+      planID: "plan-api-state",
+      parentExecution: { sessionID: session.sessionID, executionID: "parent-api-state" },
+      strategy: "parallel-by-domain" as const,
+      worktreePolicy: "isolated" as const,
+      state: "waiting_children" as const,
+      tasks: [task],
+      delegations: [{
+        id: "delegation-api",
+        name: "API state",
+        mission: "project state",
+        taskIDs: [task.id],
+        scope: ["protocol"],
+        dependsOn: [],
+        deliverables: ["snapshot"],
+        acceptanceCriteria: ["verified state"],
+        state: "running" as const,
+      }],
+    },
+    delegations: [{ id: "delegation-api", state: "running" as const, idempotencyKey: "plan-api-state:delegation-api", childSessionID: "child-api-state" }],
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:01:00.000Z",
+  } satisfies NexumOrchestrationExecution
+  const executor: NexumOrchestrationExecutor = {
+    submit: async () => execution,
+    reportWorkerDone: async () => execution,
+    get: async () => execution,
+    list: async (parentSessionID) => parentSessionID === session.sessionID ? [execution] : [],
+    hasPending: async () => true,
+    cancel: async () => execution,
+    recover: async () => [],
+    sweep: async () => [],
+    integrate: async () => execution,
+    cleanup: async () => execution,
+    deleteSession: async () => undefined,
+    close: async () => undefined,
+  }
+  const runtime = createEmbeddedRuntime({ orchestrationExecutor: executor, sessions: sessionService })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const body = await response.json() as { data: { orchestrations?: readonly { planID: string; state: string; totalTasks: number; verifiedTasks: number; activeChildren: number; queuedChildren: number; failedChildren: number; updatedAt: string }[] } }
+
+  expect(response.status).toBe(200)
+  expect(body.data.orchestrations).toEqual([{ state: "waiting_children", totalTasks: 1, verifiedTasks: 0, activeChildren: 1, queuedChildren: 0, failedChildren: 0, planID: "plan-api-state", updatedAt: "2026-12-20T00:01:00.000Z" }])
 })
 
 test("maps persisted task timing into Session state and recovery without changing legacy fields", async () => {
@@ -489,6 +581,44 @@ test("decorates lifecycle SSE terminal events with stable task timing and preser
   await runtime.eventHub.publish({ type: "run.settled", sessionID: session.sessionID, runID: "exec_event_timing", sequence: 3, data: { result: "completed", elapsedMs: 17 } })
   const duplicate = JSON.parse(new TextDecoder().decode((await duplicateRead).value).split("data: ")[1]!.split("\n")[0]!) as { data?: { task?: Record<string, unknown> } }
   expect(duplicate.data?.task).toEqual(terminal.data?.task)
+  await reader.cancel()
+  await runtime.close()
+})
+
+test("keeps recovery-waiting lifecycle events in waiting state", async () => {
+  const persistence = createMemoryPersistence()
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-recovery-event-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({ persistence })
+  const session = await runtime.sessionService.create({ directory })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+  await persistence.executionStore.claim({
+    executionID: "exec_recovery_event",
+    sessionID: session.sessionID,
+    mode: "prompt",
+    maxAttempts: 3,
+    taskStartedAt: "2026-12-10T00:00:00.000Z",
+  })
+
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/events`, server.url))
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error("SSE 响应缺少可读流")
+  await reader.read()
+
+  const eventRead = reader.read()
+  await persistence.executionStore.settle("exec_recovery_event", "recovery_waiting", "timeout")
+  await runtime.eventHub.publish({
+    type: "run.settled",
+    sessionID: session.sessionID,
+    runID: "exec_recovery_event",
+    sequence: 1,
+    data: { result: "recovery_waiting" },
+  })
+  const event = JSON.parse(new TextDecoder().decode((await eventRead).value).split("data: ")[1]!.split("\n")[0]!) as { data?: { result?: string; task?: Record<string, unknown> } }
+
+  expect(event.data).toMatchObject({ result: "recovery_waiting", task: { status: "waiting" } })
+  expect(event.data?.task).not.toHaveProperty("taskCompletedAt")
   await reader.cancel()
   await runtime.close()
 })

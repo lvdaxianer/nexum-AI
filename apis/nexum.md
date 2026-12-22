@@ -172,6 +172,7 @@ supported: create a new Session after changing the global locale.
 | `PUT` | `/api/nexum/session/{sessionID}/goal-mode` | Enable or disable automatic approval of ask-only permissions |
 | `DELETE` | `/api/nexum/session/{sessionID}` | Delete Session history and runtime records |
 | `GET` | `/api/nexum/session/{sessionID}/state` | Read status, pending interactions, and event cursor |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/executions/{executionID}/journal` | Replay the append-only durable execution facts |
 | `GET` | `/api/nexum/session/{sessionID}/skills` | List this Session's Skill bindings |
 | `POST` | `/api/nexum/session/{sessionID}/skills` | Add a private Skill by `name`, optionally copying a local source by `path` |
 | `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Read one Session Skill binding |
@@ -414,6 +415,34 @@ create, list, update, and state responses as well.
 | `405` | `NEXUM_METHOD_NOT_ALLOWED` | Use `PUT` to update Goal mode. |
 | `500` | `NEXUM_SESSION_GOAL_MODE_UPDATE_FAILED` | Server-side update failure; retain the current UI value and report the `traceId`. |
 
+### Goal objects
+
+`goalMode` is only a Session permission policy. A Goal object is a separate
+persisted long-running task with its own `goalID`, objective, success criteria,
+progress, execution identity, lifecycle, and verification evidence. Creating or
+changing a Goal never changes `goalMode`.
+
+The experimental endpoints are:
+
+| Method | Path | Meaning |
+| --- | --- | --- |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals` | List persisted Goals |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals` | Create one non-terminal Goal for the Session |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Read one Goal |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` | Update progress |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` | Pause an active/created/blocked Goal; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` | Resume and associate an execution identity; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` | Replace a non-active Goal objective and criteria; accepts `Idempotency-Key` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` | Record `passed`, caller-safe `summary`, and optional `evidence` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` | Cancel a non-terminal Goal; accepts `Idempotency-Key` and repeated cancel is idempotent |
+
+Goal status is one of `created`, `active`, `paused`, `blocked`, `completed`,
+`failed`, or `cancelled`. Model text alone cannot complete a Goal: callers must
+submit verification, and a failed verification leaves the Goal `blocked` with a
+safe verification summary. Session state includes `data.goals` so ChatSurface
+can restore the same Goal identity, progress, start time, and execution linkage
+after reconnect or process recovery.
+
 ### List, switch, and restore
 
 Call `GET /api/nexum/session` for the sidebar. This list contains only
@@ -448,6 +477,9 @@ action and refresh the Session list after success.
 | Method | Path | Body | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/api/nexum/session/{sessionID}/prompt` | `{ "text": "...", "skills": [...], "attachments": [...] }` | Admit and run user input with Skills and ordered mixed attachments |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` | — | List queued and completed Prompt lifecycle records |
+| `POST` | `/api/nexum/session/{sessionID}/steer` | `{ "text": "...", "promptID": "...", "idempotencyKey": "..." }` | Enqueue or safely steer a Prompt at a delivery boundary; duplicate keys replay the original record |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` | `Idempotency-Key` or `{ "idempotencyKey": "..." }` | Cancel a queued Prompt before delivery; duplicate keys replay the original record |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` | empty | Cancel the active run |
 | `POST` | `/api/experimental/nexum/session/{sessionID}/continue` | `{}` | Continue from a recoverable User/Tool boundary |
 | `GET` | `/api/nexum/session/{sessionID}/events` | `afterSequence` query | Subscribe to SSE |
@@ -455,6 +487,22 @@ action and refresh the Session list after success.
 `prompt` returns an accepted result before the run finishes. Use SSE and a
 terminal event to determine completion; do not treat the HTTP response as the
 final answer.
+
+## Interaction replies and transport recovery
+
+`GET /api/experimental/nexum/session/{sessionID}/interactions` returns pending
+or recovery-required Permission/Question requests with stable `requestID`
+values. Reply with `POST /api/nexum/session/{sessionID}/permission/{requestID}/reply`
+or `POST /api/nexum/session/{sessionID}/question/{requestID}/reply`. Both reply
+routes accept an optional `Idempotency-Key` header or `idempotencyKey` JSON
+field; repeating the same reply replays the original result, while changing the
+reply for the same key returns `NEXUM_IDEMPOTENCY_CONFLICT`.
+
+`GET /api/experimental/nexum/session/{sessionID}/events` supports bounded
+replay with `afterSequence` and `limit`. A `410 NEXUM_EVENT_CURSOR_EXPIRED`
+response includes `data.cursor` and authoritative `data.snapshot.state` and
+`data.snapshot.messages` links. Rebuild state from those links and reconnect
+with the returned cursor; do not resubmit the Prompt or mark the Session failed.
 
 ## Experimental subagents
 
@@ -490,6 +538,37 @@ events expose `activityState` (`active`, `waiting_permission`,
 `eventID`, reject older `sequence` values, and reconnect using the parent
 cursor. Child transcript events are available only on the child Session's own
 SSE stream.
+
+### Child workspace isolation
+
+Each child catalog item may include a `workspace` object. The object is a
+caller-safe workspace identity, not a permission grant:
+
+```json
+{
+  "workspace": {
+    "workspaceID": "workspace:session_child",
+    "path": "/workspace/.nexum/subagents/session_child",
+    "reference": "directory",
+    "baselineRevision": "abc123",
+    "cleanupStatus": "active"
+  }
+}
+```
+
+`workspaceID` is stable for the child and differs between parallel children.
+`path` and `reference` describe the Server-side execution boundary; clients
+must not treat them as a path on the client machine or bypass the Permission
+Broker. `baselineRevision` records the workspace baseline when one is
+available. `cleanupStatus` is `active`, `cleaned`, or `failed`; a failed
+cleanup may include the caller-safe `cleanupFailureCode`, while successful
+cleanup includes `cleanedAt`.
+
+Workspace creation happens before child activation. If it fails, the Server
+returns `NEXUM_SUBAGENT_FAILED` and does not leave an active child catalog
+entry. Cleanup is persisted with the child entry, is idempotent across
+retries/restarts, and is repeated only while the workspace is not already
+`cleaned`.
 
 ### Close a terminal child
 
@@ -634,6 +713,7 @@ accepted task; the response body does not contain the final model answer:
 {
   "data": {
     "status": "accepted",
+    "promptID": "prompt_01",
     "executionID": "exec_01",
     "task": {
       "executionID": "exec_01",
@@ -653,10 +733,26 @@ not set cookies. Example:
 
 ```json
 {
-  "data": { "status": "accepted", "executionID": "exec_01" },
+  "data": { "status": "accepted", "promptID": "prompt_01", "executionID": "exec_01" },
   "meta": { "protocolVersion": "nexum.runtime.v1", "traceId": "trace_prompt_001" }
 }
 ```
+
+Every accepted Prompt also includes a stable `data.promptID`, including direct
+admission and idempotent replay. The same ID is forwarded into runtime events
+and is safe for client deduplication. The first lifecycle event is
+`prompt.submitted`; queued admission then emits `prompt.queued`, while direct
+admission reports `status: "delivering"`. Later queue transitions use
+`prompt.steered`, `prompt.cancelled`, `prompt.delivered`, `prompt.completed`, or
+`prompt.failed`. Lifecycle event data always contains `promptID`,
+`executionID`, and the current queue status.
+
+When a Session is busy, `POST /steer` accepts a new Prompt or targets an
+existing queued `promptID`; it preserves queue order until a safe delivery
+boundary. `POST /prompt/{promptID}/cancel` is idempotent for an already
+cancelled item and returns the public Prompt record. Invalid IDs return
+`NEXUM_PROMPT_NOT_FOUND`; a busy or unavailable queue returns a caller-safe
+`NEXUM_SESSION_RUN_CONFLICT` or `NEXUM_RUNTIME_NOT_CONFIGURED` response.
 
 Attachment validation failures are rejected before Coding Loop admission or
 message persistence and return `400 Bad Request`:
@@ -722,6 +818,38 @@ processed sequence. Common event types include `assistant.text`,
 updatedAt }` and is emitted after the first accepted Prompt when the Session
 still has its default name; manual names and later Prompts are preserved.
 
+## Durable execution journal
+
+```http
+GET /api/experimental/nexum/session/{sessionID}/executions/{executionID}/journal
+Accept: application/json
+```
+
+The response is a caller-safe replay projection. Entries are ordered by their
+per-execution `sequence` and contain `journalID`, `sessionID`, `executionID`,
+`type`, `occurredAt`, and optional redacted `data`:
+
+```json
+{
+  "data": {
+    "sessionID": "session_01",
+    "executionID": "exec_01",
+    "entries": [
+      { "journalID": "journal_01", "sequence": 1, "type": "execution.claimed", "occurredAt": "2026-12-10T09:00:00.000Z" },
+      { "journalID": "journal_02", "sequence": 2, "type": "execution.permission.resolved", "occurredAt": "2026-12-10T09:00:01.000Z", "data": { "toolCallID": "call_01", "outcome": "allow" } },
+      { "journalID": "journal_03", "sequence": 3, "type": "execution.tool.completed", "occurredAt": "2026-12-10T09:00:02.000Z", "data": { "toolCallID": "call_01", "ok": true } }
+    ]
+  }
+}
+```
+
+Supported fact types include admission/start/step facts, permission and tool
+outcomes, `execution.compaction.started/completed/failed`, and terminal
+settlement facts. Tool output, credentials, raw permission resources, and other
+sensitive values are never written to the journal. A missing Session returns
+`404 NEXUM_SESSION_NOT_FOUND`; an unavailable journal is treated as an empty
+replay projection so clients can fall back to the execution snapshot.
+
 ## Skills and MCP
 
 Skills are managed under `/api/nexum/skills`: list, detail, register, refresh,
@@ -774,6 +902,32 @@ absolute paths, or credentials. The binding is restored and reconciled before
 later model requests. Explicit `@skill` references remain prompt-scoped, and a
 private Session Skill wins over a same-ID Global Skill.
 
+### Capability manifests and trust
+
+Skill, Plugin, and MCP registrations can expose a common capability manifest at
+the experimental endpoints below. A manifest is caller-visible metadata only;
+its `trust` never replaces the Permission Broker.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/experimental/nexum/capabilities/manifests` | List safe manifests |
+| `POST` | `/api/experimental/nexum/capabilities/manifests` | Register a complete manifest |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/capabilities` | List Session digest pins |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/capabilities/{capabilityID}` | Pin a manifest digest for review/activation |
+
+Required manifest fields are `capabilityID`, `kind`, `name`, `version`,
+`source`, `digest`, `capabilities`, and `declaredPermissions`. Empty fields or
+non-string array entries return `400 NEXUM_INVALID_REQUEST`; credentials,
+secrets, and internal paths are not returned. Trust is one of `builtin`,
+`verified`, `local`, `unknown`, or `blocked`. Unknown, blocked, unavailable, or
+digest-changed capabilities cannot become active silently.
+
+Session state also includes `data.capabilityPins`. If a pinned digest differs
+from the current manifest, the pin becomes `review_required`; if the manifest is
+missing, it becomes `unavailable`. Pin attempts publish a safe
+`capability.activation` event with the capability ID, digest, outcome, and
+stable reason. Tool execution still goes through the normal Permission Broker.
+
 ## Errors and authentication
 
 Use the stable `errorCode` and optional `traceId` in the JSON envelope. Keep
@@ -818,6 +972,7 @@ Errors keep a stable `errorCode`, human-readable `message`, and optional
 | Model and role | `/api/nexum/model`, `/api/nexum/model/probe`, `/api/nexum/role-prompt` | `/api/experimental/nexum/models...` |
 | Session | `/api/nexum/session`, `/api/nexum/session/{sessionID}`, `/api/nexum/session/{sessionID}/mode`, `/api/nexum/session/{sessionID}/skills...` | `messages`, `continue`, `fork` |
 | Run and events | `prompt`, `cancel`, `events` | — |
+| Prompt queue and Goals | `prompts`, `steer`, `prompt/{promptID}/cancel` | `goals...`, `interactions`, event replay |
 | Permission and Question | pending/list/reply/cancel routes | — |
 | Skills | global list/detail/register/refresh/validate/activate/unregister/remove-source; Session list/enable/disable | — |
 | MCP | — | `/api/experimental/nexum/mcp/...` |
@@ -854,13 +1009,26 @@ must be encoded as path segments.
 | `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` |
 | `POST` | `/api/nexum/session/{sessionID}/prompt` |
+| `GET` | `/api/nexum/session/{sessionID}/prompts` |
+| `POST` | `/api/nexum/session/{sessionID}/steer` |
+| `POST` | `/api/nexum/session/{sessionID}/prompt/{promptID}/cancel` |
 | `POST` | `/api/nexum/session/{sessionID}/cancel` |
 | `GET` | `/api/nexum/session/{sessionID}/events` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/events` |
 | `GET` | `/api/nexum/session/{sessionID}/permission` |
 | `POST` | `/api/nexum/session/{sessionID}/permission/{requestID}/reply` |
 | `GET` | `/api/nexum/session/{sessionID}/question` |
 | `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/reply` |
 | `POST` | `/api/nexum/session/{sessionID}/question/{requestID}/cancel` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/interactions` |
+| `GET`, `POST` | `/api/experimental/nexum/session/{sessionID}/goals` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` |
+| `PATCH` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/pause` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/resume` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/replace` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/verify` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/goals/{goalID}/cancel` |
 | `GET` | `/api/nexum/permission/policy` |
 | `POST` | `/api/nexum/permission/policy` |
 | `PUT` | `/api/nexum/permission/policy/{ruleID}` |
@@ -887,6 +1055,10 @@ must be encoded as path segments.
 | `GET` | `/api/experimental/nexum/mcp/{id}/tools` |
 | `GET` | `/api/experimental/nexum/mcp/{id}/resources` |
 | `GET` | `/api/experimental/nexum/mcp/{id}/prompts` |
+| `GET` | `/api/experimental/nexum/capabilities/manifests` |
+| `POST` | `/api/experimental/nexum/capabilities/manifests` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/capabilities` |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/capabilities/{capabilityID}` |
 | `POST` | `/api/experimental/nexum/mcp/{id}/oauth/authorize` |
 | `GET` | `/api/experimental/nexum/mcp/oauth/{attemptID}` |
 | `POST` | `/api/experimental/nexum/mcp/oauth/{attemptID}/complete` |
@@ -1490,3 +1662,199 @@ if (sessionID) {
 This is the complete restore pattern: query the Session, read its state and
 history, then subscribe from the returned cursor. For the beginner walkthrough,
 see [Build a complete Agent application](../docs/examples/full-stack-chat.md).
+
+## Experimental workspace lifecycle
+
+The `workspace_lifecycle` capability exposes provider-neutral Todo, WorkItem,
+Mission, Attempt, and Workspace records. Discover its operations from
+`GET /api/nexum/capabilities` before using them.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/experimental/nexum/work-items/todo` | Create an idempotent Todo and its Mission/Attempt records |
+| `GET` | `/api/experimental/nexum/work-items` | List WorkItems |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}` | Read a WorkItem with Missions, Attempts, and Workspaces |
+| `GET` | `/api/experimental/nexum/work-items/{workItemID}/events` | Subscribe to replayable WorkItem lifecycle events over SSE |
+| `GET` | `/api/experimental/nexum/workspaces/{workspaceID}` | Read a Workspace and its related records |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/integrate` | Integrate a completed child workspace |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/subagents/{childSessionID}/workspace/cleanup` | Clean up a completed child workspace safely |
+
+Todo creation accepts `title`, optional `description`, `sessionID`, and a
+provider-neutral `providerRef` (`provider`, `externalID`, optional `repository`
+and `url`). `Idempotency-Key` or `requestID` makes retries return the original
+records. Responses use the normal `{ data, meta }` envelope and preserve
+`meta.traceId`.
+
+The WorkItem event endpoint does not require a Session. It replays the durable
+`work-item.created`, `mission.created`, and later Workspace lifecycle events
+for that WorkItem, then keeps the SSE connection open for new events. Use
+`Last-Event-ID` or `afterSequence` when reconnecting.
+
+Integration and cleanup reuse the Subagent Coordinator's state gates. Repeated
+calls are idempotent; a running child, dirty workspace, conflict, or unknown
+ownership returns a stable conflict/error response and retains the workspace.
+The existing `GET /api/nexum/session/{sessionID}/events` SSE stream carries
+`subagent.workspace.integration.completed`,
+`subagent.workspace.integration.conflicted`,
+`subagent.workspace.cleanup.completed`, and
+`subagent.workspace.cleanup.failed` events with request/trace correlation.
+
+## Experimental external Agent registration
+
+The experimental prefix is `/api/experimental/nexum`. External Agent
+registration stores only a protocol descriptor. Credentials are referenced by
+`authRef`; credential values and arbitrary authorization headers are rejected.
+The HTTP adapter that executes a registered endpoint is a separate runtime
+module.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/agents` | List registered Agent descriptors |
+| `POST` | `/agents` | Register an HTTP Agent descriptor |
+| `GET` | `/agents/{id}` | Read one descriptor |
+| `PATCH` | `/agents/{id}` | Enable/disable an Agent or update its roles/capabilities |
+| `GET` | `/agents/{id}/health` | Read the Registry health snapshot |
+
+Registration body:
+
+```json
+{
+  "id": "remote-coder",
+  "displayName": "Remote Coder",
+  "roles": ["coder"],
+  "capabilities": ["text", "streaming", "code_edit"],
+  "endpoint": "https://agent.example.test/v1",
+  "authRef": "secret://remote-coder/api-key"
+}
+```
+
+The server supplies `adapterID: "http-agent"`, `transport: "http"`, and the
+current Agent Protocol version when omitted. Endpoints may use `http` or
+`https`, but cannot include userinfo, query parameters, or fragments. The
+health endpoint reports the descriptor's current Registry status and a
+`checkedAt` timestamp; it is not a network probe until the HTTP adapter is
+enabled.
+
+Use `PATCH /agents/{id}` with `{ "disabled": true }` or
+`{ "status": "available" }` to change availability. The same request may
+replace the `roles` or `capabilities` arrays as the latest capability snapshot.
+The Registry rejects disabled and unavailable Agents during resolution, so a
+disabled Agent cannot be selected or started.
+
+## Experimental external event intake
+
+`POST /api/experimental/nexum/triggers` accepts a structured webhook delivery
+and passes it to the configured Agent Trigger Intake. The server never creates a
+Session or Task from an event; the configured rule must point to an existing
+Task. `deliveryID` is the idempotency key, so replaying the same delivery
+returns `duplicate: true` and does not enqueue another Inbox message.
+
+```json
+{
+  "deliveryID": "github-delivery-001",
+  "source": "github",
+  "eventType": "pull_request.opened",
+  "actor": "github:alice",
+  "subject": "repo:acme/app#42",
+  "occurredAt": "2026-12-20T00:00:00.000Z",
+  "payload": { "repository": "acme/app", "action": "opened" }
+}
+```
+
+The intake classifies deliveries as actor actions or state changes. Actor
+action rules may filter by `from` and `subject`; state-change rules require a
+`subject` and cannot use `from`. A matching rule writes a `control` message to
+the target Task's Durable Inbox. Automatic continuation is reported in the
+response's `wakeups` array only when the target Agent is explicitly allowlisted
+for `reactive_wakeup`; otherwise the message remains pending for a safe
+boundary consumer.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200` | — | Delivery accepted or safely deduplicated |
+| `400` | `NEXUM_TRIGGER_INVALID_REQUEST` | Invalid delivery shape or event fields |
+| `404` | `NEXUM_TRIGGER_TARGET_NOT_FOUND` | Rule points to a missing Task |
+| `503` | `NEXUM_TRIGGER_INTAKE_NOT_CONFIGURED` | Server has no Trigger Intake port |
+
+The endpoint is experimental and requires the same server authentication as
+other non-public runtime endpoints.
+
+## Experimental Diff Review feedback
+
+`POST /api/experimental/nexum/review-feedback` accepts a line-level review
+comment only when it is bound to an existing `targetTaskID` or
+`targetSessionID`. The request must identify the reviewed file, `baseRevision`,
+`headRevision`, `startLine`, `endLine`, `side` (`base` or `head`), and comment
+body. The server stores the original location and creates a pending delivery
+record with idempotency key `review-feedback:<feedbackID>`.
+
+```json
+{
+  "feedbackID": "review-42",
+  "targetTaskID": "task-review",
+  "filePath": "packages/app/src/index.ts",
+  "baseRevision": "abc123",
+  "headRevision": "def456",
+  "startLine": 20,
+  "endLine": 22,
+  "side": "head",
+  "body": "请处理这个分支。",
+  "context": "该分支来自 pull request 的新增代码。"
+}
+```
+
+The initial feedback status is `active`. When the injected Core Store has a
+Durable Inbox or prompt-admission port, creation also performs one bounded
+delivery attempt. Task targets become a `review-feedback` Inbox message;
+Session targets use prompt admission. Delivery changes to `delivered` only
+after the port accepts the structured payload, and a failed attempt remains
+visible with `status: failed` for retry. Later runtime stages may mark the
+feedback `stale` or `ambiguous` when a new diff cannot uniquely map the
+original location, or `resolved` when the bound Agent reports it handled the
+feedback. Repeated `feedbackID` submissions return `duplicate: true` and do
+not create a second feedback or delivery record. The endpoint never creates an
+implicit Session or Task.
+
+The Core Store can publish `review.feedback.created`,
+`review.feedback.delivered`, `review.feedback.delivery.failed`, and
+`review.feedback.status.changed` events. ChatSurface consumes these events as
+review-panel records and does not need to parse the Agent's natural-language
+prompt.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200` | — | Feedback accepted or safely deduplicated |
+| `400` | `NEXUM_REVIEW_FEEDBACK_INVALID` | Missing target, file/revision, line range, side, or body |
+| `404` | `NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND` | Bound Task or Session does not exist |
+| `409` | `NEXUM_REVIEW_FEEDBACK_CONFLICT` | Same feedback ID was used with different content |
+| `503` | `NEXUM_REVIEW_FEEDBACK_NOT_CONFIGURED` | Server has no Review Feedback Store port |
+
+The endpoint is experimental and requires the same server authentication as
+other non-public runtime endpoints.
+
+When a new file revision is available, Core remaps a feedback location using
+the old/new file text and optional context. A unique block match produces an
+`active` mapping and updates the current line range to the new revision. No
+match produces `stale`; more than one candidate produces `ambiguous`. Both
+non-active outcomes retain the original revision and line range, and expose
+the candidate list so a reviewer or Agent can resolve the location explicitly.
+The runtime never silently selects one of several matching lines.
+
+### HTTP Agent wire contract
+
+`HttpAgentAdapter` sends a `POST` to the registered endpoint with
+`Content-Type: application/json` and `Accept: text/event-stream, application/json`.
+Every logical delivery carries the same `X-Nexum-Request-Id`,
+`Idempotency-Key`, and `X-Nexum-Agent-Protocol: nexum.agent.v1` across bounded
+retries. The JSON body contains `operation` (`start`, `resume`, or `recover`),
+the task/dispatch/session identifiers, `text`, `attempt`, and the same
+`idempotencyKey`.
+
+The response may be SSE, NDJSON, or JSON. Each event must contain a known
+`type` and structured `data`; SSE `id` or `sourceEventID` is the delivery key.
+The adapter drops repeated delivery keys after reconnect, injects the local
+Task/Dispatch/Agent association, and emits one terminal event. A response that
+ends before a terminal event is retried within the configured finite retry
+budget. Authentication, timeout, rate-limit, protocol, and connectivity
+failures become stable `AgentAdapterError` codes without forwarding upstream
+response bodies.

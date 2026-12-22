@@ -9,6 +9,10 @@ export type { NexumSqlitePersistenceErrorCode } from "./errors.ts"
 export { createSqliteEventHub } from "./events.ts"
 export type { NexumSqliteEventHub } from "./events.ts"
 export { createSqliteLocaleStore } from "./locale-store.ts"
+export { createSqliteNotificationStore } from "./notification-store.ts"
+export { createSqliteWorkspaceLifecycleStores } from "./composition.ts"
+export { createSqliteOrchestrationStore } from "./orchestration-store.ts"
+export { createSqliteExecutionJournalStore } from "./execution-journal-store.ts"
 export {
   createSqliteExecutionStore,
   createSqliteIdempotencyStore,

@@ -27,6 +27,7 @@
         "@nexum/persistence-memory": "workspace:*",
         "@nexum/persistence-postgres": "workspace:*",
         "@nexum/persistence-sqlite": "workspace:*",
+        "@nexum/protocol": "workspace:*",
         "@nexum/web": "workspace:*",
       },
       "devDependencies": {
@@ -98,6 +99,9 @@
     "packages/nexum-core": {
       "name": "@nexum/core",
       "version": "0.0.1",
+      "dependencies": {
+        "@nexum/protocol": "workspace:*",
+      },
       "devDependencies": {
         "@tsconfig/bun": "catalog:",
         "@types/bun": "catalog:",

@@ -271,6 +271,38 @@ test("runs loop hooks in priority order and isolates a failed hook", async () =>
   ])
 })
 
+test("keeps the first orchestration plan when hooks return conflicting plans", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-plugin-plan-conflict-"))
+  directories.push(root)
+  const entry = join(root, "index.ts")
+  await writeFile(entry, `export default {
+  async mount() {
+    return {
+      capabilities: ["task-analysis"],
+      loopHooks: [
+        { id: "first", priority: 0, phases: ["prompt.received"], async handle() { return { orchestrationPlan: { planID: "plan-first" } } } },
+        { id: "second", priority: 1, phases: ["prompt.received"], async handle() { return { orchestrationPlan: { planID: "plan-second" } } } },
+      ],
+      async unmount() {},
+    }
+  },
+}`)
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: root, entryPath: entry, manifest: loopHookManifest }] },
+  })
+  const runtime = createNexumPluginRuntime({ registry })
+  await runtime.activate({ sessionID: "session-1", pluginID: "orchestrator", source: "automatic" })
+
+  await expect(runtime.runLoopHooks({ phase: "prompt.received", sessionID: "session-1" })).resolves.toMatchObject({
+    orchestrationPlan: { planID: "plan-first" },
+  })
+  await expect(runtime.listDiagnostics()).resolves.toContainEqual({
+    code: "plugin_loop_hook_failed",
+    pluginID: "orchestrator",
+    sessionID: "session-1",
+  })
+})
+
 test("creates a no-tool model port for Plugin analysis", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-port-"))
   directories.push(directory)
@@ -291,6 +323,97 @@ test("creates a no-tool model port for Plugin analysis", async () => {
     messages: [{ role: "user", content: "分析这个任务" }],
   })).resolves.toEqual({ text: "分析结果", usage: { promptTokens: 2, completionTokens: 3 } })
   expect(prompts[0]).toMatchObject({ sessionID: `plugin:${session.sessionID}`, tools: [], toolChoice: "none" })
+})
+
+test("keeps Plugin analysis alive while the provider continues emitting chunks", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-idle-timeout-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        yield { type: "text", content: "{" }
+        await Bun.sleep(20)
+        yield { type: "text", content: "\"ok\":true" }
+        await Bun.sleep(20)
+        yield { type: "text", content: "}" }
+        yield { type: "completed" }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 30,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).resolves.toEqual({ text: '{"ok":true}' })
+})
+
+test("times out Plugin analysis when no provider chunk arrives", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-timeout-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        await Bun.sleep(40)
+        yield { type: "completed" }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 10,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用超时")
+})
+
+test("bounds total Plugin analysis duration even when reasoning keeps streaming", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-total-timeout-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt(input) {
+        while (!input.signal?.aborted) {
+          yield { type: "reasoning", reasoningContent: "持续分析" }
+          await Bun.sleep(1)
+        }
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 30,
+    maxDurationMs: 10,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用总时限")
+})
+
+test("force-stops a Plugin stream when the provider ignores AbortSignal", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-plugin-model-ignored-abort-"))
+  directories.push(directory)
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore(), directoryValidator: { async validate() {} } })
+  const session = await sessions.create({ directory })
+  const port = createNexumPluginModelPort({
+    model: {
+      async *prompt() {
+        await new Promise<void>(() => undefined)
+      },
+    },
+    pluginID: "orchestrator",
+    sessionID: session.sessionID,
+    sessions,
+    timeoutMs: 1_000,
+    maxDurationMs: 10,
+  })
+
+  await expect(port.complete({ purpose: "task-analysis", messages: [{ role: "user", content: "分析任务" }] })).rejects.toThrow("Plugin 模型调用总时限")
 })
 
 test("streams the provider reasoning chunks and publishes the Plugin model trace", async () => {
@@ -389,6 +512,41 @@ test("automatically activates loop plugins before the main model call", async ()
   expect(prompts).toHaveLength(2)
   expect(prompts[0]?.tools).toEqual([])
   expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({ content: "analysis:decompose" }))
+  await runtime.close()
+})
+
+test("automatically dispatches a Plugin orchestration plan through Runtime", async () => {
+  const fixture = await createOrchestrationLoopHookFixture()
+  const registry = createNexumPluginRegistry({
+    source: { discover: async () => [{ address: fixture.root, entryPath: fixture.entry, manifest: loopHookManifest }] },
+  })
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  const model: ModelPort = {
+    async *prompt(input) {
+      prompts.push(input)
+      yield { type: "text", content: "完成" }
+      yield { type: "completed" }
+    },
+  }
+  const runtime = createEmbeddedRuntime({
+    model,
+    pluginRegistry: registry,
+    automaticLoopPluginIDs: ["orchestrator"],
+  })
+  const session = await runtime.sessions.create({ directory: fixture.root })
+
+  await runtime.prompt({ sessionID: session.sessionID, text: "构建一个复杂的系统" })
+
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const [child] = await runtime.subagentCoordinator.list(session.sessionID)
+    if (child?.status === "completed") break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  await expect(runtime.subagentCoordinator.list(session.sessionID)).resolves.toMatchObject([{
+    name: "后端 Agent",
+    status: "completed",
+  }])
+  expect(prompts.some((input) => input.toolChoice === "none")).toBe(true)
   await runtime.close()
 })
 
@@ -545,6 +703,64 @@ async function createLoopHookFixture() {
           })
           return {
             runtimeMessages: [{ role: "system", content: "analysis:" + result.text }],
+          }
+        },
+      }],
+      async unmount() {},
+    }
+  },
+}`)
+  return { root, entry }
+}
+
+async function createOrchestrationLoopHookFixture() {
+  const root = await mkdtemp(join(tmpdir(), "nexum-plugin-orchestration-hook-"))
+  directories.push(root)
+  const entry = join(root, "index.ts")
+  await writeFile(entry, `export default {
+  async mount(context) {
+    return {
+      capabilities: ["task-analysis"],
+      loopHooks: [{
+        id: "task-analysis",
+        phases: ["prompt.received"],
+        async handle(input) {
+          await context.services.model.complete({
+            purpose: "task-analysis",
+            messages: [{ role: "user", content: input.text ?? "" }],
+          })
+          if (!(input.text ?? "").includes("复杂的系统")) return {}
+          return {
+            orchestrationPlan: {
+              schemaVersion: "1",
+              planID: "plugin-plan-1",
+              parentExecution: { sessionID: input.sessionID, executionID: input.executionID },
+              strategy: "single",
+              worktreePolicy: "isolated",
+              state: "proposed",
+              tasks: [{
+                id: "task-1",
+                title: "实现后端",
+                description: "实现后端模块",
+                dependsOn: [],
+                parallelizable: false,
+                inputs: ["需求"],
+                outputs: ["后端代码"],
+                acceptanceCriteria: ["测试通过"],
+                priority: "high",
+              }],
+              delegations: [{
+                id: "delegation-1",
+                name: "后端 Agent",
+                mission: "实现后端模块",
+                taskIDs: ["task-1"],
+                scope: ["packages/backend"],
+                dependsOn: [],
+                deliverables: ["后端代码"],
+                acceptanceCriteria: ["测试通过"],
+                state: "queued",
+              }],
+            },
           }
         },
       }],

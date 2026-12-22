@@ -39,6 +39,8 @@ import { createIO } from "./io"
 import { cmdPermission } from "./permission"
 import { inputBoxLines, readlineLineSource, runRepl } from "./repl"
 import { detectCaps, paint } from "./term"
+export { createNexumBrowserJsonCommandBridge } from "./commands/browser"
+export type { NexumBrowserJsonCommand, NexumBrowserJsonResult, NexumBrowserToolExecutor } from "./commands/browser"
 
 export const USAGE = `Nexum CLI — 与 Web UI 同级的终端 Surface
 

@@ -54,6 +54,10 @@ export function createPostgresEventHub(database: PostgresDatabase): NexumEventHu
       notify(event)
     },
     subscribe: (sessionID, options) => subscribe(history, subscribers, sessionID, options),
+    replay: async (sessionID, options) => {
+      await ready
+      return replay(history.get(sessionID) ?? [], options)
+    },
     lastSequence: (sessionID) => history.get(sessionID)?.at(-1)?.sequence ?? 0,
     nextSequence: (sessionID) => database.transaction(async (sql) => nextSequence(sql, history, sessionID)),
     delete: async (sessionID) => {

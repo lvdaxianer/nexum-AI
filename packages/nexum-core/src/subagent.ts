@@ -9,6 +9,7 @@
 
 import type { NexumExecutionContext, NexumSessionService, SessionRecord } from "./index.js"
 import type { NexumPermissionDecision, NexumPermissionRequest } from "./permission.js"
+import type { NexumWorkspaceStatus } from "./workspace-lifecycle.js"
 
 /** 本期支持的本地子代理模式。 */
 export const NEXUM_SUBAGENT_MODES = ["continuable", "one_shot"] as const
@@ -38,6 +39,31 @@ export type NexumSubagentParentTerminalReason =
 
 /** 子代理结算通知的持久化投递状态。 */
 export type NexumSubagentSettlementStatus = "pending" | "delivered"
+
+/** 子代理 workspace 的清理状态。 */
+export type NexumSubagentWorkspaceCleanupStatus = "active" | "cleaned" | "failed"
+
+/** 子代理 workspace 的稳定身份与资源引用。 */
+export interface NexumSubagentWorkspace {
+  readonly workspaceID: string
+  readonly path: string
+  readonly reference?: string
+  readonly backend?: "git" | "filesystem"
+  readonly sourceDirectory?: string
+  readonly branch?: string
+  readonly baselineRevision?: string
+  readonly lifecycleStatus?: NexumWorkspaceStatus
+  readonly cleanupStatus: NexumSubagentWorkspaceCleanupStatus
+  readonly cleanedAt?: string
+  readonly cleanupFailureCode?: string
+}
+
+/** 子代理 workspace 的创建与幂等清理端口。 */
+export interface NexumSubagentWorkspaceManager {
+  readonly create: (input: { readonly parentSessionID: string; readonly childSessionID: string; readonly parentDirectory: string }) => Promise<NexumSubagentWorkspace>
+  readonly integrate?: (workspace: NexumSubagentWorkspace) => Promise<NexumSubagentWorkspace>
+  readonly cleanup: (workspace: NexumSubagentWorkspace) => Promise<NexumSubagentWorkspace>
+}
 
 /** 子代理领域错误码。 */
 export type NexumSubagentErrorCode =
@@ -79,6 +105,14 @@ export interface NexumSubagentEntry {
   readonly parentSessionID: string
   readonly childSessionID: string
   readonly label?: string
+  /** 上层持久化编排绑定的 Task 身份。 */
+  readonly taskID?: string
+  /** 上层持久化编排绑定的 Dispatch 身份。 */
+  readonly dispatchID?: string
+  /** 上层计划要求子代理交付的验收条件。 */
+  readonly acceptanceCriteria?: readonly string[]
+  /** 已接纳但等待并发槽位时保留的完整任务输入。 */
+  readonly taskText?: string
   readonly taskPreview?: string
   readonly name: string
   readonly mode: NexumSubagentMode
@@ -98,6 +132,7 @@ export interface NexumSubagentEntry {
   readonly executionEpoch?: number
   readonly attempt?: number
   readonly missedAttempts?: number
+  readonly workspace?: NexumSubagentWorkspace
   readonly lastEventAt?: string
   readonly activityState?: NexumSubagentActivityState
   readonly closedAt?: string
@@ -119,13 +154,44 @@ export interface NexumSubagentResult {
   readonly parentSessionID: string
   readonly childSessionID: string
   readonly executionID: string
+  readonly taskID?: string
+  readonly dispatchID?: string
   readonly status: Extract<NexumSubagentStatus, "completed" | "failed" | "cancelled" | "inactive">
   readonly summary?: string
+  readonly evidence?: readonly NexumSubagentEvidence[]
+  readonly acceptance?: NexumSubagentAcceptance
   readonly failureCode?: string
   readonly executionEpoch?: number
   readonly completedAt: string
   readonly version: 1
 }
+
+/** 子代理结果引用的可复核事实。 */
+export interface NexumSubagentEvidence {
+  readonly evidenceID: string
+  readonly kind: "summary" | "event" | "test" | "commit" | "workspace"
+  readonly reference: string
+  readonly accepted: boolean
+}
+
+/** 子代理结果的验收判定。 */
+export interface NexumSubagentAcceptance {
+  readonly accepted: boolean
+  readonly criteria: readonly string[]
+  readonly verifier: "runtime" | "application" | "operator"
+}
+
+/** 子代理完成门禁的判定结果。拒绝时必须保留可恢复的失败原因。 */
+export interface NexumSubagentCompletionGateResult {
+  readonly accepted: boolean
+  readonly failureCode?: string
+}
+
+/** 子代理结算前的交付证据校验端口。 */
+export type NexumSubagentCompletionGate = (input: {
+  readonly entry: NexumSubagentEntry
+  readonly result: NexumSubagentResult
+}) => NexumSubagentCompletionGateResult | Promise<NexumSubagentCompletionGateResult>
 
 /** 父 Session 可见的 child 权限请求；不暴露 child 的完整事件或输入上下文。 */
 export interface NexumSubagentPermissionRequest extends NexumPermissionRequest {
@@ -169,7 +235,7 @@ export interface NexumSubagentSummary {
 }
 
 /** 子代理运行阶段的安全活动状态，不改变 child 的终态生命周期。 */
-export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
+export const NEXUM_SUBAGENT_ACTIVITY_STATES = ["queued", "active", "waiting_permission", "waiting_response", "fallback", "closed"] as const
 
 /** 子代理运行阶段的安全活动状态。 */
 export type NexumSubagentActivityState = (typeof NEXUM_SUBAGENT_ACTIVITY_STATES)[number]
@@ -209,6 +275,10 @@ export interface NexumSubagentStartInput extends NexumExecutionContext {
   /** 父 Coding Loop 取消时终止尚未入队执行的激活请求。 */
   readonly signal?: AbortSignal
   readonly label?: string
+  readonly taskID?: string
+  readonly dispatchID?: string
+  readonly executionEpoch?: number
+  readonly acceptanceCriteria?: readonly string[]
   readonly mode?: NexumSubagentMode
   readonly idempotencyKey?: string
 }
@@ -222,17 +292,19 @@ export interface NexumSubagentCoordinator {
   readonly beginRun?: (parentSessionID: string) => void
   readonly list: (parentSessionID: string) => Promise<readonly NexumSubagentEntry[]>
   /** 父 Agent 已进入子代理编排态；父总超时在该阶段由上层暂缓。 */
-  readonly isOrchestrating: (parentSessionID: string) => Promise<boolean>
+  readonly isOrchestrating: (parentSessionID: string, ignoredContinuationID?: string) => Promise<boolean>
   /** 等待直接子代理全部进入终态；父 Session 不能在委派尚未收敛时提前完成。 */
   readonly waitForChildren?: (parentSessionID: string) => Promise<void>
   readonly get: (childSessionID: string) => Promise<NexumSubagentEntry | undefined>
   readonly cancel: (childSessionID: string) => Promise<NexumSubagentEntry>
   /** 父 Session 进入终态前取消并关闭仍在运行的直接子代理。 */
   readonly closeChildren: (parentSessionID: string, reason?: NexumSubagentParentTerminalReason) => Promise<void>
-  /** 父 Session 到达安全边界后补投递 pending settlement。 */
-  readonly flushSettlements: (parentSessionID: string) => Promise<void>
+  /** 父 Session 到达安全边界后补投递 pending settlement；false 表示尚未接受父恢复。 */
+  readonly flushSettlements: (parentSessionID: string, dispatchID?: string) => Promise<boolean>
   /** 父代理作用域内幂等关闭 child 运行实例，不删除持久化历史。 */
   readonly close?: (input: { readonly parentSessionID: string; readonly childSessionID: string }) => Promise<NexumSubagentCloseReceipt>
+  readonly integrateWorkspace: (input: NexumSubagentWorkspaceControlInput) => Promise<NexumSubagentEntry>
+  readonly cleanupWorkspace: (input: NexumSubagentWorkspaceControlInput) => Promise<NexumSubagentEntry>
   readonly collect: (input: {
     readonly parentSessionID: string
     readonly childSessionID: string
@@ -250,6 +322,12 @@ export interface NexumSubagentCoordinator {
     readonly decision: NexumPermissionDecision
   }) => Promise<NexumPermissionDecision>
   readonly recover: () => Promise<readonly NexumSubagentEntry[]>
+}
+
+/** 子代理 workspace 的显式集成或清理控制输入。 */
+export interface NexumSubagentWorkspaceControlInput extends NexumExecutionContext {
+  readonly parentSessionID: string
+  readonly childSessionID: string
 }
 
 /** 子代理运行实例关闭回执。 */
