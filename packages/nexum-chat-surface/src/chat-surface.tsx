@@ -3427,7 +3427,7 @@ function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; read
 }
 
 function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly isLiveTail?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
-  /** 抽屉里的初始任务 prompt 往往很长：默认限高折叠，点击展开。 */
+  /** 过长的用户问题默认限高折叠，点击展开（回答不折）。 */
   const [userExpanded, setUserExpanded] = createSignal(false)
   /** 短内容不折叠：测量气泡实际高度，未超出限高时移除折叠态与按钮。 */
   const [bubbleNeverOverflows, setBubbleNeverOverflows] = createSignal(false)
@@ -3435,13 +3435,13 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
   createEffect(() => {
     props.item.content
     const element = bubbleEl
-    if (!element || !props.transcript) return
+    if (!element) return
     setBubbleNeverOverflows(element.scrollHeight <= element.clientHeight + 1)
   })
   return <Switch>
     <Match when={props.item.kind === "user"}>
       <article class={`nexum-chat-item chat-message user status-${props.item.status}`} classList={{ "is-new": props.isNew }}>
-        <div ref={(element) => { bubbleEl = element }} class="nexum-chat-user-bubble" classList={{ "is-clamped": Boolean(props.transcript) && !userExpanded() && !bubbleNeverOverflows(), "is-expanded": userExpanded() }}>
+        <div ref={(element) => { bubbleEl = element }} class="nexum-chat-user-bubble" classList={{ "is-clamped": !userExpanded() && !bubbleNeverOverflows(), "is-expanded": userExpanded() }}>
           <For each={splitAttachmentDerived(props.item.content ?? "")}>{(segment) => (
             <Show
               when={segment.derived}
@@ -3495,9 +3495,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
             </div>
           </Show>
           <Show when={props.item.skillIDs?.length}><div class="nexum-chat-chips"><For each={props.item.skillIDs}>{(id) => <span class="nexum-chat-chip">@{id}</span>}</For></div></Show>
-          <Show when={props.transcript}>
-            <button type="button" class="nexum-chat-user-bubble-toggle" aria-expanded={userExpanded()} onClick={() => setUserExpanded((current) => !current)}>{chatSurfaceText(props.locale, userExpanded() ? "showLess" : "showMore")}</button>
-          </Show>
+          <button type="button" class="nexum-chat-user-bubble-toggle" aria-expanded={userExpanded()} onClick={() => setUserExpanded((current) => !current)}>{chatSurfaceText(props.locale, userExpanded() ? "showLess" : "showMore")}</button>
         </div>
         <div class="nexum-chat-user-meta">
           <span>{props.item.localTime}</span>
