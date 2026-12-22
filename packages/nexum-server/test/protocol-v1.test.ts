@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { NEXUM_EVENT_TYPES } from "@nexum/protocol"
 import { createEmbeddedRuntime, type NexumOrchestrationExecutor } from "@nexum/application"
-import type { NexumOrchestrationExecution } from "@nexum/core"
+import type { NexumCodingLoop, NexumOrchestrationExecution } from "@nexum/core"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
 import { createNexumSessionService } from "./test-ports.ts"
 import { createNexumEventHub } from "../src/events.ts"
@@ -140,6 +140,27 @@ test("returns a session snapshot with pending collections and last sequence", as
   const completedResponse = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
   const completedBody = (await completedResponse.json()) as { data: { canCancel: boolean } }
   expect(completedBody.data.canCancel).toBe(false)
+})
+
+test("does not expose manual continue while the Session is running", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-running-continue-"))
+  directories.push(directory)
+  const sessionService = createNexumSessionService()
+  const session = await sessionService.create({ directory })
+  const codingLoop = {
+    run: async () => session,
+    cancel: async () => session,
+    canContinue: async () => true,
+  } satisfies NexumCodingLoop
+  const server = await startNexumServer({ port: 0, sessionService, codingLoop })
+  servers.push(server)
+
+  await sessionService.setStatus(session.sessionID, "running")
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const body = (await response.json()) as { data: { canContinue: boolean } }
+
+  expect(response.status).toBe(200)
+  expect(body.data.canContinue).toBe(false)
 })
 
 test("exposes orchestration barrier state in the Session snapshot", async () => {

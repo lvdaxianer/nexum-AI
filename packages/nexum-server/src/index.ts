@@ -4609,7 +4609,7 @@ async function getSessionState(
         session: {
           ...toPublicSession(session),
         },
-        canContinue: codingLoop?.canContinue ? await codingLoop.canContinue(sessionID) : false,
+        canContinue: session.status !== "running" && codingLoop?.canContinue ? await codingLoop.canContinue(sessionID) : false,
         canCancel: canCancelSessionStatus(session.status),
         pendingPermissions,
         pendingQuestions,
