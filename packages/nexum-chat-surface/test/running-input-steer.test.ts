@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { resolveChatPromptAdmission, shouldApplyChatStatusEvent } from "../src/chat-surface.tsx"
+import { canOfferContinue, resolveChatPromptAdmission, shouldApplyChatStatusEvent } from "../src/chat-surface.tsx"
 
 test("routes active runs to steer unless the user asks for a read-only status", () => {
   expect(resolveChatPromptAdmission("running")).toBe("steer")
@@ -22,4 +22,11 @@ test("does not let late non-terminal events resurrect a terminal session", () =>
   expect(shouldApplyChatStatusEvent("completed", "run.started")).toBe(true)
   expect(shouldApplyChatStatusEvent("cancelled", "session.cancelled")).toBe(true)
   expect(shouldApplyChatStatusEvent("running", "tool.result")).toBe(true)
+})
+
+test("does not offer manual continue while a Session is still active", () => {
+  expect(canOfferContinue("running", true)).toBe(false)
+  expect(canOfferContinue("retrying", true)).toBe(false)
+  expect(canOfferContinue("recovering", true)).toBe(false)
+  expect(canOfferContinue("failed", true)).toBe(true)
 })

@@ -76,6 +76,20 @@ export function resolveChatPromptAdmission(status: SurfaceStatus, text = ""): Ch
 }
 
 /**
+ * 判断当前 Session 是否允许展示人工继续入口。
+ *
+ * @param status - 当前 Session 的交互状态
+ * @param canContinue - Runtime 计算出的可继续标记
+ * @returns 是否允许展示人工继续入口
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-22
+ */
+export function canOfferContinue(status: SurfaceStatus, canContinue: boolean): boolean {
+  if (!canContinue) return false
+  return status !== "running" && status !== "retrying" && status !== "recovering" && status !== "awaiting permission" && status !== "awaiting question"
+}
+
+/**
  * 判断输入是否是不会改变运行方向的只读状态询问。
  *
  * @param text - 用户当前输入
@@ -1612,7 +1626,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const nextSessionPrompt = state.session.sessionPrompt ?? ""
     const replaceDraft = !sessionPromptOpen() || !sessionPromptDirty()
     setStatus(state.session.status)
-    setContinueAvailable(state.canContinue)
+    setContinueAvailable(canOfferContinue(state.session.status, state.canContinue))
     setCanCancel(state.canCancel)
     setPermissions([...state.pendingPermissions])
     setQuestions([...state.pendingQuestions])
@@ -2030,16 +2044,19 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     if (event.type === "model.attempt") {
       setStatus("running")
+      setContinueAvailable(false)
       setCanCancel(true)
       props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "run.started" || event.type === "context.compaction.started") {
       setStatus("running")
+      setContinueAvailable(false)
       setCanCancel(true)
       props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "model.retry") {
       setStatus("retrying")
+      setContinueAvailable(false)
       setCanCancel(true)
       props.onSessionStatusChange?.(id, "running")
     }
@@ -2074,6 +2091,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     if (["assistant.thinking", "assistant.reasoning", "assistant.text", "tool.request", "tool.result"].includes(event.type)) {
       setStatus("running")
+      setContinueAvailable(false)
       setCanCancel(true)
     }
     if (event.type === "tool.request" && stringValue(data.toolName) === "skill_registry") {
@@ -2088,6 +2106,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       const request = permissionFromEvent(data, id)
       if (request) setPermissions((current) => upsertRequest(current, request))
       setStatus("awaiting permission")
+      setContinueAvailable(false)
       setCanCancel(true)
       void refreshPending(id)
     }
@@ -2095,6 +2114,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       const request = questionFromEvent(data, id)
       if (request) setQuestions((current) => upsertRequest(current, request))
       setStatus("awaiting question")
+      setContinueAvailable(false)
       setCanCancel(true)
       void refreshPending(id)
     }
@@ -2357,7 +2377,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   async function continueRun() {
     const id = props.sessionID
-    if (!id || !continueAvailable() || continueBusy()) return
+    if (!id || !canOfferContinue(status(), continueAvailable()) || continueBusy()) return
     setContinueBusy(true)
     setStatus("running")
     setTaskTiming(undefined)
