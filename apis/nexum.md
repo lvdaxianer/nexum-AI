@@ -1698,3 +1698,163 @@ The existing `GET /api/nexum/session/{sessionID}/events` SSE stream carries
 `subagent.workspace.integration.conflicted`,
 `subagent.workspace.cleanup.completed`, and
 `subagent.workspace.cleanup.failed` events with request/trace correlation.
+
+## Experimental external Agent registration
+
+The experimental prefix is `/api/experimental/nexum`. External Agent
+registration stores only a protocol descriptor. Credentials are referenced by
+`authRef`; credential values and arbitrary authorization headers are rejected.
+The HTTP adapter that executes a registered endpoint is a separate runtime
+module.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/agents` | List registered Agent descriptors |
+| `POST` | `/agents` | Register an HTTP Agent descriptor |
+| `GET` | `/agents/{id}` | Read one descriptor |
+| `PATCH` | `/agents/{id}` | Enable/disable an Agent or update its roles/capabilities |
+| `GET` | `/agents/{id}/health` | Read the Registry health snapshot |
+
+Registration body:
+
+```json
+{
+  "id": "remote-coder",
+  "displayName": "Remote Coder",
+  "roles": ["coder"],
+  "capabilities": ["text", "streaming", "code_edit"],
+  "endpoint": "https://agent.example.test/v1",
+  "authRef": "secret://remote-coder/api-key"
+}
+```
+
+The server supplies `adapterID: "http-agent"`, `transport: "http"`, and the
+current Agent Protocol version when omitted. Endpoints may use `http` or
+`https`, but cannot include userinfo, query parameters, or fragments. The
+health endpoint reports the descriptor's current Registry status and a
+`checkedAt` timestamp; it is not a network probe until the HTTP adapter is
+enabled.
+
+Use `PATCH /agents/{id}` with `{ "disabled": true }` or
+`{ "status": "available" }` to change availability. The same request may
+replace the `roles` or `capabilities` arrays as the latest capability snapshot.
+The Registry rejects disabled and unavailable Agents during resolution, so a
+disabled Agent cannot be selected or started.
+
+## Experimental external event intake
+
+`POST /api/experimental/nexum/triggers` accepts a structured webhook delivery
+and passes it to the configured Agent Trigger Intake. The server never creates a
+Session or Task from an event; the configured rule must point to an existing
+Task. `deliveryID` is the idempotency key, so replaying the same delivery
+returns `duplicate: true` and does not enqueue another Inbox message.
+
+```json
+{
+  "deliveryID": "github-delivery-001",
+  "source": "github",
+  "eventType": "pull_request.opened",
+  "actor": "github:alice",
+  "subject": "repo:acme/app#42",
+  "occurredAt": "2026-12-20T00:00:00.000Z",
+  "payload": { "repository": "acme/app", "action": "opened" }
+}
+```
+
+The intake classifies deliveries as actor actions or state changes. Actor
+action rules may filter by `from` and `subject`; state-change rules require a
+`subject` and cannot use `from`. A matching rule writes a `control` message to
+the target Task's Durable Inbox. Automatic continuation is reported in the
+response's `wakeups` array only when the target Agent is explicitly allowlisted
+for `reactive_wakeup`; otherwise the message remains pending for a safe
+boundary consumer.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200` | — | Delivery accepted or safely deduplicated |
+| `400` | `NEXUM_TRIGGER_INVALID_REQUEST` | Invalid delivery shape or event fields |
+| `404` | `NEXUM_TRIGGER_TARGET_NOT_FOUND` | Rule points to a missing Task |
+| `503` | `NEXUM_TRIGGER_INTAKE_NOT_CONFIGURED` | Server has no Trigger Intake port |
+
+The endpoint is experimental and requires the same server authentication as
+other non-public runtime endpoints.
+
+## Experimental Diff Review feedback
+
+`POST /api/experimental/nexum/review-feedback` accepts a line-level review
+comment only when it is bound to an existing `targetTaskID` or
+`targetSessionID`. The request must identify the reviewed file, `baseRevision`,
+`headRevision`, `startLine`, `endLine`, `side` (`base` or `head`), and comment
+body. The server stores the original location and creates a pending delivery
+record with idempotency key `review-feedback:<feedbackID>`.
+
+```json
+{
+  "feedbackID": "review-42",
+  "targetTaskID": "task-review",
+  "filePath": "packages/app/src/index.ts",
+  "baseRevision": "abc123",
+  "headRevision": "def456",
+  "startLine": 20,
+  "endLine": 22,
+  "side": "head",
+  "body": "请处理这个分支。",
+  "context": "该分支来自 pull request 的新增代码。"
+}
+```
+
+The initial feedback status is `active`. When the injected Core Store has a
+Durable Inbox or prompt-admission port, creation also performs one bounded
+delivery attempt. Task targets become a `review-feedback` Inbox message;
+Session targets use prompt admission. Delivery changes to `delivered` only
+after the port accepts the structured payload, and a failed attempt remains
+visible with `status: failed` for retry. Later runtime stages may mark the
+feedback `stale` or `ambiguous` when a new diff cannot uniquely map the
+original location, or `resolved` when the bound Agent reports it handled the
+feedback. Repeated `feedbackID` submissions return `duplicate: true` and do
+not create a second feedback or delivery record. The endpoint never creates an
+implicit Session or Task.
+
+The Core Store can publish `review.feedback.created`,
+`review.feedback.delivered`, `review.feedback.delivery.failed`, and
+`review.feedback.status.changed` events. ChatSurface consumes these events as
+review-panel records and does not need to parse the Agent's natural-language
+prompt.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200` | — | Feedback accepted or safely deduplicated |
+| `400` | `NEXUM_REVIEW_FEEDBACK_INVALID` | Missing target, file/revision, line range, side, or body |
+| `404` | `NEXUM_REVIEW_FEEDBACK_TARGET_NOT_FOUND` | Bound Task or Session does not exist |
+| `409` | `NEXUM_REVIEW_FEEDBACK_CONFLICT` | Same feedback ID was used with different content |
+| `503` | `NEXUM_REVIEW_FEEDBACK_NOT_CONFIGURED` | Server has no Review Feedback Store port |
+
+The endpoint is experimental and requires the same server authentication as
+other non-public runtime endpoints.
+
+When a new file revision is available, Core remaps a feedback location using
+the old/new file text and optional context. A unique block match produces an
+`active` mapping and updates the current line range to the new revision. No
+match produces `stale`; more than one candidate produces `ambiguous`. Both
+non-active outcomes retain the original revision and line range, and expose
+the candidate list so a reviewer or Agent can resolve the location explicitly.
+The runtime never silently selects one of several matching lines.
+
+### HTTP Agent wire contract
+
+`HttpAgentAdapter` sends a `POST` to the registered endpoint with
+`Content-Type: application/json` and `Accept: text/event-stream, application/json`.
+Every logical delivery carries the same `X-Nexum-Request-Id`,
+`Idempotency-Key`, and `X-Nexum-Agent-Protocol: nexum.agent.v1` across bounded
+retries. The JSON body contains `operation` (`start`, `resume`, or `recover`),
+the task/dispatch/session identifiers, `text`, `attempt`, and the same
+`idempotencyKey`.
+
+The response may be SSE, NDJSON, or JSON. Each event must contain a known
+`type` and structured `data`; SSE `id` or `sourceEventID` is the delivery key.
+The adapter drops repeated delivery keys after reconnect, injects the local
+Task/Dispatch/Agent association, and emits one terminal event. A response that
+ends before a terminal event is retried within the configured finite retry
+budget. Authentication, timeout, rate-limit, protocol, and connectivity
+failures become stable `AgentAdapterError` codes without forwarding upstream
+response bodies.

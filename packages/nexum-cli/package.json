@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@nexum/client": "workspace:*",
+    "@nexum/protocol": "workspace:*",
     "@nexum/surface-adapter": "workspace:*"
   },
   "devDependencies": {

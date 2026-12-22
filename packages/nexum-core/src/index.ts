@@ -22,6 +22,108 @@ import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 export {
+  createNexumAgentPerformanceStore,
+  createNexumAgentSelector,
+  parseNexumAgentRouteProposal,
+  NexumAgentSelectionError,
+} from "./agent-selector.ts"
+export type {
+  NexumAgentPerformanceQuery,
+  NexumAgentPerformanceStore,
+  NexumAgentSelectionErrorCode,
+  NexumAgentSelectionInput,
+  NexumAgentSelector,
+  NexumAgentSelectorOptions,
+} from "./agent-selector.ts"
+export {
+  createNexumAgentInboxStore,
+  NexumAgentInboxError,
+} from "./agent-inbox.ts"
+export type {
+  NexumAgentInboxEnqueueInput,
+  NexumAgentInboxErrorCode,
+  NexumAgentInboxStore,
+  NexumAgentInboxStoreOptions,
+} from "./agent-inbox.ts"
+export {
+  createNexumAgentTaskGraph,
+  NexumAgentTaskGraphError,
+} from "./agent-task-graph.ts"
+export type {
+  NexumAgentTaskGraph,
+  NexumAgentTaskGraphErrorCode,
+} from "./agent-task-graph.ts"
+export {
+  createNexumAgentCoordinator,
+  NexumAgentCoordinatorError,
+} from "./agent-coordinator.ts"
+export {
+  createNexumAgentBindingStore,
+  createNexumAgentRecoveryCoordinator,
+  NexumAgentRecoveryError,
+} from "./agent-recovery.ts"
+export { createNexumAgentExecutor } from "./agent-executor.ts"
+export type {
+  NexumAgentExecutableAdapter,
+  NexumAgentExecutor,
+  NexumAgentExecutorOptions,
+  NexumAgentRunInput,
+  NexumAgentRunResult,
+} from "./agent-executor.ts"
+export {
+  createNexumAgentTriggerIntake,
+  NexumAgentTriggerError,
+} from "./agent-trigger.ts"
+export {
+  createNexumAgentReviewFeedbackStore,
+  NexumAgentReviewFeedbackError,
+} from "./agent-review-feedback.ts"
+export { remapNexumAgentReviewFeedback } from "./agent-review-remap.ts"
+export type { NexumAgentReviewRemapInput } from "./agent-review-remap.ts"
+export {
+  evaluateNexumAgentFleetGate,
+  formatNexumAgentFleetGateResult,
+  runNexumAgentFleetGate,
+  runNexumAgentFleetWorkload,
+} from "./agent-fleet-performance.ts"
+export type {
+  NexumAgentFleetPerformanceGateResult,
+  NexumAgentFleetPerformanceMetrics,
+  NexumAgentFleetPerformanceThresholds,
+  NexumAgentFleetWorkloadOptions,
+} from "./agent-fleet-performance.ts"
+export type {
+  NexumAgentReviewFeedbackCreateResult,
+  NexumAgentReviewFeedbackDeliveryResult,
+  NexumAgentReviewFeedbackErrorCode,
+  NexumAgentReviewFeedbackRemapResult,
+  NexumAgentReviewFeedbackRemapInput,
+  NexumAgentReviewFeedbackPromptAdmission,
+  NexumAgentReviewFeedbackStore,
+  NexumAgentReviewFeedbackStoreOptions,
+} from "./agent-review-feedback.ts"
+export type {
+  NexumAgentTriggerErrorCode,
+  NexumAgentTriggerIntake,
+  NexumAgentTriggerIntakeOptions,
+  NexumAgentTriggerResult,
+} from "./agent-trigger.ts"
+export type {
+  NexumAgentBindingStore,
+  NexumAgentBindingStoreOptions,
+  NexumAgentRecoveryCoordinator,
+  NexumAgentRecoveryCoordinatorOptions,
+  NexumAgentRecoveryErrorCode,
+  NexumAgentRecoveryPlanInput,
+} from "./agent-recovery.ts"
+export type {
+  NexumAgentCoordinator,
+  NexumAgentCoordinatorErrorCode,
+  NexumAgentCoordinatorOptions,
+  NexumAgentDispatchSettlement,
+  NexumAgentSettlementResult,
+} from "./agent-coordinator.ts"
+export {
   type NexumSkillPackage,
   type NexumSkillCandidate,
   type NexumSkillRegistration,
@@ -3840,6 +3942,65 @@ export type {
   NexumWorkspaceProvider,
   NexumWorkspaceProviderErrorCode,
 } from "./workspace-provider.js"
+export {
+  createNexumAgentRegistry,
+  NexumAgentRegistryError,
+} from "./agent-registry.js"
+export type {
+  NexumAgentAdapter,
+  NexumAgentRegistry,
+  NexumAgentRegistryErrorCode,
+  NexumAgentRegistryOptions,
+} from "./agent-registry.js"
+export {
+  classifyNexumAgentError,
+  createNexumAgentSession,
+} from "./agent-session.js"
+export type { NexumAgentSession } from "./agent-session.js"
+export {
+  projectNexumAgentEvent,
+} from "./agent-event-projector.js"
+export type { NexumAgentEventProjectionContext } from "./agent-event-projector.js"
+export {
+  createNexumAgentEventBuffer,
+} from "./agent-event-buffer.js"
+export type {
+  NexumAgentEventBuffer,
+  NexumAgentEventBufferOptions,
+} from "./agent-event-buffer.js"
+export {
+  createNexumBrowserController,
+  NexumBrowserError,
+} from "./browser-controller.js"
+export type {
+  NexumBrowserBackend,
+  NexumBrowserCallerContext,
+  NexumBrowserController,
+  NexumBrowserControllerOptions,
+  NexumBrowserEventSink,
+  NexumBrowserPermissionPolicy,
+} from "./browser-controller.js"
+export { createNexumBrowserArtifactStore } from "./browser-artifact.js"
+export type {
+  NexumBrowserArtifactContent,
+  NexumBrowserArtifactInput,
+  NexumBrowserArtifactRecord,
+  NexumBrowserArtifactStore,
+  NexumBrowserArtifactStoreOptions,
+} from "./browser-artifact.js"
+export { createNexumBrowserPermissionPolicy } from "./browser-permission.js"
+export type { NexumBrowserNavigationAction, NexumBrowserPermissionOptions } from "./browser-permission.js"
+export { createNexumBrowserSessionState } from "./browser-session.js"
+export type { NexumBrowserSessionState } from "./browser-session.js"
+export { projectNexumBrowserEvent } from "./browser-event-projector.js"
+export { createNexumBrowserAnnotation, toNexumBrowserAnnotationAttachment } from "./browser-annotation.js"
+export type { NexumBrowserAnnotation, NexumBrowserAnnotationInput, NexumBrowserSourceLocation } from "./browser-annotation.js"
+export { createNexumBrowserDebugBundle } from "./browser-debug-bundle.js"
+export type { NexumBrowserDebugBundle } from "./browser-debug-bundle.js"
+export { createNexumBrowserAnnotationQueue } from "./browser-annotation-inbox.js"
+export type { NexumBrowserAnnotationQueue, NexumBrowserAnnotationQueueEntry } from "./browser-annotation-inbox.js"
+export { createNexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
+export type { NexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
 export {
   normalizeNexumHostResource,
   type HostPort,

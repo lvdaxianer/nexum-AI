@@ -51,6 +51,30 @@ nexum-test ────────────> core + persistence + integratio
 - Server 绑定已经组合好的 Runtime，并负责传输边界，不在请求处理中偷偷创建业务实现。
 - 聊天类 Surface 通过 Surface Adapter 消费协议，其余 Surface 直接通过 Client；Test 才负责把多个层组合到一起进行跨层验证。
 
+## Agent Runtime 边界
+
+Agent Runtime 使用 `nexum.agent.v1` 作为厂商无关的公共协议。`nexum-protocol` 只定义语义，不包含 Codex、Claude、DeepSeek、ACP、app-server、CLI 参数或供应商 SDK 类型。
+
+```text
+Agent Adapter（供应商线协议）
+        │ 归一化为 AgentEvent
+        ▼
+nexum-core（Registry、Task、Dispatch、恢复和协作端口）
+        │ 通过 Protocol 契约
+        ▼
+nexum-protocol（AgentDescriptor、AgentTask、AgentBinding、AgentEvent）
+        │
+        ├── nexum-server（HTTP/SSE 绑定）
+        └── nexum-chat-surface / nexum-cli（展示和交互）
+```
+
+边界规则：
+
+- `AgentDescriptor` 只描述角色、能力、健康状态、传输方式和 `authRef`，绝不携带凭证值。
+- `AgentTask` 表达逻辑工作，`AgentDispatch` 表达一次执行尝试，`AgentBinding` 保存 Provider Session 的不透明 ID 和恢复 checkpoint；三者不能互相替代。
+- 适配器只能输出 `AgentEvent`，不能直接依赖 ChatSurface；消息增量、工具状态、计划、问题、审批和终态都通过事件进入 Core，再投影到 SSE、父 Session 和 UI。
+- Core 只依赖协议和端口。新增供应商时应新增 Adapter，不应向 Protocol 或 Core 注入供应商特有字段。
+
 ## 变更边界
 
 修改某个模块的公开导出、依赖方向、生命周期或错误语义时，至少同步：

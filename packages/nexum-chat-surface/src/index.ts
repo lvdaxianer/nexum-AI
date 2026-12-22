@@ -43,6 +43,7 @@ export type {
 } from "@nexum/surface-adapter"
 
 export { ChatSurface, mergeSkillSuggestions } from "./chat-surface"
+export { projectBrowserChatEvent } from "./chat-surface"
 export type { ChatItem, ChatSubagentActivityEntry, ChatSurfaceProps, ChatSurfaceTheme } from "./chat-surface"
 export { CHAT_PLUGIN_MODEL_EVENT_TYPES, chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 export type { ChatPluginModelEvent, ChatPluginModelEventData, ChatPluginModelEventType } from "./plugin-model-protocol"

@@ -1211,3 +1211,55 @@ child、dirty/conflicted Workspace 或无法确认归属的资源会返回稳定
 `subagent.workspace.integration.completed`、`subagent.workspace.integration.conflicted`、
 `subagent.workspace.cleanup.completed` 和 `subagent.workspace.cleanup.failed`，并保留
 request/trace 关联。
+
+## 实验性：外部 Agent 注册
+
+实验性前缀为 `/api/experimental/nexum`。外部 Agent 注册只保存协议描述，凭证
+只能通过 `authRef` 引用，不能把凭证值或任意授权 Header 放进注册请求。真正执行
+远程 endpoint 的 HTTP 适配器属于独立的运行时模块。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/agents` | 查询已注册 Agent 描述 |
+| `POST` | `/agents` | 注册 HTTP Agent 描述 |
+| `GET` | `/agents/{id}` | 查询单个描述 |
+| `PATCH` | `/agents/{id}` | 启用/禁用 Agent 或更新角色、能力 |
+| `GET` | `/agents/{id}/health` | 查询 Registry 健康快照 |
+
+注册请求示例：
+
+```json
+{
+  "id": "remote-coder",
+  "displayName": "Remote Coder",
+  "roles": ["coder"],
+  "capabilities": ["text", "streaming", "code_edit"],
+  "endpoint": "https://agent.example.test/v1",
+  "authRef": "secret://remote-coder/api-key"
+}
+```
+
+如果省略，服务端会补充 `adapterID: "http-agent"`、`transport: "http"` 和当前
+Agent Protocol 版本。endpoint 只能使用 `http` 或 `https`，不能包含用户信息、查询
+参数或片段。健康接口返回 Registry 中的描述状态和 `checkedAt` 时间戳；在 HTTP
+适配器启用前，它不会主动探测远端网络。
+
+使用 `PATCH /agents/{id}` 搭配 `{ "disabled": true }` 或
+`{ "status": "available" }` 改变可用状态；同一个请求可以替换 `roles` 或
+`capabilities` 数组，作为最新能力快照。Registry 在解析阶段拒绝 disabled 和
+unavailable Agent，因此被禁用的 Agent 不能被选择或启动。
+
+### HTTP Agent 线协议
+
+`HttpAgentAdapter` 会向注册 endpoint 发送 `POST`，请求头使用
+`Content-Type: application/json`、`Accept: text/event-stream, application/json`。
+同一次逻辑投递的有限重试会复用 `X-Nexum-Request-Id`、`Idempotency-Key` 和
+`X-Nexum-Agent-Protocol: nexum.agent.v1`。JSON 请求体包含 `operation`（`start`、
+`resume` 或 `recover`）、Task/Dispatch/Provider Session 标识、`text`、`attempt` 和
+同值的 `idempotencyKey`。
+
+响应可以是 SSE、NDJSON 或 JSON。每个事件必须包含已知的 `type` 和结构化 `data`；
+SSE 的 `id` 或 `sourceEventID` 作为 delivery key。适配器会在断线恢复后丢弃重复
+delivery，重新注入本地 Task/Dispatch/Agent 关联，并只产生一个终态事件。响应在终态
+前结束时，会在有限重试预算内重试。认证失败、超时、限流、协议错误和连接错误都会
+映射为稳定的 `AgentAdapterError`，不会把远端响应体转发给用户。

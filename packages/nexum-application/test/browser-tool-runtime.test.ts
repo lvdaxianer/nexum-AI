@@ -1,0 +1,100 @@
+import { expect, test } from "bun:test"
+import { createNexumBrowserController, type NexumBrowserBackend, type NexumSessionService } from "@nexum/core"
+import { createNexumBrowserToolRuntime } from "../src/browser-tool-runtime.ts"
+import type { BrowserActionResult, BrowserBackendDescriptor, BrowserObservation, BrowserPage, BrowserSession } from "@nexum/protocol"
+
+test("Browser Tool Runtime 注册完整工具集并隔离 Session", async () => {
+  const sessions = createSessions()
+  const backend = createFakeBackend()
+  const controller = createNexumBrowserController({ backend })
+  const tools = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local" })
+  const first = await sessions.create({ directory: process.cwd() })
+  const second = await sessions.create({ directory: process.cwd() })
+
+  expect(tools.definitions.map((definition) => definition.name)).toEqual([
+    "browser_snapshot",
+    "browser_navigate",
+    "browser_click",
+    "browser_fill",
+    "browser_press",
+    "browser_scroll",
+    "browser_wait",
+    "browser_screenshot",
+  ])
+
+  const snapshot = await tools.execute(request(first.sessionID, "browser_snapshot", {}))
+  expect(snapshot.ok).toBe(true)
+  const observation = JSON.parse(snapshot.output) as BrowserObservation
+  const pageID = observation.pageID
+  const action = await tools.execute(request(first.sessionID, "browser_click", {
+    pageID,
+    observationID: observation.observationID,
+    revision: observation.revision,
+    elementRef: "@e1",
+  }))
+  expect(action.ok).toBe(true)
+  await tools.execute(request(first.sessionID, "browser_snapshot", { pageID }))
+
+  const stale = await tools.execute(request(first.sessionID, "browser_click", {
+    pageID,
+    observationID: observation.observationID,
+    revision: observation.revision,
+    elementRef: "@e1",
+  }))
+  expect(stale.ok).toBe(false)
+
+  const denied = await tools.execute(request(second.sessionID, "browser_snapshot", { pageID }))
+  expect(denied.ok).toBe(false)
+})
+
+function request(sessionID: string, toolName: string, input: Record<string, unknown>) {
+  return { sessionID, toolName, action: toolName, resource: toolName, input }
+}
+
+function createSessions(): NexumSessionService {
+  const sessions = new Map<string, Awaited<ReturnType<NexumSessionService["create"]>>>()
+  return {
+    create: async (input) => {
+      const session = {
+        sessionID: input.sessionID ?? crypto.randomUUID(),
+        name: input.name ?? "browser-test",
+        directory: input.directory,
+        status: "idle" as const,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+      sessions.set(session.sessionID, session)
+      return session
+    },
+    get: async (sessionID) => sessions.get(sessionID),
+    list: async () => [...sessions.values()],
+    update: async () => { throw new Error("not implemented") },
+    setMode: async () => { throw new Error("not implemented") },
+    setGoalMode: async () => { throw new Error("not implemented") },
+    setStatus: async () => { throw new Error("not implemented") },
+    delete: async (sessionID) => { sessions.delete(sessionID) },
+  }
+}
+
+function createFakeBackend(): NexumBrowserBackend {
+  const descriptor: BrowserBackendDescriptor = {
+    backend: "headless-local",
+    status: "available",
+    headed: false,
+    capabilities: ["browser.observe", "browser.click", "browser.navigate"],
+  }
+  return {
+    descriptor,
+    createSession: async () => {},
+    closeSession: async () => {},
+    createPage: async (_session: BrowserSession, input) => ({ url: input.url ?? "about:blank", status: "ready", createdAt: new Date().toISOString() }),
+    observe: async (session: BrowserSession, page: BrowserPage): Promise<Omit<BrowserObservation, "observationID" | "revision">> => ({
+      browserSessionID: session.id,
+      pageID: page.id,
+      url: page.url,
+      elementRefs: [{ ref: "@e1", role: "button", name: "Submit" }],
+      occurredAt: new Date().toISOString(),
+    }),
+    act: async (): Promise<Omit<BrowserActionResult, "actionID" | "pageID">> => ({ status: "completed", completedAt: new Date().toISOString() }),
+  }
+}

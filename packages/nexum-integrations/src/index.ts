@@ -13,6 +13,57 @@ export type { McpSdkConnectorOptions } from "./sdk-mcp.ts"
 export type { McpAuthAdapter, McpAuthInjection } from "./mcp-auth.ts"
 export { createOpenAICompatibleModelPort } from "./openai-model.ts"
 export type { NexumFetch, OpenAICompatibleModelPortOptions } from "./openai-model.ts"
+export { CodexAgentResumeError, createCodexAgentAdapter, createCodexAppServerStdioTransport } from "./codex-agent.ts"
+export type {
+  CodexAgentAdapter,
+  CodexAgentAdapterOptions,
+  CodexAgentSession,
+  CodexAgentStartInput,
+  CodexAppServerNotification,
+  CodexAppServerStdioTransportOptions,
+  CodexAppServerTransport,
+} from "./codex-agent.ts"
+export {
+  createClaudeAgentAdapter,
+  createClaudeStreamJsonStdioTransport,
+  createClaudeStreamJsonStdioTransportFactory,
+} from "./claude-agent.ts"
+export type {
+  ClaudeAgentAdapter,
+  ClaudeAgentAdapterOptions,
+  ClaudeAgentSession,
+  ClaudeAgentStartInput,
+  ClaudeAgentTransport,
+  ClaudeAgentTransportFactory,
+  ClaudeAgentTransportFactoryOptions,
+  ClaudeStreamJsonMessage,
+  ClaudeStreamJsonStdioTransportOptions,
+} from "./claude-agent.ts"
+export {
+  createDeepSeekAcpStdioTransport,
+  createDeepSeekAcpStdioTransportFactory,
+  createDeepSeekAgentAdapter,
+  DeepSeekAgentError,
+} from "./deepseek-agent.ts"
+export type {
+  DeepSeekAcpNotification,
+  DeepSeekAcpStdioTransportOptions,
+  DeepSeekAcpTransport,
+  DeepSeekAgentAdapter,
+  DeepSeekAgentAdapterOptions,
+  DeepSeekAgentSession,
+  DeepSeekAgentStartInput,
+  DeepSeekAgentTransportFactory,
+  DeepSeekAgentTransportFactoryOptions,
+} from "./deepseek-agent.ts"
+export { createHttpAgentAdapter } from "./http-agent.ts"
+export type {
+  HttpAgentAdapter,
+  HttpAgentAdapterOptions,
+  HttpAgentCredential,
+  HttpAgentSession,
+  HttpAgentStartInput,
+} from "./http-agent.ts"
 export { createChatCompletionsModelPort, createChatCompletionsProtocol } from "./model-adapters/chat-completions.ts"
 export type { ChatCompletionsModelPortOptions } from "./model-adapters/chat-completions.ts"
 export {
@@ -44,3 +95,7 @@ export { DeepSeekSearchProvider, ExaSearchProvider, SearXNGSearchProvider, Tavil
 export type { NexumWebSearchProviderOptions, SearXNGSearchProviderOptions } from "./web-search.ts"
 export { HttpWebFetchProvider } from "./web-fetch.ts"
 export type { HttpWebFetchProviderOptions, NexumDNSLookup } from "./web-fetch.ts"
+export { createPlaywrightBrowserBackend } from "./playwright-browser.ts"
+export type { PlaywrightBrowserAdapterOptions, PlaywrightBrowserBackend } from "./playwright-browser.ts"
+export { createCdpBrowserBackend, createHeadlessRemoteBrowserBackend, createRemoteBrowserBackend } from "./remote-browser.ts"
+export type { NexumRemoteBrowserOptions, NexumRemoteBrowserTransport } from "./remote-browser.ts"

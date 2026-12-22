@@ -8,6 +8,9 @@ import {
   createNexumRuntime,
   createNexumSkillInvocationPort,
   createNexumPluginInvocationPort,
+  createNexumAgentRegistry,
+  createNexumAgentCoordinator,
+  createNexumAgentExecutor,
   createMcpRegistry,
   NEXUM_DEFAULT_MODEL_ADAPTER_ID,
   NEXUM_DEFAULT_MODEL_PROTOCOL,
@@ -73,6 +76,10 @@ import {
   type ToolRequest,
   type ToolPort,
   type NexumRuntime,
+  type NexumAgentAdapter,
+  type NexumAgentRegistry,
+  type NexumAgentCoordinator,
+  type NexumAgentExecutor,
   type NexumSubagentCoordinator,
   type NexumSubagentEntry,
   type NexumSubagentParentTerminalReason,
@@ -109,6 +116,16 @@ import {
   createNexumApplicationModelSnapshot,
 } from "./model-pools.ts"
 import type { NexumApplicationModelCatalog, NexumApplicationModelCatalogInput } from "./model-pools.ts"
+import { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
+import { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
+import { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
+export type {
+  NexumLocalForkAdapter,
+  NexumLocalForkAdapterOptions,
+} from "./local-fork-adapter.ts"
 import {
   createNexumSessionSkillInvocationPort,
   createNexumSessionSkillRuntime,
@@ -133,6 +150,10 @@ export type {
 export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProviderResolver } from "./mcp-provider.ts"
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions } from "./session-tool-runtime.ts"
+export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
+export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"
@@ -326,6 +347,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly skillInvocation?: NexumSkillInvocationPort
   readonly skillToolProviders?: readonly NexumSkillToolProvider[]
   readonly sessionToolRuntime?: NexumSessionToolRuntime
+  readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
   readonly sandbox?: NexumSandboxOptions
@@ -359,6 +381,10 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly orchestrationDispatchLeaseMs?: number
   /** child Dispatch 最大恢复次数。 */
   readonly orchestrationMaxDispatchAttempts?: number
+  readonly agentRegistry?: NexumAgentRegistry
+  readonly agentAdapters?: readonly NexumAgentAdapter[]
+  readonly agentCoordinator?: NexumAgentCoordinator
+  readonly agentExecutor?: NexumAgentExecutor
   readonly maxSubagentDepth?: number
   readonly maxSubagentConcurrentChildren?: number
   readonly maxSubagentRecoveryAttempts?: number
@@ -410,6 +436,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly promptQueueStore: NexumPromptQueueStore
   readonly localFunctions: NexumLocalFunctionRegistry
   readonly sessionToolRuntime: NexumSessionToolRuntime
+  readonly browserRuntime?: NexumApplicationBrowserRuntime
   readonly sessionSkillRuntime: NexumSessionSkillRuntime
   readonly mcpReady?: Promise<void>
   readonly mcpConfigStore?: McpServerConfigStore
@@ -420,6 +447,9 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly subagentCoordinator: NexumSubagentCoordinator
   readonly orchestrationExecutor: NexumOrchestrationExecutor
   readonly orchestrationRecovery: Promise<readonly NexumOrchestrationExecution[]>
+  readonly agentRegistry: NexumAgentRegistry
+  readonly agentCoordinator: NexumAgentCoordinator
+  readonly agentExecutor: NexumAgentExecutor
   readonly subagentRecovery: Promise<readonly NexumSubagentEntry[]>
   readonly web?: NexumWebBindingRegistry
   readonly createSession: (input: NexumSessionCreateInput & { readonly web?: NexumWebBinding }) => Promise<Awaited<ReturnType<NexumSessionService["create"]>>>
@@ -549,6 +579,15 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return committed
     },
   }
+  const browserRuntime = options.browser
+    ? createNexumApplicationBrowserRuntime({
+        ...options.browser,
+        events: options.browser.events ?? createNexumBrowserRuntimeEventSink(pluginEvents),
+      })
+    : undefined
+  const browserTools: NexumBrowserToolRuntime | undefined = browserRuntime
+    ? createNexumBrowserToolRuntime({ controller: browserRuntime.controller, sessions, backend: browserRuntime.backend.descriptor.backend })
+    : undefined
   let subagentLoop: NexumCodingLoop | undefined
   let forkSessionMetadata: ((sourceSessionID: string, targetSessionID: string) => Promise<void>) | undefined
   const subagentCoordinator = options.subagentCoordinator ?? createNexumSubagentRuntime({
@@ -607,6 +646,18 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return result
     },
   }
+  const agentRegistry = options.agentRegistry ?? createNexumAgentRegistry({
+    adapters: [
+      createNexumLocalForkAdapter({ coordinator: subagentCoordinator }),
+      ...(options.agentAdapters ?? []),
+    ],
+  })
+  const agentCoordinator = options.agentCoordinator ?? createNexumAgentCoordinator()
+  const agentExecutor = options.agentExecutor ?? createNexumAgentExecutor({
+    registry: agentRegistry,
+    coordinator: agentCoordinator,
+    events: pluginEvents,
+  })
   const sessionSkillRuntime = options.sessionSkillRuntime ?? createNexumSessionSkillRuntime({
     registry: skills,
     store: persistence.sessionSkillBindingStore,
@@ -619,6 +670,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       await sessionSkillRuntime.disable(sessionID, skill.id)
       await skills.removeFor?.({ namespace: "session", sessionID }, skill.id)
     }, Promise.resolve())
+    await browserRuntime?.closeOwnerSession(sessionID)
     await persistence.sessionSkillBindingStore.delete(sessionID)
     await persistence.sessionToolBindingStore.delete(sessionID)
     await persistence.skillMetadataStore.deleteSession(sessionID)
@@ -652,6 +704,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
+    ...(browserTools ? { browser: browserTools } : {}),
   })
   const sessionToolRuntime = options.sessionToolRuntime ?? createNexumSessionToolRuntime({
     registry: skills,
@@ -792,6 +845,8 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       web?.clearAll()
       webCatalogs.clear()
       await orchestrationExecutor.close()
+      await browserTools?.close()
+      await browserRuntime?.close()
       await Promise.all([pluginRuntime.close(), closeRuntime()])
     },
   })
@@ -856,6 +911,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     promptQueueStore,
     localFunctions,
     sessionToolRuntime,
+    ...(browserRuntime ? { browserRuntime } : {}),
     sessionSkillRuntime,
     persistence,
     modelSnapshotPort,
@@ -870,6 +926,9 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     subagentCoordinator,
     orchestrationExecutor,
     orchestrationRecovery,
+    agentRegistry,
+    agentCoordinator,
+    agentExecutor,
     subagentRecovery,
   })
 }

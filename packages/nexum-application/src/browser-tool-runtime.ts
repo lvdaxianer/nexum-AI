@@ -1,0 +1,119 @@
+import type {
+  ModelToolDefinition,
+  NexumBrowserController,
+  NexumSessionService,
+  ToolPort,
+  ToolRequest,
+  ToolResult,
+} from "@nexum/core"
+import type { BrowserAction, BrowserBackend, BrowserPage, BrowserWaitCondition } from "@nexum/protocol"
+
+const browserToolNames = ["browser_snapshot", "browser_navigate", "browser_click", "browser_fill", "browser_press", "browser_scroll", "browser_wait", "browser_screenshot"] as const
+
+export interface NexumBrowserToolRuntime extends ToolPort {
+  readonly definitions: readonly ModelToolDefinition[]
+  readonly close: () => Promise<void>
+}
+
+export function createNexumBrowserToolRuntime(options: {
+  readonly controller: NexumBrowserController
+  readonly sessions: NexumSessionService
+  readonly backend: BrowserBackend
+}): NexumBrowserToolRuntime {
+  const browserPages = new Map<string, BrowserPage>()
+  const definitions = createDefinitions()
+  return {
+    definitions,
+    execute,
+    close: async () => {
+      browserPages.clear()
+    },
+  }
+
+  async function execute(request: ToolRequest): Promise<ToolResult> {
+    if (!browserToolNames.includes(request.toolName as typeof browserToolNames[number])) return invalid("未知 Browser Tool")
+    try {
+      const page = await ensurePage(request.sessionID, request.input.pageID, request.input.url)
+      if (request.toolName === "browser_snapshot") {
+        const observation = await options.controller.observe(page.id, {
+          includeDOM: request.input.includeDOM === true,
+          includeAccessibility: request.input.includeAccessibility !== false,
+          includeScreenshot: request.input.includeScreenshot === true,
+        }, { callerSessionID: request.sessionID })
+        return ok(observation)
+      }
+      const action = createAction(request, page.id)
+      if (!action) return invalid("Browser Tool 参数无效")
+      return ok(await options.controller.act(page.id, action, { callerSessionID: request.sessionID }))
+    } catch (error) {
+      return failure(error)
+    }
+  }
+
+  async function ensurePage(ownerSessionID: string, requestedPageID: unknown, url: unknown) {
+    const existingPage = browserPages.get(ownerSessionID)
+    if (typeof requestedPageID === "string" && requestedPageID.trim()) {
+      if (existingPage?.id !== requestedPageID) throw new Error("Browser Page 不属于当前 Session")
+      return existingPage
+    }
+    if (existingPage) return existingPage
+    const session = await options.sessions.get(ownerSessionID)
+    if (!session) throw new Error("Session 不存在")
+    const browserSession = options.controller.listSessions().find((item) => item.ownerSessionID === ownerSessionID && item.status === "ready")
+      ?? await options.controller.createSession({ workspaceID: `workspace:${session.directory}`, ownerSessionID, backend: options.backend })
+    const page = await options.controller.createPage(browserSession.id, { ...(typeof url === "string" ? { url } : {}) }, { callerSessionID: ownerSessionID })
+    browserPages.set(ownerSessionID, page)
+    return page
+  }
+}
+
+function createDefinitions(): readonly ModelToolDefinition[] {
+  return [
+    definition("browser_snapshot", "读取浏览器当前页面的结构化快照；动作前必须重新 snapshot。", { pageID: { type: "string" }, includeDOM: { type: "boolean" }, includeAccessibility: { type: "boolean" }, includeScreenshot: { type: "boolean" }, url: { type: "string" } }),
+    definition("browser_navigate", "导航到 URL，并返回动作结果。", { pageID: { type: "string" }, url: { type: "string" } }, ["url"]),
+    definition("browser_click", "点击最近一次 snapshot 中的元素引用。", actionProperties({ elementRef: { type: "string" } }), ["pageID", "observationID", "revision", "elementRef"]),
+    definition("browser_fill", "填写最近一次 snapshot 中的输入元素。", actionProperties({ elementRef: { type: "string" }, value: { type: "string" } }), ["pageID", "observationID", "revision", "elementRef", "value"]),
+    definition("browser_press", "在最近一次 snapshot 中的元素上发送按键。", actionProperties({ elementRef: { type: "string" }, key: { type: "string" } }), ["pageID", "observationID", "revision", "key"]),
+    definition("browser_scroll", "滚动当前页面。", actionProperties({ direction: { type: "string", enum: ["up", "down"] }, amount: { type: "number" } }), ["pageID", "observationID", "revision", "direction"]),
+    definition("browser_wait", "等待页面满足文本、selector、URL 或 load 条件。", actionProperties({ condition: { type: "object" } }), ["pageID", "observationID", "revision", "condition"]),
+    definition("browser_screenshot", "创建当前页面截图 Artifact 引用。", { pageID: { type: "string" } }, ["pageID"]),
+  ]
+}
+
+function definition(name: string, description: string, properties: Record<string, unknown>, required: readonly string[] = []): ModelToolDefinition {
+  return { name, description, parameters: { type: "object", properties, required, additionalProperties: false } }
+}
+
+function actionProperties(properties: Record<string, unknown>): Record<string, unknown> {
+  return { pageID: { type: "string" }, observationID: { type: "string" }, revision: { type: "number" }, ...properties }
+}
+
+function createAction(request: ToolRequest, pageID: string): BrowserAction | undefined {
+  const observationID = stringValue(request.input.observationID)
+  const revision = numberValue(request.input.revision)
+  const actionID = stringValue(request.input.actionID) ?? crypto.randomUUID()
+  if (request.toolName === "browser_navigate") return stringValue(request.input.url) ? { type: "navigate", actionID, pageID, url: stringValue(request.input.url)! } : undefined
+  if (request.toolName === "browser_screenshot") return { type: "screenshot", actionID, pageID }
+  if (!observationID || revision === undefined) return undefined
+  if (request.toolName === "browser_click") return stringValue(request.input.elementRef) ? { type: "click", actionID, pageID, observationID, revision, elementRef: stringValue(request.input.elementRef)! } : undefined
+  if (request.toolName === "browser_fill") return stringValue(request.input.elementRef) && stringValue(request.input.value) !== undefined ? { type: "fill", actionID, pageID, observationID, revision, elementRef: stringValue(request.input.elementRef)!, value: stringValue(request.input.value)! } : undefined
+  if (request.toolName === "browser_press") return { type: "press", actionID, pageID, observationID, revision, ...(stringValue(request.input.elementRef) ? { elementRef: stringValue(request.input.elementRef) } : {}), key: stringValue(request.input.key) ?? "Enter" }
+  if (request.toolName === "browser_scroll") return request.input.direction === "up" || request.input.direction === "down" ? { type: "scroll", actionID, pageID, observationID, revision, direction: request.input.direction, ...(numberValue(request.input.amount) !== undefined ? { amount: numberValue(request.input.amount) } : {}) } : undefined
+  if (request.toolName === "browser_wait" && isWaitCondition(request.input.condition)) return { type: "wait", actionID, pageID, observationID, revision, condition: request.input.condition }
+  return undefined
+}
+
+function isWaitCondition(value: unknown): value is BrowserWaitCondition {
+  if (typeof value !== "object" || value === null || typeof (value as { type?: unknown }).type !== "string") return false
+  const type = (value as { type: string }).type
+  return type === "load" || ((type === "text" || type === "selector" || type === "url") && typeof (value as { value?: unknown }).value === "string")
+}
+
+function stringValue(value: unknown): string | undefined { return typeof value === "string" && value.trim() ? value : undefined }
+function numberValue(value: unknown): number | undefined { return typeof value === "number" && Number.isFinite(value) ? value : undefined }
+function ok(value: unknown): ToolResult { return { ok: true, output: JSON.stringify(value) } }
+function invalid(output: string): ToolResult { return { ok: false, output, errorCode: "invalid_input", status: "failed" } }
+function failure(error: unknown): ToolResult {
+  const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "tool_failed"
+  return { ok: false, output: error instanceof Error ? error.message : "Browser Tool 执行失败", errorCode: code === "browser_observation_stale" ? "invalid_input" : "tool_failed", status: "failed" }
+}
