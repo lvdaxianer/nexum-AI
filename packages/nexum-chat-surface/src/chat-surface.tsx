@@ -4365,7 +4365,7 @@ export function historyItemsFromMessages(messages: NexumSessionMessages["message
   // 历史项统一 at=0：稳定排序时全部位于任何实时项之前，页间相对顺序由数组合并保持。
   // 工具结果沿用上一个 assistant 消息的 runID，与同回合的工具调用渲染在一起。
   let lastAssistantRunID: string | undefined
-  return messages.reduce<ChatItem[]>((items, entry) => {
+  return [...messages].sort((a, b) => a.index - b.index).reduce<ChatItem[]>((items, entry) => {
     const message = entry.message
     if (message.role === "user") {
       lastAssistantRunID = undefined
