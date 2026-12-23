@@ -12,8 +12,8 @@
 
 ## 3. 集成验证
 
-- [ ] 3.1 运行 `bun run typecheck`（从两个受影响包目录分别执行 `bun typecheck`）和仓库根目录 `bun run check`，确认类型、lint 与既有测试未回归。
-- [ ] 3.2 启动 `bun run dev:surface`，用真实服务请求和倒序夹具完成浏览器冒烟测试，确认最新助手回答显示在历史末端且历史分页仍可向上加载。
+- [x] 3.1 运行 `bun run typecheck`（从两个受影响包目录分别执行 `bun typecheck`）和仓库根目录 `bun run check`，确认类型、lint 与既有测试未回归。
+- [x] 3.2 启动 `bun run dev:surface`，用真实服务请求和倒序夹具完成浏览器冒烟测试，确认最新助手回答显示在历史末端且历史分页仍可向上加载。
 
 ## Workflow follow-up
 
