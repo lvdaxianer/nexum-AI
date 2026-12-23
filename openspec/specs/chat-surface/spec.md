@@ -21,7 +21,7 @@ ChatSurface SHALL require a Session ID and SHALL not create, select, rename or d
 
 ### Requirement: ChatSurface SHALL provide complete chat runtime interactions
 
-ChatSurface SHALL expose the existing Protocol operations needed to load paginated history, send Prompt, continue or cancel a run, subscribe to ordered events, recover after reconnect, and surface stable errors. A submitted user Prompt SHALL remain rendered while asynchronous state, history, or event responses are applied, including when a recovery page does not contain that Prompt. During streaming, ChatSurface SHALL preserve event order and SHALL coalesce multiple visual updates that occur within one browser frame without dropping or duplicating events. The host SHALL be able to configure the main Session history page size; when omitted, ChatSurface SHALL request 20 messages per page, and configured values SHALL be used consistently for initial loading, refresh, recovery, and loading earlier history.
+ChatSurface SHALL expose the existing Protocol operations needed to load paginated history, send Prompt, continue or cancel a run, subscribe to ordered events, recover after reconnect, and surface stable errors. A submitted user Prompt SHALL remain rendered while asynchronous state, history, or event responses are applied, including when a recovery page does not contain that Prompt. During streaming, ChatSurface SHALL preserve event order and SHALL coalesce multiple visual updates that occur within one browser frame without dropping or duplicating events. The host SHALL be able to configure the main Session history page size; when omitted, ChatSurface SHALL request 20 messages per page, and configured values SHALL be used consistently for initial loading, refresh, recovery, and loading earlier history. Historical messages SHALL be projected in ascending canonical `index` order regardless of the order in which a history page supplies them.
 
 #### Scenario: Coalesce same-frame streamed events
 
@@ -72,6 +72,11 @@ ChatSurface SHALL expose the existing Protocol operations needed to load paginat
 
 - **WHEN** the host mounts ChatSurface with a valid history page size from 1 through 100
 - **THEN** the initial history request, history refresh, recovery request, and earlier-history requests use that configured value
+
+#### Scenario: Project a reversed history page
+
+- **WHEN** a history page contains messages with indexes 3, 2, and 1 in that array order
+- **THEN** ChatSurface renders the messages in index order 1, 2, and 3, including the correct assistant/tool grouping
 
 ### Requirement: ChatSurface SHALL gate run cancellation by the Protocol capability
 
