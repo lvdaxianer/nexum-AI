@@ -7,8 +7,8 @@
 
 ## 2. ChatSurface 防御性投影
 
-- [ ] 2.1 在 `packages/nexum-chat-surface/test/chat-projection.test.ts` 增加倒序 user/assistant/tool 历史测试，断言投影结果按 canonical `index` 升序且 tool result 仍关联到对应 assistant run。
-- [ ] 2.2 在 `packages/nexum-chat-surface/src/chat-surface.tsx` 让 `historyItemsFromMessages` 在投影前按 `index` 升序处理消息副本，并运行 `bun test test/chat-projection.test.ts` 验证 UI 投影回归测试。
+- [x] 2.1 在 `packages/nexum-chat-surface/test/chat-projection.test.ts` 增加倒序 user/assistant/tool 历史测试，断言投影结果按 canonical `index` 升序且 tool result 仍关联到对应 assistant run。
+- [x] 2.2 在 `packages/nexum-chat-surface/src/chat-surface.tsx` 让 `historyItemsFromMessages` 在投影前按 `index` 升序处理消息副本，并运行 `bun test test/chat-projection.test.ts` 验证 UI 投影回归测试。
 
 ## 3. 集成验证
 

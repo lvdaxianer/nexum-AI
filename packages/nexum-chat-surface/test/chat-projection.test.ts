@@ -33,6 +33,25 @@ test("ChatSurface projects canonical history into user, assistant, reasoning and
   ])
 })
 
+test("ChatSurface projects reversed history by canonical message index", () => {
+  const items = historyItemsFromMessages([
+    { index: 5, message: { role: "assistant", content: "最新回答" } },
+    { index: 4, message: { role: "user", content: "最新问题" } },
+    { index: 3, message: { role: "tool", toolCallID: "tool_001", content: "工具结果" } },
+    { index: 2, message: { role: "assistant", content: "第一条回答" } },
+    { index: 1, message: { role: "user", content: "第一条问题" } },
+  ])
+
+  expect(items.map((item) => item.id)).toEqual([
+    "history:user:1",
+    "history:assistant:2",
+    "history:tool-result:3:tool_001",
+    "history:user:4",
+    "history:assistant:5",
+  ])
+  expect(items[2]).toMatchObject({ runID: "history:2", content: "工具结果" })
+})
+
 test("ChatSurface renders runtime settlement as a status item instead of a user bubble", () => {
   const items = historyItemsFromMessages([
     { index: 1, message: { role: "user", source: "runtime", sourceID: "runtime:subagent-settlement:r1", content: "子代理已完成" } },
