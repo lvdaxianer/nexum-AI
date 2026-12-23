@@ -278,7 +278,10 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     fetcher: options.fetch ?? globalThis.fetch.bind(globalThis),
   }
   return {
-    loadHistory: (input) => readData(client.experimental.nexum.session.messages(input)),
+    loadHistory: async (input) => {
+      const page = await readData(client.experimental.nexum.session.messages(input))
+      return { ...page, messages: [...page.messages].sort((a, b) => a.index - b.index) }
+    },
     loadState: (sessionID) => readData(client.experimental.nexum.session.state({ sessionID })),
     subscribeEvents: (input) => subscribeEvents(client, input),
     listSkills: () => readData(client.experimental.nexum.skill.list()),

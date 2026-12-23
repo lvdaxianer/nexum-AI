@@ -99,6 +99,40 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   expect(await requests[17]?.json()).toEqual({ text: "继续" })
 })
 
+test("default adapter sorts reversed history responses by message index", async () => {
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async () => Response.json({
+      data: {
+        messages: [
+          { index: 3, message: { role: "assistant", content: "最新回答" } },
+          { index: 2, message: { role: "user", content: "第二个问题" } },
+          { index: 1, message: { role: "user", content: "第一个问题" } },
+        ],
+        total: 3,
+        hasMore: true,
+        snapshotID: "snapshot_001",
+        nextBefore: 1,
+        lastSequence: 9,
+      },
+      meta: { protocolVersion: "nexum.runtime.v1", traceId },
+    }),
+  })
+
+  await expect(adapter.loadHistory({ sessionID: "session_001" })).resolves.toMatchObject({
+    messages: [
+      { index: 1 },
+      { index: 2 },
+      { index: 3 },
+    ],
+    total: 3,
+    hasMore: true,
+    snapshotID: "snapshot_001",
+    nextBefore: 1,
+    lastSequence: 9,
+  })
+})
+
 test("default adapter keeps stable Nexum error details", async () => {
   const adapter = createChatProtocolAdapter({
     fetch: async () =>
