@@ -17,7 +17,10 @@ Nexum 不是绑定某个 UI 的完整聊天产品，也不是把所有能力塞�
 
 每个关注点——语义、存储、模型、协议、UI——都位于可替换的端口之后。你在边界上选择实现来组合 Runtime，而不是 fork 一个框架再改。
 
-![Nexum 工作台:流式输出与工具调用](docs/assets/readme/zh-streaming.png)
+![Nexum 实录:权限审批、Goal 模式与并行子 Agent](docs/assets/readme/goal-permission-subagents.gif)
+
+真实工作台实录:工具调用先暂停等待人工权限审批,随后开启 Goal 模式自动放行并并行
+运行两个子 Agent、回收汇总结果——全部由可嵌入的 ChatSurface 渲染。[MP4 版本](docs/assets/readme/goal-permission-subagents.mp4)。
 
 ## 亮点速览
 

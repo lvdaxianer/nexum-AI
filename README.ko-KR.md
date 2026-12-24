@@ -17,7 +17,11 @@ Nexum은 특정 UI에 묶인 완성형 채팅 제품도 아니고 모든 기능�
 
 의미론, 스토리지, 모델, 프로토콜, UI 등 모든 관심사는 교체 가능한 Port 뒤에 있습니다. 프레임워크를 fork하는 대신 경계에서 구현을 선택해 Runtime을 조합합니다.
 
-![Nexum 워크벤치: 스트리밍 응답과 도구 호출](docs/assets/readme/en-streaming.png)
+![Nexum 라이브 데모: 권한 승인, Goal 모드, 병렬 서브에이전트](docs/assets/readme/goal-permission-subagents.gif)
+
+실제 워크벤치 녹화: 도구 호출이 구조화된 권한 승인을 기다리며 일시 중지되고, 이어서 Goal
+모드가 병렬 서브에이전트를 자율 실행해 결과를 수집합니다 — 모두 임베드 가능한
+ChatSurface로 렌더링됩니다. [MP4 버전](docs/assets/readme/goal-permission-subagents.mp4).
 
 ## 주요 기능
 

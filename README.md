@@ -25,7 +25,11 @@ Every concern — semantics, storage, model, protocol, UI — lives behind a
 replaceable port. You compose a Runtime by choosing implementations at the
 boundary, never by forking a framework.
 
-![Nexum workbench: streaming answer with tool calls](docs/assets/readme/en-streaming.png)
+![Nexum live demo: permission approval, Goal mode, and parallel subagents](docs/assets/readme/goal-permission-subagents.gif)
+
+One real workbench recording: a tool call pauses for structured permission approval,
+then Goal mode runs parallel subagents autonomously and collects their results — all
+rendered by the embeddable ChatSurface. [MP4 version](docs/assets/readme/goal-permission-subagents.mp4).
 
 ## Highlights
 

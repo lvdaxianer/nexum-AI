@@ -17,7 +17,10 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 
 每個關注點——語義、儲存、模型、協議、UI——都位於可替換的 Port 之後。你可以在邊界選擇實作來組合 Runtime，而不必 fork 框架。
 
-![Nexum 工作台：串流回答與工具呼叫](docs/assets/readme/en-streaming.png)
+![Nexum 實錄：權限核准、Goal 模式與平行子代理](docs/assets/readme/goal-permission-subagents.gif)
+
+真實工作台實錄：工具呼叫先暫停等待人工權限核准，接著開啟 Goal 模式自動放行並平行
+執行兩個子代理、回收彙整結果——全部由可嵌入的 ChatSurface 呈現。[MP4 版本](docs/assets/readme/goal-permission-subagents.mp4)。
 
 ## 特色
 

@@ -17,7 +17,11 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 
 セマンティクス、ストレージ、モデル、プロトコル、UI などの関心事は、すべて交換可能な Port の背後にあります。フレームワークを fork するのではなく、境界で実装を選んで Runtime を構成します。
 
-![Nexum ワークベンチ: ストリーミング回答とツール呼び出し](docs/assets/readme/en-streaming.png)
+![Nexum ライブデモ: 権限承認、Goal モード、並列サブエージェント](docs/assets/readme/goal-permission-subagents.gif)
+
+実際のワークベンチでの記録: ツール呼び出しが構造化された権限承認のために一時停止し、
+その後 Goal モードが並列サブエージェントを自律実行して結果を回収します——すべて
+埋め込み可能な ChatSurface で描画されています。[MP4 版](docs/assets/readme/goal-permission-subagents.mp4)。
 
 ## ハイライト
 

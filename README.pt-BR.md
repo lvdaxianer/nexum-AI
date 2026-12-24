@@ -17,7 +17,11 @@ Nexum não é um produto de chat completo preso a uma única UI, nem uma classe 
 
 Cada preocupação — semântica, armazenamento, modelo, protocolo e UI — fica atrás de um Port substituível. Você compõe um Runtime escolhendo implementações nas fronteiras, sem fazer fork de um framework.
 
-![Workbench do Nexum: resposta em streaming e chamadas de ferramentas](docs/assets/readme/en-streaming.png)
+![Demo ao vivo do Nexum: aprovação de permissão, modo Goal e subagentes em paralelo](docs/assets/readme/goal-permission-subagents.gif)
+
+Gravação real do workbench: uma chamada de ferramenta pausa para aprovação estruturada de
+permissão; em seguida, o modo Goal executa subagentes em paralelo de forma autônoma e coleta
+seus resultados — tudo renderizado pela ChatSurface incorporável. [Versão MP4](docs/assets/readme/goal-permission-subagents.mp4).
 
 ## Destaques
 
