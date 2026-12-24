@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nexum 多层架构总览",
+    "subtitle": "从 Surface 到 Core 的可组合 Agent Runtime — 单向依赖、端口隔离、协议中立",
+    "output": "nexum-layers.html"
+  },
+  "components": [
+    { "id": "cli", "type": "frontend", "label": "nexum-cli", "sublabel": "终端 REPL / 管理面", "pos": [60, 70], "size": [150, 60] },
+    { "id": "chatsurface", "type": "frontend", "label": "chat-surface", "sublabel": "可嵌入聊天组件", "pos": [240, 70], "size": [150, 60] },
+    { "id": "testsurface", "type": "frontend", "label": "nexum-test", "sublabel": "验证工作台", "pos": [420, 70], "size": [150, 60] },
+    { "id": "client", "type": "backend", "label": "nexum-client", "sublabel": "HTTP/SSE 消费", "pos": [150, 190], "size": [150, 60] },
+    { "id": "adapter", "type": "backend", "label": "surface-adapter", "sublabel": "ChatProtocolAdapter", "pos": [390, 190], "size": [150, 60] },
+    { "id": "server", "type": "backend", "label": "nexum-server", "sublabel": "HTTP/SSE 路由绑定", "pos": [240, 340], "size": [150, 60] },
+    { "id": "application", "type": "backend", "label": "nexum-application", "sublabel": "Runtime Composer", "pos": [240, 500], "size": [150, 60] },
+    { "id": "core", "type": "backend", "label": "nexum-core", "sublabel": "Coding Loop / Session / 端口", "pos": [240, 660], "size": [200, 70] },
+    { "id": "persistence", "type": "database", "label": "persistence", "sublabel": "file / sqlite / postgres", "pos": [60, 820], "size": [150, 60] },
+    { "id": "integrations", "type": "external", "label": "integrations", "sublabel": "Model / Host / MCP", "pos": [480, 820], "size": [150, 60] },
+    { "id": "protocol", "type": "messagebus", "label": "nexum-protocol", "sublabel": "nexum.runtime.v1 纯模型", "pos": [780, 190], "size": [180, 80] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "① 呈现层 Surface", "wraps": ["cli", "chatsurface", "testsurface"] },
+    { "kind": "region", "label": "② 协议与绑定层 Protocol & Binding", "wraps": ["client", "adapter", "server", "protocol"] },
+    { "kind": "region", "label": "③ 运行时层 Runtime", "wraps": ["application", "core"] },
+    { "kind": "region", "label": "④ 实现层 Adapters", "wraps": ["persistence", "integrations"] }
+  ],
+  "connections": [
+    { "from": "cli", "to": "client", "fromSide": "bottom", "toSide": "top", "via": [[135, 175], [225, 175]] },
+    { "from": "testsurface", "to": "adapter", "fromSide": "bottom", "toSide": "right", "via": [[495, 175], [540, 175]] },
+    { "from": "chatsurface", "to": "adapter", "fromSide": "right", "toSide": "top", "via": [[465, 100]] },
+    { "from": "adapter", "to": "client", "fromSide": "left", "toSide": "right" },
+    { "from": "client", "to": "server", "fromSide": "bottom", "toSide": "top", "via": [[225, 295], [315, 295]], "label": "HTTP JSON / SSE", "variant": "emphasis", "labelAt": [255, 288] },
+    { "from": "server", "to": "application", "fromSide": "bottom", "toSide": "top", "variant": "emphasis", "label": "已组合 Runtime", "labelAt": [345, 452] },
+    { "from": "application", "to": "core", "fromSide": "bottom", "toSide": "top", "variant": "emphasis", "label": "Configured Loop", "labelAt": [345, 612] },
+    { "from": "core", "to": "persistence", "fromSide": "left", "toSide": "top", "via": [[240, 780], [135, 780]], "label": "Store / Event 端口", "labelAt": [148, 772] },
+    { "from": "core", "to": "integrations", "fromSide": "right", "toSide": "left", "via": [[440, 850]], "label": "Model / Host / MCP 端口", "labelAt": [448, 906] },
+    { "from": "protocol", "to": "client", "fromSide": "bottom", "toSide": "top", "via": [[870, 310], [250, 310]], "variant": "dashed", "label": "契约类型", "labelAt": [540, 302] },
+    { "from": "protocol", "to": "server", "fromSide": "bottom", "toSide": "right", "via": [[810, 370]], "variant": "dashed", "label": "Envelope / 事件 / 交互", "labelAt": [700, 362] }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "单向分层", "items": ["呈现 → 协议 → 运行时 → 实现，依赖只允许向下", "上层通过端口调用下层，下层不知道上层存在"] },
+    { "dot": "emerald", "title": "协议中立", "items": ["protocol 是纯模型包，不依赖 Core 或 Server", "厂商无关的 nexum.runtime.v1 契约贯穿全链路"] },
+    { "dot": "rose", "title": "可替换边界", "items": ["持久化可换 file / sqlite / postgres", "Surface 可换 CLI、Web 组件或验证工作台"] }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Nexum 交互暂停与终态",
+    "subtitle": "Permission / Question 如何暂停运行，又如何恢复或走向终态",
+    "output": "nexum-interaction-lifecycle.html",
+    "viewBox": [980, 660]
+  },
+  "lanes": [
+    { "id": "main", "label": "运行主线" },
+    { "id": "waiting", "label": "交互暂停" },
+    { "id": "terminal", "label": "终态出口" }
+  ],
+  "states": [
+    { "id": "queued", "type": "start", "label": "已入队", "sublabel": "inbox.enqueued", "lane": "main", "col": 0, "step": "01" },
+    { "id": "executing", "type": "active", "label": "推进中", "sublabel": "模型/工具步骤", "lane": "main", "col": 1, "step": "02", "tag": "核心" },
+    { "id": "settling", "type": "active", "label": "落定", "sublabel": "最后一步完成", "lane": "main", "col": 3, "step": "03" },
+    { "id": "completed", "type": "success", "label": "已完成", "sublabel": "session.completed", "lane": "main", "col": 4, "tag": "终态" },
+    { "id": "permission", "type": "waiting", "label": "等待权限", "sublabel": "permission.requested", "lane": "waiting", "col": 0, "tag": "可恢复" },
+    { "id": "question", "type": "waiting", "label": "等待回答", "sublabel": "question.request", "lane": "waiting", "col": 1, "tag": "可恢复" },
+    { "id": "cancelled", "type": "failure", "label": "已取消", "sublabel": "session.cancelled", "lane": "terminal", "col": 0, "tag": "终态" },
+    { "id": "failed", "type": "failure", "label": "已失败", "sublabel": "session.failed", "lane": "terminal", "col": 1, "tag": "终态" }
+  ],
+  "transitions": [
+    { "from": "queued", "to": "executing", "variant": "emphasis" },
+    { "from": "executing", "to": "permission", "label": "工具需授权", "variant": "security", "fromSide": "bottom", "toSide": "top", "labelAt": [318, 230] },
+    { "from": "executing", "to": "question", "label": "需用户回答", "variant": "security", "fromSide": "bottom", "toSide": "top", "labelAt": [512, 262] },
+    { "from": "permission", "to": "executing", "label": "reply 批准", "variant": "emphasis", "fromSide": "top", "toSide": "bottom", "labelAt": [486, 230] },
+    { "from": "question", "to": "executing", "label": "reply 回答", "variant": "emphasis", "fromSide": "top", "toSide": "bottom", "labelAt": [624, 262] },
+    { "from": "executing", "to": "settling", "variant": "emphasis" },
+    { "from": "settling", "to": "completed", "label": "run.settled", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "labelDy": 48 },
+    { "from": "executing", "to": "cancelled", "variant": "security", "label": "用户取消", "fromSide": "left", "toSide": "top", "via": [[189, 400], [402, 400]] },
+    { "from": "executing", "to": "failed", "label": "模型/工具错误", "variant": "security", "fromSide": "right", "toSide": "top", "via": [[307, 400], [556, 400]] }
+  ],
+  "cards": [
+    { "dot": "amber", "title": "暂停不是终态", "items": ["交互以稳定 request ID 落入 Interaction Store", "Surface 展示卡片，回复经 Broker 校验后交回等待中的 Runtime"] },
+    { "dot": "emerald", "title": "显式恢复", "items": ["reply 后从暂停点继续，不重演已完成步骤", "重启后 pending 请求标记 orphaned，历史可查不可续"] },
+    { "dot": "rose", "title": "终态无歧义", "items": ["completed / failed / cancelled 都是协议事件", "Surface 只投影终态，不从最后一段文本推断"] }
+  ]
+}

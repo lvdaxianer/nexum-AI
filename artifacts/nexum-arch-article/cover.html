@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { width: 1125px; height: 480px; overflow: hidden;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif; }
+  .cover { position: relative; width: 1125px; height: 480px;
+    background: radial-gradient(1200px 600px at 78% 30%, #16324a 0%, #0d1b2a 45%, #081120 100%);
+    color: #fff; overflow: hidden; }
+  .grid { position: absolute; inset: 0; opacity: .10;
+    background-image: linear-gradient(#4fc3f7 1px, transparent 1px),
+                      linear-gradient(90deg, #4fc3f7 1px, transparent 1px);
+    background-size: 56px 56px; }
+  .glow { position: absolute; width: 620px; height: 620px; border-radius: 50%;
+    right: -160px; top: -190px; background: radial-gradient(circle, rgba(46,230,168,.28) 0%, transparent 65%); }
+  .glow2 { position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    left: -120px; bottom: -200px; background: radial-gradient(circle, rgba(79,195,247,.22) 0%, transparent 65%); }
+
+  .tag { position: absolute; left: 72px; top: 74px; display: flex; align-items: center; gap: 14px; }
+  .tag .pill { padding: 8px 20px; border-radius: 999px; font-size: 24px; letter-spacing: 4px;
+    color: #2ee6a8; border: 2px solid rgba(46,230,168,.55); background: rgba(46,230,168,.08); font-weight: 600; }
+  .tag .sub { font-size: 22px; color: rgba(255,255,255,.55); letter-spacing: 3px; }
+
+  .title { position: absolute; left: 72px; top: 150px; font-size: 76px; font-weight: 800;
+    line-height: 1.28; letter-spacing: 2px;
+    text-shadow: 0 6px 30px rgba(0,0,0,.45); }
+  .title .q { color: #ffd166; }
+  .title .hl { background: linear-gradient(120deg, #2ee6a8, #4fc3f7);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  .points { position: absolute; left: 72px; bottom: 62px; display: flex; gap: 22px; }
+  .pt { font-size: 24px; color: rgba(255,255,255,.88); letter-spacing: 2px;
+    padding: 12px 24px; border-radius: 12px; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(4px); }
+  .pt b { color: #2ee6a8; font-weight: 700; }
+
+  /* 六层堆叠 */
+  .stack { position: absolute; right: 190px; top: 52%; transform: translateY(-50%) perspective(900px) rotateX(48deg) rotateZ(-38deg);
+    transform-style: preserve-3d; }
+  .layer { position: relative; width: 200px; height: 200px; border-radius: 20px; margin: -138px auto 0;
+    border: 2px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 700; letter-spacing: 6px; color: #fff;
+    backdrop-filter: blur(2px); }
+  .layer:first-child { margin-top: 0; }
+  .l1 { background: rgba(79,195,247,.34); transform: translateZ(170px); }
+  .l2 { background: rgba(46,230,168,.30); transform: translateZ(112px); }
+  .l3 { background: rgba(255,209,102,.30); transform: translateZ(54px); }
+  .l4 { background: rgba(255,138,101,.30); transform: translateZ(0); }
+  .layer span { position: absolute; left: 6%; bottom: 10%; transform: rotateZ(38deg); display: inline-block; padding: 4px 14px; border-radius: 10px; background: rgba(0,0,0,.4); font-size: 24px; letter-spacing: 4px; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+
+  .brand { position: absolute; right: 72px; bottom: 62px; font-size: 24px; color: rgba(255,255,255,.6);
+    letter-spacing: 3px; display: flex; align-items: center; gap: 12px; }
+  .brand .dot { width: 14px; height: 14px; border-radius: 50%;
+    background: linear-gradient(135deg, #2ee6a8, #4fc3f7); box-shadow: 0 0 16px rgba(46,230,168,.8); }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="grid"></div>
+  <div class="glow"></div>
+  <div class="glow2"></div>
+
+  <div class="tag">
+    <div class="pill">架构拆解</div>
+    <div class="sub">NEXUM-AI · AGENT RUNTIME</div>
+  </div>
+
+  <div class="title">
+    你的 <span class="hl">Agent</span> 项目<br>
+    <span class="q">三个月后还敢改吗？</span>
+  </div>
+
+  <div class="points">
+    <div class="pt"><b>为什么</b>分层</div>
+    <div class="pt"><b>怎么</b>分层</div>
+    <div class="pt"><b>带来</b>什么</div>
+    <div class="pt"><b>怎么</b>用</div>
+  </div>
+
+  <div class="stack">
+    <div class="layer l1"><span>呈现</span></div>
+    <div class="layer l2"><span>协议</span></div>
+    <div class="layer l3"><span>运行</span></div>
+    <div class="layer l4"><span>实现</span></div>
+  </div>
+
+  <div class="brand"><div class="dot"></div>Nexum-AI 六层分家实录</div>
+</div>
+</body>
+</html>

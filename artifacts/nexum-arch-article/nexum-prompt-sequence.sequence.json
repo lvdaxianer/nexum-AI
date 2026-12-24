@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Nexum Prompt 到终态链路",
+    "subtitle": "一条 Prompt 如何穿过协议层进入 Core，再以事件流回到 Surface",
+    "output": "nexum-prompt-sequence.html",
+    "viewBox": [920, 860]
+  },
+  "participants": [
+    { "id": "user", "type": "external", "label": "用户", "sublabel": "操作者" },
+    { "id": "surface", "type": "frontend", "label": "Surface", "sublabel": "CLI / Chat" },
+    { "id": "client", "type": "backend", "label": "Client", "sublabel": "协议消费" },
+    { "id": "server", "type": "backend", "label": "Server", "sublabel": "HTTP/SSE" },
+    { "id": "app", "type": "backend", "label": "Application", "sublabel": "Composer" },
+    { "id": "core", "type": "backend", "label": "Core", "sublabel": "Coding Loop" },
+    { "id": "model", "type": "external", "label": "Model", "sublabel": "integrations" },
+    { "id": "store", "type": "database", "label": "Store", "sublabel": "persistence" }
+  ],
+  "segments": [
+    { "from": 150, "to": 320, "label": "① 提交与受理" },
+    { "from": 340, "to": 560, "label": "② 模型推进" },
+    { "from": 580, "to": 800, "label": "③ 事件回流与终态" }
+  ],
+  "messages": [
+    { "from": "user", "to": "surface", "y": 185, "label": "提交 Prompt" },
+    { "from": "surface", "to": "server", "y": 226, "label": "POST prompt（经 Client 编码）", "variant": "emphasis" },
+    { "from": "server", "to": "app", "y": 268, "label": "校验并转交 Runtime" },
+    { "from": "app", "to": "core", "y": 306, "label": "Session.prompt()" },
+    { "from": "core", "to": "model", "y": 372, "label": "llm.stream 一次模型调用", "variant": "emphasis" },
+    { "from": "model", "to": "core", "y": 416, "label": "文本 / 推理 / 工具事实", "variant": "return" },
+    { "from": "core", "to": "store", "y": 458, "label": "写入事件与状态", "variant": "dashed" },
+    { "from": "core", "to": "app", "y": 500, "label": "Protocol 编码为事件", "variant": "return" },
+    { "from": "app", "to": "server", "y": 540, "label": "Envelope + sequence", "variant": "return" },
+    { "from": "server", "to": "client", "y": 616, "label": "SSE 推送事件流", "variant": "emphasis" },
+    { "from": "client", "to": "surface", "y": 656, "label": "按 eventID 去重回放" },
+    { "from": "surface", "to": "user", "y": 694, "label": "更新消息 / 工具卡片", "variant": "return" },
+    { "from": "server", "to": "client", "y": 744, "label": "session.completed / failed / cancelled", "variant": "return" },
+    { "from": "client", "to": "surface", "y": 772, "label": "终态投影，停止猜测", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "surface", "from": 180, "to": 800, "type": "frontend" },
+    { "participant": "server", "from": 222, "to": 560, "type": "backend" },
+    { "participant": "server", "from": 610, "to": 752, "type": "backend" },
+    { "participant": "app", "from": 264, "to": 546, "type": "backend" },
+    { "participant": "core", "from": 302, "to": 506, "type": "backend" },
+    { "participant": "model", "from": 367, "to": 422, "type": "external" },
+    { "participant": "store", "from": 453, "to": 472, "type": "database" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "受理边界", "items": ["Server 只做校验与传输，不藏业务实现", "Core 收到的是协议化 Prompt，而非 HTTP 细节"] },
+    { "dot": "emerald", "title": "一步一调用", "items": ["每个 step 是一次显式 llm.stream，从重载历史继续", "文本、推理、工具、权限都落成协议事实"] },
+    { "dot": "amber", "title": "事件回流", "items": ["SSE 带 eventID / sequence，断线可恢复", "终态是协议事实，Surface 不靠文本猜测"] }
+  ]
+}
