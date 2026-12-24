@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Hook 插件四步接入",
+    "subtitle": "Manifest 声明 → mount 返回 → 传入上下文 → 消费事件",
+    "output": "plugin-onboarding.html",
+    "viewBox": [720, 640]
+  },
+  "lanes": [
+    { "id": "dev", "label": "插件开发者" },
+    { "id": "host", "label": "宿主产品" },
+    { "id": "runtime", "label": "Nexum Runtime" }
+  ],
+  "nodes": [
+    { "id": "manifest", "lane": "dev", "col": 0, "type": "frontend", "label": "声明 Hook", "sublabel": "Manifest exports", "tag": "步骤 1" },
+    { "id": "entry", "lane": "dev", "col": 1, "type": "frontend", "label": "实现入口", "sublabel": "mount 返回 hooks", "tag": "步骤 2" },
+    { "id": "context", "lane": "host", "col": 2, "type": "backend", "label": "传入上下文", "sublabel": "extensionContext", "tag": "步骤 3" },
+    { "id": "envelope", "lane": "runtime", "col": 3, "type": "messagebus", "label": "构造事件信封", "sublabel": "plugin-hook.v1" },
+    { "id": "handle", "lane": "dev", "col": 4, "type": "backend", "label": "消费事件", "sublabel": "handle(event)", "tag": "步骤 4" },
+    { "id": "isolate", "lane": "runtime", "col": 5, "type": "security", "label": "失败隔离", "sublabel": "Hook 异常不影响主运行", "tag": "不粘锅" }
+  ],
+  "edges": [
+    { "from": "manifest", "to": "entry", "variant": "default" },
+    { "from": "entry", "to": "envelope", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "route": "drop", "labelSegment": 1 },
+    { "from": "context", "to": "envelope", "variant": "default", "fromSide": "bottom", "toSide": "top", "route": "drop", "labelSegment": 1 },
+    { "from": "envelope", "to": "handle", "label": "投递事件", "variant": "emphasis", "fromSide": "right", "toSide": "right", "route": "outside-right", "labelSegment": 1, "labelDx": -10 },
+    { "from": "handle", "to": "isolate", "label": "异常归诊断", "variant": "security", "fromSide": "bottom", "toSide": "bottom", "route": "bottom-channel", "labelSegment": 1 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "四步收工", "items": ["Manifest 只做声明，不执行入口", "mount 在会话激活时才调用", "extensionContext 由宿主传入、原样透传", "handle 内做产品自己的业务逻辑"] },
+    { "dot": "rose", "title": "职责边界", "items": ["Nexum 管信封、激活、透传", "租户/计费/token 语义全归插件", "Hook 失败只进诊断，不动主运行"] }
+  ]
+}

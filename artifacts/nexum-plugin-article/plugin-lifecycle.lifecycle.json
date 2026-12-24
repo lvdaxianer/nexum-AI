@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Nexum Plugin 生命周期",
+    "subtitle": "Session 级激活、失败隔离与事件通知",
+    "output": "plugin-lifecycle.html",
+    "viewBox": [980, 660]
+  },
+  "lanes": [
+    { "id": "main", "label": "激活主线" },
+    { "id": "waiting", "label": "等待与边界" },
+    { "id": "terminal", "label": "退出状态" }
+  ],
+  "states": [
+    { "id": "registered", "type": "start", "label": "已注册", "sublabel": "Manifest 校验", "lane": "main", "col": 0, "step": "01", "tag": "发现即存在" },
+    { "id": "activating", "type": "active", "label": "激活中", "sublabel": "加载入口模块", "lane": "main", "col": 1, "step": "02", "tag": "异步" },
+    { "id": "active", "type": "success", "label": "已激活", "sublabel": "工具与 Hook 挂载", "lane": "main", "col": 3, "tag": "session 级" },
+    { "id": "permission", "type": "waiting", "label": "权限审批", "sublabel": "PermissionPort", "lane": "waiting", "col": 0, "tag": "拒绝即终止" },
+    { "id": "deactivating", "type": "active", "label": "卸载中", "sublabel": "先撤工具资格", "lane": "main", "col": 4, "step": "03" },
+    { "id": "failed", "type": "failure", "label": "激活失败", "sublabel": "plugin.failed", "lane": "terminal", "col": 0, "tag": "稳定错误码" },
+    { "id": "deactivated", "type": "success", "label": "已卸载", "sublabel": "unmount 清理", "lane": "terminal", "col": 1, "tag": "事件通知" }
+  ],
+  "transitions": [
+    { "from": "registered", "to": "activating", "variant": "emphasis" },
+    { "from": "activating", "to": "permission", "label": "需授权", "variant": "security", "fromSide": "bottom", "toSide": "top", "labelAt": [280, 262] },
+    { "from": "permission", "to": "activating", "label": "批准", "variant": "emphasis", "fromSide": "top", "toSide": "bottom", "labelAt": [366, 262] },
+    { "from": "activating", "to": "active", "label": "mount 成功", "variant": "emphasis", "labelAt": [402, 108] },
+    { "from": "activating", "to": "failed", "label": "入口加载失败", "variant": "security", "fromSide": "left", "toSide": "top", "via": [[189, 400], [402, 400]], "labelAt": [296, 392] },
+    { "from": "active", "to": "deactivating", "variant": "default", "labelAt": [792, 148] },
+    { "from": "deactivating", "to": "deactivated", "label": "plugin.deactivated", "variant": "default", "fromSide": "bottom", "toSide": "top", "labelDy": 48 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Session 作用域", "items": ["同一插件可在会话 A 激活、会话 B 未激活", "Hook 只收到所挂载会话的事件"] },
+    { "dot": "amber", "title": "权限先行", "items": ["激活先过 PermissionPort", "被拒则不执行入口模块、不挂载能力"] },
+    { "dot": "rose", "title": "失败有名字", "items": ["激活失败走稳定错误码", "plugin.failed 经 Session EventHub 暴露"] }
+  ]
+}
