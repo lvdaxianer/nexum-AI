@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Server 永不等待插件的取舍",
+    "subtitle": "传统全量等待启动 vs Nexum 先应答后激活：把复杂度从服务端移到调用方",
+    "output": "plugin-latency.sequence.json",
+    "viewBox": [
+      920,
+      820
+    ]
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "调用方",
+      "sublabel": "前端 / CLI"
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Nexum Server",
+      "sublabel": "HTTP 控制面"
+    },
+    {
+      "id": "perm",
+      "type": "security",
+      "label": "权限端口",
+      "sublabel": "PermissionPort"
+    },
+    {
+      "id": "plugin",
+      "type": "external",
+      "label": "插件入口",
+      "sublabel": "index.ts mount"
+    },
+    {
+      "id": "session",
+      "type": "backend",
+      "label": "Runtime",
+      "sublabel": "Session 挂载"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 330,
+      "label": "① 先应答，不预加载"
+    },
+    {
+      "from": 350,
+      "to": 610,
+      "label": "② 会话内显式激活"
+    },
+    {
+      "from": 630,
+      "to": 765,
+      "label": "③ 就绪后工具可用"
+    }
+  ],
+  "messages": [
+    {
+      "from": "client",
+      "to": "server",
+      "y": 210,
+      "label": "GET /plugins",
+      "variant": "emphasis"
+    },
+    {
+      "from": "server",
+      "to": "client",
+      "y": 252,
+      "label": "返回 Manifest 列表",
+      "variant": "return"
+    },
+    {
+      "from": "client",
+      "to": "server",
+      "y": 392,
+      "label": "POST /:id/activate",
+      "variant": "emphasis"
+    },
+    {
+      "from": "server",
+      "to": "perm",
+      "y": 434,
+      "label": "权限检查",
+      "variant": "security"
+    },
+    {
+      "from": "perm",
+      "to": "server",
+      "y": 470,
+      "label": "放行",
+      "variant": "return"
+    },
+    {
+      "from": "server",
+      "to": "plugin",
+      "y": 514,
+      "label": "load + mount"
+    },
+    {
+      "from": "plugin",
+      "to": "session",
+      "y": 556,
+      "label": "挂载工具/Hook"
+    },
+    {
+      "from": "session",
+      "to": "client",
+      "y": 682,
+      "label": "plugin.activated",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "server",
+      "from": 205,
+      "to": 258,
+      "type": "backend"
+    },
+    {
+      "participant": "server",
+      "from": 387,
+      "to": 520,
+      "type": "backend"
+    },
+    {
+      "participant": "perm",
+      "from": 429,
+      "to": 476,
+      "type": "security"
+    },
+    {
+      "participant": "plugin",
+      "from": 509,
+      "to": 562,
+      "type": "external"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "得到什么",
+      "items": [
+        "列表接口毫秒级响应，不受插件数量影响",
+        "Manifest 先落地：路由与安全摘要在前，代码在后"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "付出什么",
+      "items": [
+        "客户端必须处理 NOT_READY 状态",
+        "工具在激活前对模型不可见"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "省掉什么",
+      "items": [
+        "不再全量 preload：只有会话激活才执行 mount"
+      ]
+    }
+  ]
+}
