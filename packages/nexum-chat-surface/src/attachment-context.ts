@@ -8,8 +8,9 @@ const PASTED_IMAGE_BASENAME = "pasted-image"
 export type ImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
 export const ATTACHMENT_ACCEPT = "*/*"
-export const ATTACHMENT_MAX_COUNT = 15
-export const ATTACHMENT_MAX_BYTES = 512 * 1024 * 1024
+export const ATTACHMENT_MAX_COUNT = 10
+export const ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024
+export const ATTACHMENT_BATCH_MAX_BYTES = 256 * 1024 * 1024
 
 export const ATTACHMENT_LIMITS = {
   inlineBytes: 64 * 1024,
@@ -17,6 +18,7 @@ export const ATTACHMENT_LIMITS = {
   textBytes: ATTACHMENT_MAX_BYTES,
   documentBytes: ATTACHMENT_MAX_BYTES,
   tableBytes: ATTACHMENT_MAX_BYTES,
+  batchBytes: ATTACHMENT_BATCH_MAX_BYTES,
   tableTextChars: TABLE_TEXT_MAX_CHARS,
   imageBytes: 20 * 1024 * 1024,
 } as const
@@ -91,7 +93,7 @@ export function validateAttachmentFile(file: Pick<File, "name" | "size"> & { rea
 export function validateAttachmentBatch(files: readonly Pick<File, "name" | "size">[]) {
   if (files.length > ATTACHMENT_MAX_COUNT) return `一次最多选择 ${ATTACHMENT_MAX_COUNT} 个附件`
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
-  if (totalBytes > ATTACHMENT_MAX_BYTES) return `附件总大小不能超过 ${formatBytes(ATTACHMENT_MAX_BYTES)}`
+  if (totalBytes > ATTACHMENT_BATCH_MAX_BYTES) return `附件总大小不能超过 ${formatBytes(ATTACHMENT_BATCH_MAX_BYTES)}`
 }
 
 export async function parseAttachmentFile(file: File): Promise<AttachmentContext> {

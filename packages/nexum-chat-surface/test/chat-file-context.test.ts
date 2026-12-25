@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "../src/chat-message-input.ts"
-import { ATTACHMENT_MAX_BYTES } from "../src/attachment-context.ts"
+import { ATTACHMENT_BATCH_MAX_BYTES, ATTACHMENT_MAX_BYTES } from "../src/attachment-context.ts"
 
 test("接受任意类型的附件并执行统一大小限制", () => {
   expect(validateChatFile({ name: "README.MD", size: 120 })).toBeUndefined()
@@ -9,7 +9,7 @@ test("接受任意类型的附件并执行统一大小限制", () => {
   expect(validateChatFile({ name: "diagram.png", size: 120 })).toBeUndefined()
   expect(validateChatFile({ name: "archive.zip", size: 120 })).toBeUndefined()
   expect(validateChatFile({ name: "notes.txt", size: ATTACHMENT_MAX_BYTES })).toBeUndefined()
-  expect(validateChatFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("512 MB")
+  expect(validateChatFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("100 MB")
 })
 
 test("用清晰分隔符把文件全文附加到用户问题", () => {
@@ -53,6 +53,16 @@ test("composer wires image paste into the existing attachment path without preve
   expect(source).toContain("if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return")
   expect(source).toContain("if (files.length > 0) void parseSelectedFiles(files)")
   expect(source).toContain('const message = messageFrom(error, copy("attachmentReadFailed"))')
+  expect(source).toContain("ATTACHMENT_BATCH_MAX_BYTES")
+  expect(source).toContain('limit: formatAttachmentBytes(ATTACHMENT_BATCH_MAX_BYTES)')
+})
+
+test("attachment summary copy uses the batch limit instead of the image limit", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/i18n.ts`).text()
+
+  expect(source).not.toContain("/ 20 MB")
+  expect(source).toContain("/ {{limit}}")
+  expect(ATTACHMENT_BATCH_MAX_BYTES).toBe(256 * 1024 * 1024)
 })
 
 test("renders clickable image thumbnails in the composer and sent user bubbles with a lightbox", async () => {

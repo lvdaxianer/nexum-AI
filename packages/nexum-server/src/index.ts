@@ -841,8 +841,9 @@ function isAllowedOrigin(origin: string, origins: readonly string[]): boolean {
 
 const MAX_JSON_BODY_BYTES = 1_048_576
 const MAX_PROMPT_JSON_BODY_BYTES = 32 * 1024 * 1024
-const MAX_PROMPT_ATTACHMENTS = 15
+const MAX_PROMPT_ATTACHMENTS = 10
 const MAX_PROMPT_ATTACHMENT_BYTES = 20 * 1024 * 1024
+const MAX_PROMPT_BATCH_ATTACHMENT_BYTES = 256 * 1024 * 1024
 const MAX_ATTACHMENT_CHUNK_BYTES = 8 * 1024 * 1024
 
 /** 在 JSON 解析前限制请求体大小，避免无界 body 占用服务内存。 */
@@ -4140,6 +4141,8 @@ async function createPrompt(
   if (attachments instanceof Response) return attachments
   const attachmentResources = await parseAttachmentResourceReferences(payload.attachmentResources, sessionID, attachmentResourceStore, traceId)
   if (attachmentResources instanceof Response) return attachmentResources
+  const attachmentBatchError = validatePromptAttachmentBatch(attachments, attachmentResources, traceId)
+  if (attachmentBatchError) return attachmentBatchError
   const skills = parseSkillReferences(payload.text, payload.skills, traceId)
   if (skills instanceof Response) return skills
   const toolCatalog = parseWorkflowToolCatalog(payload.toolCatalog, traceId)
@@ -4587,13 +4590,26 @@ async function parseAttachmentResourceReferences(
 ): Promise<readonly NexumAttachmentResourceRef[] | undefined | Response> {
   if (value === undefined) return undefined
   if (!store) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "附件资源能力尚未配置", traceId)
-  if (!Array.isArray(value) || value.length > MAX_PROMPT_ATTACHMENTS) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "attachmentResources 最多支持 15 个资源", traceId)
+  if (!Array.isArray(value) || value.length > MAX_PROMPT_ATTACHMENTS) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", `attachmentResources 最多支持 ${MAX_PROMPT_ATTACHMENTS} 个资源`, traceId)
   const attachmentIDs = value.map(readAttachmentResourceID)
   if (attachmentIDs.some((attachmentID) => !attachmentID)) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "attachmentResources 包含无效引用", traceId)
   const resources = await Promise.all(attachmentIDs.map((attachmentID) => store.get(sessionID, attachmentID!)))
   if (resources.some((resource) => !resource)) return errorResponse(404, "NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND", "附件资源不存在或不属于当前 Session", traceId)
   if (resources.some((resource) => resource?.status !== "ready")) return errorResponse(409, "NEXUM_ATTACHMENT_RESOURCE_NOT_READY", "附件资源尚未解析完成", traceId)
-  return resources.filter((resource): resource is NexumAttachmentResourceRef => resource !== undefined)
+  const validResources = resources.filter((resource): resource is NexumAttachmentResourceRef => resource !== undefined)
+  if (validResources.reduce((sum, resource) => sum + resource.sizeBytes, 0) > MAX_PROMPT_BATCH_ATTACHMENT_BYTES) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", "附件总大小不能超过 256 MiB", traceId)
+  return validResources
+}
+
+function validatePromptAttachmentBatch(
+  attachments: readonly ModelImageAttachment[] | undefined,
+  attachmentResources: readonly NexumAttachmentResourceRef[] | undefined,
+  traceId: string,
+): Response | undefined {
+  const count = (attachments?.length ?? 0) + (attachmentResources?.length ?? 0)
+  if (count > MAX_PROMPT_ATTACHMENTS) return errorResponse(400, "NEXUM_INVALID_REQUEST", `一次最多支持 ${MAX_PROMPT_ATTACHMENTS} 个附件`, traceId)
+  const totalBytes = (attachments?.reduce((sum, attachment) => sum + decodedBase64Bytes(attachment.base64), 0) ?? 0) + (attachmentResources?.reduce((sum, resource) => sum + resource.sizeBytes, 0) ?? 0)
+  if (totalBytes > MAX_PROMPT_BATCH_ATTACHMENT_BYTES) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", "附件总大小不能超过 256 MiB", traceId)
 }
 
 function readAttachmentResourceID(value: unknown): string | undefined {
