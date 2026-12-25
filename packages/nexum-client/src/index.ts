@@ -10,6 +10,11 @@ import {
   type NexumEvent,
   type NexumEventCursor,
   type NexumImageAttachment,
+  type NexumAttachmentResourceChunkResult,
+  type NexumAttachmentResourceCreateInput,
+  type NexumAttachmentResourceReadResult,
+  type NexumAttachmentResourceRef,
+  type NexumAttachmentResourceSearchResult,
   type NexumModelConfig,
   type NexumModelConfigInput,
   type NexumModelDefinition,
@@ -120,6 +125,7 @@ export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
 export type { NexumAgentMode, NexumLocale, NexumPromptProfile } from "@nexum/protocol"
 export type { NexumModelCatalog } from "@nexum/protocol"
 export type { NexumAttachment } from "@nexum/protocol"
+export type { NexumAttachmentResourceChunkResult, NexumAttachmentResourceCreateInput, NexumAttachmentResourceReadResult, NexumAttachmentResourceRef, NexumAttachmentResourceSearchResult } from "@nexum/protocol"
 export type { NexumOrchestrationState } from "@nexum/protocol"
 
 export type {
@@ -302,6 +308,8 @@ export const Nexum = {
     const request = <T>(path: string, init?: RequestInit) => requestJson<T>(fetcher, `${baseUrl}${NEXUM_API_PREFIX}${path}`, init)
     const experimentalRequest = <T>(path: string, init?: RequestInit) =>
       requestJson<T>(fetcher, `${baseUrl}${NEXUM_EXPERIMENTAL_API_PREFIX}${path}`, init)
+    const attachmentPath = (sessionID: string, attachmentID?: string) =>
+      `/session/${encodeURIComponent(sessionID)}/attachments${attachmentID ? `/${encodeURIComponent(attachmentID)}` : ""}`
     const promptSession = (input: { readonly sessionID: string } & NexumSessionPromptInput) =>
       request<NexumSessionPromptResponse>(`/session/${encodeURIComponent(input.sessionID)}/prompt`, {
         method: "POST",
@@ -310,6 +318,7 @@ export const Nexum = {
           ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
           ...(input.skills ? { skills: input.skills } : {}),
           ...(input.attachments ? { attachments: input.attachments } : {}),
+          ...(input.attachmentResources ? { attachmentResources: input.attachmentResources } : {}),
           ...(input.workflowId ? { workflowId: input.workflowId } : {}),
           ...(input.toolCatalog ? { toolCatalog: input.toolCatalog } : {}),
         }),
@@ -672,6 +681,41 @@ export const Nexum = {
                   ...(input.multimodal !== undefined ? { multimodal: input.multimodal } : {}),
                 }),
               }),
+            attachments: {
+              create: (input: NexumAttachmentResourceCreateInput & { readonly sessionID: string; readonly idempotencyKey?: string }) =>
+                experimentalRequest<NexumAttachmentResourceRef>(attachmentPath(input.sessionID), {
+                  method: "POST",
+                  ...(input.idempotencyKey ? { headers: { "idempotency-key": input.idempotencyKey } } : {}),
+                  body: JSON.stringify({ name: input.name, mime: input.mime, sizeBytes: input.sizeBytes, ...(input.sha256 ? { sha256: input.sha256 } : {}) }),
+                }),
+              chunk: (input: { readonly sessionID: string; readonly attachmentID: string; readonly chunkIndex: number; readonly bytes: Uint8Array; readonly checksum?: string }) =>
+                experimentalRequest<NexumAttachmentResourceChunkResult>(`${attachmentPath(input.sessionID, input.attachmentID)}/chunks/${input.chunkIndex}`, {
+                  method: "PUT",
+                  headers: { "content-type": "application/octet-stream", ...(input.checksum ? { "x-chunk-sha256": input.checksum } : {}) },
+                  body: input.bytes.slice().buffer as ArrayBuffer,
+                }),
+              complete: (input: { readonly sessionID: string; readonly attachmentID: string; readonly sha256?: string }) =>
+                experimentalRequest<NexumAttachmentResourceRef>(`${attachmentPath(input.sessionID, input.attachmentID)}/complete`, {
+                  method: "POST",
+                  body: JSON.stringify(input.sha256 ? { sha256: input.sha256 } : {}),
+                }),
+              status: (input: { readonly sessionID: string; readonly attachmentID: string }) =>
+                experimentalRequest<NexumAttachmentResourceRef>(attachmentPath(input.sessionID, input.attachmentID)),
+              cancel: (input: { readonly sessionID: string; readonly attachmentID: string }) =>
+                experimentalRequest<NexumAttachmentResourceRef>(attachmentPath(input.sessionID, input.attachmentID), { method: "DELETE" }),
+              search: (input: { readonly sessionID: string; readonly attachmentID: string; readonly query: string; readonly limit?: number; readonly maxChars?: number }) =>
+                experimentalRequest<readonly NexumAttachmentResourceSearchResult[]>(`${attachmentPath(input.sessionID, input.attachmentID)}/search`, {
+                  method: "POST",
+                  body: JSON.stringify({ query: input.query, ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.maxChars === undefined ? {} : { maxChars: input.maxChars }) }),
+                }),
+              read: (input: { readonly sessionID: string; readonly attachmentID: string; readonly path: string; readonly startLine?: number; readonly endLine?: number; readonly maxChars?: number }) => {
+                const query = new URLSearchParams({ path: input.path })
+                if (input.startLine !== undefined) query.set("startLine", String(input.startLine))
+                if (input.endLine !== undefined) query.set("endLine", String(input.endLine))
+                if (input.maxChars !== undefined) query.set("maxChars", String(input.maxChars))
+                return experimentalRequest<NexumAttachmentResourceReadResult>(`${attachmentPath(input.sessionID, input.attachmentID)}/read?${query.toString()}`)
+              },
+            },
             delete: (input: { readonly sessionID: string }) =>
               request<NexumSessionDeleteResult>(`/session/${encodeURIComponent(input.sessionID)}`, { method: "DELETE" }),
             fork: (input: { readonly sessionID: string } & NexumSessionForkInput) =>

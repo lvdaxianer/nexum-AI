@@ -5,6 +5,7 @@ import type {
   NexumSessionModelUpdateInput,
   NexumEventOptions,
   NexumAttachment,
+  NexumAttachmentResourceRef,
   NexumImageAttachment,
   NexumPermission,
   NexumQuestion,
@@ -30,6 +31,7 @@ import type {
 } from "@nexum/client"
 
 export type { NexumAttachment, NexumImageAttachment } from "@nexum/client"
+export type { NexumAttachmentResourceRef } from "@nexum/client"
 export type { NexumGoal } from "@nexum/client"
 export type { NexumSessionSkill } from "@nexum/client"
 export type { NexumLocale, NexumLocaleResponse } from "@nexum/client"
@@ -118,6 +120,15 @@ export type ChatMessageInput = {
   readonly text: string
   readonly skills?: readonly NexumSkillReference[]
   readonly attachments?: readonly NexumAttachment[]
+  readonly attachmentResources?: readonly { readonly attachmentID: string }[]
+}
+
+export type ChatAttachmentResourceUploadInput = {
+  readonly sessionID: ChatSessionID
+  readonly file: File
+  readonly attachmentID?: string
+  readonly onProgress?: (receivedBytes: number, totalBytes: number) => void
+  readonly signal?: AbortSignal
 }
 
 /** 回复权限请求的参数。 */
@@ -174,6 +185,8 @@ export interface ChatProtocolAdapter {
   disableSessionSkill?(input: { readonly sessionID: ChatSessionID; readonly skillID: string }): Promise<void>
   /** 向会话发送用户消息。 */
   sendMessage(input: ChatMessageInput): Promise<void>
+  /** 将大文件以可重试的二进制 chunk 上传到 Session 附件 workspace，并等待 ready。 */
+  uploadAttachmentResource?(input: ChatAttachmentResourceUploadInput): Promise<NexumAttachmentResourceRef>
   /** 向当前活动运行发送方向调整；旧宿主未提供时由 ChatSurface 显式提示不支持。 */
   steerMessage?(input: ChatMessageInput): Promise<void>
   /** 回复一个权限请求。 */
@@ -293,6 +306,7 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
     sendMessage: async (input) => {
       await readData(client.experimental.nexum.session.prompt(input))
     },
+    uploadAttachmentResource: (input) => uploadAttachmentResource(client, input),
     steerMessage: async (input) => {
       await readData(client.session.steer(input))
     },
@@ -442,6 +456,51 @@ async function requestPolicy<T>(policyClient: PermissionPolicyClient, path: stri
 }
 
 type NexumClient = ReturnType<typeof Nexum.make>
+
+const ATTACHMENT_RESOURCE_CHUNK_BYTES = 8 * 1024 * 1024
+const ATTACHMENT_RESOURCE_STATUS_POLL_ATTEMPTS = 120
+const ATTACHMENT_RESOURCE_STATUS_POLL_INTERVAL_MS = 250
+
+async function uploadAttachmentResource(client: NexumClient, input: ChatAttachmentResourceUploadInput): Promise<NexumAttachmentResourceRef> {
+  throwIfAttachmentUploadAborted(input.signal)
+  let resource = input.attachmentID
+    ? await readData(client.experimental.nexum.session.attachments.status({ sessionID: input.sessionID, attachmentID: input.attachmentID }))
+    : await readData(client.experimental.nexum.session.attachments.create({
+        sessionID: input.sessionID,
+        name: input.file.name,
+        mime: input.file.type || "application/octet-stream",
+        sizeBytes: input.file.size,
+        idempotencyKey: `chat:${input.sessionID}:${input.file.name}:${input.file.size}:${input.file.lastModified}`,
+      }))
+  if (resource.status === "ready") return resource
+  if (resource.status !== "uploading") throw new Error(`附件资源当前状态不允许上传：${resource.status}`)
+  const startChunk = Math.floor((resource.receivedBytes ?? 0) / ATTACHMENT_RESOURCE_CHUNK_BYTES)
+  for (let chunkIndex = startChunk, offset = startChunk * ATTACHMENT_RESOURCE_CHUNK_BYTES; offset < input.file.size; chunkIndex += 1, offset += ATTACHMENT_RESOURCE_CHUNK_BYTES) {
+    throwIfAttachmentUploadAborted(input.signal)
+    const bytes = new Uint8Array(await input.file.slice(offset, offset + ATTACHMENT_RESOURCE_CHUNK_BYTES).arrayBuffer())
+    const chunk = await readData(client.experimental.nexum.session.attachments.chunk({
+      sessionID: input.sessionID,
+      attachmentID: resource.attachmentID,
+      chunkIndex,
+      bytes,
+    }))
+    input.onProgress?.(chunk.receivedBytes, input.file.size)
+    resource = { ...resource, receivedBytes: chunk.receivedBytes, status: chunk.status }
+  }
+  throwIfAttachmentUploadAborted(input.signal)
+  resource = await readData(client.experimental.nexum.session.attachments.complete({ sessionID: input.sessionID, attachmentID: resource.attachmentID }))
+  for (let attempt = 0; attempt < ATTACHMENT_RESOURCE_STATUS_POLL_ATTEMPTS && resource.status === "parsing"; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, ATTACHMENT_RESOURCE_STATUS_POLL_INTERVAL_MS))
+    throwIfAttachmentUploadAborted(input.signal)
+    resource = await readData(client.experimental.nexum.session.attachments.status({ sessionID: input.sessionID, attachmentID: resource.attachmentID }))
+  }
+  if (resource.status !== "ready") throw new Error(resource.errorCode ?? `附件解析未完成：${resource.status}`)
+  return resource
+}
+
+function throwIfAttachmentUploadAborted(signal: AbortSignal | undefined) {
+  if (signal?.aborted) throw new DOMException("附件上传已取消", "AbortError")
+}
 
 async function readData<T>(request: Promise<NexumResponse<T>>): Promise<T> {
   try {

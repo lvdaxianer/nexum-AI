@@ -134,6 +134,53 @@ test("updates both Session model bindings through the model-pools endpoint", asy
   expect(await requests[0]?.json()).toEqual({ llm: "llm-two", multimodal: null })
 })
 
+test("uploads and retrieves Session attachment resources through the client namespace", async () => {
+  const requests: Request[] = []
+  const resource = { attachmentID: "att_001", name: "source.tgz", mime: "application/gzip", sizeBytes: 3, status: "ready" as const }
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      const url = new URL(request.url)
+      const data = url.pathname.endsWith("/prompt")
+        ? { status: "accepted" }
+        : url.pathname.endsWith("/chunks/0")
+          ? { attachmentID: "att_001", chunkIndex: 0, acceptedBytes: 3, receivedBytes: 3, totalBytes: 3, status: "uploading" }
+          : url.pathname.endsWith("/search")
+            ? [{ attachmentID: "att_001", path: "README.md", content: "hello", startLine: 1, endLine: 1, score: 1 }]
+            : url.pathname.endsWith("/read")
+              ? { attachmentID: "att_001", path: "README.md", content: "hello", startLine: 1, endLine: 1 }
+              : resource
+      return Response.json({ data, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_attachment" } })
+    },
+  })
+
+  await client.experimental.nexum.session.attachments.create({
+    sessionID: "session/001",
+    name: resource.name,
+    mime: resource.mime,
+    sizeBytes: resource.sizeBytes,
+    idempotencyKey: "upload-001",
+  })
+  const chunkSource = Uint8Array.of(9, 1, 2, 3, 8).subarray(1, 4)
+  await client.experimental.nexum.session.attachments.chunk({ sessionID: "session/001", attachmentID: "att_001", chunkIndex: 0, bytes: chunkSource })
+  await client.experimental.nexum.session.attachments.complete({ sessionID: "session/001", attachmentID: "att_001" })
+  await client.experimental.nexum.session.attachments.status({ sessionID: "session/001", attachmentID: "att_001" })
+  await client.experimental.nexum.session.attachments.search({ sessionID: "session/001", attachmentID: "att_001", query: "hello" })
+  await client.experimental.nexum.session.attachments.read({ sessionID: "session/001", attachmentID: "att_001", path: "README.md", startLine: 1, endLine: 2 })
+  await client.experimental.nexum.session.prompt({ sessionID: "session/001", text: "分析", attachmentResources: [{ attachmentID: "att_001" }] })
+
+  expect(new URL(requests[0]!.url).pathname).toBe("/api/experimental/nexum/session/session%2F001/attachments")
+  expect(requests[0]!.headers.get("idempotency-key")).toBe("upload-001")
+  expect(await requests[0]!.clone().json()).toEqual({ name: "source.tgz", mime: "application/gzip", sizeBytes: 3 })
+  expect(new URL(requests[1]!.url).pathname).toBe("/api/experimental/nexum/session/session%2F001/attachments/att_001/chunks/0")
+  expect(requests[1]!.headers.get("content-type")).toBe("application/octet-stream")
+  expect(new Uint8Array(await requests[1]!.clone().arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3))
+  expect(new URL(requests[5]!.url).searchParams.get("path")).toBe("README.md")
+  expect(await requests[6]!.clone().json()).toEqual({ text: "分析", attachmentResources: [{ attachmentID: "att_001" }] })
+})
+
 test("sends protocol-neutral model adapter metadata without exposing credentials in the client type", async () => {
   const requests: Request[] = []
   const client = Nexum.make({

@@ -7,6 +7,7 @@ import {
   ATTACHMENT_LIMITS,
   createClipboardImageFile,
   createClipboardImageFiles,
+  createClipboardFiles,
   parseAttachmentFile,
   validateAttachmentBatch,
   validateAttachmentFile,
@@ -44,6 +45,25 @@ test("keeps every image item from a multi-image clipboard in order", () => {
   ])
 
   expect(files.map((file) => file.name)).toEqual(["first.png", "second.jpeg"])
+})
+
+test("accepts a copied non-image file while ignoring text-only clipboard items", async () => {
+  const source = new File(["server.port=8080"], "application.properties", { type: "text/plain" })
+  const files = createClipboardFiles([
+    { kind: "string", type: "text/plain", getAsFile: () => null },
+    { kind: "file", type: "text/plain", getAsFile: () => source },
+  ])
+
+  expect(files.map((file) => file.name)).toEqual(["application.properties"])
+  await expect(parseAttachmentFile(files[0]!)).resolves.toMatchObject({ kind: "text", name: "application.properties" })
+})
+
+test("routes archives and over-threshold text to the Runtime resource workspace", async () => {
+  const archive = await parseAttachmentFile(new File([Uint8Array.of(1, 2, 3)], "source.tgz", { type: "application/gzip" }))
+  const largeText = await parseAttachmentFile(new File(["a".repeat(ATTACHMENT_LIMITS.inlineTokens * 4 + 1)], "large.properties", { type: "text/plain" }))
+
+  expect(archive).toMatchObject({ kind: "resource", name: "source.tgz", mime: "application/gzip", sizeBytes: 3 })
+  expect(largeText).toMatchObject({ kind: "resource", name: "large.properties" })
 })
 
 test("keeps arbitrary pasted images as generic attachments", async () => {
@@ -146,23 +166,24 @@ for (const [name, mime] of [
   })
 }
 
-test("accepts arbitrary types and validates the 20 MiB per-file ceiling", () => {
+test("accepts arbitrary types and validates the 512 MiB resource ceiling", () => {
   expect(ATTACHMENT_ACCEPT).toBe("*/*")
   expect(ATTACHMENT_MAX_COUNT).toBe(15)
-  expect(ATTACHMENT_MAX_BYTES).toBe(20 * 1024 * 1024)
+  expect(ATTACHMENT_MAX_BYTES).toBe(512 * 1024 * 1024)
   expect(validateAttachmentFile({ name: "report.pdf", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "report.doc", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "sales.csv", size: ATTACHMENT_LIMITS.tableBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "sales.xlsx", size: ATTACHMENT_MAX_BYTES })).toBeUndefined()
   expect(validateAttachmentFile({ name: "report.doc", size: 1 })).toBeUndefined()
-  expect(validateAttachmentFile({ name: "large.png", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("不能超过 20 MB")
+  expect(validateAttachmentFile({ name: "large.png", size: ATTACHMENT_LIMITS.imageBytes + 1 })).toContain("不能超过 20 MB")
+  expect(validateAttachmentFile({ name: "large.bin", type: "image/png", size: ATTACHMENT_LIMITS.imageBytes + 1 })).toContain("不能超过 20 MB")
 })
 
 test("validates attachment batch count and raw byte total", () => {
   const files = Array.from({ length: ATTACHMENT_MAX_COUNT }, (_, index) => ({ name: `file-${index}.bin`, size: 1 }))
   expect(validateAttachmentBatch(files)).toBeUndefined()
   expect(validateAttachmentBatch([...files, { name: "too-many.bin", size: 1 }])).toContain("最多选择 15 个")
-  expect(validateAttachmentBatch([{ name: "large-a.bin", size: ATTACHMENT_MAX_BYTES / 2 }, { name: "large-b.bin", size: ATTACHMENT_MAX_BYTES / 2 + 1 }])).toContain("20 MB")
+  expect(validateAttachmentBatch([{ name: "large-a.bin", size: ATTACHMENT_MAX_BYTES / 2 }, { name: "large-b.bin", size: ATTACHMENT_MAX_BYTES / 2 + 1 }])).toContain("512 MB")
 })
 
 test("returns stable errors for empty and malformed tables", async () => {
@@ -174,12 +195,10 @@ test("returns stable errors for empty and malformed tables", async () => {
   )
 })
 
-test("rejects table text that exceeds the normalized output limit", async () => {
+test("routes oversized table files to the Runtime resource workspace before browser normalization", async () => {
   const csv = `value\n${"a".repeat(ATTACHMENT_LIMITS.tableTextChars)}`
 
-  await expect(parseAttachmentFile(new File([csv], "large.csv", { type: "text/csv" }))).rejects.toThrow(
-    "表格解析结果超过 2 MB，请拆分文件后重试：large.csv",
-  )
+  await expect(parseAttachmentFile(new File([csv], "large.csv", { type: "text/csv" }))).resolves.toMatchObject({ kind: "resource", name: "large.csv" })
 })
 
 test("returns a stable error when a document cannot be parsed", async () => {

@@ -25,14 +25,16 @@ import type {
 } from "./index"
 import { Marked } from "marked"
 import DOMPurify from "dompurify"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, createClipboardImageFiles, parseAttachmentFile, validateAttachmentBatch, validateAttachmentFile } from "./attachment-context"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
 import { chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
+import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
+export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 
 type ChatStatus = "streaming" | "running" | "waiting" | "completed" | "failed" | "cancelled"
-type PendingAttachment = { readonly id: string; readonly file: File; readonly context?: AttachmentContext; readonly error?: string; readonly busy: boolean }
+type PendingAttachment = { readonly id: string; readonly file: File; readonly context?: AttachmentContext; readonly error?: string; readonly busy: boolean; readonly controller: AbortController }
 type TaskTimingStatus = "running" | "waiting" | "final"
 type ChatTaskDisplayStatus = TaskTimingStatus | "recovery"
 type TaskTimingSummary = {
@@ -139,11 +141,6 @@ function mergeSessionSkillOptions(
     if (binding.skill) known.set(binding.skill.id, binding.skill)
   })
   return [...known.values()]
-}
-
-export type ChatFileContext = {
-  readonly name: string
-  readonly text: string
 }
 
 export type ChatItemKind = "user" | "assistant" | "reasoning" | "execution" | "status" | "subagent"
@@ -421,11 +418,6 @@ const permissionModeOptions: ReadonlyArray<{
   { value: "balanced", icon: "🛡", labelKey: "permissionBalanced", descriptionKey: "permissionBalancedDescription" },
   { value: "full", icon: "⚡", labelKey: "permissionFull", descriptionKey: "permissionFullDescription" },
 ]
-const CHAT_FILE_CONTEXT_START = "【本地上传文件上下文开始】"
-const CHAT_FILE_CONTEXT_END = "【本地上传文件上下文结束】"
-const CHAT_FILE_BODY_START = "【文件正文开始】"
-const CHAT_FILE_BODY_END = "【文件正文结束】"
-const CHAT_FILE_CONTEXT_INSTRUCTION = "以下正文已经由浏览器读取并随本条消息发送。请直接使用正文回答，不要根据文件名调用 read、ls 或其他工作目录工具查找文件。"
 const LEGACY_CHAT_FILE_NAME_PREFIX = "【文件："
 const LEGACY_CHAT_FILE_END_MARKER = "【文件结束】"
 const markdown = new Marked({
@@ -440,45 +432,6 @@ const markdown = new Marked({
   },
 })
 
-/**
- * 校验聊天附件是否在统一大小上限内；具体类型由解析器和模型能力决定。
- *
- * @param file - 待校验的文件元数据
- * @returns 通过时返回 undefined，否则返回可直接展示的错误消息
- * @author lvdaxianer@yeah.net
- * @date 2026-11-26
- */
-export function validateChatFile(file: Pick<File, "name" | "size">): string | undefined {
-  return validateAttachmentFile(file)
-}
-
-/**
- * 将用户问题和已读取的文件文本组成一次 Prompt。
- *
- * @param text - 用户输入的问题
- * @param file - 已读取的文件上下文
- * @returns 包含文件名、全文和结束标记的最终 Prompt
- * @author lvdaxianer@yeah.net
- * @date 2026-11-26
- */
-export function composeChatPrompt(text: string, file: ChatFileContext): string {
-  return [
-    text,
-    "",
-    CHAT_FILE_CONTEXT_START,
-    CHAT_FILE_CONTEXT_INSTRUCTION,
-    `文件名：${file.name}`,
-    CHAT_FILE_BODY_START,
-    file.text,
-    CHAT_FILE_BODY_END,
-    CHAT_FILE_CONTEXT_END,
-  ].join("\n")
-}
-
-export function imageDataUrl(image: { readonly mime: string; readonly base64: string }) {
-  return `data:${image.mime};base64,${image.base64}`
-}
-
 function imageAttachmentPreview(file: AttachmentContext) {
   return file.kind === "image" ? { src: imageDataUrl(file), name: file.name } : undefined
 }
@@ -486,15 +439,6 @@ function imageAttachmentPreview(file: AttachmentContext) {
 function formatAttachmentBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-export function buildChatMessageInput(input: { readonly text: string; readonly attachments?: readonly AttachmentContext[]; readonly attachment?: AttachmentContext }) {
-  const attachments = input.attachments ?? (input.attachment ? [input.attachment] : [])
-  const text = attachments.filter((attachment) => attachment.kind === "text").reduce((current, attachment) => composeChatPrompt(current, attachment), input.text)
-  const media = attachments.filter((attachment): attachment is Extract<AttachmentContext, { readonly kind: "image" | "file" }> => attachment.kind !== "text")
-  return media.length > 0
-    ? { text, attachments: media.map((attachment) => ({ name: attachment.name, mime: attachment.mime, base64: attachment.base64 })) }
-    : { text }
 }
 
 /** 将任务毫秒数格式化为稳定的时分秒显示。 */
@@ -2367,7 +2311,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   }
 
   /**
-   * 处理 composer 的剪贴板图片，并保留普通文字粘贴的浏览器行为。
+   * 处理 composer 的剪贴板文件，并保留普通文字粘贴的浏览器行为。
    *
    * @param event - composer 的剪贴板事件
    * @author lvdaxianer@yeah.net
@@ -2375,8 +2319,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
    */
   function handleComposerPaste(event: ClipboardEvent) {
     if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return
-    const files = createClipboardImageFiles(Array.from(event.clipboardData?.items ?? []))
-    if (files.length > 0) void parseSelectedFiles(files)
+    const files = createClipboardFiles(Array.from(event.clipboardData?.items ?? []))
+    if (files.length > 0) {
+      event.preventDefault()
+      void parseSelectedFiles(files)
+    }
   }
 
   const canAttachFiles = () => Boolean(props.sessionID) && !busy() && !fileBusy() && !inputLocked() && !props.composerDisabledHint
@@ -2412,11 +2359,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setNotice(batchError)
       return
     }
-    const entries = files.map((file) => ({ id: `${file.name}:${file.lastModified}:${Math.random()}`, file, busy: true as const }))
+    const entries = files.map((file) => ({ id: `${file.name}:${file.lastModified}:${Math.random()}`, file, busy: true as const, controller: new AbortController() }))
     setPendingAttachments((current) => [...current, ...entries])
     const results = await Promise.all(entries.map(async (entry) => {
       try {
-        const context = await parseAttachmentFile(entry.file)
+        const context = await resolveAttachmentContext(entry.file, entry.controller.signal)
         setPendingAttachments((current) => current.map((candidate) => candidate.id === entry.id ? { ...candidate, context, busy: false, error: undefined } : candidate))
         return true
       } catch (error) {
@@ -2429,17 +2376,26 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (results.every(Boolean)) setNotice(copy("attachedFile", { name: files.length === 1 ? files[0]!.name : `${files.length} 个附件` }))
   }
 
+  async function resolveAttachmentContext(file: File, signal?: AbortSignal): Promise<AttachmentContext> {
+    const parsed = await parseAttachmentFile(file)
+    if (parsed.kind !== "resource") return parsed
+    if (!props.sessionID || !adapter.uploadAttachmentResource) throw new Error("当前宿主不支持大文件附件上传")
+    return { ...parsed, resource: await adapter.uploadAttachmentResource({ sessionID: props.sessionID, file, signal }) }
+  }
+
   function retryAttachment(id: string) {
     const entry = pendingAttachments().find((candidate) => candidate.id === id)
     if (!entry) return
-    setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, busy: true, error: undefined } : candidate))
-    void parseAttachmentFile(entry.file).then(
+    const controller = new AbortController()
+    setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, busy: true, error: undefined, controller } : candidate))
+    void resolveAttachmentContext(entry.file, controller.signal).then(
       (context) => setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, context, busy: false } : candidate)),
       (error) => setPendingAttachments((current) => current.map((candidate) => candidate.id === id ? { ...candidate, busy: false, error: messageFrom(error, copy("attachmentReadFailed")) } : candidate)),
     )
   }
 
   function removeAttachment(id: string) {
+    pendingAttachments().find((entry) => entry.id === id)?.controller.abort()
     setPendingAttachments((current) => current.filter((entry) => entry.id !== id))
   }
 
