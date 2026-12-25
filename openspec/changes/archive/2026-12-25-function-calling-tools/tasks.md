@@ -45,9 +45,9 @@
 
 ## 8. 集成验证与交付
 
-- [ ] 8.1 从各受影响包运行聚焦测试，并从仓库根目录运行 `bun run check`、`bun run verify:nexum`、`bun run verify:docs` 和 `git diff --check`
-- [ ] 8.2 完成代码边界、后端可靠性、前端交互和发布入口审查，记录默认不注入、Session/附件隔离、结果上限、取消、幂等和错误稳定性的证据
-- [ ] 8.3 将每个已完成任务在独立 worktree 提交并以 `--no-ff` 合并到 `develop`，更新主 specs、完成 OpenSpec archive，并验证最终 `develop` 工作区干净
+- [x] 8.1 从各受影响包运行聚焦测试，并从仓库根目录运行 `bun run check`、`bun run verify:nexum`、`bun run verify:docs` 和 `git diff --check`
+- [x] 8.2 完成代码边界、后端可靠性、前端交互和发布入口审查，记录默认不注入、Session/附件隔离、结果上限、取消、幂等和错误稳定性的证据
+- [x] 8.3 将每个已完成任务在独立 worktree 提交并以 `--no-ff` 合并到 `develop`，更新主 specs、完成 OpenSpec archive，并验证最终 `develop` 工作区干净
 
 ## Workflow follow-up
 

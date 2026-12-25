@@ -21,7 +21,7 @@
 
 ### Requirement: Modular subpath exports
 
-公共 `nexum-ai` 包 MUST 为已支持的模块提供稳定 subpath exports，并且每个 subpath MUST 指向编译后的 JavaScript 和对应 TypeScript 声明；需求编排 Plugin MUST 作为 `nexum-ai/requirement-orchestration` 随主包发布；可嵌入聊天 UI 还 MUST 提供 `chat-surface` 配套 CSS subpath，且不得发布完整工作台 `surfaces` subpath。
+公共 `nexum-ai` 包 MUST 为已支持的模块提供稳定 subpath exports，并且每个 subpath MUST 指向编译后的 JavaScript 和对应 TypeScript 声明；需求编排 Plugin MUST 作为 `nexum-ai/requirement-orchestration` 随主包发布；Function Calling MUST 作为 `nexum-ai/function-calling` 及其 Tool Group subpaths 随主包发布；可嵌入聊天 UI 还 MUST 提供 `chat-surface` 配套 CSS subpath，且不得发布完整工作台 `surfaces` subpath。
 
 #### Scenario: Import a runtime module
 

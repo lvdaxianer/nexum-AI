@@ -6,6 +6,20 @@
 
 ## Requirements
 
+### Requirement: Attachment resources SHALL default to a 100 MiB per-file limit
+
+Runtime SHALL reject a resource larger than 100 MiB by default, while allowing a host to provide a smaller configured limit. Batch admission SHALL enforce the separate 10-file and 256 MiB total limits before resource creation.
+
+#### Scenario: Reject a resource over the default limit
+
+- **WHEN** a caller creates a resource larger than 100 MiB without a higher explicit policy
+- **THEN** Runtime rejects it before allocating attachment storage
+
+#### Scenario: Keep batch and resource limits separate
+
+- **WHEN** a batch contains files whose combined size is over 256 MiB
+- **THEN** Runtime rejects the batch even when each individual file is below 100 MiB
+
 ### Requirement: Attachment resources SHALL support resumable chunked upload
 
 Runtime SHALL provide a Session-bound upload lifecycle that accepts ordered chunks, supports retrying failed chunks, verifies the completed content, and returns a stable attachment resource identifier.
@@ -84,3 +98,17 @@ When the caller requests complete analysis of a resource, Runtime SHALL process 
 
 - **WHEN** the caller requests a complete analysis of a ready archive
 - **THEN** Runtime produces batch summaries and a final aggregate result without exceeding the model context budget in any single request
+
+### Requirement: CSV resources SHALL support bounded on-demand structured reads
+
+Ready CSV resources SHALL expose schema inspection, bounded samples, structured column projection/filtering, cursor pagination and bounded COUNT/SUM/AVG/MIN/MAX aggregation through an abstract data source. The Runtime SHALL NOT require the full CSV to be placed in one model context.
+
+#### Scenario: Query a large CSV on demand
+
+- **WHEN** a caller queries a ready CSV with columns, filters and a page limit
+- **THEN** Runtime streams bounded chunks, returns rows with source metadata, and returns a cursor only when another bounded page exists
+
+#### Scenario: Reject arbitrary SQL
+
+- **WHEN** a CSV Tool receives an unrecognized `sql` field
+- **THEN** Runtime rejects the input with a stable invalid-input result and does not execute a database query
