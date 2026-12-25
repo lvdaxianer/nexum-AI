@@ -21,6 +21,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@nexum/core": "workspace:*",
+        "@nexum/function-calling": "workspace:*",
         "@nexum/integrations": "workspace:*",
         "@nexum/persistence": "workspace:*",
         "@nexum/persistence-file": "workspace:*",
@@ -41,6 +42,17 @@
       "dependencies": {
         "@nexum/application": "workspace:*",
         "@nexum/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+      },
+    },
+    "packages/nexum-function-calling": {
+      "name": "@nexum/function-calling",
+      "version": "0.1.0",
+      "dependencies": {
+        "@nexum/protocol": "workspace:*",
       },
       "devDependencies": {
         "@tsconfig/bun": "catalog:",
@@ -600,6 +612,8 @@
     "@nexum/client": ["@nexum/client@workspace:packages/nexum-client"],
 
     "@nexum/core": ["@nexum/core@workspace:packages/nexum-core"],
+
+    "@nexum/function-calling": ["@nexum/function-calling@workspace:packages/nexum-function-calling"],
 
     "@nexum/integrations": ["@nexum/integrations@workspace:packages/nexum-integrations"],
 
