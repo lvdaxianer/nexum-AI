@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
-import { mkdir, open, readFile, rename, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, readdir, rename, writeFile } from "node:fs/promises"
 import { join, resolve, sep } from "node:path"
 import {
   NEXUM_ATTACHMENT_RESOURCE_STATUSES,
@@ -59,6 +59,7 @@ export type AttachmentResourceStore = {
     readonly attachmentID: string
     readonly checksum?: string
   }) => Promise<NexumAttachmentResourceRef>
+  readonly list: (sessionID: string) => Promise<readonly NexumAttachmentResourceRef[]>
   readonly get: (sessionID: string, attachmentID: string) => Promise<NexumAttachmentResourceRef | undefined>
   readonly readChunk: (input: {
     readonly sessionID: string
@@ -122,6 +123,7 @@ export function createFileAttachmentResourceStore(options: AttachmentResourceSto
     create: (input) => withLock(locks, `${input.sessionID}:create`, () => createResource(options.root, maxResourceBytes, maxChunkBytes, ttlMs, input)),
     putChunk: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => putResourceChunk(options.root, maxResourceBytes, maxChunkBytes, input)),
     complete: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => completeResource(options.root, maxChunkBytes, input)),
+    list: (sessionID) => listResources(options.root, sessionID),
     get: (sessionID, attachmentID) => readResourceManifest(options.root, sessionID, attachmentID),
     readChunk: (input) => readResourceChunk(options.root, input),
     cancel: (sessionID, attachmentID) => withLock(locks, `${sessionID}:${attachmentID}`, () => cancelResource(options.root, sessionID, attachmentID)),
@@ -414,6 +416,23 @@ async function readResourceManifest(root: string, sessionID: string, attachmentI
     return toResourceRef(manifest)
   } catch (error) {
     if (isMissingFile(error)) return undefined
+    throw error
+  }
+}
+
+async function listResources(root: string, sessionID: string): Promise<readonly NexumAttachmentResourceRef[]> {
+  try {
+    const entries = await readdir(resolve(root, sessionID), { withFileTypes: true })
+    const resources = await Promise.all(
+      entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => readResourceManifest(root, sessionID, entry.name)),
+    )
+    return resources
+      .filter((resource): resource is NexumAttachmentResourceRef => resource !== undefined)
+      .sort((left, right) => left.attachmentID.localeCompare(right.attachmentID))
+  } catch (error) {
+    if (isMissingFile(error)) return []
     throw error
   }
 }
