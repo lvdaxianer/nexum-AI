@@ -39,9 +39,9 @@
 
 ## 7. 单包 Subpath 发布与文档
 
-- [ ] 7.1 在 `nexum-ai` public entry registry、构建脚本和发布验证中登记 `function-calling` 及各 Tool Group subpath，并用 tarball consumer 测试验证 JavaScript 与 `.d.ts` 均来自 `dist`
-- [ ] 7.2 验证发布 manifest 不暴露 `@nexum/*`，且导入工具包不会自动改变 Runtime Catalog；从仓库根目录运行 `bun run build:packages`、`bun run verify:nexum`
-- [ ] 7.3 更新根 README、工具包 README 和受影响包的中英文等多语言文档，说明 Subpath 导入、显式注入、默认空目录、附件边界、CSV 查询和高风险授权；运行 `bun run verify:docs`
+- [x] 7.1 在 `nexum-ai` public entry registry、构建脚本和发布验证中登记 `function-calling` 及各 Tool Group subpath，并用 tarball consumer 测试验证 JavaScript 与 `.d.ts` 均来自 `dist`
+- [x] 7.2 验证发布 manifest 不暴露 `@nexum/*`，且导入工具包不会自动改变 Runtime Catalog；从仓库根目录运行 `bun run build:packages`、`bun run verify:nexum`
+- [x] 7.3 更新根 README、工具包 README 和受影响包的中英文等多语言文档，说明 Subpath 导入、显式注入、默认空目录、附件边界、CSV 查询和高风险授权；运行 `bun run verify:docs`
 
 ## 8. 集成验证与交付
 

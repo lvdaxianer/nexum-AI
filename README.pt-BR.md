@@ -252,6 +252,10 @@ O Nexum aceita texto, configuração, código-fonte, Markdown, CSV, DOC/DOCX e P
 Arquivos maiores são enviados para um workspace de anexos gerenciado pelo Runtime e isolado por Session, separado do workspace do projeto. O upload usa chunks retomáveis de aproximadamente 8 MiB, idempotência, checksum e consulta de status; o Prompt leva apenas a referência, nunca um Base64 grande nem o caminho absoluto do servidor.
 
 O modelo recupera recursos sob demanda por busca léxica limitada e leituras por arquivo/intervalo de linhas. Cada resultado inclui metadados de origem e limites; o arquivo completo não é colocado automaticamente no contexto. OCR, RAR, 7z, arquivos criptografados e extração recursiva de arquivos aninhados não são suportados.
+
+## Módulos Function Calling
+
+Instale um único pacote público e importe as ferramentas protocol-first por `nexum-ai/function-calling` e pelos subpaths `/csv`, `/attachment`, `/workspace`, `/git`, `/browser`, `/web`, `/shell` e `/orchestration`. Os módulos entram no build, mas não são injetados automaticamente no Agent: registre explicitamente cada Tool ou Group para a Session desejada. CSV oferece operações estruturadas e limitadas (`inspect`, `sample`, `query`, `aggregate`) sem SQL arbitrário; Groups de escrita e execução exigem capabilities explícitas.
 ## Licença
 
 MIT

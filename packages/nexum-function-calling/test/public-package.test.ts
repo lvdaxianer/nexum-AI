@@ -10,5 +10,11 @@ test("publishes function-calling through the nexum-ai subpath", () => {
     "./function-calling/csv",
     "./function-calling/json",
     "./function-calling/document",
+    "./function-calling/workspace",
+    "./function-calling/git",
+    "./function-calling/browser",
+    "./function-calling/web",
+    "./function-calling/shell",
+    "./function-calling/orchestration",
   ])
 })
