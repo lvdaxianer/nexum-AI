@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto"
 import { basename, isAbsolute, normalize } from "node:path"
-import type { NexumAttachmentResourceRef } from "@nexum/protocol"
+import type { NexumAttachmentResourceReadResult, NexumAttachmentResourceRef, NexumAttachmentResourceSearchResult } from "@nexum/protocol"
 import { NexumModelError } from "./model.js"
 import type { NexumAttachmentSummary, NexumModelUsage } from "./model.js"
 import type {
@@ -434,6 +434,25 @@ export interface ToolResult {
 /** 工具端口负责执行已经通过权限判断的工具调用。 */
 export interface ToolPort {
   readonly execute: (request: ToolRequest) => Promise<ToolResult>
+}
+
+/** Session 附件资源的受控检索端口；实现不得暴露原始文件路径或无界正文。 */
+export interface NexumAttachmentResourcePort {
+  readonly search: (input: {
+    readonly sessionID: string
+    readonly attachmentID: string
+    readonly query: string
+    readonly limit?: number
+    readonly maxChars?: number
+  }) => Promise<readonly NexumAttachmentResourceSearchResult[]>
+  readonly read: (input: {
+    readonly sessionID: string
+    readonly attachmentID: string
+    readonly path: string
+    readonly startLine?: number
+    readonly endLine?: number
+    readonly maxChars?: number
+  }) => Promise<NexumAttachmentResourceReadResult>
 }
 
 /** 每次模型请求前解析当前 Session 可见 Tool catalog 的端口。 */

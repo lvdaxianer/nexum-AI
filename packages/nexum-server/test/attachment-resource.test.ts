@@ -55,3 +55,26 @@ test("rejects a resource larger than the configured limit before creating storag
 
   await expect(store.create({ sessionID: "session-a", name: "large.txt", mime: "text/plain", sizeBytes: 4 })).rejects.toMatchObject({ code: "too_large" })
 })
+
+test("parses a completed resource and returns bounded lexical search and line reads", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-attachment-resource-index-"))
+  temporaryDirectories.push(root)
+  const store = createFileAttachmentResourceStore({ root, maxChunkBytes: 8 })
+  const source = new TextEncoder().encode("server.port=8080\ndatabase.url=jdbc:test\nfeature.enabled=true")
+  const created = await store.create({ sessionID: "session-a", name: "application.properties", mime: "text/plain", sizeBytes: source.byteLength })
+  await store.putChunk({ sessionID: "session-a", attachmentID: created.attachmentID, chunkIndex: 0, bytes: source.slice(0, 8) })
+  for (let offset = 8, index = 1; offset < source.byteLength; offset += 8, index += 1) {
+    await store.putChunk({ sessionID: "session-a", attachmentID: created.attachmentID, chunkIndex: index, bytes: source.slice(offset, offset + 8) })
+  }
+  await store.complete({ sessionID: "session-a", attachmentID: created.attachmentID })
+  const ready = await store.parse({ sessionID: "session-a", attachmentID: created.attachmentID })
+  const search = await store.search({ sessionID: "session-a", attachmentID: created.attachmentID, query: "database url", limit: 2, maxChars: 100 })
+  const read = await store.read({ sessionID: "session-a", attachmentID: created.attachmentID, path: "application.properties", startLine: 2, endLine: 2, maxChars: 100 })
+
+  expect(ready.status).toBe("ready")
+  expect(ready.entryCount).toBe(1)
+  expect(search[0]?.content).toContain("database.url")
+  expect(search.length).toBeLessThanOrEqual(2)
+  expect(read.content).toBe("database.url=jdbc:test")
+  expect(read.startLine).toBe(2)
+})

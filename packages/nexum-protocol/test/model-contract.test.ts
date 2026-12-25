@@ -178,6 +178,7 @@ test("publishes stable multimodal protocol error codes", () => {
     "NEXUM_ATTACHMENT_RESOURCE_CONFLICT",
     "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE",
     "NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH",
+    "NEXUM_ATTACHMENT_RESOURCE_PARSE_FAILED",
   ])
   expect(unsupported).toBe("NEXUM_MULTIMODAL_UNSUPPORTED")
   expect(interpretationFailed).toBe("NEXUM_ATTACHMENT_INTERPRETATION_FAILED")

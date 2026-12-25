@@ -57,6 +57,7 @@ import {
   type ModelPort,
   type NexumSessionTitleGenerator,
   type NexumAttachmentInterpreter,
+  type NexumAttachmentResourcePort,
   type MessageStore,
   type NexumCapability,
   type NexumAgentMode,
@@ -312,6 +313,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly model?: ModelPort
   readonly sessionTitleGenerator?: NexumSessionTitleGenerator
   readonly attachmentInterpreter?: NexumAttachmentInterpreter
+  readonly attachmentResources?: NexumAttachmentResourcePort
   readonly contextCompaction?: ContextCompactionPort
   readonly requestContextBudget?: number
   readonly toolResultTokenBudget?: number
@@ -705,6 +707,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
     ...(browserTools ? { browser: browserTools } : {}),
+    ...(options.attachmentResources ? { attachmentResources: options.attachmentResources } : {}),
   })
   const sessionToolRuntime = options.sessionToolRuntime ?? createNexumSessionToolRuntime({
     registry: skills,
