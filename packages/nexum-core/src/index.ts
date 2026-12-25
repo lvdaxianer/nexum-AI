@@ -7,6 +7,7 @@
 
 import { createHash } from "node:crypto"
 import { basename, isAbsolute, normalize } from "node:path"
+import type { NexumAttachmentResourceRef } from "@nexum/protocol"
 import { NexumModelError } from "./model.js"
 import type { NexumAttachmentSummary, NexumModelUsage } from "./model.js"
 import type {
@@ -352,6 +353,7 @@ export type ModelMessage =
        */
       readonly attachments?: readonly ModelInputAttachment[]
       readonly attachmentSummaries?: readonly NexumAttachmentSummary[]
+      readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
     }
   | {
       readonly role: "assistant"
@@ -1193,6 +1195,7 @@ export interface NexumCodingLoopInput extends NexumExecutionContext {
   readonly executionID?: string
   readonly skills?: readonly NexumSkillReference[]
   readonly attachments?: readonly ModelInputAttachment[]
+  readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
   readonly toolCatalog?: NexumToolCatalog
 }
 
@@ -1202,6 +1205,7 @@ export interface NexumPreparedPrompt extends NexumExecutionContext {
   readonly skills?: readonly NexumSkillReference[]
   readonly attachments?: readonly ModelInputAttachment[]
   readonly attachmentSummaries?: readonly NexumAttachmentSummary[]
+  readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
   readonly toolCatalog?: NexumToolCatalog
 }
 
@@ -1600,6 +1604,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         "mode" in input
           ? (lastMessage?.role === "user" ? lastMessage.attachmentSummaries ?? [] : [])
           : input.attachmentSummaries ?? summarizeRuntimeAttachments(input.attachments)
+      const promptAttachmentResources =
+        "mode" in input
+          ? (lastMessage?.role === "user" ? lastMessage.attachmentResources ?? [] : [])
+          : input.attachmentResources ?? []
       const promptAttachments = "mode" in input ? undefined : input.attachments
       if (continuation && !promptText.trim()) {
         throw new NexumRunError("not_continuable", "Session 没有可继续的上下文", input.sessionID)
@@ -1615,6 +1623,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             ...(promptSkills.length > 0 ? { skills: promptSkills } : {}),
             ...(promptAttachments && promptAttachments.length > 0 ? { attachments: promptAttachments } : {}),
             ...(promptAttachmentSummaries.length > 0 ? { attachmentSummaries: promptAttachmentSummaries } : {}),
+            ...(promptAttachmentResources.length > 0 ? { attachmentResources: promptAttachmentResources } : {}),
           },
         ]
     modelMessages = [...canonicalHistory]
@@ -2812,7 +2821,11 @@ async function prepareWithAttachmentInterpreter(
 ): Promise<NexumPreparedPrompt> {
   // 没有附件时保留原有文本流程，不要求额外的解释端口。
   if (!input.attachments || input.attachments.length === 0) {
-    return { text: input.text, ...(input.skills ? { skills: input.skills } : {}) }
+    return {
+      text: input.text,
+      ...(input.skills ? { skills: input.skills } : {}),
+      ...(input.attachmentResources && input.attachmentResources.length > 0 ? { attachmentResources: input.attachmentResources } : {}),
+    }
   }
   // 有原始附件但没有解释器时必须拒绝，不能把 Base64 传给主模型。
   if (!interpreter) {
@@ -2821,6 +2834,7 @@ async function prepareWithAttachmentInterpreter(
         text: input.text,
         attachments: input.attachments,
         ...(input.skills ? { skills: input.skills } : {}),
+        ...(input.attachmentResources && input.attachmentResources.length > 0 ? { attachmentResources: input.attachmentResources } : {}),
       }
     }
     throw new NexumAttachmentInterpretationError("attachment_interpretation_failed", "未配置附件解释器")
@@ -2834,6 +2848,7 @@ async function prepareWithAttachmentInterpreter(
   return {
     text: await normalizePreparedText(input.text, interpretation.text),
     ...(input.skills ? { skills: input.skills } : {}),
+    ...(input.attachmentResources && input.attachmentResources.length > 0 ? { attachmentResources: input.attachmentResources } : {}),
     ...(interpretation.attachmentSummaries.length > 0
       ? { attachmentSummaries: interpretation.attachmentSummaries }
       : {}),

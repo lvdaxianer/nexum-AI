@@ -21,6 +21,7 @@ as ordered SSE frames.
 | --- | --- |
 | Health and discovery | Health, capabilities, model, model registry, role prompt, experimental locale |
 | Session | List/create, update/delete, mode, goal mode, state, prompt, cancel, events, messages, indexed attachment reads, continue |
+| Session attachments | Experimental resource create, chunk upload, completion, status, and cancellation |
 | Human interaction | Permission requests, policy rules, Questions |
 | Skills | Global list, detail, register, refresh, validate, activate, unregister, remove source, and Session bindings |
 | MCP | Registration, connection control, catalogs, OAuth |
@@ -178,6 +179,128 @@ supported: create a new Session after changing the global locale.
 | `GET` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Read one Session Skill binding |
 | `POST` | `/api/nexum/session/{sessionID}/skills/refresh` | Re-scan Session-owned Skill metadata |
 | `PUT` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Enable a global Skill for this Session |
+
+## Session attachment resources (experimental)
+
+Attachment resources keep large files outside the Prompt JSON body. The
+resource directory is Runtime-managed and Session-scoped; by default it is
+under the Runtime data directory (or an explicit `attachmentRoot`), not the
+Project Workspace. The current upload contract accepts raw binary chunks and
+does not expose server filesystem paths. A completed upload is `parsing` until
+the parser/indexer marks it `ready`; only `ready` resources may be referenced
+by a Prompt.
+
+| Method | Path | Request body | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/attachments` | JSON metadata | Create an `uploading` resource and return its `attachmentID` |
+| `PUT` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/chunks/{chunkIndex}` | `application/octet-stream` | Upload or retry one chunk |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/complete` | Optional JSON checksum | Verify the whole file and enter `parsing` |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}` | None | Read the caller's resource status |
+| `DELETE` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}` | None | Cancel an incomplete resource |
+
+All endpoints require the Session to exist and only access resources whose
+manifest is bound to that Session. Loopback callers may omit authentication;
+non-loopback deployments use the configured `Authorization: Bearer
+<ACCESS_TOKEN>` header. Cookies are not applicable. JSON requests and
+responses use `application/json`; chunk requests use
+`application/octet-stream`. The default maximum resource size is 512 MiB and
+the default maximum chunk size is 8 MiB; the Server options can lower or raise
+these values.
+
+### Create an attachment resource
+
+```http
+POST /api/experimental/nexum/session/{sessionID}/attachments
+Content-Type: application/json
+Accept: application/json
+Idempotency-Key: attachment-create-001
+
+{
+  "name": "application-dev.properties",
+  "mime": "text/plain",
+  "sizeBytes": 4096,
+  "sha256": "<FILE_SHA256>"
+}
+```
+
+`name` must be a single filename without `/` or `\\`; `mime` must be a valid
+MIME type; `sizeBytes` is a non-negative safe integer. The successful response
+is `201 Created`:
+
+```json
+{
+  "data": {
+    "attachmentID": "att_01HXYZ",
+    "name": "application-dev.properties",
+    "mime": "text/plain",
+    "sizeBytes": 4096,
+    "receivedBytes": 0,
+    "status": "uploading"
+  },
+  "meta": { "protocolVersion": "nexum.runtime.v1", "traceId": "trace_att_001" }
+}
+```
+
+### Upload a chunk and complete the resource
+
+Chunks are addressed by zero-based `chunkIndex`. The body is the raw binary
+chunk, not Base64. An optional `x-chunk-sha256` header validates that chunk.
+Submitting the same index and identical checksum is an idempotent retry;
+submitting different bytes for an accepted index returns a conflict.
+
+```bash
+curl --request PUT \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/chunks/0' \
+  --header 'Content-Type: application/octet-stream' \
+  --data-binary '@application-dev.properties.part-0'
+
+curl --request POST \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/complete' \
+  --header 'Content-Type: application/json' \
+  --data '{"sha256":"<FILE_SHA256>"}'
+```
+
+The chunk response is `200 OK` and includes `chunkIndex`, `acceptedBytes`,
+`receivedBytes`, `totalBytes`, and the current resource `status`. Complete
+returns `200 OK` with the resource status `parsing`; a parser/indexer will
+later transition it to `ready`, `failed`, or `expired`.
+
+### Query or cancel a resource
+
+`GET` returns the same safe metadata shape without source bytes. `DELETE`
+returns the resource with `status: "cancelled"`; a ready or expired resource
+cannot be cancelled. The status endpoint never returns a filesystem path,
+Base64, or extracted content.
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `400` | `NEXUM_ATTACHMENT_RESOURCE_INVALID` | Metadata, chunk index, or request body is invalid; correct the request |
+| `404` | `NEXUM_SESSION_NOT_FOUND` / `NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND` | The Session/resource is missing or belongs to another Session; do not retry with the same reference |
+| `409` | `NEXUM_ATTACHMENT_RESOURCE_CONFLICT` / `NEXUM_ATTACHMENT_RESOURCE_NOT_READY` | Chunk bytes conflict or the resource is in a state that disallows the operation |
+| `413` | `NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE` | The configured resource/chunk limit was exceeded |
+| `422` | `NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH` | Retry the affected upload with the correct bytes/checksum |
+| `500` | `NEXUM_INTERNAL_ERROR` | Runtime failure; retry with the returned `traceId` according to client backoff |
+
+### Reference a ready resource from a Prompt
+
+The existing inline `attachments` field remains compatible for images and
+small callers. New callers may add resource references; the Server replaces
+client metadata with the Session-owned status before admission:
+
+```json
+{
+  "text": "查找数据库连接配置",
+  "attachmentResources": [
+    { "attachmentID": "att_01HXYZ" }
+  ]
+}
+```
+
+The Server accepts only resources in `ready` state. A foreign, missing, or
+still parsing resource returns `404` or `409` before canonical history and
+Coding Loop admission. Ordinary history stores only the filename, MIME, size,
+status, and safe summary; it never stores the original bytes or complete
+extracted body.
 | `PATCH` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Replace a private Skill source by `name` and `path` |
 | `DELETE` | `/api/nexum/session/{sessionID}/skills/{skillID}` | Disable this Session's Skill binding |
 | `GET` | `/api/experimental/nexum/session/{sessionID}/messages` | Read paginated canonical history |
