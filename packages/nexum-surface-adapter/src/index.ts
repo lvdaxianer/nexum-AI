@@ -460,9 +460,14 @@ type NexumClient = ReturnType<typeof Nexum.make>
 const ATTACHMENT_RESOURCE_CHUNK_BYTES = 8 * 1024 * 1024
 const ATTACHMENT_RESOURCE_STATUS_POLL_ATTEMPTS = 120
 const ATTACHMENT_RESOURCE_STATUS_POLL_INTERVAL_MS = 250
+const ATTACHMENT_NAME_FINGERPRINT_BYTES = 16
 
 async function uploadAttachmentResource(client: NexumClient, input: ChatAttachmentResourceUploadInput): Promise<NexumAttachmentResourceRef> {
   throwIfAttachmentUploadAborted(input.signal)
+  const attachmentNameFingerprint = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input.file.name))).slice(0, ATTACHMENT_NAME_FINGERPRINT_BYTES),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("")
   let resource = input.attachmentID
     ? await readData(client.experimental.nexum.session.attachments.status({ sessionID: input.sessionID, attachmentID: input.attachmentID }))
     : await readData(client.experimental.nexum.session.attachments.create({
@@ -470,7 +475,7 @@ async function uploadAttachmentResource(client: NexumClient, input: ChatAttachme
         name: input.file.name,
         mime: input.file.type || "application/octet-stream",
         sizeBytes: input.file.size,
-        idempotencyKey: `chat:${input.sessionID}:${asciiSafeAttachmentName(input.file.name)}:${input.file.size}:${input.file.lastModified}`,
+        idempotencyKey: `chat:${input.sessionID}:${attachmentNameFingerprint}:${input.file.size}:${input.file.lastModified}`,
       }))
   if (resource.status === "ready") return resource
   if (resource.status !== "uploading") throw new Error(`附件资源当前状态不允许上传：${resource.status}`)
@@ -496,11 +501,6 @@ async function uploadAttachmentResource(client: NexumClient, input: ChatAttachme
   }
   if (resource.status !== "ready") throw new Error(resource.errorCode ?? `附件解析未完成：${resource.status}`)
   return resource
-}
-
-function asciiSafeAttachmentName(name: string) {
-  if (/^[A-Za-z0-9._:-]+$/.test(name)) return name
-  return `utf8-${Array.from(new TextEncoder().encode(name), (byte) => byte.toString(16).padStart(2, "0")).join("")}`
 }
 
 function throwIfAttachmentUploadAborted(signal: AbortSignal | undefined) {
