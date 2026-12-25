@@ -176,6 +176,13 @@ async function verifyConsumer(tarball: string) {
       const requirementOrchestration = await import("${releasePackageName}/requirement-orchestration")
       requirementOrchestration.createRequirementOrchestrationPluginSource()
       await import("${releasePackageName}/cli")
+      await import("${releasePackageName}/function-calling")
+      await import("${releasePackageName}/function-calling/registry")
+      await import("${releasePackageName}/function-calling/ports")
+      await import("${releasePackageName}/function-calling/attachment")
+      await import("${releasePackageName}/function-calling/csv")
+      await import("${releasePackageName}/function-calling/json")
+      await import("${releasePackageName}/function-calling/document")
     `,
   )
   const imports = Bun.spawnSync(["bun", "run", "imports.mjs"], { cwd: consumer, stdout: "pipe", stderr: "pipe" })
