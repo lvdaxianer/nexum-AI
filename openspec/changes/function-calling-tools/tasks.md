@@ -20,10 +20,10 @@
 
 ## 4. 有界 CSV 数据源
 
-- [ ] 4.1 先添加 UTF-8/中文、引号换行、Schema 推断、抽样、投影、过滤、游标、聚合、非法列、跨 Session 和取消/超时的失败测试，再确认测试在实现前为 RED
-- [ ] 4.2 基于抽象资源读取能力实现流式 CSV 行解析、有限 Schema/样本和有界扫描，不把整个 CSV 载入内存或 Prompt，并用 CSV 数据源测试验证最大行数、字节数和超时边界
-- [ ] 4.3 实现绑定 Session、attachment、查询摘要和下一行位置的游标，以及 COUNT/SUM/AVG/MIN/MAX 和有限分组聚合；用 Server 测试验证跨资源游标和绝对路径泄露被拒绝
-- [ ] 4.4 从 `packages/nexum-server` 运行 CSV、附件资源和 API 测试及 `bun run typecheck`，确认 100 MiB CSV 可进入 ready/查询流程且不会完整返回
+- [x] 4.1 先添加 UTF-8/中文、引号换行、Schema 推断、抽样、投影、过滤、游标、聚合、非法列、跨 Session 和取消/超时的失败测试，再确认测试在实现前为 RED
+- [x] 4.2 基于抽象资源读取能力实现流式 CSV 行解析、有限 Schema/样本和有界扫描，不把整个 CSV 载入内存或 Prompt，并用 CSV 数据源测试验证最大行数、字节数和超时边界
+- [x] 4.3 实现绑定 Session、attachment、查询摘要和下一行位置的游标，以及 COUNT/SUM/AVG/MIN/MAX 和有限分组聚合；用 Server 测试验证跨资源游标和绝对路径泄露被拒绝
+- [x] 4.4 从 `packages/nexum-server` 运行 CSV、附件资源和 API 测试及 `bun run typecheck`，确认 100 MiB CSV 可进入 ready/查询流程且不会完整返回
 
 ## 5. 预制只读 Tool Group
 
