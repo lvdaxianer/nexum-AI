@@ -26,6 +26,11 @@ The workbench verifies Session creation/recovery, model and directory
 configuration, Prompt, text/tool/Permission/Question/Skill/Context events,
 terminal states, and recovery after refresh or restart.
 
+Test mode lazily injects all built-in Function Calling Tool Groups into each
+Session by default, including attachment, CSV/JSON/document, workspace, Git,
+browser, web, shell, and orchestration tools. Tools without a configured host
+capability return the normal stable unavailable result.
+
 The default local API port is `4097`. Set `NEXUM_TEST_API_PORT` to use another
 port; the backend Server and Vite UI are configured with the same endpoint.
 

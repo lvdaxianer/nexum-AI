@@ -20,6 +20,7 @@
     "@nexum/chat-surface": "workspace:*",
     "@nexum/client": "workspace:*",
     "@nexum/core": "workspace:*",
+    "@nexum/function-calling": "workspace:*",
     "@nexum/integrations": "workspace:*",
     "@nexum/persistence": "workspace:*",
     "@nexum/persistence-memory": "workspace:*",

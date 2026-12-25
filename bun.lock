@@ -48,17 +48,6 @@
         "@types/bun": "catalog:",
       },
     },
-    "packages/nexum-function-calling": {
-      "name": "@nexum/function-calling",
-      "version": "0.1.0",
-      "dependencies": {
-        "@nexum/protocol": "workspace:*",
-      },
-      "devDependencies": {
-        "@tsconfig/bun": "catalog:",
-        "@types/bun": "catalog:",
-      },
-    },
     "packages/nexum-chat-surface": {
       "name": "@nexum/chat-surface",
       "version": "0.0.1",
@@ -112,6 +101,17 @@
     "packages/nexum-core": {
       "name": "@nexum/core",
       "version": "0.0.1",
+      "dependencies": {
+        "@nexum/protocol": "workspace:*",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+      },
+    },
+    "packages/nexum-function-calling": {
+      "name": "@nexum/function-calling",
+      "version": "0.1.0",
       "dependencies": {
         "@nexum/protocol": "workspace:*",
       },
@@ -242,6 +242,7 @@
         "@nexum/chat-surface": "workspace:*",
         "@nexum/client": "workspace:*",
         "@nexum/core": "workspace:*",
+        "@nexum/function-calling": "workspace:*",
         "@nexum/integrations": "workspace:*",
         "@nexum/persistence": "workspace:*",
         "@nexum/persistence-memory": "workspace:*",
