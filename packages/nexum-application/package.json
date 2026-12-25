@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@nexum/core": "workspace:*",
+    "@nexum/function-calling": "workspace:*",
     "@nexum/protocol": "workspace:*",
     "@nexum/integrations": "workspace:*",
     "@nexum/persistence": "workspace:*",

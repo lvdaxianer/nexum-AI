@@ -7,9 +7,9 @@
 
 ## 2. 解耦工具包与显式注册
 
-- [ ] 2.1 创建仅依赖 Protocol 的 `nexum-function-calling` 包，定义抽象 capability ports、Tool executor 和 Registry，并用测试验证默认空目录、单 Tool/Group 注册、重复 ID 拒绝及稳定顺序
-- [ ] 2.2 将 Registry 以显式参数接入现有 Session Tool Runtime，验证没有注册时现有目录不变、注册只在目标 Session 生效、未注册调用返回稳定 unavailable
-- [ ] 2.3 从 `packages/nexum-function-calling` 及 `packages/nexum-application` 运行对应测试和 `bun run typecheck`，确认包边界不依赖 Agent、UI、Server 或具体存储
+- [x] 2.1 创建仅依赖 Protocol 的 `nexum-function-calling` 包，定义抽象 capability ports、Tool executor 和 Registry，并用测试验证默认空目录、单 Tool/Group 注册、重复 ID 拒绝及稳定顺序
+- [x] 2.2 将 Registry 以显式参数接入现有 Session Tool Runtime，验证没有注册时现有目录不变、注册只在目标 Session 生效、未注册调用返回稳定 unavailable
+- [x] 2.3 从 `packages/nexum-function-calling` 及 `packages/nexum-application` 运行对应测试和 `bun run typecheck`，确认包边界不依赖 Agent、UI、Server 或具体存储
 
 ## 3. 附件边界与上传兼容性
 
@@ -27,9 +27,9 @@
 
 ## 5. 预制只读 Tool Group
 
-- [ ] 5.1 实现 `attachment.readonly`、`dataset.csv`、`dataset.json` 和 `document.readonly` 的抽象 Port 与 Tool 定义，并用测试验证 ID、输入 Schema、安全等级、来源和有界结果引用
-- [ ] 5.2 为 CSV 导出 `csv_inspect`、`csv_sample`、`csv_query`、`csv_aggregate`，只接受结构化 filters、columns、limit、cursor 和 measures，不接受任意 SQL；用 Tool 测试验证 Port 调用和错误透传
-- [ ] 5.3 运行 `packages/nexum-function-calling` 的全部测试和 `bun run typecheck`，确认没有具体文件系统、数据库、HTTP 客户端或模型 SDK 依赖
+- [x] 5.1 实现 `attachment.readonly`、`dataset.csv`、`dataset.json` 和 `document.readonly` 的抽象 Port 与 Tool 定义，并用测试验证 ID、输入 Schema、安全等级、来源和有界结果引用
+- [x] 5.2 为 CSV 导出 `csv_inspect`、`csv_sample`、`csv_query`、`csv_aggregate`，只接受结构化 filters、columns、limit、cursor 和 measures，不接受任意 SQL；用 Tool 测试验证 Port 调用和错误透传
+- [x] 5.3 运行 `packages/nexum-function-calling` 的全部测试和 `bun run typecheck`，确认没有具体文件系统、数据库、HTTP 客户端或模型 SDK 依赖
 
 ## 6. 只读与高风险能力分组
 

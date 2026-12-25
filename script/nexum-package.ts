@@ -33,6 +33,13 @@ export const publicEntries = {
     output: "requirement-orchestration",
   },
   "./cli": { source: "packages/nexum-cli/src/main.ts", output: "cli" },
+  "./function-calling": { source: "packages/nexum-function-calling/src/index.ts", output: "function-calling" },
+  "./function-calling/registry": { source: "packages/nexum-function-calling/src/registry.ts", output: "function-calling-registry" },
+  "./function-calling/ports": { source: "packages/nexum-function-calling/src/ports.ts", output: "function-calling-ports" },
+  "./function-calling/attachment": { source: "packages/nexum-function-calling/src/attachment.ts", output: "function-calling-attachment" },
+  "./function-calling/csv": { source: "packages/nexum-function-calling/src/csv.ts", output: "function-calling-csv" },
+  "./function-calling/json": { source: "packages/nexum-function-calling/src/json.ts", output: "function-calling-json" },
+  "./function-calling/document": { source: "packages/nexum-function-calling/src/document.ts", output: "function-calling-document" },
 } as const
 
 export const publicSubpaths = Object.keys(publicEntries)
@@ -53,6 +60,7 @@ export const workspacePackageToSubpath = {
   "@nexum/surface-adapter": `${releasePackageName}/surface-adapter`,
   "@nexum/chat-surface": `${releasePackageName}/chat-surface`,
   "@nexum/cli": `${releasePackageName}/cli`,
+  "@nexum/function-calling": `${releasePackageName}/function-calling`,
 } as const
 
 export function outputPath(entry: (typeof publicEntries)[keyof typeof publicEntries]) {

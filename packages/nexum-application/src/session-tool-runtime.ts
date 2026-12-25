@@ -16,6 +16,8 @@ import type {
   ToolRequest,
   ToolResult,
 } from "@nexum/core"
+import { createNexumToolRegistry, type NexumToolGroupRegistration, type NexumToolRegistration } from "@nexum/function-calling"
+import type { NexumJsonObject, NexumToolResult } from "@nexum/protocol"
 
 const DIX_FORBIDDEN_HOST_TOOL_NAMES = new Set(["shell", "read", "write", "edit"])
 const ORCHESTRATION_TOOL_NAMES = new Set(["subagent", "subagent_fork", "subagent_collect"])
@@ -51,6 +53,8 @@ export interface NexumSessionToolRuntime {
   }) => Promise<NexumSessionToolCatalog>
   readonly port: ToolPort
   readonly fork: (sourceSessionID: string, targetSessionID: string) => Promise<void>
+  readonly registerTool: (sessionID: string, registration: NexumToolRegistration) => void
+  readonly registerToolGroup: (sessionID: string, registration: NexumToolGroupRegistration) => void
 }
 
 export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOptions): NexumSessionToolRuntime {
@@ -58,11 +62,22 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
   const sessionCatalogs = new Map<string, { readonly sessionNames: ReadonlySet<string>; readonly allowedNames: ReadonlySet<string> }>()
   const sessionContexts = new Map<string, { readonly requestId?: string; readonly traceId?: string; readonly workflowId?: string }>()
   const sequences = new Map<string, number>()
+  const functionCallingRegistries = new Map<string, ReturnType<typeof createNexumToolRegistry>>()
 
   return {
     resolveCatalog,
     port: { execute },
     fork,
+    registerTool,
+    registerToolGroup,
+  }
+
+  function registerTool(sessionID: string, registration: NexumToolRegistration): void {
+    getFunctionCallingRegistry(sessionID).registerTool(registration)
+  }
+
+  function registerToolGroup(sessionID: string, registration: NexumToolGroupRegistration): void {
+    getFunctionCallingRegistry(sessionID).registerGroup(registration)
   }
 
   async function fork(sourceSessionID: string, targetSessionID: string): Promise<void> {
@@ -84,13 +99,22 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     readonly workflowId?: string
   }): Promise<NexumSessionToolCatalog> {
     const explicitCatalog = input.catalog && input.catalog.mode !== "default" ? input.catalog : undefined
+    const functionCallingRegistry = functionCallingRegistries.get(input.sessionID)
+    const injectedDefinitions = functionCallingRegistry?.definitions() ?? []
+    const visibleInjectedDefinitions = explicitCatalog
+      ? injectedDefinitions.filter((definition) => explicitCatalog.definitions.some((item) => item.name === definition.id))
+      : injectedDefinitions
+    const allGlobalDefinitions = [
+      ...input.globalDefinitions,
+      ...visibleInjectedDefinitions.map((definition) => ({ name: definition.id, description: definition.description, parameters: { ...definition.inputSchema } })),
+    ]
     const explicitToolNames = new Set(explicitCatalog?.definitions.map((definition) => definition.name) ?? [])
-    const orchestrationDefinitions = input.globalDefinitions.filter((definition) => ORCHESTRATION_TOOL_NAMES.has(definition.name) && !explicitToolNames.has(definition.name))
+    const orchestrationDefinitions = allGlobalDefinitions.filter((definition) => ORCHESTRATION_TOOL_NAMES.has(definition.name) && !explicitToolNames.has(definition.name))
     const globalDefinitions = explicitCatalog?.mode === "dix-only"
       ? [...explicitCatalog.definitions.filter((definition) => !DIX_FORBIDDEN_HOST_TOOL_NAMES.has(definition.name)), ...orchestrationDefinitions]
       : explicitCatalog
         ? [...explicitCatalog.definitions, ...orchestrationDefinitions]
-        : input.globalDefinitions
+        : allGlobalDefinitions
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
       ...(input.traceId ?? explicitCatalog?.traceId ? { traceId: input.traceId ?? explicitCatalog?.traceId } : {}),
@@ -176,6 +200,9 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
         }
       }
     }
+    if (functionCallingRegistry) {
+      visibleInjectedDefinitions.forEach((definition) => loaded.set(definition.id, createFunctionCallingBinding(functionCallingRegistry, definition)))
+    }
     await options.store.replace(input.sessionID, nextBindings)
     for (const key of [...sessionBindings.keys()]) {
       if (key.startsWith(`${input.sessionID}:`)) sessionBindings.delete(key)
@@ -234,6 +261,14 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     return [...summaries.values()]
   }
 
+  function getFunctionCallingRegistry(sessionID: string) {
+    const existing = functionCallingRegistries.get(sessionID)
+    if (existing) return existing
+    const registry = createNexumToolRegistry({ sessionID })
+    functionCallingRegistries.set(sessionID, registry)
+    return registry
+  }
+
   async function publish(
     sessionID: string,
     type: string,
@@ -258,6 +293,49 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
       data,
     })
   }
+}
+
+function createFunctionCallingBinding(
+  registry: ReturnType<typeof createNexumToolRegistry>,
+  definition: ReturnType<typeof registry.definitions>[number],
+): NexumToolBinding {
+  return {
+    definition: {
+      name: definition.id,
+      description: definition.description,
+      parameters: { ...definition.inputSchema },
+    },
+    execute: async (request) => {
+      const input = toNexumJsonObject(request.input)
+      if (!input) return { ok: false, output: "Function Calling Tool 输入不是 JSON Object", errorCode: "invalid_input", status: "failed" }
+      const result = await registry.execute({
+        invocationID: crypto.randomUUID(),
+        toolID: definition.id,
+        sessionID: request.sessionID,
+        input,
+      })
+      return toModelToolResult(result)
+    },
+  }
+}
+
+function toModelToolResult(result: NexumToolResult): ToolResult {
+  if (result.status === "succeeded") {
+    return { ok: true, output: JSON.stringify({ ...result.output, ...(result.citations ? { citations: result.citations } : {}) }) }
+  }
+  return { ok: false, output: JSON.stringify({ error: result.error, ...(result.citations ? { citations: result.citations } : {}) }), errorCode: result.error.code === "tool_invalid_input" ? "invalid_input" : "tool_failed", status: "failed" }
+}
+
+function toNexumJsonObject(input: Record<string, unknown>): NexumJsonObject | undefined {
+  if (Object.entries(input).some(([, value]) => !isNexumJsonValue(value))) return undefined
+  return input as NexumJsonObject
+}
+
+function isNexumJsonValue(value: unknown): value is NexumJsonObject[keyof NexumJsonObject] {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return true
+  if (Array.isArray(value)) return value.every(isNexumJsonValue)
+  if (typeof value !== "object") return false
+  return Object.values(value).every(isNexumJsonValue)
 }
 
 function mergeDeclarations(declarations: readonly { readonly providerID: string; readonly names: readonly string[] }[]): readonly { readonly providerID: string; readonly names: readonly string[] }[] {
