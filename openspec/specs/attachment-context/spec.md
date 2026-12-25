@@ -22,16 +22,16 @@
 
 ### Requirement: Attachment batches SHALL be bounded
 
-一次待发送附件批次 MUST 不超过 15 个，内联附件原始字节总数 MUST 不超过 20 MiB；小型文本上下文 MUST 同时满足 64 KiB 原始字节上限和 8,000 Token 预算。超过内联预算的文件 SHALL 进入附件资源上传流程，并由独立的可配置资源上限控制；分流 MUST 在读取全文或 Base64 编码前完成。
+一次待发送附件批次 MUST 不超过 10 个，批次原始字节总数 MUST 不超过 256 MiB；单个图片内联附件仍 MUST 不超过 20 MiB。小型文本上下文 MUST 同时满足 64 KiB 原始字节上限和 8,000 Token 预算。超过内联预算的文件 SHALL 进入附件资源上传流程，并由独立的可配置资源上限控制；分流 MUST 在读取全文或 Base64 编码前完成。
 
 #### Scenario: Reach the attachment count limit
 
-- **WHEN** 用户已选择 15 个附件并再次选择文件
+- **WHEN** 用户已选择 10 个附件并再次选择文件
 - **THEN** 新文件被拒绝，已有附件和 Prompt 文本保持不变，并显示数量错误
 
 #### Scenario: Exceed the total size limit
 
-- **WHEN** 新增附件会使批次原始字节总数超过 20 MiB
+- **WHEN** 新增附件会使批次原始字节总数超过 256 MiB
 - **THEN** 新文件被拒绝，已有附件保持不变，并显示总大小错误
 
 ### Requirement: Attachment preparation SHALL be retryable

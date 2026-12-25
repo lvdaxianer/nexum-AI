@@ -202,3 +202,25 @@ zero, one or many Tools.
 - **WHEN** an Application registers a local Function without registering an MCP server
 - **THEN** the model Tool catalog includes the Function
 - **AND** the MCP server count remains unchanged
+
+### Requirement: Function Calling registrations SHALL be explicit and Session-scoped
+
+Application SHALL accept protocol-serializable Function Calling Tools and Tool Groups through explicit Session registration. A newly created Runtime or an imported Function Calling module SHALL NOT mutate the default catalog.
+
+#### Scenario: Register one Function Calling Tool
+
+- **WHEN** a host registers one Tool for Session A
+- **THEN** Session A's next resolved catalog contains that Tool
+- **AND** Session B's catalog does not contain it
+
+#### Scenario: Register a Tool Group
+
+- **WHEN** a host registers a prebuilt Tool Group for a Session
+- **THEN** all definitions in that Group use the common model-facing definition and execution result shape
+- **AND** the Tool implementations execute through abstract capability Ports
+
+#### Scenario: Import without registration
+
+- **WHEN** a host imports `nexum-ai/function-calling/csv` without registering its Group
+- **THEN** no CSV Tool is added to any Session catalog
+- **AND** an unregistered call returns a stable unavailable result without executing a Port
