@@ -25,9 +25,9 @@
 
 ## 4. 集成验证与多语言交付
 
-- [ ] 4.1 更新根目录、Protocol、Client、Server、Core、Application、Integration、Surface 相关的全部多语言 README，说明支持格式、64 KiB 内联阈值、资源 workspace、分块上传、检索边界和不支持 OCR/RAR/7z；通过 README 链接与格式清单一致性检查验证
-- [ ] 4.2 运行 OpenSpec strict 校验、各受影响 package 的 focused tests/typecheck、Server/ChatSurface 集成测试和根目录 `bun run check`；记录所有命令的退出码与失败数
-- [ ] 4.3 完成 plan-implementation consistency audit、code-review-spec、backend/frontend/reliability/API 文档和 project-hygiene 审查，修复发现项后重新验证；通过干净 diff、无敏感文件和资源安全边界复核确认
+- [x] 4.1 更新根目录、Protocol、Client、Server、Core、Application、Integration、Surface 相关的全部多语言 README，说明支持格式、64 KiB 内联阈值、资源 workspace、分块上传、检索边界和不支持 OCR/RAR/7z；通过 README 链接与格式清单一致性检查验证
+- [x] 4.2 运行 OpenSpec strict 校验、各受影响 package 的 focused tests/typecheck、Server/ChatSurface 集成测试和根目录 `bun run check`；记录所有命令的退出码与失败数
+- [x] 4.3 完成 plan-implementation consistency audit、code-review-spec、backend/frontend/reliability/API 文档和 project-hygiene 审查，修复发现项后重新验证；通过干净 diff、无敏感文件和资源安全边界复核确认
 
 ## Workflow follow-up
 

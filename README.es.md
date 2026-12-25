@@ -244,6 +244,16 @@ autorrecuperaron en segundos, con el estado de salud estable en todo momento.**
 
 Nexum incluye actualmente capas componibles de Core, Persistence, Integrations, Application, Protocol, Server, Client y Surface. Hay implementaciones o entradas de verificación para Persistence de archivos y SQLite, HTTP/SSE, CLI, permisos, Questions, Skills, MCP y recuperación de ejecución. El proyecto sigue evolucionando mediante Ports reemplazables y protocolos versionados.
 
+## Archivos adjuntos
+
+Extensiones compatibles: .txt, .md, .properties, .json, .yaml/.yml, .js/.ts, .py, .java, .go, .rs, .c/.cpp, .css/.html/.xml, .csv, .doc/.docx, .pdf, .zip, .tar, .tar.gz y .tgz.
+
+
+Nexum admite texto, configuración, código fuente, Markdown, CSV, DOC/DOCX y PDF, además de ZIP, TAR, TAR.GZ y TGZ. ChatSurface mantiene un archivo en línea solo si no supera 64 KiB y su contenido estimado no supera 8.000 tokens; las imágenes siguen siendo adjuntos multimodales en línea con límite de tamaño.
+
+Los archivos grandes se suben a un workspace de adjuntos administrado por el Runtime y aislado por Session, separado del workspace del proyecto. La carga usa chunks binarios reanudables de unos 8 MiB, idempotencia, checksum y consulta de estado; el Prompt solo contiene la referencia, nunca un Base64 grande ni la ruta absoluta del servidor.
+
+El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
 ## Licencia
 
 MIT

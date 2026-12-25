@@ -22,7 +22,7 @@
 
 ### Requirement: Attachment batches SHALL be bounded
 
-一次待发送附件批次 MUST 不超过 15 个，所有附件的原始字节总数 MUST 不超过 20 MiB；超限校验 MUST 在读取或 Base64 编码前完成。
+一次待发送附件批次 MUST 不超过 15 个，内联附件原始字节总数 MUST 不超过 20 MiB；小型文本上下文 MUST 同时满足 64 KiB 原始字节上限和 8,000 Token 预算。超过内联预算的文件 SHALL 进入附件资源上传流程，并由独立的可配置资源上限控制；分流 MUST 在读取全文或 Base64 编码前完成。
 
 #### Scenario: Reach the attachment count limit
 
@@ -42,3 +42,45 @@
 
 - **WHEN** 用户对失败附件执行重试
 - **THEN** 系统重新读取该文件并在成功后只替换对应项，不改变其他附件的顺序和状态
+
+### Requirement: Attachment context SHALL classify common text and document formats
+
+附件解析 SHALL 将常见文本、配置、代码、表格和文档格式归一化为带来源边界的文本；未注册的二进制文件 SHALL 保留为资源但不得伪装成图片。
+
+#### Scenario: Parse a properties file
+
+- **WHEN** 用户选择 `application-dev.properties`
+- **THEN** 系统按文本文件解析其内容，并将文件名和正文边界保留给模型
+
+#### Scenario: Parse a source or configuration file
+
+- **WHEN** 用户选择 JSON、YAML、TOML、XML、HTML、SQL 或支持的源代码文件
+- **THEN** 系统按文本上下文或附件资源方式处理，不因扩展名未列入图片白名单而拒绝
+
+#### Scenario: Parse an archive family
+
+- **WHEN** 用户选择 ZIP、TAR、TAR.GZ 或 TGZ
+- **THEN** 系统保存并解析压缩包目录，按内部文件类型提取可支持内容，并遵守附件资源安全限制
+
+### Requirement: ChatSurface SHALL accept pasted files as attachments
+
+ChatSurface SHALL accept file objects from the browser clipboard and add them to the pending attachment batch；ordinary text-only paste SHALL remain text input，and file paste SHALL not auto-submit a Prompt。
+
+#### Scenario: Paste a document file
+
+- **WHEN** 用户从文件管理器复制 PDF、配置文件或压缩包并粘贴到 composer
+- **THEN** ChatSurface 将文件加入附件列表并展示上传或解析状态
+
+#### Scenario: Paste text without a file
+
+- **WHEN** 剪贴板只有普通文本
+- **THEN** ChatSurface 按当前光标位置插入文本，不创建附件
+
+### Requirement: Attachment preparation SHALL expose size-aware progress
+
+附件准备 SHALL 区分读取、上传、解析和索引状态，并显示已处理大小或阶段；任何失败 SHALL 保留 Prompt 和附件以便重试或移除。
+
+#### Scenario: Retry a resource preparation failure
+
+- **WHEN** 大文件上传或解压失败
+- **THEN** ChatSurface 停止忙碌状态，保留失败附件和错误信息，并允许只重试该附件
