@@ -330,10 +330,10 @@ continues to evolve through replaceable ports and versioned protocols.
 
 ## File attachments
 
-Supported extensions: .txt, .md, .properties, .json, .yaml/.yml, .js/.ts, .py, .java, .go, .rs, .c/.cpp, .css/.html/.xml, .csv, .doc/.docx, .pdf, .zip, .tar, .tar.gz, and .tgz.
+Supported extensions: .txt, .md, .properties, .json, .yaml/.yml, .js/.ts, .py, .java, .go, .rs, .c/.cpp, .css/.html/.xml, .csv, .xlsx, .doc/.docx, .pdf, .zip, .tar, .tar.gz, and .tgz.
 
 
-Nexum accepts text, configuration, source-code, Markdown, CSV, DOC/DOCX, and PDF files, plus ZIP, TAR, TAR.GZ, and TGZ archives. ChatSurface keeps a file inline only when it is at most 64 KiB and its estimated content is at most 8,000 tokens; images remain bounded inline multimodal attachments.
+Nexum accepts text, configuration, source-code, Markdown, CSV, XLSX, DOC/DOCX, and PDF files, plus ZIP, TAR, TAR.GZ, and TGZ archives. XLSX workbooks are parsed locally by sheet and indexed for bounded search and reads. ChatSurface keeps a file inline only when it is at most 64 KiB and its estimated content is at most 8,000 tokens; images remain bounded inline multimodal attachments.
 
 Larger files are uploaded to a Runtime-managed, Session-scoped attachment workspace separate from the project workspace. Uploads use resumable binary chunks of about 8 MiB, idempotency keys, checksum validation, and status polling. The Prompt carries only an attachment reference, never a large Base64 payload or the server's absolute path.
 

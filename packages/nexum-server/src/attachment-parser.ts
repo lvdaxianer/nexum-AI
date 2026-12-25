@@ -11,6 +11,7 @@ const TEXT_EXTENSIONS = new Set([
 ])
 
 const ARCHIVE_EXTENSIONS = new Set([".zip", ".tar", ".tgz", ".gz"])
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 export type AttachmentParsedChunk = {
   readonly path: string
@@ -52,6 +53,7 @@ type ArchiveEntry = {
 /** 按 MIME 和扩展名选择确定性附件解析器。 */
 export async function parseAttachmentSource(input: AttachmentSourceInput): Promise<ParsedAttachmentSource> {
   const extension = fileExtension(input.name)
+  if (extension === ".xlsx" || input.mime === XLSX_MIME) return parseXlsx(input.name, input.bytes)
   if (isArchive(input.name, input.mime)) return parseArchiveSource(input, extension)
   if (extension === ".docx") return parseDocx(input)
   if (extension === ".pdf" || input.mime === "application/pdf") return parsePdf(input)
@@ -73,8 +75,88 @@ async function parseArchiveSource(input: AttachmentSourceInput, extension: strin
 
 function parseArchiveEntry(entry: ArchiveEntry): readonly AttachmentParsedChunk[] {
   if (isArchive(entry.path)) return []
+  if (fileExtension(entry.path) === ".xlsx") return parseXlsx(entry.path, entry.bytes).chunks
   if (!isTextPath(entry.path)) return []
   return parseTextChunks(entry.path, decodeUtf8(entry.bytes), "text")
+}
+
+function parseXlsx(path: string, bytes: Uint8Array): ParsedAttachmentSource {
+  const entries = parseZipEntries(bytes)
+  const workbook = entries.find((entry) => entry.path === "xl/workbook.xml")
+  if (!workbook) throw new AttachmentParserError("XLSX 缺少 xl/workbook.xml")
+  const relationships = parseXlsxRelationships(entries.find((entry) => entry.path === "xl/_rels/workbook.xml.rels"))
+  const sharedStrings = parseXlsxSharedStrings(entries.find((entry) => entry.path === "xl/sharedStrings.xml"))
+  const sheetsBlock = xmlElementText(decodeUtf8(workbook.bytes), "sheets")
+  if (sheetsBlock === undefined) throw new AttachmentParserError("XLSX 缺少工作表目录")
+  const chunks = [...sheetsBlock.matchAll(/<sheet\b[^>]*\/?>(?:<\/sheet>)?/g)].flatMap((match) => {
+    const tag = match[0]
+    const name = xmlAttribute(tag, "name")
+    const relationshipID = xmlAttribute(tag, "r:id")
+    const sheetID = xmlAttribute(tag, "sheetId")
+    if (!name || !relationshipID) throw new AttachmentParserError("XLSX 工作表关系无效")
+    const target = relationships.get(relationshipID) ?? (sheetID ? `xl/worksheets/sheet${sheetID}.xml` : undefined)
+    if (!target) throw new AttachmentParserError(`XLSX 工作表 ${name} 缺少关系目标`)
+    const worksheet = entries.find((entry) => entry.path === resolveZipPath("xl/workbook.xml", target))
+    if (!worksheet) throw new AttachmentParserError(`XLSX 工作表 ${name} 不存在`)
+    return parseXlsxWorksheet(`${path}#${name}`, decodeUtf8(worksheet.bytes), sharedStrings)
+  })
+  return {
+    chunks,
+    entryCount: [...sheetsBlock.matchAll(/<sheet\b/g)].length,
+    summary: `XLSX 工作簿解析出 ${chunks.length} 个工作表文本片段`,
+  }
+}
+
+function parseXlsxRelationships(entry: ArchiveEntry | undefined): ReadonlyMap<string, string> {
+  if (!entry) return new Map()
+  return new Map([...decodeUtf8(entry.bytes).matchAll(/<Relationship\b[^>]*\/?>(?:<\/Relationship>)?/g)].flatMap((match) => {
+    const id = xmlAttribute(match[0], "Id")
+    const target = xmlAttribute(match[0], "Target")
+    return id && target ? [[id, target] as const] : []
+  }))
+}
+
+function parseXlsxSharedStrings(entry: ArchiveEntry | undefined): readonly string[] {
+  if (!entry) return []
+  return [...decodeUtf8(entry.bytes).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((match) => decodeXmlText(match[1] ?? ""))
+}
+
+function parseXlsxWorksheet(path: string, xml: string, sharedStrings: readonly string[]): readonly AttachmentParsedChunk[] {
+  const rows = [...xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)].flatMap((match) => {
+    const rowNumber = Number(xmlAttribute(match[1] ?? "", "r"))
+    const body = match[2] ?? ""
+    const values = [...body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].flatMap((cell) => {
+      const reference = xmlAttribute(cell[1] ?? "", "r")
+      if (!reference) return []
+      const value = parseXlsxCell(cell[1] ?? "", cell[2] ?? "", sharedStrings)
+      return value === undefined ? [] : [`${reference}=${value}`]
+    })
+    return values.length > 0 && Number.isSafeInteger(rowNumber) ? [{ rowNumber, content: values.join(" | ") }] : []
+  })
+  return Array.from({ length: Math.ceil(rows.length / MAX_TEXT_CHUNK_LINES) }, (_, index) => {
+    const group = rows.slice(index * MAX_TEXT_CHUNK_LINES, (index + 1) * MAX_TEXT_CHUNK_LINES)
+    if (group.length === 0) return []
+    return [{
+      path,
+      content: group.map((row) => row.content).join("\n"),
+      sourceKind: "document" as const,
+      startLine: group[0]!.rowNumber,
+      endLine: group.at(-1)!.rowNumber,
+    }]
+  }).flat()
+}
+
+function parseXlsxCell(attributes: string, body: string, sharedStrings: readonly string[]): string | undefined {
+  const type = xmlAttribute(attributes, "t")
+  if (type === "inlineStr") return decodeXmlText(xmlElementText(body, "is") ?? body)
+  const value = xmlElementText(body, "v")
+  if (value === undefined) return undefined
+  if (type === "s") {
+    const index = Number(value)
+    return Number.isSafeInteger(index) ? sharedStrings[index] : undefined
+  }
+  if (type === "b") return value === "1" ? "true" : "false"
+  return decodeXmlText(value)
 }
 
 async function parseDocx(input: AttachmentSourceInput): Promise<ParsedAttachmentSource> {
@@ -236,8 +318,31 @@ function decodeXmlText(value: string): string {
   return decodeHtmlEntities(value.replace(/<w:tab\s*\/>/g, "\t").replace(/<w:br\s*\/>/g, "\n").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim())
 }
 
+function xmlElementText(value: string, element: string): string | undefined {
+  return value.match(new RegExp(`<${element}\\b[^>]*>([\\s\\S]*?)</${element}>`))?.[1]
+}
+
+function xmlAttribute(value: string, attribute: string): string | undefined {
+  const escaped = attribute.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return value.match(new RegExp(`(?:^|\\s)${escaped}=(?:"([^"]*)"|'([^']*)')`))?.slice(1).find((item) => item !== undefined)
+}
+
+function resolveZipPath(base: string, target: string): string {
+  const parts = [...(target.startsWith("/") ? [] : base.split("/").slice(0, -1)), ...target.split("/")]
+  const resolved: string[] = []
+  for (const part of parts) {
+    if (!part || part === ".") continue
+    if (part === "..") resolved.pop()
+    else resolved.push(part)
+  }
+  return resolved.join("/")
+}
+
 function decodeHtmlEntities(value: string): string {
-  return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 10)))
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#39;/g, "'")
 }
 
 function decodeLegacyDocument(bytes: Uint8Array): string {
