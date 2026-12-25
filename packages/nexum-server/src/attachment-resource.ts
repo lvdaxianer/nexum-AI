@@ -11,6 +11,7 @@ import {
   type NexumAttachmentResourceStatus,
 } from "@nexum/protocol"
 import { AttachmentParserError, parseAttachmentSource, type AttachmentParsedChunk } from "./attachment-parser.ts"
+import { createCsvDataSource, CsvDataSourceError } from "./csv-data-source.ts"
 
 const DEFAULT_MAX_RESOURCE_BYTES = 100 * 1024 * 1024
 const DEFAULT_MAX_CHUNK_BYTES = 8 * 1024 * 1024
@@ -59,6 +60,13 @@ export type AttachmentResourceStore = {
     readonly checksum?: string
   }) => Promise<NexumAttachmentResourceRef>
   readonly get: (sessionID: string, attachmentID: string) => Promise<NexumAttachmentResourceRef | undefined>
+  readonly readChunk: (input: {
+    readonly sessionID: string
+    readonly attachmentID: string
+    readonly offset: number
+    readonly length: number
+    readonly signal?: AbortSignal
+  }) => Promise<Uint8Array>
   readonly cancel: (sessionID: string, attachmentID: string) => Promise<NexumAttachmentResourceRef>
   readonly parse: (input: { readonly sessionID: string; readonly attachmentID: string }) => Promise<NexumAttachmentResourceRef>
   readonly search: (input: AttachmentResourceSearchInput) => Promise<readonly NexumAttachmentResourceSearchResult[]>
@@ -115,6 +123,7 @@ export function createFileAttachmentResourceStore(options: AttachmentResourceSto
     putChunk: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => putResourceChunk(options.root, maxResourceBytes, maxChunkBytes, input)),
     complete: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => completeResource(options.root, maxChunkBytes, input)),
     get: (sessionID, attachmentID) => readResourceManifest(options.root, sessionID, attachmentID),
+    readChunk: (input) => readResourceChunk(options.root, input),
     cancel: (sessionID, attachmentID) => withLock(locks, `${sessionID}:${attachmentID}`, () => cancelResource(options.root, sessionID, attachmentID)),
     parse: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => parseResource(options.root, input)),
     search: (input) => searchResource(options.root, input),
@@ -205,8 +214,7 @@ async function completeResource(
   if (manifest.receivedBytes !== manifest.sizeBytes || Object.keys(manifest.chunks).length !== expectedChunks) {
     throw new AttachmentResourceStoreError("invalid", "附件分块尚未完整上传")
   }
-  const source = await readFile(join(directory, "source.part"))
-  const checksum = sha256(source)
+  const checksum = await sha256File(join(directory, "source.part"))
   const expectedChecksum = input.checksum?.toLowerCase() ?? manifest.checksum
   if (expectedChecksum && expectedChecksum !== checksum) {
     const failed = { ...manifest, status: "failed" as const, errorCode: "NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH" as const }
@@ -233,6 +241,7 @@ async function parseResource(root: string, input: { readonly sessionID: string; 
   if (manifest.status === "ready") return toResourceRef(manifest)
   if (manifest.status !== "parsing") throw new AttachmentResourceStoreError("not_ready", "附件资源当前不可解析")
   try {
+    if (isCsvResource(manifest.name, manifest.mime)) return await parseCsvResource(root, directory, manifest)
     const parsed = await parseAttachmentSource({ name: manifest.name, mime: manifest.mime, bytes: await readFile(join(directory, "source.part")) })
     await writeIndex(directory, { chunks: parsed.chunks })
     const ready = { ...manifest, status: "ready" as const, summary: parsed.summary, entryCount: parsed.entryCount }
@@ -241,9 +250,36 @@ async function parseResource(root: string, input: { readonly sessionID: string; 
   } catch (error) {
     const failed = { ...manifest, status: "failed" as const, errorCode: "NEXUM_ATTACHMENT_RESOURCE_PARSE_FAILED" as const }
     await writeManifest(directory, failed)
-    if (error instanceof AttachmentParserError) throw new AttachmentResourceStoreError("parse_failed", "附件解析失败")
+    if (error instanceof AttachmentParserError || error instanceof CsvDataSourceError) throw new AttachmentResourceStoreError("parse_failed", "附件解析失败")
     throw error
   }
+}
+
+async function parseCsvResource(root: string, directory: string, manifest: ResourceManifest): Promise<NexumAttachmentResourceRef> {
+  const dataSource = createCsvDataSource({
+    get: async (sessionID, attachmentID) => {
+      const current = await readResourceManifest(root, sessionID, attachmentID)
+      return current?.attachmentID === manifest.attachmentID ? { ...current, status: "ready" as const } : undefined
+    },
+    read: (input) => readResourceChunk(root, input),
+  })
+  const inspected = await dataSource.inspect({ sessionID: manifest.sessionID, attachmentID: manifest.attachmentID, sampleRows: 20, maxBytes: 16 * 1024 })
+  const sampleChunks: readonly AttachmentParsedChunk[] = inspected.sample.map((row) => ({
+    path: manifest.name,
+    content: Object.entries(row.values).map(([name, value]) => `${name}=${value ?? ""}`).join("\n"),
+    sourceKind: "text",
+    startLine: row.rowNumber,
+    endLine: row.rowNumber,
+  }))
+  await writeIndex(directory, { chunks: sampleChunks })
+  const ready = {
+    ...manifest,
+    status: "ready" as const,
+    summary: `CSV ${inspected.columns.length} 列，已建立 ${inspected.sample.length} 行有限样本；完整数据按需查询`,
+    entryCount: inspected.sample.length,
+  }
+  await writeManifest(directory, ready)
+  return toResourceRef(ready)
 }
 
 async function searchResource(root: string, input: AttachmentResourceSearchInput): Promise<readonly NexumAttachmentResourceSearchResult[]> {
@@ -287,6 +323,32 @@ async function readResource(root: string, input: AttachmentResourceReadInput): P
     ...(input.startLine !== undefined ? { startLine: input.startLine } : first.startLine !== undefined ? { startLine: first.startLine } : {}),
     ...(input.endLine !== undefined ? { endLine: input.endLine } : first.endLine !== undefined ? { endLine: first.endLine } : {}),
     ...(first.startPage !== undefined ? { startPage: first.startPage } : {}),
+  }
+}
+
+async function readResourceChunk(
+  root: string,
+  input: {
+    readonly sessionID: string
+    readonly attachmentID: string
+    readonly offset: number
+    readonly length: number
+    readonly signal?: AbortSignal
+  },
+): Promise<Uint8Array> {
+  if (input.signal?.aborted) throw new AttachmentResourceStoreError("invalid", "附件读取已取消")
+  if (!Number.isSafeInteger(input.offset) || input.offset < 0 || !Number.isSafeInteger(input.length) || input.length < 0 || input.length > 1024 * 1024) throw new AttachmentResourceStoreError("invalid", "附件读取范围无效")
+  const directory = resourceDirectory(root, input.sessionID, input.attachmentID)
+  const manifest = await requireManifest(directory)
+  if (manifest.status !== "ready" && manifest.status !== "parsing") throw new AttachmentResourceStoreError("not_ready", "附件资源尚未 ready")
+  if (input.offset >= manifest.sizeBytes || input.length === 0) return new Uint8Array()
+  const handle = await open(join(directory, "source.part"), "r")
+  try {
+    const bytes = new Uint8Array(Math.min(input.length, manifest.sizeBytes - input.offset))
+    const result = await handle.read(bytes, 0, bytes.byteLength, input.offset)
+    return bytes.subarray(0, result.bytesRead)
+  } finally {
+    await handle.close()
   }
 }
 
@@ -447,6 +509,26 @@ function resourceDirectory(root: string, sessionID: string, attachmentID: string
 
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex")
+}
+
+async function sha256File(path: string): Promise<string> {
+  const hash = createHash("sha256")
+  const handle = await open(path, "r")
+  try {
+    const buffer = new Uint8Array(1024 * 1024)
+    while (true) {
+      const result = await handle.read(buffer, 0, buffer.byteLength, null)
+      if (result.bytesRead === 0) break
+      hash.update(buffer.subarray(0, result.bytesRead))
+    }
+    return hash.digest("hex")
+  } finally {
+    await handle.close()
+  }
+}
+
+function isCsvResource(name: string, mime: string): boolean {
+  return mime.toLowerCase() === "text/csv" || name.toLowerCase().endsWith(".csv")
 }
 
 function isMime(value: string): boolean {
