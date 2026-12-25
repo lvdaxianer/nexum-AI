@@ -197,6 +197,8 @@ by a Prompt.
 | `POST` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/complete` | Optional JSON checksum | Verify the whole file and enter `parsing` |
 | `GET` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}` | None | Read the caller's resource status |
 | `DELETE` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}` | None | Cancel an incomplete resource |
+| `POST` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/search` | `{ "query": "...", "limit": 8, "maxChars": 16384 }` | Search the persisted lexical index and return bounded source chunks |
+| `GET` | `/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/read?path=...&startLine=1&endLine=200&maxChars=32768` | None | Read a bounded internal file/line range from a ready resource |
 
 All endpoints require the Session to exist and only access resources whose
 manifest is bound to that Session. Loopback callers may omit authentication;
@@ -265,6 +267,46 @@ The chunk response is `200 OK` and includes `chunkIndex`, `acceptedBytes`,
 returns `200 OK` with the resource status `parsing`; a parser/indexer will
 later transition it to `ready`, `failed`, or `expired`.
 
+The parser handles common text/config/code files, Markdown, CSV, DOC/DOCX,
+PDF text objects, ZIP, TAR, TAR.GZ, and TGZ. It does not run OCR and does not
+support RAR, 7z, encrypted archives, or recursive nested archive expansion.
+Archive paths are validated before any extracted chunk is indexed. A parser
+failure transitions the resource to `failed` and returns
+`NEXUM_ATTACHMENT_RESOURCE_PARSE_FAILED` when surfaced by a resource
+operation.
+
+### Search and read bounded resource content
+
+Search and read require `status: "ready"`. They return only extracted chunks,
+never the original binary or a server filesystem path. Search is lexical and
+returns top-k chunks with `attachmentID`, internal `path`, source line/page
+ranges, and a score:
+
+```http
+POST /api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/search
+Content-Type: application/json
+
+{ "query": "database.url", "limit": 8, "maxChars": 16384 }
+```
+
+Read accepts a path plus optional positive `startLine`, `endLine`, and
+`maxChars` query parameters:
+
+```bash
+curl --get \
+  'http://127.0.0.1:4097/api/experimental/nexum/session/{sessionID}/attachments/{attachmentID}/read' \
+  --data-urlencode 'path=config/application.properties' \
+  --data-urlencode 'startLine=1' \
+  --data-urlencode 'endLine=80' \
+  --data-urlencode 'maxChars=32768'
+```
+
+The Runtime also exposes the same bounded operations to the Coding Loop as
+the controlled `attachment_search` and `attachment_read` tools. Their result
+budgets are capped per call, so large-file analysis proceeds through explicit
+search and line-range batches instead of placing the whole file in Prompt
+context.
+
 ### Query or cancel a resource
 
 `GET` returns the same safe metadata shape without source bytes. `DELETE`
@@ -279,6 +321,7 @@ Base64, or extracted content.
 | `409` | `NEXUM_ATTACHMENT_RESOURCE_CONFLICT` / `NEXUM_ATTACHMENT_RESOURCE_NOT_READY` | Chunk bytes conflict or the resource is in a state that disallows the operation |
 | `413` | `NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE` | The configured resource/chunk limit was exceeded |
 | `422` | `NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH` | Retry the affected upload with the correct bytes/checksum |
+| `422` | `NEXUM_ATTACHMENT_RESOURCE_PARSE_FAILED` | The parser rejected the file; keep the failed resource for diagnostics and upload a supported replacement |
 | `500` | `NEXUM_INTERNAL_ERROR` | Runtime failure; retry with the returned `traceId` according to client backoff |
 
 ### Reference a ready resource from a Prompt

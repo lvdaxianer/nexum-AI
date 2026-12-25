@@ -49,7 +49,13 @@ test("uploads a session attachment outside the prompt JSON body", async () => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ sha256: checksum }),
   })
-  const status = await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}`, server.url))
+  let status: Response | undefined
+  let resourceStatus = "parsing"
+  for (let attempt = 0; attempt < 20 && resourceStatus === "parsing"; attempt += 1) {
+    await Bun.sleep(5)
+    status = await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}`, server.url))
+    resourceStatus = ((await status.json()) as { data: { status: string } }).data.status
+  }
   const foreign = await fetch(new URL(`/api/experimental/nexum/session/foreign/attachments/${created.data.attachmentID}`, server.url))
   const promptNotReady = await fetch(new URL(`/api/nexum/session/${session.data.id}/prompt`, server.url), {
     method: "POST",
@@ -66,11 +72,10 @@ test("uploads a session attachment outside the prompt JSON body", async () => {
   expect(retry.status).toBe(200)
   expect(second.status).toBe(200)
   expect(complete.status).toBe(200)
-  expect(status.status).toBe(200)
-  expect((await status.json()) as { data: { status: string } }).toMatchObject({ data: { status: "parsing" } })
+  expect(status?.status).toBe(200)
+  expect(resourceStatus).toBe("ready")
   expect(foreign.status).toBe(404)
-  expect(promptNotReady.status).toBe(409)
-  expect((await promptNotReady.json()) as { errorCode: string }).toMatchObject({ errorCode: "NEXUM_ATTACHMENT_RESOURCE_NOT_READY" })
+  expect(promptNotReady.status).toBe(200)
 })
 
 test("rejects an attachment resource over the configured server limit", async () => {
@@ -96,4 +101,76 @@ test("rejects an attachment resource over the configured server limit", async ()
   expect(response.status).toBe(413)
   expect(body.errorCode).toBe("NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE")
   expect(body.traceId).toBeString()
+})
+
+test("parses, searches, and reads a completed attachment without crossing sessions", async () => {
+  const projectDirectory = await mkdtemp(join(tmpdir(), "nexum-attachment-api-search-project-"))
+  const attachmentRoot = await mkdtemp(join(tmpdir(), "nexum-attachment-api-search-root-"))
+  temporaryDirectories.push(projectDirectory, attachmentRoot)
+  const server = await startNexumServer({ port: 0, attachmentRoot })
+  servers.push(server)
+  const createSession = async () => {
+    const response = await fetch(new URL("/api/nexum/session", server.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ directory: projectDirectory }),
+    })
+    return (await response.json()) as { data: { id: string } }
+  }
+  const session = await createSession()
+  const foreignSession = await createSession()
+  const payload = new TextEncoder().encode("server.port=8080\ndatabase.url=jdbc:test\nfeature.enabled=true")
+  const createResponse = await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "application.properties", mime: "text/plain", sizeBytes: payload.byteLength }),
+  })
+  const created = (await createResponse.json()) as { data: { attachmentID: string } }
+  await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}/chunks/0`, server.url), {
+    method: "PUT",
+    headers: { "content-type": "application/octet-stream" },
+    body: payload,
+  })
+  await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}/complete`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  })
+
+  let status = "parsing"
+  for (let attempt = 0; attempt < 20 && status === "parsing"; attempt += 1) {
+    await Bun.sleep(5)
+    const response = await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}`, server.url))
+    status = ((await response.json()) as { data: { status: string } }).data.status
+  }
+
+  const search = await fetch(new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}/search`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: "database.url", limit: 2 }),
+  })
+  const searchBody = (await search.json()) as { data: Array<{ path: string; content: string }> }
+  const readURL = new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}/read`, server.url)
+  readURL.searchParams.set("path", "application.properties")
+  readURL.searchParams.set("startLine", "2")
+  readURL.searchParams.set("endLine", "2")
+  const read = await fetch(readURL)
+  const readBody = (await read.json()) as { data: { content: string; startLine: number } }
+  const foreignSearch = await fetch(new URL(`/api/experimental/nexum/session/${foreignSession.data.id}/attachments/${created.data.attachmentID}/search`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: "database" }),
+  })
+  const unsafeReadURL = new URL(`/api/experimental/nexum/session/${session.data.id}/attachments/${created.data.attachmentID}/read`, server.url)
+  unsafeReadURL.searchParams.set("path", "../application.properties")
+  const unsafeRead = await fetch(unsafeReadURL)
+
+  expect(status).toBe("ready")
+  expect(search.status).toBe(200)
+  expect(searchBody.data[0]).toMatchObject({ path: "application.properties" })
+  expect(searchBody.data[0]?.content).toContain("database.url")
+  expect(read.status).toBe(200)
+  expect(readBody.data).toMatchObject({ content: "database.url=jdbc:test", startLine: 2 })
+  expect(foreignSearch.status).toBe(404)
+  expect(unsafeRead.status).toBe(400)
 })

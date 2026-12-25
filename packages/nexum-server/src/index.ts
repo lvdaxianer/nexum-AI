@@ -115,6 +115,7 @@ import {
   type NexumPromptQueueItem,
   type NexumBuiltinSkillInput,
   type NexumWorkspaceLifecycleStores,
+  type NexumAttachmentResourcePort,
 } from "@nexum/core"
 import {
   NEXUM_EVENT_TYPES,
@@ -187,6 +188,8 @@ import {
   createFileAttachmentResourceStore,
   type AttachmentResourceStore,
   type AttachmentResourceStoreErrorCode,
+  type AttachmentResourceReadInput,
+  type AttachmentResourceSearchInput,
 } from "./attachment-resource.ts"
 
 const DEFAULT_HOSTNAME = "127.0.0.1"
@@ -276,7 +279,7 @@ const NEXUM_CAPABILITIES = [
   { id: "subagent", version: "1", status: "enabled", operations: ["list", "detail", "spawn", "fork", "prompt", "cancel", "close", "result", "permissions.list", "permissions.reply"] },
   { id: "workspace_lifecycle", version: "1", status: "enabled", operations: ["todo.create", "work_item.list", "work_item.get", "work_item.events", "workspace.get", "workspace.integrate", "workspace.cleanup"] },
   { id: "agent_trigger", version: "1", status: "experimental", operations: ["ingest"] },
-  { id: "attachment_resource", version: "1", status: "experimental", operations: ["create", "upload", "complete", "status", "cancel"] },
+  { id: "attachment_resource", version: "1", status: "experimental", operations: ["create", "upload", "complete", "status", "cancel", "search", "read"] },
 ] as const
 
 type PublishSkillUpdate = (data: NexumSkillRegistryUpdateEventData) => Promise<void>
@@ -605,6 +608,10 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
     ...(options.attachmentMaxResourceBytes !== undefined ? { maxResourceBytes: options.attachmentMaxResourceBytes } : {}),
     ...(options.attachmentMaxChunkBytes !== undefined ? { maxChunkBytes: options.attachmentMaxChunkBytes } : {}),
   })
+  const attachmentResourcePort: NexumAttachmentResourcePort = {
+    search: (input) => attachmentResourceStore.search(input),
+    read: (input) => attachmentResourceStore.read(input),
+  }
   const interactionStore = options.interactionStore
   const runtime =
     options.runtime ??
@@ -649,6 +656,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
       ...(options.databasePath ? { databasePath: options.databasePath } : {}),
       ...(options.builtins ? { builtins: options.builtins } : {}),
       ...(options.skillRoot ? { skillRoot: options.skillRoot } : {}),
+      attachmentResources: attachmentResourcePort,
       pluginRoots: options.pluginRoots ?? [resolve(process.cwd(), "plugins")],
     }))
   const ownsRuntime = options.runtime === undefined
@@ -901,9 +909,10 @@ async function readBinaryRequest(request: Request, maxBytes: number): Promise<Ui
 /** 处理 Session 附件资源的创建、chunk 上传、完成、查询和取消。 */
 async function handleAttachmentResourceRequest(
   request: Request,
+  url: URL,
   sessionID: string,
   attachmentID: string | undefined,
-  operation: "chunks" | "complete" | undefined,
+  operation: "chunks" | "complete" | "search" | "read" | undefined,
   chunkIndex: number | undefined,
   sessionService: NexumSessionService,
   store: AttachmentResourceStore | undefined,
@@ -914,6 +923,8 @@ async function handleAttachmentResourceRequest(
   if (!attachmentID) return createAttachmentResource(request, sessionID, store, traceId)
   if (operation === "chunks") return putAttachmentResourceChunk(request, sessionID, attachmentID, chunkIndex, store, traceId)
   if (operation === "complete") return completeAttachmentResource(request, sessionID, attachmentID, store, traceId)
+  if (operation === "search") return searchAttachmentResource(request, sessionID, attachmentID, store, traceId)
+  if (operation === "read") return readAttachmentResource(request, sessionID, attachmentID, url, store, traceId)
   if (request.method === "GET") return getAttachmentResource(sessionID, attachmentID, store, traceId)
   if (request.method === "DELETE") return cancelAttachmentResource(sessionID, attachmentID, store, traceId)
   return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "附件资源只支持 GET 或 DELETE 请求", traceId)
@@ -977,6 +988,7 @@ async function completeAttachmentResource(request: Request, sessionID: string, a
       attachmentID,
       ...(isRecord(payload) && typeof payload.sha256 === "string" ? { checksum: payload.sha256 } : {}),
     })
+    void store.parse({ sessionID, attachmentID }).catch(() => undefined)
     return jsonResponse({ data: resource }, traceId)
   } catch (error) {
     return attachmentResourceErrorResponse(error, traceId)
@@ -988,6 +1000,45 @@ async function getAttachmentResource(sessionID: string, attachmentID: string, st
   const resource = await store.get(sessionID, attachmentID)
   if (!resource) return errorResponse(404, "NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND", "附件资源不存在", traceId)
   return jsonResponse({ data: resource }, traceId)
+}
+
+/** 在已完成的附件索引上执行有界关键词检索。 */
+async function searchAttachmentResource(request: Request, sessionID: string, attachmentID: string, store: AttachmentResourceStore, traceId: string): Promise<Response> {
+  if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "附件资源检索只支持 POST 请求", traceId)
+  const payload = await readJsonRequest(request)
+  const input = parseAttachmentResourceSearchInput(payload)
+  if (!input) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "附件资源检索参数无效", traceId)
+  try {
+    const results = await store.search({ sessionID, attachmentID, ...input })
+    return jsonResponse({ data: results }, traceId)
+  } catch (error) {
+    return attachmentResourceErrorResponse(error, traceId)
+  }
+}
+
+/** 从已解析资源中读取指定文件和有界行区间。 */
+async function readAttachmentResource(request: Request, sessionID: string, attachmentID: string, url: URL, store: AttachmentResourceStore, traceId: string): Promise<Response> {
+  if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "附件资源读取只支持 GET 请求", traceId)
+  const path = url.searchParams.get("path")
+  const startLine = parseOptionalPositiveInteger(url.searchParams.get("startLine"))
+  const endLine = parseOptionalPositiveInteger(url.searchParams.get("endLine"))
+  const maxChars = parseOptionalPositiveInteger(url.searchParams.get("maxChars"))
+  if (!path || !isSafeAttachmentPath(path) || (startLine === null || endLine === null || maxChars === null)) {
+    return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "附件资源读取参数无效", traceId)
+  }
+  try {
+    const input: AttachmentResourceReadInput = {
+      sessionID,
+      attachmentID,
+      path,
+      ...(startLine !== undefined ? { startLine } : {}),
+      ...(endLine !== undefined ? { endLine } : {}),
+      ...(maxChars !== undefined ? { maxChars } : {}),
+    }
+    return jsonResponse({ data: await store.read(input) }, traceId)
+  } catch (error) {
+    return attachmentResourceErrorResponse(error, traceId)
+  }
 }
 
 /** 取消仍未进入 ready 状态的附件资源。 */
@@ -1010,6 +1061,7 @@ function attachmentResourceErrorResponse(error: unknown, traceId: string): Respo
     chunk_conflict: { status: 409, code: "NEXUM_ATTACHMENT_RESOURCE_CONFLICT", message: "附件 chunk 内容冲突" },
     too_large: { status: 413, code: "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", message: "附件资源超过大小限制" },
     checksum_mismatch: { status: 422, code: "NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH", message: "附件资源校验失败" },
+    parse_failed: { status: 422, code: "NEXUM_ATTACHMENT_RESOURCE_PARSE_FAILED", message: "附件解析失败" },
   }
   const response = responses[error.code]
   return errorResponse(response.status, response.code, response.message, traceId)
@@ -1027,6 +1079,28 @@ function parseAttachmentResourceCreateInput(value: unknown): NexumAttachmentReso
     sizeBytes: value.sizeBytes,
     ...(typeof value.sha256 === "string" ? { sha256: value.sha256 } : {}),
   }
+}
+
+function parseAttachmentResourceSearchInput(value: unknown): Omit<AttachmentResourceSearchInput, "sessionID" | "attachmentID"> | undefined {
+  if (!isRecord(value) || typeof value.query !== "string" || value.query.trim() === "") return undefined
+  if (value.limit !== undefined && (typeof value.limit !== "number" || !Number.isSafeInteger(value.limit) || value.limit < 1)) return undefined
+  if (value.maxChars !== undefined && (typeof value.maxChars !== "number" || !Number.isSafeInteger(value.maxChars) || value.maxChars < 1)) return undefined
+  return {
+    query: value.query,
+    ...(value.limit !== undefined ? { limit: value.limit } : {}),
+    ...(value.maxChars !== undefined ? { maxChars: value.maxChars } : {}),
+  }
+}
+
+function parseOptionalPositiveInteger(value: string | null): number | undefined | null {
+  if (value === null) return undefined
+  if (!/^\d+$/.test(value)) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+function isSafeAttachmentPath(value: string): boolean {
+  return !isAbsolute(value) && value.split(/[\\/]/).every((segment) => segment !== ".." && segment !== "")
 }
 
 /**
@@ -1090,13 +1164,14 @@ async function handleRequest(
   const traceId = requestTraceId ?? traceIdFrom(request.headers.get(TRACE_ID_HEADER))
   const url = new URL(request.url)
 
-  const attachmentResourceMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/attachments(?:/([^/]+))?(?:/(chunks|complete)(?:/(\\d+))?)?$`))
+  const attachmentResourceMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/attachments(?:/([^/]+))?(?:/(chunks|complete|search|read)(?:/(\\d+))?)?$`))
   if (attachmentResourceMatch) {
     return handleAttachmentResourceRequest(
       request,
+      url,
       decodeURIComponent(attachmentResourceMatch[1]!),
       attachmentResourceMatch[2] ? decodeURIComponent(attachmentResourceMatch[2]) : undefined,
-      attachmentResourceMatch[3] as "chunks" | "complete" | undefined,
+      attachmentResourceMatch[3] as "chunks" | "complete" | "search" | "read" | undefined,
       attachmentResourceMatch[4] ? Number(attachmentResourceMatch[4]) : undefined,
       sessionService,
       attachmentResourceStore,

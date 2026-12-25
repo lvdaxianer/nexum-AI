@@ -6,8 +6,11 @@ import {
   type NexumAttachmentResourceChunkResult,
   type NexumAttachmentResourceCreateInput,
   type NexumAttachmentResourceRef,
+  type NexumAttachmentResourceReadResult,
+  type NexumAttachmentResourceSearchResult,
   type NexumAttachmentResourceStatus,
 } from "@nexum/protocol"
+import { AttachmentParserError, parseAttachmentSource, type AttachmentParsedChunk } from "./attachment-parser.ts"
 
 const DEFAULT_MAX_RESOURCE_BYTES = 512 * 1024 * 1024
 const DEFAULT_MAX_CHUNK_BYTES = 8 * 1024 * 1024
@@ -21,6 +24,7 @@ export type AttachmentResourceStoreErrorCode =
   | "chunk_conflict"
   | "too_large"
   | "checksum_mismatch"
+  | "parse_failed"
 
 export class AttachmentResourceStoreError extends Error {
   readonly code: AttachmentResourceStoreErrorCode
@@ -56,6 +60,26 @@ export type AttachmentResourceStore = {
   }) => Promise<NexumAttachmentResourceRef>
   readonly get: (sessionID: string, attachmentID: string) => Promise<NexumAttachmentResourceRef | undefined>
   readonly cancel: (sessionID: string, attachmentID: string) => Promise<NexumAttachmentResourceRef>
+  readonly parse: (input: { readonly sessionID: string; readonly attachmentID: string }) => Promise<NexumAttachmentResourceRef>
+  readonly search: (input: AttachmentResourceSearchInput) => Promise<readonly NexumAttachmentResourceSearchResult[]>
+  readonly read: (input: AttachmentResourceReadInput) => Promise<NexumAttachmentResourceReadResult>
+}
+
+export type AttachmentResourceSearchInput = {
+  readonly sessionID: string
+  readonly attachmentID: string
+  readonly query: string
+  readonly limit?: number
+  readonly maxChars?: number
+}
+
+export type AttachmentResourceReadInput = {
+  readonly sessionID: string
+  readonly attachmentID: string
+  readonly path: string
+  readonly startLine?: number
+  readonly endLine?: number
+  readonly maxChars?: number
 }
 
 type ChunkManifest = {
@@ -72,6 +96,11 @@ type ResourceManifest = Omit<NexumAttachmentResourceRef, "receivedBytes"> & {
   readonly chunkSizeBytes: number
   readonly chunks: Readonly<Record<string, ChunkManifest>>
   readonly receivedBytes: number
+  readonly entryCount?: number
+}
+
+type ResourceIndex = {
+  readonly chunks: readonly AttachmentParsedChunk[]
 }
 
 /** 创建基于 Runtime 文件目录的附件资源存储。 */
@@ -87,6 +116,9 @@ export function createFileAttachmentResourceStore(options: AttachmentResourceSto
     complete: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => completeResource(options.root, maxChunkBytes, input)),
     get: (sessionID, attachmentID) => readResourceManifest(options.root, sessionID, attachmentID),
     cancel: (sessionID, attachmentID) => withLock(locks, `${sessionID}:${attachmentID}`, () => cancelResource(options.root, sessionID, attachmentID)),
+    parse: (input) => withLock(locks, `${input.sessionID}:${input.attachmentID}`, () => parseResource(options.root, input)),
+    search: (input) => searchResource(options.root, input),
+    read: (input) => readResource(options.root, input),
   }
 }
 
@@ -193,6 +225,119 @@ async function cancelResource(root: string, sessionID: string, attachmentID: str
   const cancelled = { ...manifest, status: "cancelled" as const }
   await writeManifest(directory, cancelled)
   return toResourceRef(cancelled)
+}
+
+async function parseResource(root: string, input: { readonly sessionID: string; readonly attachmentID: string }): Promise<NexumAttachmentResourceRef> {
+  const directory = resourceDirectory(root, input.sessionID, input.attachmentID)
+  const manifest = await requireManifest(directory)
+  if (manifest.status === "ready") return toResourceRef(manifest)
+  if (manifest.status !== "parsing") throw new AttachmentResourceStoreError("not_ready", "附件资源当前不可解析")
+  try {
+    const parsed = await parseAttachmentSource({ name: manifest.name, mime: manifest.mime, bytes: await readFile(join(directory, "source.part")) })
+    await writeIndex(directory, { chunks: parsed.chunks })
+    const ready = { ...manifest, status: "ready" as const, summary: parsed.summary, entryCount: parsed.entryCount }
+    await writeManifest(directory, ready)
+    return toResourceRef(ready)
+  } catch (error) {
+    const failed = { ...manifest, status: "failed" as const, errorCode: "NEXUM_ATTACHMENT_RESOURCE_PARSE_FAILED" as const }
+    await writeManifest(directory, failed)
+    if (error instanceof AttachmentParserError) throw new AttachmentResourceStoreError("parse_failed", "附件解析失败")
+    throw error
+  }
+}
+
+async function searchResource(root: string, input: AttachmentResourceSearchInput): Promise<readonly NexumAttachmentResourceSearchResult[]> {
+  const directory = resourceDirectory(root, input.sessionID, input.attachmentID)
+  const manifest = await requireReadyManifest(directory)
+  const query = input.query.trim().toLowerCase()
+  if (!query) throw new AttachmentResourceStoreError("invalid", "搜索关键词不能为空")
+  const limit = boundedLimit(input.limit, 8, 20)
+  const maxChars = boundedChars(input.maxChars, 16 * 1024)
+  const tokens = query.split(/\s+/).filter(Boolean)
+  const index = await readIndex(directory)
+  return index.chunks
+    .map((chunk) => ({ chunk, score: tokens.reduce((score, token) => score + countOccurrences(chunk.content.toLowerCase(), token), 0) }))
+    .filter((item) => item.score > 0)
+    .sort((left, right) => right.score - left.score || left.chunk.path.localeCompare(right.chunk.path))
+    .slice(0, limit)
+    .map(({ chunk, score }) => ({
+      attachmentID: manifest.attachmentID,
+      path: chunk.path,
+      content: chunk.content.slice(0, maxChars),
+      ...(chunk.startLine !== undefined ? { startLine: chunk.startLine } : {}),
+      ...(chunk.endLine !== undefined ? { endLine: chunk.endLine } : {}),
+      ...(chunk.startPage !== undefined ? { startPage: chunk.startPage } : {}),
+      ...(chunk.endPage !== undefined ? { endPage: chunk.endPage } : {}),
+      score,
+    }))
+}
+
+async function readResource(root: string, input: AttachmentResourceReadInput): Promise<NexumAttachmentResourceReadResult> {
+  const directory = resourceDirectory(root, input.sessionID, input.attachmentID)
+  const manifest = await requireReadyManifest(directory)
+  const index = await readIndex(directory)
+  const chunks = index.chunks.filter((chunk) => chunk.path === input.path)
+  if (chunks.length === 0) throw new AttachmentResourceStoreError("not_found", "附件内部路径不存在")
+  const content = selectReadRange(chunks, input.startLine, input.endLine, boundedChars(input.maxChars, 32 * 1024))
+  const first = chunks[0]!
+  return {
+    attachmentID: manifest.attachmentID,
+    path: input.path,
+    content,
+    ...(input.startLine !== undefined ? { startLine: input.startLine } : first.startLine !== undefined ? { startLine: first.startLine } : {}),
+    ...(input.endLine !== undefined ? { endLine: input.endLine } : first.endLine !== undefined ? { endLine: first.endLine } : {}),
+    ...(first.startPage !== undefined ? { startPage: first.startPage } : {}),
+  }
+}
+
+async function requireReadyManifest(directory: string): Promise<ResourceManifest> {
+  const manifest = await requireManifest(directory)
+  if (manifest.status !== "ready") throw new AttachmentResourceStoreError("not_ready", "附件资源尚未 ready")
+  return manifest
+}
+
+async function writeIndex(directory: string, index: ResourceIndex): Promise<void> {
+  const target = join(directory, "index.json")
+  const temporary = join(directory, `.index-${randomUUID()}.tmp`)
+  await writeFile(temporary, JSON.stringify(index), "utf8")
+  await rename(temporary, target)
+}
+
+async function readIndex(directory: string): Promise<ResourceIndex> {
+  try {
+    const value: unknown = JSON.parse(await readFile(join(directory, "index.json"), "utf8"))
+    if (!isResourceIndex(value)) throw new AttachmentResourceStoreError("invalid", "附件索引无效")
+    return value
+  } catch (error) {
+    if (isMissingFile(error)) throw new AttachmentResourceStoreError("not_ready", "附件索引尚未建立")
+    throw error
+  }
+}
+
+function selectReadRange(chunks: readonly AttachmentParsedChunk[], startLine: number | undefined, endLine: number | undefined, maxChars: number): string {
+  const lines = chunks.flatMap((chunk) => chunk.content.split("\n").map((line, index) => ({ line, number: chunk.startLine === undefined ? undefined : chunk.startLine + index })))
+  const selected = lines.filter((item) => (startLine === undefined || item.number === undefined || item.number >= startLine) && (endLine === undefined || item.number === undefined || item.number <= endLine))
+  return selected.map((item) => item.line).join("\n").slice(0, maxChars)
+}
+
+function countOccurrences(value: string, token: string): number {
+  return value.split(token).length - 1
+}
+
+function boundedLimit(value: number | undefined, fallback: number, maximum: number): number {
+  if (value === undefined) return fallback
+  if (!Number.isSafeInteger(value) || value < 1) throw new AttachmentResourceStoreError("invalid", "limit 无效")
+  return Math.min(value, maximum)
+}
+
+function boundedChars(value: number | undefined, fallback: number): number {
+  if (value === undefined) return fallback
+  if (!Number.isSafeInteger(value) || value < 1) throw new AttachmentResourceStoreError("invalid", "maxChars 无效")
+  return Math.min(value, 64 * 1024)
+}
+
+function isResourceIndex(value: unknown): value is ResourceIndex {
+  return !!value && typeof value === "object" && Array.isArray((value as { chunks?: unknown }).chunks)
 }
 
 async function readResourceManifest(root: string, sessionID: string, attachmentID: string): Promise<NexumAttachmentResourceRef | undefined> {

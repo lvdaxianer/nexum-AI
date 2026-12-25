@@ -11,6 +11,7 @@ import type {
   McpServer,
   McpServerScope,
   ModelToolDefinition,
+  NexumAttachmentResourcePort,
   NexumSessionService,
   NexumSubagentCoordinator,
   NexumSkillRegistry,
@@ -32,7 +33,7 @@ import type { NexumMcpRuntime } from "./index.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 
 /** POC 首期内置工具名称。 */
-export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot"
+export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot"
 
 export type NexumToolSource =
   | { readonly kind: "builtin" }
@@ -58,6 +59,7 @@ export interface NexumToolRegistryOptions {
   readonly pluginRuntime?: NexumPluginRuntime
   readonly subagent?: NexumSubagentCoordinator
   readonly browser?: NexumBrowserToolRuntime
+  readonly attachmentResources?: NexumAttachmentResourcePort
 }
 
 /** 内置工具注册表和统一执行端口。 */
@@ -123,6 +125,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ...(options.skillRegistry ? ["skill_registry" as const] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? ["mcp_registry" as const] : []),
     ...(options.subagent ? ["subagent" as const, "subagent_fork" as const, "subagent_collect" as const] : []),
+    ...(options.attachmentResources ? ["attachment_search" as const, "attachment_read" as const] : []),
     ...(options.browser ? options.browser.definitions.map((definition) => definition.name) : []),
   ]
   const builtinDefinitions: readonly ModelToolDefinition[] = [
@@ -175,6 +178,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ...(options.skillRegistry ? [skillRegistryDefinition] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? [mcpRegistryDefinition] : []),
     ...(options.subagent ? [subagentDefinition, subagentForkDefinition, subagentCollectDefinition] : []),
+    ...(options.attachmentResources ? [attachmentSearchDefinition, attachmentReadDefinition] : []),
     ...(options.browser?.definitions ?? []),
   ]
   const definitions: ModelToolDefinition[] = [...builtinDefinitions]
@@ -226,6 +230,8 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
           return executeSubagentTool(options.subagent, request)
         }
         if (request.toolName === "subagent_collect") return executeSubagentCollectTool(options.subagent, request)
+        if (request.toolName === "attachment_search") return executeAttachmentSearchTool(options.attachmentResources, request)
+        if (request.toolName === "attachment_read") return executeAttachmentReadTool(options.attachmentResources, request)
         if (options.localFunctions?.names.includes(request.toolName)) {
           return options.localFunctions.execute(request)
         }
@@ -618,6 +624,66 @@ const subagentCollectDefinition: ModelToolDefinition = {
     required: ["childSessionID"],
     additionalProperties: false,
   },
+}
+
+const attachmentSearchDefinition: ModelToolDefinition = {
+  name: "attachment_search",
+  description: "在当前 Session 已 ready 的附件资源中按关键词检索有界片段；不会返回原始文件路径或完整文件内容。",
+  parameters: {
+    type: "object",
+    properties: {
+      attachmentID: { type: "string", description: "当前 Session 的附件资源 ID" },
+      query: { type: "string", description: "关键词或短语" },
+      limit: { type: "integer", minimum: 1, maximum: 8, description: "最多返回的片段数" },
+      maxChars: { type: "integer", minimum: 1, maximum: 16384, description: "每个片段的最大字符数" },
+    },
+    required: ["attachmentID", "query"],
+    additionalProperties: false,
+  },
+}
+
+const attachmentReadDefinition: ModelToolDefinition = {
+  name: "attachment_read",
+  description: "读取当前 Session 已 ready 附件资源中的指定内部文件和有界行区间；每次调用最多返回受控片段。",
+  parameters: {
+    type: "object",
+    properties: {
+      attachmentID: { type: "string", description: "当前 Session 的附件资源 ID" },
+      path: { type: "string", description: "压缩包内部路径或普通文件名" },
+      startLine: { type: "integer", minimum: 1, description: "起始行号" },
+      endLine: { type: "integer", minimum: 1, description: "结束行号" },
+      maxChars: { type: "integer", minimum: 1, maximum: 32768, description: "最大字符数" },
+    },
+    required: ["attachmentID", "path"],
+    additionalProperties: false,
+  },
+}
+
+function executeAttachmentSearchTool(port: NexumAttachmentResourcePort | undefined, request: ToolRequest): Promise<ToolResult> {
+  if (!port || typeof request.input.attachmentID !== "string" || typeof request.input.query !== "string") {
+    return Promise.resolve({ ok: false, output: "attachment_search 工具参数无效", errorCode: "invalid_input", status: "failed" })
+  }
+  return port.search({
+    sessionID: request.sessionID,
+    attachmentID: request.input.attachmentID,
+    query: request.input.query,
+    ...(typeof request.input.limit === "number" ? { limit: Math.min(request.input.limit, 8) } : {}),
+    ...(typeof request.input.maxChars === "number" ? { maxChars: Math.min(request.input.maxChars, 16 * 1024) } : {}),
+  }).then((results) => ({ ok: true, output: JSON.stringify({ results }) })).catch(() => ({ ok: false, output: "附件资源检索失败", errorCode: "tool_failed", status: "failed" }))
+}
+
+function executeAttachmentReadTool(port: NexumAttachmentResourcePort | undefined, request: ToolRequest): Promise<ToolResult> {
+  if (!port || typeof request.input.attachmentID !== "string" || typeof request.input.path !== "string") {
+    return Promise.resolve({ ok: false, output: "attachment_read 工具参数无效", errorCode: "invalid_input", status: "failed" })
+  }
+  return port.read({
+    sessionID: request.sessionID,
+    attachmentID: request.input.attachmentID,
+    path: request.input.path,
+    ...(typeof request.input.startLine === "number" ? { startLine: request.input.startLine } : {}),
+    ...(typeof request.input.endLine === "number" ? { endLine: request.input.endLine } : {}),
+    ...(typeof request.input.maxChars === "number" ? { maxChars: Math.min(request.input.maxChars, 32 * 1024) } : {}),
+  }).then((result) => ({ ok: true, output: JSON.stringify(result) })).catch(() => ({ ok: false, output: "附件资源读取失败", errorCode: "tool_failed", status: "failed" }))
 }
 
 function executeSubagentTool(
