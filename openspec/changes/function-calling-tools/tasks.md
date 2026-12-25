@@ -2,8 +2,8 @@
 
 ## 1. 协议契约
 
-- [ ] 1.1 在 `nexum-protocol` 定义可 JSON 序列化的 Tool、Tool Group、Invocation、Result、Error 和 Citation 契约，并用协议测试验证安全等级、来源、版本、Schema 和稳定错误码
-- [ ] 1.2 从 `packages/nexum-protocol` 运行 `bun test test/function-calling.test.ts` 与 `bun run typecheck`，确认契约测试和类型检查通过
+- [x] 1.1 在 `nexum-protocol` 定义可 JSON 序列化的 Tool、Tool Group、Invocation、Result、Error 和 Citation 契约，并用协议测试验证安全等级、来源、版本、Schema 和稳定错误码
+- [x] 1.2 从 `packages/nexum-protocol` 运行 `bun test test/function-calling.test.ts` 与 `bun run typecheck`，确认契约测试和类型检查通过
 
 ## 2. 解耦工具包与显式注册
 

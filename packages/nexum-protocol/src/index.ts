@@ -117,6 +117,187 @@ export type NexumLocaleResponse = {
 
 export type JsonObject = Record<string, unknown>
 
+export type NexumJsonPrimitive = string | number | boolean | null
+
+export type NexumJsonValue = NexumJsonPrimitive | readonly NexumJsonValue[] | { readonly [key: string]: NexumJsonValue }
+
+export type NexumJsonObject = { readonly [key: string]: NexumJsonValue }
+
+export const NEXUM_TOOL_SAFETY_LEVELS = ["readonly", "write", "execute"] as const
+
+export type NexumToolSafety = (typeof NEXUM_TOOL_SAFETY_LEVELS)[number]
+
+export const NEXUM_TOOL_SOURCES = ["builtin", "local_function", "mcp", "plugin"] as const
+
+export type NexumToolSource = (typeof NEXUM_TOOL_SOURCES)[number]
+
+export const NEXUM_TOOL_ERROR_CODES = [
+  "tool_unavailable",
+  "tool_invalid_input",
+  "tool_failed",
+  "tool_forbidden",
+  "tool_timeout",
+  "tool_cancelled",
+  "tool_conflict",
+  "tool_configuration",
+] as const
+
+export type NexumToolErrorCode = (typeof NEXUM_TOOL_ERROR_CODES)[number]
+
+export type NexumToolCitation = {
+  readonly source: {
+    readonly kind: "attachment" | "workspace" | "external"
+    readonly id: string
+  }
+  readonly locator?: {
+    readonly kind: "row" | "line" | "field" | "range"
+    readonly value: string | number
+  }
+  readonly label?: string
+}
+
+export type NexumToolDefinition = {
+  readonly id: string
+  readonly version: string
+  readonly groupID: string
+  readonly description: string
+  readonly inputSchema: NexumJsonObject
+  readonly outputSchema: NexumJsonObject
+  readonly safety: NexumToolSafety
+  readonly source: NexumToolSource
+}
+
+export type NexumToolGroup = {
+  readonly id: string
+  readonly version: string
+  readonly name: string
+  readonly description: string
+  readonly safety: NexumToolSafety
+  readonly tools: readonly NexumToolDefinition[]
+  readonly requiredCapabilities?: readonly string[]
+}
+
+export type NexumToolInvocation = {
+  readonly invocationID: string
+  readonly toolID: string
+  readonly sessionID?: string
+  readonly input: NexumJsonObject
+  readonly requestID?: string
+  readonly traceID?: string
+}
+
+export type NexumToolSuccessResult = {
+  readonly status: "succeeded"
+  readonly output: NexumJsonObject
+  readonly citations?: readonly NexumToolCitation[]
+}
+
+export type NexumToolFailureResult = {
+  readonly status: "failed"
+  readonly error: {
+    readonly code: NexumToolErrorCode
+    readonly message: string
+    readonly retryable?: boolean
+  }
+  readonly citations?: readonly NexumToolCitation[]
+}
+
+export type NexumToolResult = NexumToolSuccessResult | NexumToolFailureResult
+
+export function createNexumToolSuccess(output: NexumJsonObject, citations: readonly NexumToolCitation[] = []): NexumToolSuccessResult {
+  if (citations.length === 0) return { status: "succeeded", output }
+  return { status: "succeeded", output, citations }
+}
+
+export function createNexumToolFailure(
+  code: NexumToolErrorCode,
+  message: string,
+  options: { readonly retryable?: boolean; readonly citations?: readonly NexumToolCitation[] } = {},
+): NexumToolFailureResult {
+  const error = options.retryable === undefined ? { code, message } : { code, message, retryable: options.retryable }
+  if (options.citations === undefined || options.citations.length === 0) return { status: "failed", error }
+  return { status: "failed", error, citations: options.citations }
+}
+
+export function parseNexumToolDefinition(input: unknown): NexumToolDefinition {
+  const value = requireRecord(input, "tool definition")
+  const definition = {
+    id: requireNonEmptyString(value.id, "tool id"),
+    version: requireNonEmptyString(value.version, "tool version"),
+    groupID: requireNonEmptyString(value.groupID, "tool group id"),
+    description: requireNonEmptyString(value.description, "tool description"),
+    inputSchema: requireJsonObject(value.inputSchema, "tool input schema"),
+    outputSchema: requireJsonObject(value.outputSchema, "tool output schema"),
+    safety: requireEnum(value.safety, NEXUM_TOOL_SAFETY_LEVELS, "tool safety"),
+    source: requireEnum(value.source, NEXUM_TOOL_SOURCES, "tool source"),
+  } satisfies NexumToolDefinition
+  return definition
+}
+
+export function parseNexumToolGroup(input: unknown): NexumToolGroup {
+  const value = requireRecord(input, "tool group")
+  const id = requireNonEmptyString(value.id, "tool group id")
+  const tools = requireArray(value.tools, "tool group tools").map(parseNexumToolDefinition)
+  if (tools.length === 0) throw new Error("tool group must contain at least one tool")
+  if (tools.some((tool) => tool.groupID !== id)) throw new Error("tool group contains a tool from another group")
+  const requiredCapabilities = value.requiredCapabilities === undefined
+    ? undefined
+    : requireStringArray(value.requiredCapabilities, "required capabilities")
+  return {
+    id,
+    version: requireNonEmptyString(value.version, "tool group version"),
+    name: requireNonEmptyString(value.name, "tool group name"),
+    description: requireNonEmptyString(value.description, "tool group description"),
+    safety: requireEnum(value.safety, NEXUM_TOOL_SAFETY_LEVELS, "tool group safety"),
+    tools,
+    ...(requiredCapabilities === undefined ? {} : { requiredCapabilities }),
+  }
+}
+
+function requireRecord(input: unknown, label: string): Record<string, unknown> {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error(`${label} must be an object`)
+  return input as Record<string, unknown>
+}
+
+function requireNonEmptyString(input: unknown, label: string): string {
+  if (typeof input !== "string" || input.length === 0) throw new Error(`${label} is required`)
+  return input
+}
+
+function requireEnum<const T extends readonly string[]>(input: unknown, values: T, label: string): T[number] {
+  if (typeof input !== "string" || !values.includes(input)) throw new Error(`invalid ${label}`)
+  return input as T[number]
+}
+
+function requireArray(input: unknown, label: string): readonly unknown[] {
+  if (!Array.isArray(input)) throw new Error(`${label} must be an array`)
+  return input
+}
+
+function requireStringArray(input: unknown, label: string): readonly string[] {
+  const values = requireArray(input, label)
+  if (values.some((value) => typeof value !== "string" || value.length === 0)) throw new Error(`${label} must contain non-empty strings`)
+  return values as string[]
+}
+
+function requireJsonObject(input: unknown, label: string): NexumJsonObject {
+  if (!isJsonObject(input)) throw new Error(`${label} must be JSON serializable`)
+  return input
+}
+
+function isJsonObject(input: unknown): input is NexumJsonObject {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return false
+  return Object.values(input).every(isJsonValue)
+}
+
+function isJsonValue(input: unknown): input is NexumJsonValue {
+  if (input === null || typeof input === "string" || typeof input === "boolean") return true
+  if (typeof input === "number") return Number.isFinite(input)
+  if (Array.isArray(input)) return input.every(isJsonValue)
+  if (typeof input !== "object") return false
+  return Object.values(input).every(isJsonValue)
+}
+
 /** 产品透传给 Nexum Plugin 的 Session 级对象。 */
 export type NexumSessionExtensionContext = JsonObject
 
