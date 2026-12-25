@@ -56,6 +56,18 @@ test("rejects a resource larger than the configured limit before creating storag
   await expect(store.create({ sessionID: "session-a", name: "large.txt", mime: "text/plain", sizeBytes: 4 })).rejects.toMatchObject({ code: "too_large" })
 })
 
+test("uses a 100 MiB default resource limit", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-attachment-resource-default-limit-"))
+  temporaryDirectories.push(root)
+  const store = createFileAttachmentResourceStore({ root })
+
+  await expect(store.create({ sessionID: "session-a", name: "large.csv", mime: "text/csv", sizeBytes: 100 * 1024 * 1024 })).resolves.toMatchObject({
+    sizeBytes: 100 * 1024 * 1024,
+    status: "uploading",
+  })
+  await expect(store.create({ sessionID: "session-a", name: "too-large.csv", mime: "text/csv", sizeBytes: 100 * 1024 * 1024 + 1 })).rejects.toMatchObject({ code: "too_large" })
+})
+
 test("parses a completed resource and returns bounded lexical search and line reads", async () => {
   const root = await mkdtemp(join(tmpdir(), "nexum-attachment-resource-index-"))
   temporaryDirectories.push(root)

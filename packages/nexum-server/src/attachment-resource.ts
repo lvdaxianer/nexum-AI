@@ -12,7 +12,7 @@ import {
 } from "@nexum/protocol"
 import { AttachmentParserError, parseAttachmentSource, type AttachmentParsedChunk } from "./attachment-parser.ts"
 
-const DEFAULT_MAX_RESOURCE_BYTES = 512 * 1024 * 1024
+const DEFAULT_MAX_RESOURCE_BYTES = 100 * 1024 * 1024
 const DEFAULT_MAX_CHUNK_BYTES = 8 * 1024 * 1024
 const SHA256_LENGTH = 64
 const RESOURCE_ID_PREFIX = "att_"

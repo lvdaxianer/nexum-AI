@@ -136,6 +136,26 @@ test("default adapter uploads a resource in binary chunks and waits for ready", 
   expect(new Uint8Array(await requests[1]!.clone().arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3))
 })
 
+test("default adapter keeps upload idempotency headers ASCII-safe for Chinese filenames", async () => {
+  const requests: Request[] = []
+  const resource = { attachmentID: "att_中文", name: "资料.tgz", mime: "application/gzip", sizeBytes: 1, status: "ready" as const }
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({ data: request.url.endsWith("/attachments") ? { ...resource, status: "uploading", receivedBytes: 0 } : resource, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_unicode_upload" } })
+    },
+  })
+
+  await adapter.uploadAttachmentResource!({
+    sessionID: "session_001",
+    file: new File([Uint8Array.of(1)], "资料.tgz", { type: "application/gzip", lastModified: 42 }),
+  })
+
+  expect(requests[0]!.headers.get("idempotency-key")).toBe("chat:session_001:utf8-e8b584e696992e74677a:1:42")
+})
+
 test("default adapter stops a resource upload before creating the attachment when aborted", async () => {
   const controller = new AbortController()
   controller.abort()

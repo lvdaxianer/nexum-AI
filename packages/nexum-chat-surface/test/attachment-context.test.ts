@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { utils, write } from "xlsx"
 import {
   ATTACHMENT_ACCEPT,
+  ATTACHMENT_BATCH_MAX_BYTES,
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_LIMITS,
@@ -166,10 +167,11 @@ for (const [name, mime] of [
   })
 }
 
-test("accepts arbitrary types and validates the 512 MiB resource ceiling", () => {
+test("accepts arbitrary types and validates the 100 MiB resource ceiling", () => {
   expect(ATTACHMENT_ACCEPT).toBe("*/*")
-  expect(ATTACHMENT_MAX_COUNT).toBe(15)
-  expect(ATTACHMENT_MAX_BYTES).toBe(512 * 1024 * 1024)
+  expect(ATTACHMENT_MAX_COUNT).toBe(10)
+  expect(ATTACHMENT_MAX_BYTES).toBe(100 * 1024 * 1024)
+  expect(ATTACHMENT_BATCH_MAX_BYTES).toBe(256 * 1024 * 1024)
   expect(validateAttachmentFile({ name: "report.pdf", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "report.doc", size: ATTACHMENT_LIMITS.documentBytes })).toBeUndefined()
   expect(validateAttachmentFile({ name: "sales.csv", size: ATTACHMENT_LIMITS.tableBytes })).toBeUndefined()
@@ -182,8 +184,9 @@ test("accepts arbitrary types and validates the 512 MiB resource ceiling", () =>
 test("validates attachment batch count and raw byte total", () => {
   const files = Array.from({ length: ATTACHMENT_MAX_COUNT }, (_, index) => ({ name: `file-${index}.bin`, size: 1 }))
   expect(validateAttachmentBatch(files)).toBeUndefined()
-  expect(validateAttachmentBatch([...files, { name: "too-many.bin", size: 1 }])).toContain("最多选择 15 个")
-  expect(validateAttachmentBatch([{ name: "large-a.bin", size: ATTACHMENT_MAX_BYTES / 2 }, { name: "large-b.bin", size: ATTACHMENT_MAX_BYTES / 2 + 1 }])).toContain("512 MB")
+  expect(validateAttachmentBatch([...files, { name: "too-many.bin", size: 1 }])).toContain("最多选择 10 个")
+  expect(validateAttachmentBatch([{ name: "large-a.bin", size: ATTACHMENT_BATCH_MAX_BYTES / 2 }, { name: "large-b.bin", size: ATTACHMENT_BATCH_MAX_BYTES / 2 + 1 }])).toContain("256 MB")
+  expect(validateAttachmentFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("100 MB")
 })
 
 test("returns stable errors for empty and malformed tables", async () => {

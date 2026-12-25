@@ -470,7 +470,7 @@ async function uploadAttachmentResource(client: NexumClient, input: ChatAttachme
         name: input.file.name,
         mime: input.file.type || "application/octet-stream",
         sizeBytes: input.file.size,
-        idempotencyKey: `chat:${input.sessionID}:${input.file.name}:${input.file.size}:${input.file.lastModified}`,
+        idempotencyKey: `chat:${input.sessionID}:${asciiSafeAttachmentName(input.file.name)}:${input.file.size}:${input.file.lastModified}`,
       }))
   if (resource.status === "ready") return resource
   if (resource.status !== "uploading") throw new Error(`附件资源当前状态不允许上传：${resource.status}`)
@@ -496,6 +496,11 @@ async function uploadAttachmentResource(client: NexumClient, input: ChatAttachme
   }
   if (resource.status !== "ready") throw new Error(resource.errorCode ?? `附件解析未完成：${resource.status}`)
   return resource
+}
+
+function asciiSafeAttachmentName(name: string) {
+  if (/^[A-Za-z0-9._:-]+$/.test(name)) return name
+  return `utf8-${Array.from(new TextEncoder().encode(name), (byte) => byte.toString(16).padStart(2, "0")).join("")}`
 }
 
 function throwIfAttachmentUploadAborted(signal: AbortSignal | undefined) {

@@ -25,7 +25,7 @@ import type {
 } from "./index"
 import { Marked } from "marked"
 import DOMPurify from "dompurify"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_BATCH_MAX_BYTES, ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
 import { chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
@@ -2822,7 +2822,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </Show>
             <Show when={pendingAttachments().length > 0}>
               <div class="nexum-chat-file-status" aria-live="polite">
-                <span class="nexum-chat-file-summary">{copy("attachmentSummary", { count: pendingAttachments().length, size: formatAttachmentBytes(pendingAttachmentBytes()) })}</span>
+                <span class="nexum-chat-file-summary">{copy("attachmentSummary", { count: pendingAttachments().length, size: formatAttachmentBytes(pendingAttachmentBytes()), limit: formatAttachmentBytes(ATTACHMENT_BATCH_MAX_BYTES) })}</span>
                 <For each={pendingAttachments()}>{(entry) => (
                   <div class="nexum-chat-file-entry">
                     <Show when={entry.busy}><span class="nexum-chat-file-chip is-busy"><span class="nexum-chat-file-icon" aria-hidden="true">📎</span>{copy("parsingAttachment")}</span></Show>
