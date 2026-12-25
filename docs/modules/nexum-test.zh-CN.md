@@ -24,6 +24,8 @@ bun run --cwd packages/nexum-test dev
 
 打开 `http://127.0.0.1:5173` 后，可验证 Session 创建/恢复、模型和执行目录配置、Prompt、文本/工具/Permission/Question/Skill/Context 事件、终态以及刷新或重启后的历史恢复。
 
+Test 模式会在每个 Session 首次解析工具目录时，默认注入全部内置 Function Calling Tool Group，包括附件、CSV/JSON/文档、工作区、Git、浏览器、Web、Shell 和编排工具。未配置宿主能力的工具仍按统一协议返回稳定的不可用结果。
+
 ## 持久化 POC
 
 Test Workbench 使用文件型 Runtime，目录包含：

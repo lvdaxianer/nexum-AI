@@ -12,6 +12,7 @@ import { resolveCompactionThreshold } from "./compaction-config"
 import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort, resolveTestWorkbenchFirstTokenTimeout } from "./dev-config"
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
 import { createNexumTestWebOptions } from "./web-config"
+import { installNexumTestFunctionCallingTools } from "./function-calling-tools"
 
 const dataDirectory = process.env.NEXUM_TEST_DATA_DIR ?? resolve(import.meta.dir, "../.nexum-test")
 const workbenchDirectory = resolve(import.meta.dir, "..")
@@ -61,6 +62,7 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
   ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
   : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
+installNexumTestFunctionCallingTools(runtime.sessionToolRuntime)
 const server = await startNexumServer({
   port: API_PORT,
   runtime,
