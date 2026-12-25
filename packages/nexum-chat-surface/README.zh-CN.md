@@ -8,6 +8,16 @@ Chat Surface 是可嵌入的 Solid 聊天组件和 Web Component，发布入口�
 npm install nexum-ai
 ```
 
+## 文件附件
+
+支持扩展名：.txt、.md、.properties、.json、.yaml/.yml、.js/.ts、.py、.java、.go、.rs、.c/.cpp、.css/.html/.xml、.csv、.doc/.docx、.pdf、.zip、.tar、.tar.gz、.tgz。
+
+
+Nexum 支持文本、配置、源码、Markdown、CSV、DOC/DOCX、PDF，以及 ZIP、TAR、TAR.GZ、TGZ 压缩包。ChatSurface 只有在文件不超过 64 KiB 且估算内容不超过 8,000 Token 时才把正文内联；图片继续作为有大小上限的内联多模态附件发送。
+
+更大的文件会上传到 Runtime 管理、按 Session 隔离且与项目 workspace 分离的附件 workspace。上传采用约 8 MiB 的可恢复二进制分块、幂等键、校验和验证和状态轮询。Prompt 只携带附件引用，不携带大段 Base64，也不暴露服务器绝对路径。
+
+模型按需通过有界词法搜索和文件/行范围读取检索资源；结果带来源元数据并受大小上限约束，不会自动把完整文件放入上下文。当前不支持 OCR、RAR、7z、加密压缩包或递归解析嵌套压缩包。
 ## 兼容性与宿主适配
 
 发布包提供编译后的 ESM JavaScript、完整 `.d.ts` 类型声明和独立 CSS
@@ -92,8 +102,6 @@ await adapter.sendMessage({
 ```
 
 编辑或删除已选中的 mention 后，组件会自动重定位仍然存在的引用，并移除失效引用。`skills` 是显式激活元数据，不应通过扫描文本自行推断。
-
-聊天输入区支持一次选择一个 `.md`、`.txt`、`.pdf`、`.docx`、`.csv` 或 `.xlsx` 文件，也支持受限图片附件。文本和表格文件只在浏览器本地读取；Markdown/TXT 限制为 512 KiB，PDF/DOCX 限制为 10 MiB，CSV/XLSX 限制为 10 MiB，表格归一化正文限制为 2 MiB。发送时，文件名和正文会附加到当前 Prompt，并明确标记为已读取的本地附件正文，模型不需要按文件名访问工作目录。CSV/XLSX 会按工作表转换为 TSV 文本，第一阶段不解析表格内嵌图片或图表；图片仍按模型能力走多模态输入。服务端历史保存完整 Prompt，回显时只展示用户问题和附件摘要；文件读取或发送失败时会保留输入和附件，发送成功后才清理附件；组件不会上传本地路径或新增文件接口。
 
 也可注册 `<nexum-chat>` Web Component。组件使用 light DOM，宿主可以覆盖 `--nexum-chat-*` CSS 变量；需要完全不同的交互时，实现同一 `ChatProtocolAdapter` 即可替换 Surface。
 
