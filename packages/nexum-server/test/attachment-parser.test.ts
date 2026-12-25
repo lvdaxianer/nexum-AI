@@ -31,6 +31,34 @@ test("parses DOCX and PDF text without OCR", async () => {
   expect(pdfResult.chunks[0]?.content).toContain("PDF text")
 })
 
+test("parses XLSX sheets, shared strings, inline strings, and numeric cells", async () => {
+  const workbook = buildStoredZipEntries([
+    ["xl/workbook.xml", '<workbook><sheets><sheet name="销售" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ["xl/sharedStrings.xml", "<sst><si><t>姓名</t></si><si><t>金额</t></si></sst>"],
+    ["xl/worksheets/sheet1.xml", '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>张三</t></is></c><c r="B2"><v>120.5</v></c></row></sheetData></worksheet>'],
+  ])
+
+  const result = await parseAttachmentSource({
+    name: "sales.xlsx",
+    mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    bytes: workbook,
+  })
+
+  expect(result.entryCount).toBe(1)
+  expect(result.summary).toContain("XLSX")
+  expect(result.chunks[0]).toMatchObject({ path: "sales.xlsx#销售", startLine: 1, endLine: 2 })
+  expect(result.chunks[0]?.content).toContain("A1=姓名")
+  expect(result.chunks[0]?.content).toContain("A2=张三")
+  expect(result.chunks[0]?.content).toContain("B2=120.5")
+
+  const genericMime = await parseAttachmentSource({ name: "sales.xlsx", mime: "application/zip", bytes: workbook })
+  expect(genericMime.chunks[0]?.content).toContain("A1=姓名")
+
+  const archive = await parseAttachmentSource({ name: "reports.zip", mime: "application/zip", bytes: buildStoredZipEntries([["reports/sales.xlsx", workbook]]) })
+  expect(archive.chunks[0]?.path).toBe("reports/sales.xlsx#销售")
+})
+
 test("parses TGZ entries and rejects unsafe archive paths", async () => {
   const archive = gzipSync(buildTar("config/application.properties", "feature.enabled=true"))
   const result = await parseAttachmentSource({ name: "source.tgz", mime: "application/gzip", bytes: archive })
@@ -61,38 +89,53 @@ test("rejects unsafe and encrypted ZIP entries", async () => {
 })
 
 function buildStoredZip(path: string, content: string): Uint8Array {
+  return buildStoredZipEntries([[path, content]])
+}
+
+function buildStoredZipEntries(entries: readonly (readonly [string, string | Uint8Array])[]): Uint8Array {
   const encoder = new TextEncoder()
-  const name = encoder.encode(path)
-  const bytes = encoder.encode(content)
-  const local = new Uint8Array(30 + name.length + bytes.length)
-  const localView = new DataView(local.buffer)
-  localView.setUint32(0, 0x04034b50, true)
-  localView.setUint16(4, 20, true)
-  localView.setUint16(8, 0, true)
-  localView.setUint16(10, 0, true)
-  localView.setUint32(18, bytes.length, true)
-  localView.setUint32(22, bytes.length, true)
-  localView.setUint16(26, name.length, true)
-  local.set(name, 30)
-  local.set(bytes, 30 + name.length)
-  const central = new Uint8Array(46 + name.length)
-  const centralView = new DataView(central.buffer)
-  centralView.setUint32(0, 0x02014b50, true)
-  centralView.setUint16(4, 20, true)
-  centralView.setUint16(6, 20, true)
-  centralView.setUint16(10, 0, true)
-  centralView.setUint32(20, bytes.length, true)
-  centralView.setUint32(24, bytes.length, true)
-  centralView.setUint16(28, name.length, true)
-  central.set(name, 46)
+  const locals: Uint8Array[] = []
+  const centrals: Uint8Array[] = []
+  let localOffset = 0
+  for (const [path, content] of entries) {
+    const name = encoder.encode(path)
+    const bytes = typeof content === "string" ? encoder.encode(content) : content
+    const local = new Uint8Array(30 + name.length + bytes.length)
+    const localView = new DataView(local.buffer)
+    localView.setUint32(0, 0x04034b50, true)
+    localView.setUint16(4, 20, true)
+    localView.setUint16(8, 0, true)
+    localView.setUint16(10, 0, true)
+    localView.setUint32(18, bytes.length, true)
+    localView.setUint32(22, bytes.length, true)
+    localView.setUint16(26, name.length, true)
+    local.set(name, 30)
+    local.set(bytes, 30 + name.length)
+    locals.push(local)
+
+    const central = new Uint8Array(46 + name.length)
+    const centralView = new DataView(central.buffer)
+    centralView.setUint32(0, 0x02014b50, true)
+    centralView.setUint16(4, 20, true)
+    centralView.setUint16(6, 20, true)
+    centralView.setUint16(10, 0, true)
+    centralView.setUint32(20, bytes.length, true)
+    centralView.setUint32(24, bytes.length, true)
+    centralView.setUint16(28, name.length, true)
+    centralView.setUint32(42, localOffset, true)
+    central.set(name, 46)
+    centrals.push(central)
+    localOffset += local.length
+  }
+  const central = concat(...centrals)
   const end = new Uint8Array(22)
   const endView = new DataView(end.buffer)
   endView.setUint32(0, 0x06054b50, true)
-  endView.setUint16(8, 1, true)
-  endView.setUint16(10, 1, true)
+  endView.setUint16(8, entries.length, true)
+  endView.setUint16(10, entries.length, true)
   endView.setUint32(12, central.length, true)
-  endView.setUint32(16, local.length, true)
-  return concat(local, central, end)
+  endView.setUint32(16, localOffset, true)
+  return concat(...locals, central, end)
 }
 
 function buildTar(path: string, content: string): Uint8Array {
