@@ -90,3 +90,15 @@ test("parses a completed resource and returns bounded lexical search and line re
   expect(read.content).toBe("database.url=jdbc:test")
   expect(read.startLine).toBe(2)
 })
+
+test("lists resources belonging to one Session", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nexum-attachment-resource-list-"))
+  temporaryDirectories.push(root)
+  const store = createFileAttachmentResourceStore({ root })
+  const first = await store.create({ sessionID: "session-a", name: "first.txt", mime: "text/plain", sizeBytes: 0 })
+  const second = await store.create({ sessionID: "session-a", name: "second.txt", mime: "text/plain", sizeBytes: 0 })
+  await store.create({ sessionID: "session-b", name: "other.txt", mime: "text/plain", sizeBytes: 0 })
+
+  expect((await store.list("session-a")).map((resource) => resource.attachmentID)).toEqual([first.attachmentID, second.attachmentID].sort())
+  expect((await store.list("session-b")).map((resource) => resource.name)).toEqual(["other.txt"])
+})
