@@ -130,15 +130,15 @@ test("default adapter uploads a resource in binary chunks and waits for ready", 
     ["PUT", "/api/experimental/nexum/session/session_001/attachments/att_001/chunks/0"],
     ["POST", "/api/experimental/nexum/session/session_001/attachments/att_001/complete"],
   ])
-  expect(requests[0]!.headers.get("idempotency-key")).toBe("chat:session_001:source.tgz:3:42")
+  expect(requests[0]!.headers.get("idempotency-key")).toMatch(/^chat:session_001:[a-f0-9]{32}:3:42$/)
   expect(await requests[0]!.clone().json()).toEqual({ name: "source.tgz", mime: "application/gzip", sizeBytes: 3 })
   expect(requests[1]!.headers.get("content-type")).toBe("application/octet-stream")
   expect(new Uint8Array(await requests[1]!.clone().arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3))
 })
 
-test("default adapter keeps upload idempotency headers ASCII-safe for Chinese filenames", async () => {
+test("default adapter bounds upload idempotency headers for long Chinese filenames", async () => {
   const requests: Request[] = []
-  const resource = { attachmentID: "att_中文", name: "资料.tgz", mime: "application/gzip", sizeBytes: 1, status: "ready" as const }
+  const resource = { attachmentID: "att_中文", name: "西南油气孪生工具平台验证测试问题同步.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sizeBytes: 1, status: "ready" as const }
   const adapter = createChatProtocolAdapter({
     baseUrl: "http://nexum.test",
     fetch: async (input, init) => {
@@ -150,10 +150,19 @@ test("default adapter keeps upload idempotency headers ASCII-safe for Chinese fi
 
   await adapter.uploadAttachmentResource!({
     sessionID: "session_001",
-    file: new File([Uint8Array.of(1)], "资料.tgz", { type: "application/gzip", lastModified: 42 }),
+    file: new File([Uint8Array.of(1)], "西南油气孪生工具平台验证测试问题同步.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", lastModified: 42 }),
   })
 
-  expect(requests[0]!.headers.get("idempotency-key")).toBe("chat:session_001:utf8-e8b584e696992e74677a:1:42")
+  const idempotencyKey = requests[0]!.headers.get("idempotency-key")
+  expect(idempotencyKey).toMatch(/^chat:session_001:[a-f0-9]{32}:1:42$/)
+  expect(idempotencyKey!.length).toBeLessThanOrEqual(128)
+
+  await adapter.uploadAttachmentResource!({
+    sessionID: "session_001",
+    file: new File([Uint8Array.of(1)], "西南油气孪生工具平台验证测试问题同步.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", lastModified: 42 }),
+  })
+
+  expect(requests.filter((request) => request.method === "POST" && request.url.endsWith("/attachments")).map((request) => request.headers.get("idempotency-key"))).toEqual([idempotencyKey, idempotencyKey])
 })
 
 test("default adapter stops a resource upload before creating the attachment when aborted", async () => {
