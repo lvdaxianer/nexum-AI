@@ -33,9 +33,9 @@
 
 ## 6. 只读与高风险能力分组
 
-- [ ] 6.1 实现 workspace、git、browser、web 的只读 Group 及抽象 Port，并用安全测试验证只读 Group 不携带 write/execute Tool
-- [ ] 6.2 实现显式授权的 `workspace.write`、`git.write`、`shell` 和 `orchestration` Group，声明 `write`/`execute` 与 required capabilities；无授权 Port 时返回稳定 unavailable
-- [ ] 6.3 运行 Group 安全测试和工具包类型检查，确认未注册高风险 Group 时 Catalog 不出现写入、Shell 或编排能力
+- [x] 6.1 实现 workspace、git、browser、web 的只读 Group 及抽象 Port，并用安全测试验证只读 Group 不携带 write/execute Tool
+- [x] 6.2 实现显式授权的 `workspace.write`、`git.write`、`shell` 和 `orchestration` Group，声明 `write`/`execute` 与 required capabilities；无授权 Port 时返回稳定 unavailable
+- [x] 6.3 运行 Group 安全测试和工具包类型检查，确认未注册高风险 Group 时 Catalog 不出现写入、Shell 或编排能力
 
 ## 7. 单包 Subpath 发布与文档
 

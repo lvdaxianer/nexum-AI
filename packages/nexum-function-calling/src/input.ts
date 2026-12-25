@@ -78,3 +78,7 @@ export function unavailableExecutor(message: string) {
 export function attachmentCitation(attachmentID: string, label?: string) {
   return [{ source: { kind: "attachment" as const, id: attachmentID }, ...(label === undefined ? {} : { label }) }]
 }
+
+export function sourceCitation(kind: "workspace" | "external", id: string, label?: string) {
+  return [{ source: { kind, id }, ...(label === undefined ? {} : { label }) }]
+}
