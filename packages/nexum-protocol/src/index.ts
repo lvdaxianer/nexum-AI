@@ -6,6 +6,12 @@ export const NEXUM_DEFAULT_LOCALE = "zh-CN" as const
 export const NEXUM_SUPPORTED_LOCALES = ["zh-CN", "en-US", "ja-JP"] as const
 export const NEXUM_MULTIMODAL_UNSUPPORTED = "NEXUM_MULTIMODAL_UNSUPPORTED" as const
 export const NEXUM_ATTACHMENT_INTERPRETATION_FAILED = "NEXUM_ATTACHMENT_INTERPRETATION_FAILED" as const
+export const NEXUM_ATTACHMENT_RESOURCE_INVALID = "NEXUM_ATTACHMENT_RESOURCE_INVALID" as const
+export const NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND = "NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND" as const
+export const NEXUM_ATTACHMENT_RESOURCE_NOT_READY = "NEXUM_ATTACHMENT_RESOURCE_NOT_READY" as const
+export const NEXUM_ATTACHMENT_RESOURCE_CONFLICT = "NEXUM_ATTACHMENT_RESOURCE_CONFLICT" as const
+export const NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE = "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE" as const
+export const NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH = "NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH" as const
 export const NEXUM_RUN_TIMEOUT = "NEXUM_RUN_TIMEOUT" as const
 export const NEXUM_RUN_CANCELLED = "NEXUM_RUN_CANCELLED" as const
 export const NEXUM_SESSION_DISCONNECTED = "NEXUM_SESSION_DISCONNECTED" as const
@@ -67,9 +73,26 @@ export const NEXUM_ERROR_CODES = [
   NEXUM_NOTIFICATION_NOT_FOUND,
   NEXUM_NOTIFICATION_FORBIDDEN,
   NEXUM_NOTIFICATION_PREFERENCE_INVALID,
+  NEXUM_ATTACHMENT_RESOURCE_INVALID,
+  NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND,
+  NEXUM_ATTACHMENT_RESOURCE_NOT_READY,
+  NEXUM_ATTACHMENT_RESOURCE_CONFLICT,
+  NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE,
+  NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH,
 ] as const
 
 export type NexumErrorCode = (typeof NEXUM_ERROR_CODES)[number]
+
+export const NEXUM_ATTACHMENT_RESOURCE_STATUSES = [
+  "uploading",
+  "parsing",
+  "ready",
+  "failed",
+  "cancelled",
+  "expired",
+] as const
+
+export type NexumAttachmentResourceStatus = (typeof NEXUM_ATTACHMENT_RESOURCE_STATUSES)[number]
 
 export type NexumLocale = (typeof NEXUM_SUPPORTED_LOCALES)[number]
 
@@ -1264,6 +1287,58 @@ export type NexumAttachment = {
   readonly base64: string
 }
 
+export type NexumAttachmentResourceRef = {
+  readonly attachmentID: string
+  readonly name: string
+  readonly mime: string
+  readonly sizeBytes: number
+  readonly status: NexumAttachmentResourceStatus
+  readonly summary?: string
+  readonly entryCount?: number
+  readonly receivedBytes?: number
+  readonly errorCode?: NexumErrorCode
+}
+
+export type NexumAttachmentResourceReference = {
+  readonly attachmentID: string
+}
+
+export type NexumAttachmentResourceCreateInput = {
+  readonly name: string
+  readonly mime: string
+  readonly sizeBytes: number
+  readonly sha256?: string
+}
+
+export type NexumAttachmentResourceChunkResult = {
+  readonly attachmentID: string
+  readonly chunkIndex: number
+  readonly acceptedBytes: number
+  readonly receivedBytes: number
+  readonly totalBytes: number
+  readonly status: NexumAttachmentResourceStatus
+}
+
+export type NexumAttachmentResourceSearchResult = {
+  readonly attachmentID: string
+  readonly path: string
+  readonly content: string
+  readonly startLine?: number
+  readonly endLine?: number
+  readonly startPage?: number
+  readonly endPage?: number
+  readonly score: number
+}
+
+export type NexumAttachmentResourceReadResult = {
+  readonly attachmentID: string
+  readonly path: string
+  readonly content: string
+  readonly startLine?: number
+  readonly endLine?: number
+  readonly startPage?: number
+}
+
 export type NexumImageAttachment = NexumAttachment & {
   readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 }
@@ -1275,6 +1350,7 @@ export type NexumSessionPromptInput = {
   readonly idempotencyKey?: string
   readonly skills?: readonly NexumSkillReference[]
   readonly attachments?: readonly NexumAttachment[]
+  readonly attachmentResources?: readonly NexumAttachmentResourceReference[]
   readonly workflowId?: string
   readonly toolCatalog?: NexumWorkflowToolCatalog
 }
@@ -1311,6 +1387,7 @@ export type NexumMessage =
       readonly sourceID?: string
       readonly skills?: readonly NexumSkillReference[]
       readonly attachments?: readonly NexumAttachmentSummary[]
+      readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
     }
   | {
       readonly role: "assistant"

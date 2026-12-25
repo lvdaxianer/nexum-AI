@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   NEXUM_ATTACHMENT_INTERPRETATION_FAILED,
+  NEXUM_ATTACHMENT_RESOURCE_STATUSES,
   NEXUM_ERROR_CODES,
   NEXUM_MULTIMODAL_UNSUPPORTED,
 } from "../src/index.ts"
@@ -9,6 +10,8 @@ import type {
   NexumAttachment,
   NexumAttachmentRead,
   NexumAttachmentSummary,
+  NexumAttachmentResourceRef,
+  NexumAttachmentResourceStatus,
   NexumImageAttachment,
   NexumImageAttachmentSummary,
   NexumImageInterpretationResult,
@@ -79,6 +82,33 @@ test("keeps attachment Base64 in prompt input and out of history summaries", () 
   expect(interpretationHasBase64).toBe(false)
 })
 
+test("describes a ready attachment resource without embedding file bytes", () => {
+  const status: NexumAttachmentResourceStatus = "ready"
+  const resource: NexumAttachmentResourceRef = {
+    attachmentID: "att_01",
+    name: "application-dev.properties",
+    mime: "text/plain",
+    sizeBytes: 1_024,
+    status,
+    summary: "1 个文件，已建立 12 个文本片段",
+  }
+  const prompt: NexumSessionPromptInput = {
+    text: "查找数据库配置",
+    attachmentResources: [resource],
+  }
+
+  expect(prompt.attachmentResources).toEqual([resource])
+  expect(JSON.stringify(prompt)).not.toContain("base64")
+  expect(NEXUM_ATTACHMENT_RESOURCE_STATUSES).toEqual([
+    "uploading",
+    "parsing",
+    "ready",
+    "failed",
+    "cancelled",
+    "expired",
+  ])
+})
+
 test("accepts an ordered mixed attachment batch and keeps legacy image callers assignable", () => {
   const attachments = Array.from({ length: 15 }, (_, index): NexumAttachment => ({
     name: index % 2 === 0 ? `image-${index}.png` : `notes-${index}.txt`,
@@ -142,6 +172,12 @@ test("publishes stable multimodal protocol error codes", () => {
     "NEXUM_NOTIFICATION_NOT_FOUND",
     "NEXUM_NOTIFICATION_FORBIDDEN",
     "NEXUM_NOTIFICATION_PREFERENCE_INVALID",
+    "NEXUM_ATTACHMENT_RESOURCE_INVALID",
+    "NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND",
+    "NEXUM_ATTACHMENT_RESOURCE_NOT_READY",
+    "NEXUM_ATTACHMENT_RESOURCE_CONFLICT",
+    "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE",
+    "NEXUM_ATTACHMENT_RESOURCE_CHECKSUM_MISMATCH",
   ])
   expect(unsupported).toBe("NEXUM_MULTIMODAL_UNSUPPORTED")
   expect(interpretationFailed).toBe("NEXUM_ATTACHMENT_INTERPRETATION_FAILED")
