@@ -241,6 +241,10 @@ Nexum 支援文字、設定、原始碼、Markdown、CSV、DOC/DOCX、PDF，以�
 較大的檔案會上傳到 Runtime 管理、按 Session 隔離且與專案 workspace 分離的附件 workspace。上傳採用約 8 MiB 的可恢復二進位分塊、冪等鍵、校驗和驗證與狀態輪詢。Prompt 只攜帶附件引用，不攜帶大量 Base64，也不暴露伺服器絕對路徑。
 
 模型按需透過有界詞法搜尋和檔案/行範圍讀取檢索資源；結果附帶來源中繼資料並受大小上限約束，不會自動把完整檔案放入上下文。目前不支援 OCR、RAR、7z、加密壓縮檔或遞迴解析巢狀壓縮檔。
+
+## Function Calling 模組
+
+安裝單一公共套件後，可從 `nexum-ai/function-calling` 以及 `/csv`、`/attachment`、`/workspace`、`/git`、`/browser`、`/web`、`/shell`、`/orchestration` 等 Group subpath 匯入協議優先的工具。模組會隨建置預設匯出，但不會自動注入 Agent；宿主必須為目標 Session 明確註冊 Tool 或 Tool Group。CSV 只提供有界、結構化的 `inspect`、`sample`、`query`、`aggregate`，不接受任意 SQL；寫入與執行 Group 必須明確授權 capability。
 ## License
 
 MIT

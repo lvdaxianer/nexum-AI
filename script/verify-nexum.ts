@@ -183,6 +183,12 @@ async function verifyConsumer(tarball: string) {
       await import("${releasePackageName}/function-calling/csv")
       await import("${releasePackageName}/function-calling/json")
       await import("${releasePackageName}/function-calling/document")
+      await import("${releasePackageName}/function-calling/workspace")
+      await import("${releasePackageName}/function-calling/git")
+      await import("${releasePackageName}/function-calling/browser")
+      await import("${releasePackageName}/function-calling/web")
+      await import("${releasePackageName}/function-calling/shell")
+      await import("${releasePackageName}/function-calling/orchestration")
     `,
   )
   const imports = Bun.spawnSync(["bun", "run", "imports.mjs"], { cwd: consumer, stdout: "pipe", stderr: "pipe" })

@@ -244,6 +244,10 @@ Nexum은 텍스트, 설정, 소스 코드, Markdown, CSV, DOC/DOCX, PDF와 ZIP, 
 큰 파일은 Runtime이 관리하는 Session 범위 첨부 workspace로 업로드되며 프로젝트 workspace와 분리됩니다. 약 8 MiB 재개 가능한 바이너리 chunk, 멱등 키, 체크섬 검증, 상태 폴링을 사용하고 Prompt에는 첨부 참조만 전달합니다.
 
 모델은 필요할 때만 제한된 어휘 검색과 파일/행 범위 읽기로 리소스를 가져옵니다. 결과에는 출처 메타데이터와 호출별 상한이 있으며 전체 파일을 자동으로 context에 넣지 않습니다. OCR, RAR, 7z, 암호화 아카이브와 재귀적인 중첩 추출은 지원하지 않습니다.
+
+## Function Calling 모듈
+
+단일 공개 패키지에서 `nexum-ai/function-calling` 및 `/csv`, `/attachment`, `/workspace`, `/git`, `/browser`, `/web`, `/shell`, `/orchestration` Group subpath로 프로토콜 우선 Tool을 가져올 수 있습니다. 빌드에는 포함되지만 Agent에 자동 주입되지 않으며, 대상 Session에 Tool 또는 Tool Group을 명시적으로 등록해야 합니다. CSV는 임의 SQL 없이 제한된 구조의 `inspect`, `sample`, `query`, `aggregate`를 제공하고 write/execute Group은 명시적 capability를 요구합니다.
 ## License
 
 MIT

@@ -18,6 +18,7 @@ const modules = [
   { package: "nexum-surface-adapter", subpath: `${releasePackageName}/surface-adapter`, public: true },
   { package: "nexum-chat-surface", subpath: `${releasePackageName}/chat-surface`, public: true },
   { package: "nexum-cli", subpath: `${releasePackageName}/cli`, public: true },
+  { package: "nexum-function-calling", subpath: `${releasePackageName}/function-calling`, public: true },
   { package: "nexum-test", subpath: "Test Workbench", public: false },
 ] as const
 

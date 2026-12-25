@@ -338,6 +338,10 @@ Nexum accepts text, configuration, source-code, Markdown, CSV, DOC/DOCX, and PDF
 Larger files are uploaded to a Runtime-managed, Session-scoped attachment workspace separate from the project workspace. Uploads use resumable binary chunks of about 8 MiB, idempotency keys, checksum validation, and status polling. The Prompt carries only an attachment reference, never a large Base64 payload or the server's absolute path.
 
 Models retrieve resources on demand through bounded lexical search and file/line-range reads. Results include source metadata and are capped per call; full-file contents are not placed into context automatically. OCR, RAR, 7z, encrypted archives, and recursive nested-archive extraction are not supported.
+
+## Function Calling modules
+
+Install the single public package and import the protocol-first tools through `nexum-ai/function-calling` or its group subpaths such as `/csv`, `/attachment`, `/workspace`, `/git`, `/browser`, `/web`, `/shell`, and `/orchestration`. The package is included in builds but does not inject tools into an Agent automatically: register a Tool or Tool Group explicitly for the target Session. CSV access is bounded and structured (`inspect`, `sample`, `query`, `aggregate`) without arbitrary SQL; write and execute groups require explicit capabilities.
 ## License
 
 MIT

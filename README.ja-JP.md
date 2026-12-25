@@ -245,6 +245,10 @@ Nexum はテキスト、設定、ソースコード、Markdown、CSV、DOC/DOCX�
 大きなファイルは Runtime が管理する Session 単位の添付 workspace にアップロードされ、プロジェクト workspace とは分離されます。約 8 MiB の再開可能なバイナリチャンク、冪等キー、チェックサム検証、状態ポーリングを使い、Prompt には添付参照だけを渡します。
 
 モデルは必要なときだけ有界の語彙検索とファイル/行範囲読み取りで取得します。結果にはソースメタデータと上限があり、完全なファイルを自動的にコンテキストへ入れません。OCR、RAR、7z、暗号化アーカイブ、再帰的なネスト解析は未対応です。
+
+## Function Calling モジュール
+
+単一の公開パッケージをインストールし、`nexum-ai/function-calling` と `/csv`、`/attachment`、`/workspace`、`/git`、`/browser`、`/web`、`/shell`、`/orchestration` の Group subpath からプロトコル優先の Tool を import できます。ビルドには含まれますが Agent へ自動注入されず、対象 Session に Tool または Tool Group を明示登録します。CSV は任意 SQL ではなく、有界な構造化 `inspect`、`sample`、`query`、`aggregate` を提供し、write/execute Group には明示的な capability が必要です。
 ## License
 
 MIT
