@@ -99,6 +99,63 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   expect(await requests[17]?.json()).toEqual({ text: "继续" })
 })
 
+test("default adapter uploads a resource in binary chunks and waits for ready", async () => {
+  const requests: Request[] = []
+  const resource = { attachmentID: "att_001", name: "source.tgz", mime: "application/gzip", sizeBytes: 3, status: "ready" as const }
+  const progress: number[] = []
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      const data = request.method === "PUT"
+        ? { attachmentID: "att_001", chunkIndex: 0, acceptedBytes: 3, receivedBytes: 3, totalBytes: 3, status: "uploading" }
+        : request.url.endsWith("/attachments")
+          ? { ...resource, status: "uploading" as const, receivedBytes: 0 }
+        : resource
+      return Response.json({ data, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_upload" } })
+    },
+  })
+
+  const result = await adapter.uploadAttachmentResource!({
+    sessionID: "session_001",
+    file: new File([Uint8Array.of(1, 2, 3)], "source.tgz", { type: "application/gzip", lastModified: 42 }),
+    onProgress: (receivedBytes) => progress.push(receivedBytes),
+  })
+
+  expect(result).toEqual(resource)
+  expect(progress).toEqual([3])
+  expect(requests.map((request) => [request.method, new URL(request.url).pathname])).toEqual([
+    ["POST", "/api/experimental/nexum/session/session_001/attachments"],
+    ["PUT", "/api/experimental/nexum/session/session_001/attachments/att_001/chunks/0"],
+    ["POST", "/api/experimental/nexum/session/session_001/attachments/att_001/complete"],
+  ])
+  expect(requests[0]!.headers.get("idempotency-key")).toBe("chat:session_001:source.tgz:3:42")
+  expect(await requests[0]!.clone().json()).toEqual({ name: "source.tgz", mime: "application/gzip", sizeBytes: 3 })
+  expect(requests[1]!.headers.get("content-type")).toBe("application/octet-stream")
+  expect(new Uint8Array(await requests[1]!.clone().arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3))
+})
+
+test("default adapter stops a resource upload before creating the attachment when aborted", async () => {
+  const controller = new AbortController()
+  controller.abort()
+  const requests: Request[] = []
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      requests.push(new Request(typeof input === "string" ? input : input.toString(), init))
+      return Response.json({ data: {}, meta: { protocolVersion: "nexum.runtime.v1", traceId: "trace_upload_cancel" } })
+    },
+  })
+
+  await expect(adapter.uploadAttachmentResource!({
+    sessionID: "session_001",
+    file: new File([Uint8Array.of(1)], "source.tgz", { type: "application/gzip" }),
+    signal: controller.signal,
+  })).rejects.toThrow("附件上传已取消")
+  expect(requests).toHaveLength(0)
+})
+
 test("default adapter sorts reversed history responses by message index", async () => {
   const adapter = createChatProtocolAdapter({
     baseUrl: "http://nexum.test",

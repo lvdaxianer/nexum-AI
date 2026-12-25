@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "../src/chat-surface.tsx"
+import { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "../src/chat-message-input.ts"
 import { ATTACHMENT_MAX_BYTES } from "../src/attachment-context.ts"
 
 test("接受任意类型的附件并执行统一大小限制", () => {
@@ -9,7 +9,7 @@ test("接受任意类型的附件并执行统一大小限制", () => {
   expect(validateChatFile({ name: "diagram.png", size: 120 })).toBeUndefined()
   expect(validateChatFile({ name: "archive.zip", size: 120 })).toBeUndefined()
   expect(validateChatFile({ name: "notes.txt", size: ATTACHMENT_MAX_BYTES })).toBeUndefined()
-  expect(validateChatFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("20 MB")
+  expect(validateChatFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("512 MB")
 })
 
 test("用清晰分隔符把文件全文附加到用户问题", () => {
@@ -30,13 +30,26 @@ test("文本附件转为 Prompt 上下文，图片附件保持为独立多模态
     text: "",
     attachments: [{ name: "archive.bin", mime: "application/octet-stream", base64: "AP8B" }],
   })
+  expect(buildChatMessageInput({
+    text: "分析压缩包",
+    attachment: {
+      kind: "resource",
+      name: "source.tgz",
+      mime: "application/gzip",
+      sizeBytes: 12,
+      resource: { attachmentID: "att_001", name: "source.tgz", mime: "application/gzip", sizeBytes: 12, status: "ready" },
+    },
+  })).toEqual({
+    text: "分析压缩包",
+    attachmentResources: [{ attachmentID: "att_001" }],
+  })
 })
 
 test("composer wires image paste into the existing attachment path without preventing text paste", async () => {
   const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
 
   expect(source).toContain("onPaste={(event) => void handleComposerPaste(event)}")
-  expect(source).toContain("createClipboardImageFiles(Array.from(event.clipboardData?.items ?? []))")
+  expect(source).toContain("createClipboardFiles(Array.from(event.clipboardData?.items ?? []))")
   expect(source).toContain("if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return")
   expect(source).toContain("if (files.length > 0) void parseSelectedFiles(files)")
   expect(source).toContain('const message = messageFrom(error, copy("attachmentReadFailed"))')

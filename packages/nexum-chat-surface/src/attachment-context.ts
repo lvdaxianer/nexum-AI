@@ -1,18 +1,22 @@
 import { parseCsvTable, parseXlsxTable, TABLE_TEXT_MAX_CHARS } from "./table-attachment"
+import type { NexumAttachmentResourceRef } from "@nexum/surface-adapter"
 
-const TEXT_EXTENSIONS = new Set([".md", ".txt"])
+const TEXT_EXTENSIONS = new Set([".c", ".cc", ".conf", ".cpp", ".css", ".env", ".go", ".h", ".hpp", ".html", ".ini", ".java", ".js", ".json", ".jsx", ".kt", ".log", ".md", ".php", ".properties", ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".xml", ".yaml", ".yml"])
+const ARCHIVE_EXTENSIONS = new Set([".zip", ".tar", ".tgz", ".gz"])
 const IMAGE_MIME_PREFIX = "image/"
 const PASTED_IMAGE_BASENAME = "pasted-image"
 export type ImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
 export const ATTACHMENT_ACCEPT = "*/*"
 export const ATTACHMENT_MAX_COUNT = 15
-export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
+export const ATTACHMENT_MAX_BYTES = 512 * 1024 * 1024
 
 export const ATTACHMENT_LIMITS = {
-  textBytes: 512 * 1024,
-  documentBytes: 10 * 1024 * 1024,
-  tableBytes: 10 * 1024 * 1024,
+  inlineBytes: 64 * 1024,
+  inlineTokens: 8_000,
+  textBytes: ATTACHMENT_MAX_BYTES,
+  documentBytes: ATTACHMENT_MAX_BYTES,
+  tableBytes: ATTACHMENT_MAX_BYTES,
   tableTextChars: TABLE_TEXT_MAX_CHARS,
   imageBytes: 20 * 1024 * 1024,
 } as const
@@ -36,8 +40,15 @@ export type AttachmentContext =
       mime: string
       base64: string
     }
+  | {
+      kind: "resource"
+      name: string
+      mime: string
+      sizeBytes: number
+      resource?: NexumAttachmentResourceRef
+    }
 
-type ClipboardImageItem = Pick<DataTransferItem, "kind" | "type" | "getAsFile">
+type ClipboardFileItem = Pick<DataTransferItem, "kind" | "type" | "getAsFile">
 
 /**
  * 从剪贴板条目创建可交给附件解析器的图片文件。
@@ -47,17 +58,21 @@ type ClipboardImageItem = Pick<DataTransferItem, "kind" | "type" | "getAsFile">
  * @author lvdaxianer@yeah.net
  * @date 2026-12-12
  */
-export function createClipboardImageFile(items: readonly ClipboardImageItem[]) {
+export function createClipboardImageFile(items: readonly ClipboardFileItem[]) {
   return createClipboardImageFiles(items)[0]
 }
 
-export function createClipboardImageFiles(items: readonly ClipboardImageItem[]) {
+export function createClipboardImageFiles(items: readonly ClipboardFileItem[]) {
+  return createClipboardFiles(items).filter((file) => file.type.toLowerCase().startsWith(IMAGE_MIME_PREFIX))
+}
+
+export function createClipboardFiles(items: readonly ClipboardFileItem[]) {
   return items.flatMap((item) => {
     if (item.kind !== "file") return []
     const type = item.type.toLowerCase()
-    if (!type.startsWith(IMAGE_MIME_PREFIX)) return []
     const source = item.getAsFile()
     if (!source) return []
+    if (!type.startsWith(IMAGE_MIME_PREFIX)) return [source]
     const mime = supportedImageMime(type)
     const name = mime
       ? source.name && mimeOf(source.name) === mime
@@ -68,7 +83,8 @@ export function createClipboardImageFiles(items: readonly ClipboardImageItem[]) 
   })
 }
 
-export function validateAttachmentFile(file: Pick<File, "name" | "size">) {
+export function validateAttachmentFile(file: Pick<File, "name" | "size"> & { readonly type?: string }) {
+  if ((isImagePath(file.name) || file.type?.toLowerCase().startsWith(IMAGE_MIME_PREFIX)) && file.size > ATTACHMENT_LIMITS.imageBytes) return `图片附件不能超过 ${formatBytes(ATTACHMENT_LIMITS.imageBytes)}：${file.name}`
   if (file.size > ATTACHMENT_MAX_BYTES) return `附件不能超过 ${formatBytes(ATTACHMENT_MAX_BYTES)}：${file.name}`
 }
 
@@ -84,6 +100,7 @@ export async function parseAttachmentFile(file: File): Promise<AttachmentContext
 
   const extension = extensionOf(file.name)
   const mime = mimeOf(file.name) || file.type.toLowerCase() || "application/octet-stream"
+  if (shouldUseAttachmentResource(file, extension, mime)) return { kind: "resource", name: file.name, mime, sizeBytes: file.size }
   if (TEXT_EXTENSIONS.has(extension)) {
     return { kind: "text", name: file.name, mime, text: await file.text() }
   }
@@ -159,8 +176,21 @@ async function parsePdf(file: File): Promise<AttachmentContext> {
 }
 
 function extensionOf(name: string) {
+  if (name.toLowerCase().endsWith(".tar.gz")) return ".tgz"
   const dot = name.lastIndexOf(".")
   return dot === -1 ? "" : name.slice(dot).toLowerCase()
+}
+
+function shouldUseAttachmentResource(file: Pick<File, "name" | "size">, extension: string, mime: string): boolean {
+  if (ARCHIVE_EXTENSIONS.has(extension)) return true
+  if (mime.startsWith(IMAGE_MIME_PREFIX)) return false
+  if (file.size > ATTACHMENT_LIMITS.inlineBytes) return true
+  if (TEXT_EXTENSIONS.has(extension) || mime.startsWith("text/")) return Math.ceil(file.size / 4) > ATTACHMENT_LIMITS.inlineTokens
+  return false
+}
+
+function isImagePath(name: string): boolean {
+  return [".gif", ".jpeg", ".jpg", ".png", ".webp"].includes(extensionOf(name))
 }
 
 function mimeOf(name: string) {
