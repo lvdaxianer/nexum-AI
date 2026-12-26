@@ -76,7 +76,7 @@ can point to, not implementation details:
 | **Durable inbox** | Prompt admission is durable before execution starts; after a crash, disconnect, or deploy, the Session resumes from the ordered event log at `lastSequence`. |
 | **Protocol-enforced permissions** | Dangerous tool calls pause the run and wait for a structured decision; safety checks live in Core, not in the prompt. |
 | **Session-scoped state** | Tool catalogs, Skills, Plugins, and prompts resolve per Session — switching Sessions switches the entire capability set. |
-| **Goal Mode** | A per-Session switch that auto-approves ask-only permissions while explicit denies and Host/Sandbox checks stay enforced. |
+| **Goal Mode** | A per-Session autonomous switch that auto-handles Permissions and Questions; OS/Host/Sandbox hard boundaries remain enforced and completion still requires verification evidence. |
 
 ## Why Nexum
 
@@ -150,7 +150,7 @@ runtime semantics:
   subpaths
 - Embeddable `ChatSurface` component: container-responsive, light/dark themes,
   CSS-variable overrides, no fixed page layout, and an optional per-Session Goal
-  mode checkbox that automatically approves ask-only permissions while keeping
+  mode checkbox that automatically handles Permissions and Questions while keeping
   explicit denies and Host/Sandbox safety checks enforced
 - CLI, TUI, and an HTTP/SSE Server ship from the same runtime
 
