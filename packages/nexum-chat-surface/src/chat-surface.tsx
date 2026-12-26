@@ -4421,6 +4421,8 @@ export function mergePendingChatItems(items: readonly ChatItem[], state: ChatSta
 
 export function mergeHistoryItems(current: readonly ChatItem[], incoming: readonly ChatItem[]): ChatItem[] {
   const existingIDs = new Set(current.map((item) => item.id))
+  const matchedLiveUserIDs = new Set<string>()
+  const matchedHistoryIndexes = new Map<string, number>()
   const currentUserContent = new Map<string, number>()
   current.forEach((item) => {
     if (item.kind !== "user" || !item.id.startsWith("user:") || item.sourceContent === undefined) return
@@ -4431,6 +4433,11 @@ export function mergeHistoryItems(current: readonly ChatItem[], incoming: readon
     if (item.kind !== "user" || item.sourceContent === undefined) return true
     const count = currentUserContent.get(item.sourceContent) ?? 0
     if (count === 0) return true
+    const matchedLiveUser = current.find((currentItem) => currentItem.kind === "user" && currentItem.id.startsWith("user:") && !matchedLiveUserIDs.has(currentItem.id) && currentItem.sourceContent === item.sourceContent)
+    if (matchedLiveUser && item.historyIndex !== undefined) {
+      matchedLiveUserIDs.add(matchedLiveUser.id)
+      matchedHistoryIndexes.set(matchedLiveUser.id, item.historyIndex)
+    }
     currentUserContent.set(item.sourceContent, count - 1)
     return false
   })
@@ -4439,7 +4446,13 @@ export function mergeHistoryItems(current: readonly ChatItem[], incoming: readon
     const covered = current.find((currentItem) => !coveredLiveIDs.has(currentItem.id) && historyCoversLiveItem(historyItem, currentItem))
     if (covered) coveredLiveIDs.add(covered.id)
   }
-  return [...history, ...current.filter((item) => !coveredLiveIDs.has(item.id))]
+  const retainedCurrent = current
+    .filter((item) => !coveredLiveIDs.has(item.id))
+    .map((item) => {
+      const historyIndex = matchedHistoryIndexes.get(item.id)
+      return historyIndex === undefined ? item : { ...item, historyIndex }
+    })
+  return orderChatItems([...history, ...retainedCurrent])
 }
 
 function historyCoversLiveItem(history: ChatItem, current: ChatItem): boolean {

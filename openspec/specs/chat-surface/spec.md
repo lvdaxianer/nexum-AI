@@ -21,7 +21,7 @@ ChatSurface SHALL require a Session ID and SHALL not create, select, rename or d
 
 ### Requirement: ChatSurface SHALL provide complete chat runtime interactions
 
-ChatSurface SHALL expose the existing Protocol operations needed to load paginated history, send Prompt, continue or cancel a run, subscribe to ordered events, recover after reconnect, and surface stable errors. A submitted user Prompt SHALL remain rendered while asynchronous state, history, or event responses are applied, including when a recovery page does not contain that Prompt. During streaming, ChatSurface SHALL preserve event order and SHALL coalesce multiple visual updates that occur within one browser frame without dropping or duplicating events. Realtime projections and canonical history SHALL reconcile to one stable visible item per logical message, tool call, and run status. The host SHALL be able to configure the main Session history page size; when omitted, ChatSurface SHALL request 20 messages per page, and configured values SHALL be used consistently for initial loading, refresh, recovery, and loading earlier history. Historical messages SHALL be projected in ascending canonical `index` order regardless of the order in which a history page supplies them, and logical sequence SHALL take precedence over unrelated wall-clock timestamps.
+ChatSurface SHALL expose the existing Protocol operations needed to load paginated history, send Prompt, continue or cancel a run, subscribe to ordered events, recover after reconnect, and surface stable errors. A submitted user Prompt SHALL remain rendered while asynchronous state, history, or event responses are applied, including when a recovery page does not contain that Prompt. During streaming, ChatSurface SHALL preserve event order and SHALL coalesce multiple visual updates that occur within one browser frame without dropping or duplicating events. Realtime projections and canonical history SHALL reconcile to one stable visible item per logical message, tool call, and run status. The host SHALL be able to configure the main Session history page size; when omitted, ChatSurface SHALL request 20 messages per page, and configured values SHALL be used consistently for initial loading, refresh, recovery, and loading earlier history. Historical messages SHALL be projected in ascending canonical `index` order regardless of the order in which a history page supplies them, and logical sequence SHALL take precedence over unrelated wall-clock timestamps. When a canonical history user message matches an already-rendered optimistic Prompt, the visible Prompt SHALL retain its presentation data while inheriting the canonical position of that history message, so subsequent assistant and tool items cannot render before it.
 
 #### Scenario: Coalesce same-frame streamed events
 
@@ -62,6 +62,11 @@ ChatSurface SHALL expose the existing Protocol operations needed to load paginat
 
 - **WHEN** a terminal event is followed by a history refresh containing the same assistant response or tool result that was already projected from live events
 - **THEN** ChatSurface replaces or updates the live projection with the canonical history item and renders only one visible copy
+
+#### Scenario: Keep an optimistic Prompt before terminal history
+
+- **WHEN** canonical history contains a matching user message and a later assistant or tool item after the Prompt was already rendered optimistically
+- **THEN** ChatSurface keeps one visible user Prompt with its current attachment and presentation data, assigns it the canonical user-message position, and renders it before the later assistant and tool items
 
 #### Scenario: Repeat history refresh idempotently
 

@@ -238,6 +238,43 @@ test("ChatSurface reconciles the optimistic user message with history without du
   expect(merged[0]).toMatchObject({ id: "user:optimistic", content: "能告诉我文件内容吗", attachmentName: "notes.md" })
 })
 
+test("ChatSurface keeps an optimistic attachment prompt before terminal history", () => {
+  const prompt = composeChatPrompt("这个文件中包含啥内容呢", { name: "指标目录.xlsx", text: "表格正文" })
+  const current = [
+    {
+      id: "user:optimistic",
+      kind: "user",
+      title: "你",
+      content: "这个文件中包含啥内容呢",
+      sourceContent: prompt,
+      attachmentName: "指标目录.xlsx",
+      attachmentViews: [{ name: "指标目录.xlsx" }],
+      status: "completed",
+      localTime: "当前",
+      at: Date.now(),
+    },
+  ] satisfies ChatItem[]
+  const incoming = historyItemsFromMessages([
+    { index: 1, message: { role: "user", content: prompt, attachments: [{ name: "指标目录.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind: "document", status: "parsed" }] } },
+    { index: 2, message: { role: "assistant", content: "文件包含数据目录和字段说明", toolCalls: [{ id: "tool_001", name: "attachment_read", input: {} }] } },
+    { index: 3, message: { role: "tool", toolCallID: "tool_001", content: "已读取指标目录.xlsx" } },
+  ])
+
+  const merged = mergeHistoryItems(current, incoming)
+
+  expect(orderChatItems(merged).map((item) => item.id)).toEqual([
+    "user:optimistic",
+    "history:assistant:2",
+    "history:tool-call:2:tool_001",
+    "history:tool-result:3:tool_001",
+  ])
+  expect(merged.find((item) => item.id === "user:optimistic")).toMatchObject({
+    attachmentName: "指标目录.xlsx",
+    attachmentViews: [{ name: "指标目录.xlsx" }],
+    historyIndex: 1,
+  })
+})
+
 test("ChatSurface does not drop an older identical question while prepending history", () => {
   const current = [{ id: "history:user:2", kind: "user", title: "你", content: "重复问题", sourceContent: "重复问题", status: "completed", localTime: "历史" }] satisfies ChatItem[]
   const incoming = historyItemsFromMessages([{ index: 1, message: { role: "user", content: "重复问题" } }])
