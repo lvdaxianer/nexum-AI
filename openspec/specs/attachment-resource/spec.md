@@ -50,7 +50,7 @@ Runtime SHALL provide a Session-bound upload lifecycle that accepts ordered chun
 
 ### Requirement: Attachment resources SHALL be isolated from Project Workspace
 
-Runtime SHALL store uploaded originals, extracted entries, parsed text, and indexes in a Session-scoped attachment workspace unless the caller explicitly requests materialization into the Project Workspace.
+Runtime SHALL store uploaded originals, extracted entries, parsed text, and indexes in a Session-scoped file-space unless the caller explicitly requests materialization into the Project Workspace. Attachment tools SHALL address these resources by `attachmentID`, not by a host filesystem path.
 
 #### Scenario: Store an uploaded archive
 
@@ -61,6 +61,12 @@ Runtime SHALL store uploaded originals, extracted entries, parsed text, and inde
 
 - **WHEN** an authorized caller requests import into the Project Workspace
 - **THEN** Runtime validates the destination and copies only the selected safe content after the required permission boundary
+
+#### Scenario: Prevent host-path fallback
+
+- **WHEN** a model requests an attachment that is ready in file-space
+- **THEN** the attachment resolver reads it by Session and `attachmentID`
+- **AND** it does not search the host filesystem for a same-named file or return a host path
 
 ### Requirement: Attachment resources SHALL expose parse lifecycle states
 
@@ -78,7 +84,7 @@ Each resource SHALL expose stable states for uploading, parsing, ready, failed, 
 
 ### Requirement: Attachment resources SHALL provide bounded content retrieval
 
-Runtime SHALL allow a Session to search and read only its own ready attachment resources; retrieval SHALL return bounded snippets with source metadata rather than unbounded full-file content.
+Runtime SHALL allow a Session to search and read only its own ready attachment resources; retrieval SHALL return bounded snippets with source metadata rather than unbounded full-file content. The retrieval contract SHALL not expose the physical file-space path.
 
 #### Scenario: Search an indexed archive
 
@@ -89,6 +95,13 @@ Runtime SHALL allow a Session to search and read only its own ready attachment r
 
 - **WHEN** the model requests a valid file and line range from a ready resource
 - **THEN** Runtime returns only that bounded range with its source path and range metadata
+- **AND** the source metadata identifies the attachment rather than the server's absolute path
+
+#### Scenario: Reject a foreign attachment
+
+- **WHEN** a Session requests a ready attachment belonging to another Session
+- **THEN** Runtime returns a stable not-found or access-denied result
+- **AND** no attachment content is returned
 
 ### Requirement: Attachment parsing SHALL protect resource and decompression boundaries
 

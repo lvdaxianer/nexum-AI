@@ -7,7 +7,7 @@
 
 ### Requirement: Host requests expose normalized risk
 
-Nexum SHALL derive a stable action, normalized resource, and risk classification for every built-in Host request before permission evaluation.
+Nexum SHALL derive a stable action, normalized resource, risk classification, and resource-space classification for every built-in Host request before permission evaluation. Requests classified as `external` SHALL require explicit consent; Goal mode and broad allow rules SHALL NOT silently bypass that consent.
 
 #### Scenario: Normalize a file request
 
@@ -21,9 +21,15 @@ Nexum SHALL derive a stable action, normalized resource, and risk classification
 - **THEN** the request is classified as high risk
 - **AND** a broad allow rule cannot silently bypass the normal approval boundary
 
+#### Scenario: Classify a Shell external path
+
+- **WHEN** a Shell command reads, writes, searches, changes directory to, or redirects to a path outside the workspace and Session file-space
+- **THEN** the request is classified as `external`
+- **AND** the process is not created until explicit consent is granted
+
 ### Requirement: Sandbox Host enforces injected policy
 
-Nexum SHALL allow Application to wrap a Host with an injected Sandbox policy that can deny actions and bound returned output without requiring a container runtime.
+Nexum SHALL allow Application to wrap a Host with an injected Sandbox policy that can deny actions and bound returned output without requiring a container runtime. The injected policy SHALL receive the classified resource space and SHALL be evaluated again immediately before Host execution.
 
 #### Scenario: Deny a disallowed action
 
@@ -36,6 +42,12 @@ Nexum SHALL allow Application to wrap a Host with an injected Sandbox policy tha
 - **WHEN** the underlying Host returns output larger than the Sandbox policy limit
 - **THEN** the wrapper returns a bounded output with a truncation marker
 - **AND** it preserves the original success or failure status
+
+#### Scenario: Reject a changed path at execution time
+
+- **WHEN** a request classified inside the workspace resolves to an external target before execution
+- **THEN** the Sandbox denies or reclassifies the request
+- **AND** it does not invoke the underlying Host without a new external consent decision
 
 ### Requirement: Host cancellation completes cleanup
 
