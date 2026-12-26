@@ -1,5 +1,6 @@
 import { parseCsvTable, parseXlsxTable, TABLE_TEXT_MAX_CHARS } from "./table-attachment"
-import type { NexumAttachmentResourceRef } from "@nexum/surface-adapter"
+import { NEXUM_DEFAULT_ATTACHMENT_LIMITS } from "@nexum/surface-adapter"
+import type { NexumAttachmentLimits, NexumAttachmentResourceRef } from "@nexum/surface-adapter"
 
 const TEXT_EXTENSIONS = new Set([".c", ".cc", ".conf", ".cpp", ".css", ".env", ".go", ".h", ".hpp", ".html", ".ini", ".java", ".js", ".json", ".jsx", ".kt", ".log", ".md", ".php", ".properties", ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".vue", ".xml", ".yaml", ".yml"])
 const ARCHIVE_EXTENSIONS = new Set([".zip", ".tar", ".tgz", ".gz"])
@@ -8,9 +9,10 @@ const PASTED_IMAGE_BASENAME = "pasted-image"
 export type ImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
 export const ATTACHMENT_ACCEPT = "*/*"
-export const ATTACHMENT_MAX_COUNT = 10
-export const ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024
-export const ATTACHMENT_BATCH_MAX_BYTES = 256 * 1024 * 1024
+export const DEFAULT_ATTACHMENT_LIMITS: NexumAttachmentLimits = NEXUM_DEFAULT_ATTACHMENT_LIMITS
+export const ATTACHMENT_MAX_COUNT = DEFAULT_ATTACHMENT_LIMITS.maxAttachments
+export const ATTACHMENT_MAX_BYTES = DEFAULT_ATTACHMENT_LIMITS.maxFileBytes
+export const ATTACHMENT_BATCH_MAX_BYTES = DEFAULT_ATTACHMENT_LIMITS.maxBatchBytes
 
 export const ATTACHMENT_LIMITS = {
   inlineBytes: 64 * 1024,
@@ -20,7 +22,7 @@ export const ATTACHMENT_LIMITS = {
   tableBytes: ATTACHMENT_MAX_BYTES,
   batchBytes: ATTACHMENT_BATCH_MAX_BYTES,
   tableTextChars: TABLE_TEXT_MAX_CHARS,
-  imageBytes: 20 * 1024 * 1024,
+  imageBytes: DEFAULT_ATTACHMENT_LIMITS.maxInlineImageBytes,
 } as const
 
 export type AttachmentContext =
@@ -85,19 +87,20 @@ export function createClipboardFiles(items: readonly ClipboardFileItem[]) {
   })
 }
 
-export function validateAttachmentFile(file: Pick<File, "name" | "size"> & { readonly type?: string }) {
-  if ((isImagePath(file.name) || file.type?.toLowerCase().startsWith(IMAGE_MIME_PREFIX)) && file.size > ATTACHMENT_LIMITS.imageBytes) return `图片附件不能超过 ${formatBytes(ATTACHMENT_LIMITS.imageBytes)}：${file.name}`
-  if (file.size > ATTACHMENT_MAX_BYTES) return `附件不能超过 ${formatBytes(ATTACHMENT_MAX_BYTES)}：${file.name}`
+export function validateAttachmentFile(file: Pick<File, "name" | "size"> & { readonly type?: string }, limits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS) {
+  const imageLimit = Math.min(limits.maxFileBytes, limits.maxInlineImageBytes)
+  if ((isImagePath(file.name) || file.type?.toLowerCase().startsWith(IMAGE_MIME_PREFIX)) && file.size > imageLimit) return `图片附件不能超过 ${formatBytes(imageLimit)}：${file.name}`
+  if (file.size > limits.maxFileBytes) return `附件不能超过 ${formatBytes(limits.maxFileBytes)}：${file.name}`
 }
 
-export function validateAttachmentBatch(files: readonly Pick<File, "name" | "size">[]) {
-  if (files.length > ATTACHMENT_MAX_COUNT) return `一次最多选择 ${ATTACHMENT_MAX_COUNT} 个附件`
+export function validateAttachmentBatch(files: readonly Pick<File, "name" | "size">[], limits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS) {
+  if (files.length > limits.maxAttachments) return `一次最多选择 ${limits.maxAttachments} 个附件`
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
-  if (totalBytes > ATTACHMENT_BATCH_MAX_BYTES) return `附件总大小不能超过 ${formatBytes(ATTACHMENT_BATCH_MAX_BYTES)}`
+  if (totalBytes > limits.maxBatchBytes) return `附件总大小不能超过 ${formatBytes(limits.maxBatchBytes)}`
 }
 
-export async function parseAttachmentFile(file: File): Promise<AttachmentContext> {
-  const validationError = validateAttachmentFile(file)
+export async function parseAttachmentFile(file: File, limits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS): Promise<AttachmentContext> {
+  const validationError = validateAttachmentFile(file, limits)
   if (validationError) throw new Error(validationError)
 
   const extension = extensionOf(file.name)

@@ -53,8 +53,8 @@ test("composer wires image paste into the existing attachment path without preve
   expect(source).toContain("if (!props.sessionID || busy() || fileBusy() || inputLocked() || props.composerDisabledHint) return")
   expect(source).toContain("if (files.length > 0) void parseSelectedFiles(files)")
   expect(source).toContain('const message = messageFrom(error, copy("attachmentReadFailed"))')
-  expect(source).toContain("ATTACHMENT_BATCH_MAX_BYTES")
-  expect(source).toContain('limit: formatAttachmentBytes(ATTACHMENT_BATCH_MAX_BYTES)')
+  expect(source).toContain("attachmentLimits().maxBatchBytes")
+  expect(source).toContain('limit: formatAttachmentBytes(attachmentLimits().maxBatchBytes)')
 })
 
 test("attachment summary copy uses the batch limit instead of the image limit", async () => {

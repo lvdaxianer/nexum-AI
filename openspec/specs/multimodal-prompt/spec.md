@@ -8,12 +8,22 @@
 
 ### Requirement: Prompt SHALL accept an ordered mixed attachment batch
 
-公开 Prompt 输入 MUST 允许最多 15 个有序附件；附件总原始大小 MUST 不超过 20 MiB，未提供附件的旧请求 MUST 保持原有 JSON 和模型消息形状。
+公开 Prompt 输入 MUST 允许最多 `maxAttachments` 个有序附件，默认 10 个；附件总原始大小 MUST 使用 Server 的有效 `maxBatchBytes`，单个附件 MUST 使用 `maxFileBytes`，单个 inline 图片仍受显式 `maxInlineImageBytes` 安全上限约束；未提供附件的旧请求 MUST 保持原有 JSON 和模型消息形状。
+
+#### Scenario: Configured inline attachment is accepted
+
+- **WHEN** a valid inline attachment is within the effective configured single-file and batch limits
+- **THEN** Server accepts it without changing the existing Prompt message shape
 
 #### Scenario: Submit multiple images
 
 - **WHEN** 客户端提交两张或更多合法图片
 - **THEN** Server、Core 和 ModelPort 按提交顺序传递全部图片
+
+#### Scenario: Configured batch is rejected safely
+
+- **WHEN** inline attachments exceed the effective batch limit
+- **THEN** Server returns the existing stable validation error shape with the configured byte limit and traceId
 
 #### Scenario: Submit mixed attachments
 
@@ -26,12 +36,12 @@ Server MUST 在启动 Coding Loop 或写入 canonical history 前校验数量、
 
 #### Scenario: Reject too many attachments
 
-- **WHEN** 请求包含超过 15 个附件
+- **WHEN** 请求包含超过当前 `maxAttachments` 个附件
 - **THEN** Server 返回稳定的数量错误，不启动 Coding Loop，也不保存 Prompt
 
 #### Scenario: Reject malformed attachment data
 
-- **WHEN** 请求包含非法 Base64、空文件名、路径分隔符或超过 20 MiB 的总内容
+- **WHEN** 请求包含非法 Base64、空文件名、路径分隔符或超过当前 `maxBatchBytes` 的总内容
 - **THEN** Server 返回稳定的参数错误，不启动 Coding Loop，也不保存 Prompt
 
 ### Requirement: Model adapters SHALL report unsupported generic files explicitly

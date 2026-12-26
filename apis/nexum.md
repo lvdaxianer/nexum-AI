@@ -19,7 +19,7 @@ as ordered SSE frames.
 
 | Route group | Endpoints documented in this module |
 | --- | --- |
-| Health and discovery | Health, capabilities, model, model registry, role prompt, experimental locale |
+| Health and discovery | Health, capabilities, model, model registry, role prompt, attachment limits, experimental locale |
 | Session | List/create, update/delete, mode, goal mode, state, prompt, cancel, events, messages, indexed attachment reads, continue |
 | Session attachments | Experimental resource create, chunk upload, completion, status, and cancellation |
 | Human interaction | Permission requests, policy rules, Questions |
@@ -76,6 +76,67 @@ the credential value.
   }
 }
 ```
+
+## Attachment limits (experimental)
+
+`GET /api/experimental/nexum/attachment-limits` returns the effective limits
+used by the Server for Prompt validation and Session attachment resource
+creation. ChatSurface and other clients should read this endpoint instead of
+duplicating deployment-specific values. The default limits are 100 MiB per file,
+256 MiB per request batch, and 10 attachments per batch. `maxInlineImageBytes`
+is a separate 20 MiB safety ceiling for images kept inline in a Prompt; the
+effective inline image limit is the smaller of it and `maxFileBytes`.
+
+### Read attachment limits
+
+| 项目 | 内容 |
+| --- | --- |
+| Method | `GET` |
+| URL | `/api/experimental/nexum/attachment-limits` |
+| Request body | 不适用 |
+| Query parameters | 不适用 |
+| Request headers | `Accept: application/json` 可选；非 loopback 部署需要 `Authorization: Bearer <ACCESS_TOKEN>` |
+| Request cookies | 不适用 |
+| Idempotency | 只读且幂等；不适用 |
+
+成功响应为 `200 OK`，`Content-Type` 为 `application/json`，不设置 Cookie：
+
+```json
+{
+  "data": {
+    "maxFileBytes": 104857600,
+    "maxBatchBytes": 268435456,
+    "maxAttachments": 10,
+    "maxInlineImageBytes": 20971520
+  },
+  "meta": {
+    "protocolVersion": "nexum.runtime.v1",
+    "traceId": "trace_attachment_limits_001"
+  }
+}
+```
+
+| 字段 | 类型 | 必有 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `data.maxFileBytes` | integer | 是 | `104857600` | 单个附件允许的最大字节数 |
+| `data.maxBatchBytes` | integer | 是 | `268435456` | 一次 Prompt 的附件总字节数上限 |
+| `data.maxAttachments` | integer | 是 | `10` | 一次 Prompt 最多附件数 |
+| `data.maxInlineImageBytes` | integer | 是 | `20971520` | 图片 inline 到 Prompt 时的独立安全上限 |
+| `meta.protocolVersion` | string | 是 | 无 | 协议版本 |
+| `meta.traceId` | string | 是 | 无 | 排障关联 ID |
+
+```bash
+curl 'http://127.0.0.1:4097/api/experimental/nexum/attachment-limits' \
+  --header 'Accept: application/json' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+```
+
+| HTTP status | `errorCode` | Meaning and caller action |
+| --- | --- | --- |
+| `200` | none | Effective limits returned successfully. |
+| `401` | authentication error | The configured access token is missing or invalid; authenticate and retry. |
+| `405` | `NEXUM_METHOD_NOT_ALLOWED` | Use `GET`; do not retry another method. |
+| `500` | `NEXUM_INTERNAL_ERROR` | Runtime failure; use the returned `traceId` when retrying or reporting the issue. |
 
 ## Global language and Prompt Profile
 
@@ -205,9 +266,10 @@ manifest is bound to that Session. Loopback callers may omit authentication;
 non-loopback deployments use the configured `Authorization: Bearer
 <ACCESS_TOKEN>` header. Cookies are not applicable. JSON requests and
 responses use `application/json`; chunk requests use
-`application/octet-stream`. The default maximum resource size is 512 MiB and
-the default maximum chunk size is 8 MiB; the Server options can lower or raise
-these values.
+`application/octet-stream`. The default maximum resource size is 100 MiB,
+matching `maxFileBytes` from the attachment limits endpoint. The default
+maximum chunk size is 8 MiB; the Server options can lower or raise the file and
+batch limits.
 
 ### Create an attachment resource
 
@@ -821,12 +883,15 @@ are not returned.
 Each reference may include `namespace`, whose value is `global` or `session`.
 When provided, the Runtime resolves the Skill only from that namespace; omitting
 it preserves the legacy current-Session-first resolution for older clients.
-`attachments` is optional and accepts an ordered array of at most 15 objects.
+`attachments` is optional and accepts an ordered array of at most
+`data.maxAttachments` objects from the attachment limits endpoint (10 by
+default).
 Each object requires a safe non-empty `name` of at most 255 characters without
 `/` or `\\`, a syntactically valid non-empty MIME type, and canonical Base64 in
 `base64`. Any valid MIME type is accepted at this boundary; there is no
 extension or MIME allowlist. The total decoded raw attachment size is limited
-to 20 MiB, and the multimodal prompt JSON body is limited to 32 MiB. The
+ to `data.maxBatchBytes` from the attachment limits endpoint (256 MiB by
+ default), and the multimodal prompt JSON body is limited to 32 MiB. The
 Server normalizes MIME values to lowercase before forwarding or summarizing
 attachments. The current model path supports image attachments; a generic file
 may pass boundary validation but is rejected during admission with HTTP `422`
@@ -848,7 +913,7 @@ request body fields are:
 | --- | --- | --- | --- | --- |
 | `text` | string | yes | Non-empty after trimming | Current user task |
 | `skills` | array<object> | no | Structured references whose ranges match `text` | Prompt-scoped Skills |
-| `attachments` | array<object> | no | 0-15 items; decoded Base64 total at most 20 MiB | Ordered attachment batch |
+| `attachments` | array<object> | no | 0-`data.maxAttachments` items; decoded Base64 total at most `data.maxBatchBytes` | Ordered attachment batch |
 | `attachments[].name` | string | yes when item exists | 1-255 characters; no `/` or `\\` | Safe original filename |
 | `attachments[].mime` | string | yes when item exists | Valid `type/subtype`; no allowlist; normalized to lowercase | Attachment MIME type |
 | `attachments[].base64` | string | yes when item exists | Canonical non-empty Base64 | Raw attachment content |
@@ -935,15 +1000,16 @@ message persistence and return `400 Bad Request`:
 ```json
 {
   "errorCode": "NEXUM_INVALID_REQUEST",
-  "message": "attachments 最多支持 15 个附件",
+  "message": "attachments 最多支持 10 个附件",
   "traceId": "trace_prompt_002"
 }
 ```
 
 The same `NEXUM_INVALID_REQUEST` code covers an empty/path-shaped filename, an
-invalid MIME or Base64 value, more than 15 attachments, and a decoded total
-larger than 20 MiB. The message is caller-safe Chinese text; clients should
-branch on `errorCode` and correct the corresponding input.
+invalid MIME or Base64 value, more than `data.maxAttachments` attachments, and
+a decoded total larger than `data.maxBatchBytes`. The message is caller-safe
+Chinese text; clients should branch on `errorCode` and correct the corresponding
+input.
 
 #### Complete Prompt example
 

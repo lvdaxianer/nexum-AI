@@ -6,6 +6,7 @@ import type {
   NexumEventOptions,
   NexumAttachment,
   NexumAttachmentResourceRef,
+  NexumAttachmentLimits,
   NexumImageAttachment,
   NexumPermission,
   NexumInteraction,
@@ -33,6 +34,8 @@ import type {
 
 export type { NexumAttachment, NexumImageAttachment } from "@nexum/client"
 export type { NexumAttachmentResourceRef } from "@nexum/client"
+export type { NexumAttachmentLimits } from "@nexum/client"
+export { NEXUM_DEFAULT_ATTACHMENT_LIMITS } from "@nexum/client"
 export type { NexumGoal } from "@nexum/client"
 export type { NexumSessionSkill } from "@nexum/client"
 export type { NexumLocale, NexumLocaleResponse } from "@nexum/client"
@@ -63,6 +66,7 @@ export const CHAT_PROTOCOL_METHODS = [
   "replaceGoal",
   "cancelGoal",
   "loadModelPools",
+  "loadAttachmentLimits",
   "updateSessionModels",
   "listSubagents",
   "getSubagent",
@@ -118,6 +122,9 @@ export type ChatPermissionModeSnapshot = {
   readonly mode: ChatPermissionMode
   readonly extraGrants: number
 }
+
+/** ChatSurface 使用的服务端附件限制快照。 */
+export type ChatAttachmentLimits = NexumAttachmentLimits
 
 /** 发送用户消息的请求参数。 */
 export type ChatMessageInput = {
@@ -232,6 +239,8 @@ export interface ChatProtocolAdapter {
   loadModel?(): Promise<string | undefined>
   /** 读取两个独立模型池；输入栏可据此渲染 LLM 和多模态两个 chip。 */
   loadModelPools?(): Promise<NexumModelCatalog | undefined>
+  /** 读取服务端权威附件限制；旧宿主未提供时由 ChatSurface 使用默认值。 */
+  loadAttachmentLimits?(): Promise<ChatAttachmentLimits>
   /** 更新当前 Session 的模型绑定；成功后下一次运行使用新选择。 */
   updateSessionModels?(input: { readonly sessionID: ChatSessionID } & NexumSessionModelUpdateInput): Promise<NexumSession>
   /** 按需读取历史消息中的图片附件；旧数据无内容或宿主不支持时返回 undefined。 */
@@ -365,6 +374,7 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
         multimodal: definitions.filter((definition) => definition.kind === "multimodal"),
       } satisfies NexumModelCatalog
     },
+    loadAttachmentLimits: () => readData(client.experimental.nexum.attachmentLimits()),
     updateSessionModels: (input) => readData(client.experimental.nexum.session.models(input)),
     loadMessageAttachment: async (input) => {
       try {

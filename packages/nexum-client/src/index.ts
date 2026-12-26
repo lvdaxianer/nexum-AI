@@ -15,6 +15,7 @@ import {
   type NexumAttachmentResourceReadResult,
   type NexumAttachmentResourceRef,
   type NexumAttachmentResourceSearchResult,
+  type NexumAttachmentLimits,
   type NexumModelConfig,
   type NexumModelConfigInput,
   type NexumModelDefinition,
@@ -122,6 +123,7 @@ import {
 } from "@nexum/protocol"
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
+export { NEXUM_DEFAULT_ATTACHMENT_LIMITS } from "@nexum/protocol"
 export type { NexumAgentMode, NexumLocale, NexumPromptProfile } from "@nexum/protocol"
 export type { NexumModelCatalog } from "@nexum/protocol"
 export type { NexumAttachment } from "@nexum/protocol"
@@ -129,6 +131,7 @@ export type { NexumAttachmentResourceChunkResult, NexumAttachmentResourceCreateI
 export type { NexumOrchestrationState } from "@nexum/protocol"
 
 export type {
+  NexumAttachmentLimits,
   JsonObject,
   NexumCapabilities,
   NexumEnvelope,
@@ -434,6 +437,7 @@ export const Nexum = {
       },
       experimental: {
         nexum: {
+          attachmentLimits: () => experimentalRequest<NexumAttachmentLimits>("/attachment-limits"),
           workItem: {
             createTodo: (input: NexumTodoCreateRequest) =>
               experimentalRequest<NexumTodoCreateResponse>("/work-items/todo", {

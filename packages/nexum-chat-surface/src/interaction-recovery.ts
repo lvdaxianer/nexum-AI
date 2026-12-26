@@ -66,8 +66,9 @@ export function projectPendingInteractions(
   return { permissions, questions, recoveryRequired }
 }
 
-export function statusForPendingInteractions<T extends string>(baseStatus: T, projection: PendingInteractionProjection): T | "awaiting permission" | "awaiting question" {
+export function statusForPendingInteractions<T extends string>(baseStatus: T, projection: PendingInteractionProjection): T | "awaiting permission" | "awaiting question" | "recovering" {
   if (projection.questions.length > 0) return "awaiting question"
   if (projection.permissions.length > 0) return "awaiting permission"
+  if (projection.recoveryRequired.length > 0 && (baseStatus === "running" || baseStatus === "waiting")) return "recovering"
   return baseStatus
 }

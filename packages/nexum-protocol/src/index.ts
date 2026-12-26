@@ -96,6 +96,21 @@ export const NEXUM_ATTACHMENT_RESOURCE_STATUSES = [
 
 export type NexumAttachmentResourceStatus = (typeof NEXUM_ATTACHMENT_RESOURCE_STATUSES)[number]
 
+export type NexumAttachmentLimits = {
+  readonly maxFileBytes: number
+  readonly maxBatchBytes: number
+  readonly maxAttachments: number
+  readonly maxInlineImageBytes: number
+}
+
+/** Nexum Server 与兼容客户端共同使用的附件限制默认值。 */
+export const NEXUM_DEFAULT_ATTACHMENT_LIMITS = {
+  maxFileBytes: 100 * 1024 * 1024,
+  maxBatchBytes: 256 * 1024 * 1024,
+  maxAttachments: 10,
+  maxInlineImageBytes: 20 * 1024 * 1024,
+} as const satisfies NexumAttachmentLimits
+
 export type NexumLocale = (typeof NEXUM_SUPPORTED_LOCALES)[number]
 
 export type NexumPromptProfile = {
