@@ -8,17 +8,17 @@
 
 ### Requirement: Attachment resources SHALL default to a 100 MiB per-file limit
 
-Runtime SHALL reject a resource larger than the effective `maxFileBytes` limit, which defaults to 100 MiB and may be configured by the host. Batch admission SHALL enforce the separate effective `maxAttachments` and `maxBatchBytes` limits, defaulting to 10 files and 256 MiB, before resource creation.
-
-#### Scenario: Reject a resource over the effective limit
-
-- **WHEN** a caller creates a resource larger than the configured `maxFileBytes` limit
-- **THEN** Runtime rejects it before allocating attachment storage
+Runtime SHALL use the effective `attachmentMaxFileBytes` value for resource files instead of a hardcoded per-file limit, while retaining the default of 100 MiB. Batch admission SHALL use the effective `attachmentMaxBatchBytes` value instead of a hardcoded 256 MiB total limit.
 
 #### Scenario: Resource file uses the configured single-file limit
 
 - **WHEN** a resource file is at or above the configured boundary
 - **THEN** resource validation accepts exactly the boundary and rejects the first byte above it with a stable size error
+
+#### Scenario: Reject a resource over the effective limit
+
+- **WHEN** a caller creates a resource larger than the configured `maxFileBytes` limit
+- **THEN** Runtime rejects it before allocating attachment storage
 
 #### Scenario: Reject a resource over the default limit
 
@@ -32,8 +32,8 @@ Runtime SHALL reject a resource larger than the effective `maxFileBytes` limit, 
 
 #### Scenario: Keep batch and resource limits separate
 
-- **WHEN** a batch contains files whose combined size is over the configured `maxBatchBytes`
-- **THEN** Runtime rejects the batch even when each individual file is below `maxFileBytes`
+- **WHEN** a batch contains files whose combined size is over 256 MiB
+- **THEN** Runtime rejects the batch even when each individual file is below 100 MiB
 
 ### Requirement: Attachment resources SHALL support resumable chunked upload
 
