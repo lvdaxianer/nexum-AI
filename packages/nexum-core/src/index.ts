@@ -22,6 +22,8 @@ import { redactNexumSensitiveValue } from "./permission.js"
 import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
+import { verifyNexumGoalTerminal } from "./goal-verification.js"
+import type { NexumGoalStore, NexumGoalVerifier } from "./goal.js"
 export {
   createNexumAgentPerformanceStore,
   createNexumAgentSelector,
@@ -1289,6 +1291,8 @@ export interface NexumCodingLoopOptions {
   readonly contextCompaction?: ContextCompactionPort
   readonly projectContext?: ProjectContextPort
   readonly question?: NexumQuestionPort
+  readonly goalStore?: NexumGoalStore
+  readonly goalVerifier?: NexumGoalVerifier
   readonly skills?: NexumSkillInvocationPort
   readonly plugins?: NexumPluginInvocationPort
   /** 每次模型调用前临时注入的默认角色提示词，不写入 Session 历史。 */
@@ -1477,6 +1481,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let latestContextEstimate: NexumContextTokenEstimate | undefined
     let modelMessages: ModelMessage[] = []
     let loopRuntimeMessages: ModelMessage[] = []
+    let goalContinuation: { readonly summary: string } | undefined
     let prompt: ModelPrompt = { sessionID: input.sessionID, text: "", messages: [] }
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
@@ -1538,7 +1543,20 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       })
       applyLoopHookResult(result)
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason })
-      return reason === "completed" && Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
+      if (reason !== "completed") return false
+      const goalDecision = await verifyNexumGoalTerminal({
+        goalStore: options.goalStore,
+        verifier: options.goalVerifier,
+        sessionID: input.sessionID,
+        executionID,
+        messages: modelMessages,
+        signal: runState.controller.signal,
+      })
+      if (goalDecision !== "none" && goalDecision !== "passed") {
+        goalContinuation = { summary: goalDecision.summary }
+        return true
+      }
+      return Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
     }
     const publishSettled = async (
       result: "completed" | "failed" | "cancelled" | "timeout" | "recovery_waiting",
@@ -1609,10 +1627,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     }
 
     const deferCompletedTerminal = async (): Promise<SessionRecord> => {
-      const data = { recovery: "orchestration_waiting", reason: "required_children_active" }
+      const data = goalContinuation
+        ? { recovery: "goal_verification", reason: "verification_incomplete", summary: goalContinuation.summary }
+        : { recovery: "orchestration_waiting", reason: "required_children_active" }
       await publish("session.recovery.pending", data)
       await publishSettled("recovery_waiting", data)
       await settleExecution(executionID, "recovery_waiting")
+      if (goalContinuation) {
+        goalContinuation = undefined
+        scheduleGoalRecovery(input.sessionID, executionID)
+      }
       return options.sessions.setStatus(input.sessionID, "idle")
     }
 
@@ -3965,7 +3989,8 @@ export type {
 } from "./plugin-invocation.js"
 export type { MemoryItem, MemoryPort, MemoryQuery } from "./memory.js"
 export { NEXUM_GOAL_STATUSES } from "./goal.js"
-export type { NexumGoal, NexumGoalCreateInput, NexumGoalStatus, NexumGoalStore, NexumGoalVerification } from "./goal.js"
+export type { NexumGoal, NexumGoalCreateInput, NexumGoalStatus, NexumGoalStore, NexumGoalVerification, NexumGoalVerificationResult, NexumGoalVerifier } from "./goal.js"
+export { NexumGoalVerificationError } from "./goal.js"
 export type { NexumCapabilityKind, NexumCapabilityManifest, NexumCapabilityManifestStore, NexumCapabilityManifestStatus, NexumCapabilityTrust, NexumSessionCapabilityPin } from "./capability-manifest.js"
 export {
   NEXUM_SUBAGENT_MODES,

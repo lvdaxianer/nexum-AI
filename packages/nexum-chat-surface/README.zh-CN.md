@@ -75,7 +75,7 @@ import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-a
 
 组件负责历史消息、实时事件、流式输出、Permission、Question、取消/继续和 Skill 展示；Session 创建、模型配置、权限策略和宿主能力仍由应用控制。它通过 `nexum-ai/surface-adapter` 消费协议，不直接依赖 Core 或 Server。
 
-当 Adapter 提供 `setGoalMode` 时，输入栏底部会显示当前 Session 的“目标模式”复选框。开启后，当前 Session 以及它继承目标模式的子代理会自动通过策略结果为 `ask` 的权限确认；显式拒绝、Plan 模式限制和 Host/Sandbox 安全检查仍然有效。目标模式按 Session 持久化，新 Session 默认关闭；自定义 Adapter 可将该操作映射到 `PUT /api/nexum/session/{sessionID}/goal-mode`。
+当 Adapter 提供 `setGoalMode` 时，输入栏底部会显示当前 Session 的“目标模式”复选框。开启后，当前 Session 以及它继承目标模式的子代理会自动处理所有 Permission 和结构化 Question；OS/Host/Sandbox 硬边界仍然有效，模型自述完成也必须通过业务 verifier 才能完成 Goal。目标模式按 Session 持久化，新 Session 默认关闭；自定义 Adapter 可将该操作映射到 `PUT /api/nexum/session/{sessionID}/goal-mode`。
 
 ### 面向用户的自然语言委派
 

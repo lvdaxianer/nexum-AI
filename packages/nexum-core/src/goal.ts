@@ -1,3 +1,5 @@
+import type { ModelMessage } from "./index.js"
+
 export const NEXUM_GOAL_STATUSES = ["created", "active", "paused", "blocked", "completed", "failed", "cancelled"] as const
 export type NexumGoalStatus = (typeof NEXUM_GOAL_STATUSES)[number]
 
@@ -6,6 +8,33 @@ export type NexumGoalVerification = {
   readonly summary: string
   readonly evidence?: readonly string[]
   readonly verifiedAt: string
+}
+
+export interface NexumGoalVerificationResult {
+  readonly status: "passed" | "incomplete" | "failed"
+  readonly summary: string
+  readonly evidence?: readonly string[]
+  readonly recoverable?: boolean
+}
+
+export interface NexumGoalVerifier {
+  readonly verify: (input: {
+    readonly goal: NexumGoal
+    readonly sessionID: string
+    readonly executionID: string
+    readonly messages: readonly ModelMessage[]
+    readonly signal: AbortSignal
+  }) => Promise<NexumGoalVerificationResult>
+}
+
+export class NexumGoalVerificationError extends Error {
+  constructor(
+    readonly goalID: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = "NexumGoalVerificationError"
+  }
 }
 
 export interface NexumGoal {

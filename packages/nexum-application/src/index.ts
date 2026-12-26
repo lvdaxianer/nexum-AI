@@ -31,6 +31,7 @@ import {
   type NexumExecutionStore,
   type NexumExecutionJournalStore,
   type NexumGoalStore,
+  type NexumGoalVerifier,
   type NexumNotificationStore,
   type NexumCapabilityManifestStore,
   type NexumPromptQueueStore,
@@ -337,6 +338,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly executionStore?: NexumExecutionStore
   readonly executionJournal?: NexumExecutionJournalStore
   readonly goalStore?: NexumGoalStore
+  readonly goalVerifier?: NexumGoalVerifier
   readonly capabilityManifestStore?: NexumCapabilityManifestStore
   readonly promptQueueStore?: NexumPromptQueueStore
   readonly subagentStore?: NexumSubagentStore
@@ -781,6 +783,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     executionStore,
     executionJournal,
     goalStore,
+    ...(options.goalVerifier ? { goalVerifier: options.goalVerifier } : {}),
     capabilityManifestStore,
     promptQueue: promptQueueStore,
     isRecoveryAllowed: (sessionID: string) => isSessionRecoveryAllowed(sessionID, sessions, persistence.subagentStore),

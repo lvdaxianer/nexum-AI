@@ -170,7 +170,7 @@ supported: create a new Session after changing the global locale.
 | `PATCH` | `/api/nexum/session/{sessionID}/models` | Update the LLM and optional multimodal bindings |
 | `PUT` | `/api/nexum/session/{sessionID}/model` | Legacy alias that updates only the LLM binding |
 | `PUT` | `/api/nexum/session/{sessionID}/mode` | Switch between Plan and Build Agent modes |
-| `PUT` | `/api/nexum/session/{sessionID}/goal-mode` | Enable or disable automatic approval of ask-only permissions |
+| `PUT` | `/api/nexum/session/{sessionID}/goal-mode` | Enable or disable autonomous Permission/Question handling |
 | `DELETE` | `/api/nexum/session/{sessionID}` | Delete Session history and runtime records |
 | `GET` | `/api/nexum/session/{sessionID}/state` | Read status, pending interactions, and event cursor |
 | `GET` | `/api/experimental/nexum/session/{sessionID}/executions/{executionID}/journal` | Replay the append-only durable execution facts |
@@ -515,12 +515,21 @@ Example error (`409 Conflict`):
 
 ### Switch Goal mode
 
-Goal mode is a per-Session convenience setting. When enabled, permissions whose
-policy result is `ask` are automatically allowed for the current Session, so
-the main Agent and inherited subagents do not block on confirmation prompts.
-Explicit policy `deny`, Plan-mode restrictions, and Host/Sandbox security
-checks still apply. The setting is persisted with the Session, inherited by
-new child Sessions, and defaults to `false` for new Sessions.
+Goal mode is a per-Session autonomous execution setting. When enabled, every
+Permission decision and structured Question is handled automatically: `ask`,
+explicit `deny`, and `requiresExplicitConsent` Permission requests are allowed,
+and Questions choose the recommended option (or the first option when none is
+recommended). Existing pending Permission/Question requests are settled when
+the mode is enabled. This does not bypass operating-system, Host, or Sandbox
+hard boundaries. The setting is persisted with the Session, inherited by new
+child Sessions, and defaults to `false` for new Sessions.
+
+Goal mode does not treat the Agent's “完成” text as business acceptance. When a
+persisted Goal has success criteria, the configured verifier must pass before
+the Goal enters `completed`; an incomplete recoverable verification continues
+the run, while a failed unrecoverable verification enters `blocked`/`failed`.
+Without explicit criteria, Runtime may record an inferred provisional checklist,
+but it does not claim externally verified business completion without a verifier.
 
 #### Method and URL
 

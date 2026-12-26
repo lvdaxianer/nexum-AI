@@ -283,6 +283,16 @@ Session，后续也可以通过 Goal mode 接口更新。参数类型错误或�
 `400 NEXUM_INVALID_REQUEST`；目录校验失败返回 `400 NEXUM_INVALID_DIRECTORY`；
 Store 失败返回 `500 NEXUM_SESSION_CREATE_FAILED`。
 
+目标模式开启后，当前 Session 的所有 Permission 和结构化 Question 都会自动处理：
+`ask`、显式 `deny`、`requiresExplicitConsent` 权限都会直接放行；Question 优先选择
+标记为“推荐”的选项，没有推荐项时选择第一项；开启时已经 pending 的 Permission 和
+Question 也会立即结算。该模式不会绕过操作系统、Host 或 Sandbox 的硬边界。
+
+目标模式不会把模型回复“完成了”直接当作业务验收。若 Session 关联了带成功条件的
+持久化 Goal，必须由配置的 verifier 验证通过后才能进入 `completed`；可恢复的未完成
+验收会继续执行，不可恢复失败会进入 `blocked`/`failed`。没有明确条件时可以记录
+推断的临时验收清单，但没有 verifier 就不会声称业务已外部验收。
+
 ```bash
 curl --request POST 'http://127.0.0.1:4097/api/nexum/session' \
   --header 'Content-Type: application/json' \
