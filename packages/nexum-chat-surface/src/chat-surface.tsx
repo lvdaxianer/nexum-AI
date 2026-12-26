@@ -540,11 +540,6 @@ export function createTaskTimerController<T = ReturnType<typeof setInterval>>(
 }
 
 /** 渲染不可信模型输出，并限制链接打开行为。 */
-function resizeComposerToContent(element: HTMLTextAreaElement) {
-  element.style.height = "auto"
-  element.style.height = `${element.scrollHeight}px`
-}
-
 /** 消息复制按钮：点击写入剪贴板，短暂显示「已复制」反馈。 */
 function MessageCopyButton(props: { readonly text: string; readonly locale?: string }) {
   const [copied, setCopied] = createSignal(false)
@@ -907,9 +902,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
       scroll 事件才允许改变 followTail，浏览器 scroll anchoring 等被动调整不会打断跟随。 */
   let userScrollIntentAt = 0
   let fileInput: HTMLInputElement | undefined
-  /** 底部输入框自动伸缩：内容变化时按 scrollHeight 撑高，封顶由 CSS
-      max-height(--nexum-chat-composer-max-height) 负责，超出后内部滚动。 */
-  let composerTextarea: HTMLTextAreaElement | undefined
   let streamController: AbortController | undefined
   let sessionPromptTextarea: HTMLTextAreaElement | undefined
   let modelPickerElement: HTMLDivElement | undefined
@@ -926,13 +918,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
   let interactionRefreshGeneration = 0
   let stateReconciliationKey = ""
   const [followTail, setFollowTail] = createSignal(true)
-  /** 内容变化（输入、发送清空、外部回填）后把输入框高度收敛到内容实际高度。 */
-  createEffect(() => {
-    const element = composerTextarea
-    if (!element) return
-    prompt()
-    resizeComposerToContent(element)
-  })
   const connectionCoordinator = createEventConnectionCoordinator()
   const seenEventIDs = new Map<string, Set<string>>()
   const eventSequences = new Map<string, number>()
@@ -3050,7 +3035,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
               </div>
             </Show>
             <Show when={skillSuggestions().length > 0}><div class="nexum-chat-suggestions" role="listbox" aria-label={copy("skillSuggestions")}><For each={skillSuggestions()}>{(skill, index) => <button type="button" role="option" classList={{ "is-active": index() === activeSuggestion() % skillSuggestions().length }} aria-selected={index() === activeSuggestion() % skillSuggestions().length} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}><span class="nexum-chat-suggestion-name">@{skill.id}</span><small class="nexum-chat-suggestion-desc">{copy(skill.namespace === "session" ? "skillScopeSession" : "skillScopeGlobal")} · {skill.description}</small></button>}</For></div></Show>
-            <textarea aria-label={copy("codingPrompt")} ref={(element) => { composerTextarea = element; resizeComposerToContent(element) }} rows={3} value={prompt()} onPaste={(event) => void handleComposerPaste(event)} onInput={(event) => { const nextValue = event.currentTarget.value; const nextReferences = rebaseSkillReferences(prompt(), nextValue, selectedSkillReferences()); setSelectedSkillReferences(nextReferences); setActiveSkillIDs(nextReferences.map((skill) => skill.id)); setActiveSuggestion(0); setSuggestionsDismissed(false); setPrompt(nextValue) }} onKeyDown={(event) => {
+            <textarea aria-label={copy("codingPrompt")} value={prompt()} onPaste={(event) => void handleComposerPaste(event)} onInput={(event) => { const nextValue = event.currentTarget.value; const nextReferences = rebaseSkillReferences(prompt(), nextValue, selectedSkillReferences()); setSelectedSkillReferences(nextReferences); setActiveSkillIDs(nextReferences.map((skill) => skill.id)); setActiveSuggestion(0); setSuggestionsDismissed(false); setPrompt(nextValue) }} onKeyDown={(event) => {
               const suggestions = skillSuggestions()
               if (suggestions.length > 0 && !event.isComposing) {
                 if (event.key === "ArrowDown") { event.preventDefault(); setActiveSuggestion((index) => (index + 1) % suggestions.length); return }

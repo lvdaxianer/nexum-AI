@@ -2757,9 +2757,9 @@
 
 .nexum-chat-composer textarea {
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  min-height: var(--nexum-chat-composer-min-height, 74px);
-  max-height: var(--nexum-chat-composer-max-height, 40vh);
+  height: var(--nexum-chat-composer-height, 96px);
   overflow-y: auto;
   resize: none;
   padding: 12px 14px 4px;
