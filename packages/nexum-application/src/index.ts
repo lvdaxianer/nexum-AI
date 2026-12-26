@@ -493,17 +493,6 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     directoryValidator: createLocalDirectoryValidator(),
     ...(persistence.atomicDelete ? { atomicDelete: persistence.atomicDelete } : {}),
   })
-  const sessions: NexumSessionService = {
-    ...rawSessions,
-    delete: async (sessionID, beforeDelete) => {
-      const ownedSkills = await skillsForSession(sessionID)
-      await rawSessions.delete(sessionID, beforeDelete)
-      await cleanupSessionArtifacts?.(sessionID, ownedSkills)
-      await options.mcpRuntime?.removeSession(sessionID)
-      web?.clearSession(sessionID)
-      webCatalogs.delete(sessionID)
-    },
-  }
   const modelConfig = options.modelConfig ?? persistence.modelConfig
   const modelPools = options.modelPools ? createNexumApplicationModelCatalog(options.modelPools) : undefined
   const modelRuntime = modelPools ? createNexumApplicationModelRuntime(modelPools) : undefined
@@ -526,9 +515,32 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const permission = options.permissionBroker ?? createNexumPermissionBroker({
     ...(interactionStore ? { interactionStore } : {}),
     policyStore: permissionPolicyStore,
-    isGoalMode: async (sessionID) => (await sessions.get(sessionID))?.goalMode === true,
+    isGoalMode: async (sessionID) => (await rawSessions.get(sessionID))?.goalMode === true,
   })
-  const question = options.questionPort ?? createNexumQuestionPort({ ...(interactionStore ? { interactionStore } : {}) })
+  const question = options.questionPort ?? createNexumQuestionPort({
+    ...(interactionStore ? { interactionStore } : {}),
+    isGoalMode: async (sessionID) => (await rawSessions.get(sessionID))?.goalMode === true,
+  })
+  const sessions: NexumSessionService = {
+    ...rawSessions,
+    setGoalMode: async (sessionID, enabled) => {
+      const session = await rawSessions.setGoalMode(sessionID, enabled)
+      if (!enabled) return session
+      await Promise.all([
+        permission.activateGoalMode?.(sessionID),
+        question.activateGoalMode?.(sessionID),
+      ])
+      return session
+    },
+    delete: async (sessionID, beforeDelete) => {
+      const ownedSkills = await skillsForSession(sessionID)
+      await rawSessions.delete(sessionID, beforeDelete)
+      await cleanupSessionArtifacts?.(sessionID, ownedSkills)
+      await options.mcpRuntime?.removeSession(sessionID)
+      web?.clearSession(sessionID)
+      webCatalogs.delete(sessionID)
+    },
+  }
   const skills = options.skillRegistry ?? createNexumSkillRegistry({
     builtins: options.builtins,
     ...(options.skillRegistrationStore

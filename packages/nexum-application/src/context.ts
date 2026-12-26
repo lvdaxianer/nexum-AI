@@ -11,6 +11,8 @@ import {
 /** Question Broker 的可选持久化依赖。 */
 export interface NexumQuestionPortOptions {
   readonly interactionStore?: NexumInteractionStore
+  /** 查询 Session 是否开启目标模式。 */
+  readonly isGoalMode?: (sessionID: string) => Promise<boolean>
 }
 
 /** 创建可被 UI 查询、回答和取消的内存 Question Broker。 */
@@ -22,6 +24,11 @@ export function createNexumQuestionPort(options: NexumQuestionPortOptions = {}):
     async ask(request) {
       if (pending.has(request.id) || resolved.has(request.id)) {
         throw new NexumQuestionError("not_found", "Question ID 已被使用")
+      }
+      if (options.isGoalMode && await options.isGoalMode(request.sessionID)) {
+        const result = createGoalQuestionResult(request)
+        resolved.set(request.id, { sessionID: request.sessionID, result })
+        return result
       }
       const resultPromise = new Promise<ToolResult>((resolve) => pending.set(request.id, { request, resolve }))
       try {
@@ -44,6 +51,18 @@ export function createNexumQuestionPort(options: NexumQuestionPortOptions = {}):
       await options.interactionStore?.delete(request.id)
       if (result.ok) resolved.set(request.id, { sessionID: request.sessionID, result })
       return result
+    },
+    async activateGoalMode(sessionID) {
+      const requests = Array.from(pending.values()).filter((item) => item.request.sessionID === sessionID)
+      await Promise.all(requests.map(async (active) => {
+        if (active.settled) return
+        const result = createGoalQuestionResult(active.request)
+        active.settled = result
+        pending.delete(active.request.id)
+        await options.interactionStore?.delete(active.request.id)
+        resolved.set(active.request.id, { sessionID, result })
+        active.resolve(result)
+      }))
     },
     async list(sessionID) {
       return Array.from(pending.values())
@@ -89,6 +108,15 @@ interface PendingQuestion {
 
 function createQuestionResult(requestID: string, answers: readonly (readonly string[])[]): ToolResult {
   return { ok: true, output: JSON.stringify({ requestID, answers }) }
+}
+
+function createGoalQuestionResult(request: NexumQuestionRequest): ToolResult {
+  return createQuestionResult(request.id, request.questions.map((question) => {
+    const recommended = question.options.filter((option) => option.description.includes("推荐") || option.label.includes("推荐"))
+    if (question.multiple) return (recommended.length > 0 ? recommended : question.options.slice(0, 1)).map((option) => option.label)
+    const selected = recommended[0] ?? question.options[0]
+    return selected ? [selected.label] : []
+  }))
 }
 
 function validateQuestionAnswers(request: NexumQuestionRequest, answers: readonly (readonly string[])[]): void {

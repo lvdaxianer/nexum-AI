@@ -70,11 +70,15 @@ export interface QuestionPort {
 /** 支持阻塞等待用户回答的 Question 端口。 */
 export interface NexumQuestionPort extends QuestionPort {
   readonly ask: (request: NexumQuestionRequest) => Promise<ToolResult>
+  /** 将指定 Session 中已有的 pending Question 按推荐规则自动回答。 */
+  readonly activateGoalMode?: (sessionID: string) => Promise<void>
 }
 
 /** Question 端口的可选交互存储。 */
 export interface NexumQuestionPortOptions {
   readonly interactionStore?: NexumInteractionStore
+  /** 查询 Session 是否开启目标模式。 */
+  readonly isGoalMode?: (sessionID: string) => Promise<boolean>
 }
 
 /** Question Broker 领域错误码。 */

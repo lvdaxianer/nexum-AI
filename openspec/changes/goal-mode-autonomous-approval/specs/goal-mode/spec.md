@@ -40,7 +40,7 @@ When a tool request belongs to a Session with goal mode enabled, the Permission 
 
 ### Requirement: Goal mode SHALL auto-answer Question requests
 
-When Goal mode is enabled, the Runtime SHALL answer every structured Question without waiting for a human reply. For each question, it SHALL select every option explicitly marked as recommended; when no option is marked as recommended, it SHALL select the first option. The same rule SHALL apply to pending Questions settled when Goal mode becomes enabled.
+When Goal mode is enabled, the Runtime SHALL answer every structured Question without waiting for a human reply. For each single-choice question, it SHALL select the first option explicitly marked as recommended; for each multiple-choice question, it SHALL select every recommended option. When no option is marked as recommended, it SHALL select the first option. The same rule SHALL apply to pending Questions settled when Goal mode becomes enabled.
 
 #### Scenario: Goal mode selects a recommended single option
 

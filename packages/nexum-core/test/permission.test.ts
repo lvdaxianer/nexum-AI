@@ -304,7 +304,7 @@ test("enabling goal mode settles existing permissions as allow-once", async () =
   expect((await interactionStore.list()).map((record) => record.requestID)).toEqual([pending.id])
 
   goalMode = true
-  await broker.activateGoalMode("session-goal-activation")
+  await broker.activateGoalMode!("session-goal-activation")
 
   expect(await evaluation).toBe("allow")
   expect(await broker.list("session-goal-activation")).toEqual([])

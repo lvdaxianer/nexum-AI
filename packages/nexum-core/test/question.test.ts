@@ -10,7 +10,7 @@ import {
 } from "../src/index.ts"
 import { createNexumCodingLoop, createNexumSessionService, withoutLanguageProfile } from "./test-ports.ts"
 import { createNexumQuestionPort } from "../../nexum-application/src/index.ts"
-import { createFileInteractionStore } from "../../nexum-persistence/src/interaction-store.ts"
+import { createFileInteractionStore, createInMemoryInteractionStore } from "../../nexum-persistence/src/interaction-store.ts"
 
 const temporaryDirectories: string[] = []
 
@@ -58,6 +58,97 @@ test("keeps a structured question pending and preserves ordered answers", async 
     ok: true,
     output: JSON.stringify({ requestID: "question_001", answers: [["TypeScript"], ["是"]] }),
   })
+})
+
+test("Goal 模式选择推荐选项，没有推荐项时回退到第一项", async () => {
+  const questions = createNexumQuestionPort({ isGoalMode: async () => true })
+
+  await expect(questions.ask({
+    id: "question_goal_recommended",
+    sessionID: "session-goal",
+    toolCallID: "call-goal-recommended",
+    questions: [
+      {
+        header: "模型",
+        question: "选择模型",
+        options: [
+          { label: "快速", description: "便宜" },
+          { label: "稳定", description: "推荐" },
+        ],
+      },
+      {
+        header: "日志",
+        question: "选择日志级别",
+        options: [
+          { label: "info", description: "默认" },
+          { label: "debug", description: "详细" },
+        ],
+      },
+    ],
+  })).resolves.toEqual({
+    ok: true,
+    output: JSON.stringify({ requestID: "question_goal_recommended", answers: [["稳定"], ["info"]] }),
+  })
+  await expect(questions.list("session-goal")).resolves.toEqual([])
+})
+
+test("Goal 模式对多选问题返回全部推荐项", async () => {
+  const questions = createNexumQuestionPort({ isGoalMode: async () => true })
+
+  await expect(questions.ask({
+    id: "question_goal_multiple",
+    sessionID: "session-goal",
+    toolCallID: "call-goal-multiple",
+    questions: [{
+      header: "范围",
+      question: "选择范围",
+      multiple: true,
+      options: [
+        { label: "src", description: "推荐" },
+        { label: "test", description: "推荐" },
+        { label: "docs", description: "可选" },
+      ],
+    }],
+  })).resolves.toEqual({
+    ok: true,
+    output: JSON.stringify({ requestID: "question_goal_multiple", answers: [["src", "test"]] }),
+  })
+})
+
+test("启用 Goal 模式会自动回答已有 pending Question", async () => {
+  let goalMode = false
+  const interactionStore = createInMemoryInteractionStore()
+  const questions = createNexumQuestionPort({
+    interactionStore,
+    isGoalMode: async () => goalMode,
+  })
+  const pending = questions.ask({
+    id: "question_goal_activation",
+    sessionID: "session-goal-activation",
+    toolCallID: "call-goal-activation",
+    questions: [{
+      header: "目录",
+      question: "选择目录",
+      options: [
+        { label: "src", description: "源代码" },
+        { label: "app", description: "推荐" },
+      ],
+    }],
+  })
+
+  await Bun.sleep(0)
+  expect(await questions.list("session-goal-activation")).toHaveLength(1)
+  expect(await interactionStore.list()).toHaveLength(1)
+
+  goalMode = true
+  await questions.activateGoalMode!("session-goal-activation")
+
+  await expect(pending).resolves.toEqual({
+    ok: true,
+    output: JSON.stringify({ requestID: "question_goal_activation", answers: [["app"]] }),
+  })
+  await expect(questions.list("session-goal-activation")).resolves.toEqual([])
+  await expect(interactionStore.list()).resolves.toEqual([])
 })
 
 test("resumes the model with question answers and never executes a tool before an answer", async () => {
