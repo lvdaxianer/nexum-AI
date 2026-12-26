@@ -49,3 +49,27 @@ test("clears stale waiting status and ignores an older interaction refresh gener
   expect(statusForPendingInteractions("running", projected)).toBe("running")
   expect(projectPendingInteractions(state, [], { expectedGeneration: 2, currentGeneration: 3 })).toBeUndefined()
 })
+
+test("treats the interaction snapshot as authoritative for terminal requests", () => {
+  const projected = projectPendingInteractions(
+    {
+      pendingPermissions: [{ id: "permission_001", sessionID: "session_001", action: "shell", resource: "pwd" }],
+      pendingQuestions: [],
+      recoveryRequired: [],
+    },
+    [{
+      requestID: "permission_001",
+      sessionID: "session_001",
+      kind: "permission",
+      status: "recovery_required",
+      createdAt: "2026-12-26T00:00:00.000Z",
+      updatedAt: "2026-12-26T00:00:01.000Z",
+      action: "shell",
+      resource: "pwd",
+    }],
+  )
+
+  expect(projected.permissions).toEqual([])
+  expect(projected.recoveryRequired).toEqual([{ requestID: "permission_001", sessionID: "session_001", kind: "permission", status: "recovery_required", updatedAt: "2026-12-26T00:00:01.000Z" }])
+  expect(statusForPendingInteractions("running", projected)).toBe("running")
+})

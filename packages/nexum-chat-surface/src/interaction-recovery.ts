@@ -12,25 +12,26 @@ export type PendingInteractionProjection = {
 
 export function projectPendingInteractions(
   state: InteractionState,
-  interactions: readonly ChatInteraction[],
+  interactions?: readonly ChatInteraction[],
 ): PendingInteractionProjection
 export function projectPendingInteractions(
   state: InteractionState,
-  interactions: readonly ChatInteraction[],
+  interactions: readonly ChatInteraction[] | undefined,
   generation?: { readonly expectedGeneration: number; readonly currentGeneration: number },
 ): PendingInteractionProjection | undefined
 export function projectPendingInteractions(
   state: InteractionState,
-  interactions: readonly ChatInteraction[],
+  interactions: readonly ChatInteraction[] | undefined,
   generation?: { readonly expectedGeneration: number; readonly currentGeneration: number },
 ): PendingInteractionProjection | undefined {
   if (generation && generation.expectedGeneration !== generation.currentGeneration) return undefined
 
-  const permissions = [...state.pendingPermissions]
-  const questions = [...state.pendingQuestions]
+  const snapshotRequestIDs = new Set(interactions?.map((interaction) => interaction.requestID))
+  const permissions = state.pendingPermissions.filter((request) => !snapshotRequestIDs.has(request.id))
+  const questions = state.pendingQuestions.filter((request) => !snapshotRequestIDs.has(request.id))
   const recoveryRequired = [...(state.recoveryRequired ?? [])]
 
-  for (const interaction of interactions) {
+  for (const interaction of interactions ?? []) {
     if (interaction.status === "pending") {
       if (interaction.kind === "permission" && !permissions.some((request) => request.id === interaction.requestID)) {
         permissions.push({

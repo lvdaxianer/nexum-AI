@@ -322,7 +322,7 @@ export function rebuildChatSnapshot(input: {
   readonly currentItems?: readonly ChatItem[]
   readonly locale?: string
 }) {
-  const projection = projectPendingInteractions(input.state, [])
+  const projection = projectPendingInteractions(input.state)
   const recovered = mergePendingChatItems(historyItemsFromMessages(input.history.messages, input.locale), { ...input.state, pendingPermissions: projection.permissions, pendingQuestions: projection.questions, recoveryRequired: projection.recoveryRequired }, input.locale)
   const items = mergeRecoveredChatItems(input.currentItems ?? [], recovered)
   return {
@@ -1468,7 +1468,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
         loadInteractions(id, currentLifecycle),
       ])
       if (!isCurrent(id, currentLifecycle)) return
-      const projection = projectPendingInteractions(state, interactions ?? [], { expectedGeneration, currentGeneration: interactionRefreshGeneration })
+      const projection = projectPendingInteractions(state, interactions, { expectedGeneration, currentGeneration: interactionRefreshGeneration })
       if (!projection) return
       setPermissions([...projection.permissions])
       setQuestions([...projection.questions])
@@ -1629,7 +1629,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (!isCurrent(id, currentLifecycle) || currentRecoveryGeneration !== recoveryGeneration) {
       return { sequence: Math.max(state.lastSequence, eventSequences.get(id) ?? 0), terminal: true as const }
     }
-    const projection = projectPendingInteractions(state, interactions ?? [])
+    const projection = projectPendingInteractions(state, interactions)
     const recoveredState = { ...state, pendingPermissions: projection.permissions, pendingQuestions: projection.questions, recoveryRequired: projection.recoveryRequired }
     eventBatch.clear()
     const snapshot = rebuildChatSnapshot({ history, state: recoveredState, currentItems: chatItems(), locale: locale() })
@@ -1652,7 +1652,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     return { sequence: snapshot.lastSequence, terminal: snapshot.terminal }
   }
 
-  function applyState(state: ChatStateSnapshot, interactions: readonly ChatInteraction[] = []) {
+  function applyState(state: ChatStateSnapshot, interactions?: readonly ChatInteraction[]) {
     interactionRefreshGeneration += 1
     const projection = projectPendingInteractions(state, interactions)
     if (!projection) return
