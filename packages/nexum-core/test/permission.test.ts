@@ -262,6 +262,97 @@ test("goal mode does not override an explicit deny policy", async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
+test("external access still requires explicit consent in goal mode", async () => {
+  const { directory, sessions, session } = await makeSession()
+  await sessions.setGoalMode(session.sessionID, true)
+  const permission = createNexumPermissionBroker({
+    isGoalMode: async (sessionID) => Boolean((await sessions.get(sessionID))?.goalMode),
+  })
+  const evaluation = permission.evaluate({
+    sessionID: session.sessionID,
+    toolName: "read",
+    action: "read",
+    resource: "/Users/example/outside.txt",
+    space: "external",
+    requiresExplicitConsent: true,
+    input: { path: "/Users/example/outside.txt" },
+  })
+
+  await Bun.sleep(0)
+  const pending = (await permission.list(session.sessionID))[0]!
+  expect(pending.action).toBe("external_directory")
+  await permission.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "deny" })
+  await expect(evaluation).resolves.toBe("deny")
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("external access does not accept a broad wildcard allow rule", async () => {
+  const policy = createInMemoryPermissionPolicyStore()
+  await policy.add({ action: "*", resource: "*", effect: "allow", scope: "global" })
+  const permission = createNexumPermissionBroker({ policyStore: policy })
+  const evaluation = permission.evaluate({
+    sessionID: "session-external-wildcard",
+    toolName: "shell",
+    action: "shell",
+    resource: "cat /tmp/outside.txt",
+    space: "external",
+    requiresExplicitConsent: true,
+    input: { command: "cat /tmp/outside.txt" },
+  })
+
+  await Bun.sleep(0)
+  const pending = (await permission.list("session-external-wildcard"))[0]!
+  expect(pending.action).toBe("external_directory")
+  await permission.reply({ sessionID: "session-external-wildcard", requestID: pending.id, decision: "allow_once" })
+  await expect(evaluation).resolves.toBe("allow")
+})
+
+test("classifies a tool request before permission and rechecks it before execution", async () => {
+  const { directory, sessions, session } = await makeSession()
+  const permission = createNexumPermissionBroker()
+  let classifications = 0
+  let executedRequest: ToolRequest | undefined
+  const published: Array<{ type: string; data?: Record<string, unknown> }> = []
+  const loop = createNexumCodingLoop({
+    model: modelForTool(),
+    tool: {
+      async execute(request) {
+        executedRequest = request
+        return { ok: true, output: "approved" }
+      },
+    },
+    permission,
+    sessions,
+    events: {
+      async publish(event) {
+        published.push({ type: event.type, data: event.data })
+      },
+    },
+    resourceSpace: {
+      async classify() {
+        classifications += 1
+        return { space: "external", requiresExplicitConsent: true }
+      },
+    },
+  })
+
+  const run = loop.run({ sessionID: session.sessionID, text: "读取外部文件" })
+  await Bun.sleep(0)
+  const pending = (await permission.list(session.sessionID))[0]!
+  expect(classifications).toBe(1)
+  expect(published.find((event) => event.type === "permission.requested")?.data).toMatchObject({
+    requestID: pending.id,
+    action: "external_directory",
+    space: "external",
+    requiresExplicitConsent: true,
+  })
+  await permission.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "allow_once" })
+  await run
+  expect(classifications).toBe(2)
+  expect(executedRequest).toMatchObject({ space: "external", requiresExplicitConsent: true })
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("cancelling a run also resolves its pending permission request", async () => {
   const { directory, sessions, session } = await makeSession()
   const permission = createNexumPermissionBroker()

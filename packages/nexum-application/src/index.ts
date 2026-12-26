@@ -75,6 +75,7 @@ import {
   type NexumSkillToolProvider,
   type NexumToolCatalogResolver,
   type NexumToolResolver,
+  type NexumResourceSpacePort,
   type ToolRequest,
   type ToolPort,
   type NexumRuntime,
@@ -103,6 +104,7 @@ import { createNexumPluginModelPort, createNexumPluginRuntime } from "./plugin-r
 import type { NexumApplicationPluginRegistry } from "./plugin-registry.ts"
 import type { NexumPluginRuntime } from "./plugin-runtime.ts"
 import { createNexumLocalFunctionRegistry, type NexumLocalFunctionRegistry } from "./local-functions.ts"
+import { createNexumResourceSpacePort } from "./resource-space.ts"
 import { createNexumToolRegistry } from "./local-tools.ts"
 import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
 import { createNexumMcpProviderResolver } from "./mcp-provider.ts"
@@ -252,6 +254,8 @@ export type {
 } from "./plugin-runtime.ts"
 export { createNexumLocalFunctionRegistry } from "./local-functions.ts"
 export type { NexumLocalFunctionRegistry, NexumLocalFunctionSource } from "./local-functions.ts"
+export { createNexumResourceSpacePort } from "./resource-space.ts"
+export type { NexumResourceSpaceOptions } from "./resource-space.ts"
 export type { FilePersistenceOptions } from "@nexum/persistence-file"
 export type { NexumPersistence } from "@nexum/persistence"
 export type { NexumSkillToolProvider } from "@nexum/core"
@@ -354,6 +358,8 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
+  /** 工作空间与会话文件存储空间的分类门禁；缺省使用 Application 实现。 */
+  readonly resourceSpace?: NexumResourceSpacePort
   readonly sandbox?: NexumSandboxOptions
   readonly memory?: MemoryPort
   readonly mcp?: McpPort
@@ -693,6 +699,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     maxExecutionMs: options.shellMaxExecutionMs,
     cleanupTimeoutMs: options.shellCleanupTimeoutMs,
   })
+  const resourceSpace = options.resourceSpace ?? createNexumResourceSpacePort({ sessions })
   const tools = createNexumToolRegistry({
     sessions,
     host,
@@ -755,6 +762,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   const loopOptions = {
     tool: sessionToolPort,
     permission,
+    resourceSpace,
     sessions,
     events: pluginEvents,
     messageStore,

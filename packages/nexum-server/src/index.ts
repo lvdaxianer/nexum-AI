@@ -5862,7 +5862,7 @@ async function replyPermission(
  * `*` 表示 action-agnostic 规则，只按 resource 匹配所有工具调用；其余只接受具体工具名，
  * 不接受 `s*` 这类部分通配，避免一条规则顺带放行意料之外的工具。
  */
-const PERMISSION_POLICY_ACTIONS = [nexumAnyToolAction, "shell", "read", "write", "edit"] as const
+const PERMISSION_POLICY_ACTIONS = [nexumAnyToolAction, "shell", "read", "write", "edit", "external_directory"] as const
 
 /**
  * 返回全局默认策略和指定 Session 的覆盖策略。
@@ -6027,7 +6027,7 @@ async function deletePermissionPolicyRule(
 }
 
 /** 策略 action 校验失败时返回的稳定文案。 */
-const PERMISSION_POLICY_ACTION_HINT = "action 只支持 shell、read、write、edit 或 *（匹配所有工具）"
+const PERMISSION_POLICY_ACTION_HINT = "action 只支持 shell、read、write、edit、external_directory 或 *（匹配所有工具）"
 
 /** 判断 action 是否是具体工具动作，或表示匹配所有工具的 `*`。 */
 function isPermissionPolicyAction(value: string): boolean {

@@ -143,7 +143,9 @@ export function matchNexumPermissionPattern(value: string, pattern: string): boo
 }
 
 function matchingRules(rules: readonly NexumPermissionPolicyRule[], request: ToolRequest): NexumPermissionPolicyRule[] {
-  const actions = actionAliases[request.action] ?? [request.action]
+  const actions = request.requiresExplicitConsent
+    ? [...new Set(["external_directory", request.action, ...(actionAliases[request.action] ?? [])])]
+    : actionAliases[request.action] ?? [request.action]
   return rules.filter((rule) => (rule.action === nexumAnyToolAction || actions.some((action) => matchNexumPermissionPattern(action, rule.action))) && matchNexumPermissionPattern(request.resource, rule.resource)).sort(comparePolicyRules)
 }
 

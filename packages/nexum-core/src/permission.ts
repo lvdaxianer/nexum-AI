@@ -10,7 +10,7 @@
  * @date 2026-11-19
  */
 
-import type { PermissionEffect, PermissionPort, PermissionRequestSnapshot, ToolRequest } from "./index.js"
+import type { NexumResourceSpace, PermissionEffect, PermissionPort, PermissionRequestSnapshot, ToolRequest } from "./index.js"
 import type { NexumInteractionStore } from "./interaction-store.js"
 import {
   evaluateNexumPermissionPolicy,
@@ -30,6 +30,8 @@ export interface NexumPermissionRequest {
   readonly sessionID: string
   readonly action: string
   readonly resource: string
+  readonly space?: NexumResourceSpace
+  readonly requiresExplicitConsent?: boolean
   readonly reason?: string
 }
 
@@ -96,10 +98,11 @@ export function createNexumPermissionBroker(options: NexumPermissionBrokerOption
     policy,
     async evaluate(request: ToolRequest): Promise<PermissionEffect> {
       const decision = evaluateNexumPermissionPolicy(request, await policy.list())
-      if (decision.effect !== "ask") return decision.effect
+      if (decision.effect === "deny") return "deny"
+      if (decision.effect === "allow" && (!request.requiresExplicitConsent || await isExactAllowRule(policy, decision.ruleID, request.resource))) return "allow"
       // 进程内的「始终允许」授权只覆盖完全相同的 action 和 resource，且不能越过策略拒绝。
       if (allowAlways.has(`${request.action}:${request.resource}`)) return "allow"
-      if (await options.isGoalMode?.(request.sessionID)) return "allow"
+      if (!request.requiresExplicitConsent && await options.isGoalMode?.(request.sessionID)) return "allow"
 
       const permission = createPendingPermission(request)
       const decisionPromise = new Promise<NexumPermissionDecision>((resolve) => {
@@ -199,12 +202,20 @@ function createPendingPermission(request: ToolRequest): PendingPermission {
     request: {
       id: crypto.randomUUID(),
       sessionID: request.sessionID,
-      action: request.action,
+      action: request.requiresExplicitConsent ? "external_directory" : request.action,
       resource: redactNexumSensitiveText(request.resource),
-      reason: `工具 ${request.toolName} 需要权限审批`,
+      ...(request.space ? { space: request.space } : {}),
+      ...(request.requiresExplicitConsent ? { requiresExplicitConsent: true } : {}),
+      reason: request.requiresExplicitConsent ? `工具 ${request.toolName} 申请访问工作空间外资源，需要用户明确授权` : `工具 ${request.toolName} 需要权限审批`,
     },
     resolve: () => undefined,
   }
+}
+
+async function isExactAllowRule(policy: NexumPermissionPolicyStore, ruleID: string | undefined, resource: string): Promise<boolean> {
+  if (!ruleID) return false
+  const rule = await policy.get(ruleID)
+  return rule?.effect === "allow" && !rule.resource.includes("*") && !rule.resource.includes("?") && rule.resource === resource
 }
 
 /** 校验外部传入的权限决策。 */

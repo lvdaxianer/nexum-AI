@@ -429,10 +429,26 @@ export interface ToolRequest {
   readonly action: string
   readonly resource: string
   readonly risk?: NexumHostRisk
+  readonly space?: NexumResourceSpace
+  readonly requiresExplicitConsent?: boolean
   readonly input: Record<string, unknown>
   readonly signal?: AbortSignal
   /** 工具产生可观测进展时调用，用于续期空闲超时。 */
   readonly onActivity?: () => void
+}
+
+/** 工具资源所属的受控空间。 */
+export type NexumResourceSpace = "workspace" | "file-space" | "external"
+
+/** Core 使用的资源空间分类结果。 */
+export interface NexumResourceSpaceDecision {
+  readonly space: NexumResourceSpace
+  readonly requiresExplicitConsent: boolean
+}
+
+/** Application 注入的资源空间分类端口。 */
+export interface NexumResourceSpacePort {
+  readonly classify: (request: ToolRequest) => Promise<NexumResourceSpaceDecision>
 }
 
 /** 工具调用结果。 */
@@ -508,6 +524,8 @@ export interface PermissionRequestSnapshot {
   readonly sessionID: string
   readonly action: string
   readonly resource: string
+  readonly space?: NexumResourceSpace
+  readonly requiresExplicitConsent?: boolean
   readonly reason?: string
 }
 
@@ -1254,6 +1272,8 @@ export interface NexumCodingLoopOptions {
   readonly modelRuntime?: NexumModelRuntimePort
   readonly tool: ToolPort
   readonly permission: PermissionPort
+  /** 可选的工作空间/文件存储空间分类器；正式 Application 默认注入。 */
+  readonly resourceSpace?: NexumResourceSpacePort
   readonly sessions: NexumSessionService
   readonly events: EventSink
   readonly messageStore: MessageStore
@@ -2105,7 +2125,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   signal: runState.controller.signal,
                 })
                 applyLoopHookResult(beforeTool)
-                const request = beforeTool?.toolRequest ?? originalRequest
+                const request = await classifyToolRequest(options.resourceSpace, beforeTool?.toolRequest ?? originalRequest)
                 const toolCallID = toolCall.id
                 await publish("tool.request", {
                   toolCallID,
@@ -2151,6 +2171,8 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                     requestID: pending.id,
                     action: pending.action,
                     resource: pending.resource,
+                    ...(pending.space ? { space: pending.space } : {}),
+                    ...(pending.requiresExplicitConsent ? { requiresExplicitConsent: true } : {}),
                     reason: pending.reason,
                   })
                 })
@@ -2173,10 +2195,19 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 runState.controller.signal.addEventListener("abort", abortTool, { once: true })
                 let result: ToolResult
                 try {
+                  const executionRequest = await classifyToolRequest(options.resourceSpace, request)
+                  if (executionRequest.requiresExplicitConsent && !request.requiresExplicitConsent) {
+                    const executionEffect = await options.permission.evaluate(executionRequest)
+                    if (executionEffect !== "allow") {
+                      stopObserving?.()
+                      if (contextualLifecycle) await publish("tool.completed", { toolCallID, ok: false, errorCode: "permission_denied", status: "failed" })
+                      throw new Error(executionEffect === "deny" ? "工具请求被拒绝" : "工具请求需要权限审批")
+                    }
+                  }
                   let resetToolTimeout = () => {}
-                  const requestToolTimeoutMs = options.isLongRunningTool?.(request) ? undefined : toolTimeoutMs
+                  const requestToolTimeoutMs = options.isLongRunningTool?.(executionRequest) ? undefined : toolTimeoutMs
                   const toolPromise = options.tool.execute({
-                    ...request,
+                    ...executionRequest,
                     signal: toolController.signal,
                     onActivity: () => {
                       resetToolTimeout()
@@ -3280,6 +3311,11 @@ function isPlanFileResource(resource: string): boolean {
 /** 从模型增量构造规范化工具请求。 */
 function makeToolRequest(sessionID: string, toolCall: ModelToolCall, signal?: AbortSignal): ToolRequest {
   return normalizeNexumToolRequest(sessionID, toolCall.name, toolCall.input, signal)
+}
+
+async function classifyToolRequest(resourceSpace: NexumResourceSpacePort | undefined, request: ToolRequest): Promise<ToolRequest> {
+  if (!resourceSpace) return request
+  return { ...request, ...(await resourceSpace.classify(request)) }
 }
 
 /** 兼容旧的单工具增量格式。 */
