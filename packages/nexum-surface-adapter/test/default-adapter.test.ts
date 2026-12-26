@@ -99,6 +99,36 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   expect(await requests[17]?.json()).toEqual({ text: "继续" })
 })
 
+test("default adapter loads the stable interaction snapshot", async () => {
+  const requests: Request[] = []
+  const adapter = createChatProtocolAdapter({
+    baseUrl: "http://nexum.test",
+    fetch: async (input, init) => {
+      const request = new Request(typeof input === "string" ? input : input.toString(), init)
+      requests.push(request)
+      return Response.json({
+        data: [{
+          requestID: "permission_001",
+          sessionID: "session_001",
+          kind: "permission",
+          status: "pending",
+          createdAt: "2026-12-26T00:00:00.000Z",
+          updatedAt: "2026-12-26T00:00:01.000Z",
+          action: "shell",
+          resource: "pwd",
+          reason: "需要检查目录",
+        }],
+        meta: { protocolVersion: "nexum.runtime.v1", traceId },
+      })
+    },
+  })
+
+  await expect(adapter.loadInteractions?.("session_001")).resolves.toEqual([expect.objectContaining({ requestID: "permission_001", status: "pending" })])
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.method).toBe("GET")
+  expect(new URL(requests[0]!.url).pathname).toBe("/api/experimental/nexum/session/session_001/interactions")
+})
+
 test("default adapter uploads a resource in binary chunks and waits for ready", async () => {
   const requests: Request[] = []
   const resource = { attachmentID: "att_001", name: "source.tgz", mime: "application/gzip", sizeBytes: 3, status: "ready" as const }

@@ -5,6 +5,7 @@ test("ChatProtocolAdapter exposes the complete chat protocol boundary", () => {
   expect(CHAT_PROTOCOL_METHODS).toEqual([
     "loadHistory",
     "loadState",
+    "loadInteractions",
     "subscribeEvents",
     "listSkills",
     "loadSessionSkills",
@@ -56,6 +57,7 @@ test("ChatProtocolAdapter exposes the complete chat protocol boundary", () => {
       canCancel: false,
       lastSequence: 0,
     }),
+    loadInteractions: async () => [],
     subscribeEvents: async function* () {},
     listSkills: async () => [],
     loadSessionSkills: async () => [],
