@@ -156,6 +156,7 @@ import {
   type NexumAttachmentSummary,
   type NexumAttachmentResourceCreateInput,
   type NexumAttachmentResourceRef,
+  type NexumAttachmentLimits,
   type NexumMessage,
   type NexumSkillRegistryUpdateEventData,
   type NexumSkillReference,
@@ -347,6 +348,7 @@ async function steerPrompt(
   idempotencyStore: NexumIdempotencyStore | undefined,
   traceId: string,
   requestId?: string,
+  attachmentLimits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS,
 ): Promise<Response> {
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
   if (!codingLoop?.steer) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "Prompt queue 尚未配置", traceId)
@@ -354,7 +356,7 @@ async function steerPrompt(
   if (!isRecord(payload) || typeof payload.text !== "string" || payload.text.trim() === "") {
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "text 必须是非空字符串", traceId)
   }
-  const attachments = parseAttachments(payload.attachments, traceId)
+  const attachments = parseAttachments(payload.attachments, traceId, attachmentLimits)
   if (attachments instanceof Response) return attachments
   const skills = parseSkillReferences(payload.text, payload.skills, traceId)
   if (skills instanceof Response) return skills
@@ -575,6 +577,8 @@ export interface NexumServerOptions {
   readonly persistence?: NexumPersistence
   readonly databasePath?: string
   readonly attachmentRoot?: string
+  readonly attachmentMaxFileBytes?: number
+  readonly attachmentMaxBatchBytes?: number
   readonly attachmentMaxResourceBytes?: number
   readonly attachmentMaxChunkBytes?: number
   readonly attachmentResourceStore?: AttachmentResourceStore
@@ -601,12 +605,13 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
   const port = options.port ?? DEFAULT_PORT
   const authToken = options.authToken?.trim() || undefined
   const logger = options.logger ?? createNexumLogger()
+  const attachmentLimits = resolveAttachmentLimits(options)
   assertPort(port)
   assertHostSecurity(hostname, authToken)
   const attachmentRoot = options.attachmentRoot ?? join(options.databasePath ? dirname(options.databasePath) : join(homedir(), ".nexum"), "attachments")
   const attachmentResourceStore = options.attachmentResourceStore ?? createFileAttachmentResourceStore({
     root: attachmentRoot,
-    ...(options.attachmentMaxResourceBytes !== undefined ? { maxResourceBytes: options.attachmentMaxResourceBytes } : {}),
+    maxResourceBytes: attachmentLimits.maxFileBytes,
     ...(options.attachmentMaxChunkBytes !== undefined ? { maxChunkBytes: options.attachmentMaxChunkBytes } : {}),
   })
   const attachmentResourcePort: NexumAttachmentResourcePort = {
@@ -781,6 +786,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
                   workspaceLifecycleStores,
                   runtime.orchestrationExecutor,
                   attachmentResourceStore,
+                  attachmentLimits,
                 )
               : errorResponse(401, "NEXUM_AUTH_REQUIRED", "请求需要有效的 Bearer token", traceId)
           logRequest(logger, request, requestId, traceId, startedAt, response.status)
@@ -846,6 +852,30 @@ const MAX_PROMPT_ATTACHMENTS = 10
 const MAX_PROMPT_ATTACHMENT_BYTES = 20 * 1024 * 1024
 const MAX_PROMPT_BATCH_ATTACHMENT_BYTES = 256 * 1024 * 1024
 const MAX_ATTACHMENT_CHUNK_BYTES = 8 * 1024 * 1024
+
+const DEFAULT_ATTACHMENT_LIMITS: NexumAttachmentLimits = {
+  maxFileBytes: 100 * 1024 * 1024,
+  maxBatchBytes: MAX_PROMPT_BATCH_ATTACHMENT_BYTES,
+  maxAttachments: MAX_PROMPT_ATTACHMENTS,
+  maxInlineImageBytes: MAX_PROMPT_ATTACHMENT_BYTES,
+}
+
+function resolveAttachmentLimits(options: NexumServerOptions): NexumAttachmentLimits {
+  const maxFileBytes = options.attachmentMaxFileBytes ?? options.attachmentMaxResourceBytes ?? DEFAULT_ATTACHMENT_LIMITS.maxFileBytes
+  const maxBatchBytes = options.attachmentMaxBatchBytes ?? DEFAULT_ATTACHMENT_LIMITS.maxBatchBytes
+  assertPositiveInteger("attachmentMaxFileBytes", maxFileBytes)
+  assertPositiveInteger("attachmentMaxBatchBytes", maxBatchBytes)
+  return { ...DEFAULT_ATTACHMENT_LIMITS, maxFileBytes, maxBatchBytes }
+}
+
+function assertPositiveInteger(name: string, value: number): void {
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`${name} 必须是正整数`)
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${Math.round(bytes / 1024 / 1024)} MB`
+}
 
 /** 在 JSON 解析前限制请求体大小，避免无界 body 占用服务内存。 */
 async function readJsonRequest(request: Request, maxBytes = MAX_JSON_BODY_BYTES): Promise<unknown | undefined> {
@@ -919,10 +949,11 @@ async function handleAttachmentResourceRequest(
   sessionService: NexumSessionService,
   store: AttachmentResourceStore | undefined,
   traceId: string,
+  attachmentLimits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS,
 ): Promise<Response> {
   if (!store) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "附件资源能力尚未配置", traceId)
   if (!(await sessionService.get(sessionID))) return errorResponse(404, "NEXUM_SESSION_NOT_FOUND", "Session 不存在", traceId)
-  if (!attachmentID) return createAttachmentResource(request, sessionID, store, traceId)
+  if (!attachmentID) return createAttachmentResource(request, sessionID, store, traceId, attachmentLimits)
   if (operation === "chunks") return putAttachmentResourceChunk(request, sessionID, attachmentID, chunkIndex, store, traceId)
   if (operation === "complete") return completeAttachmentResource(request, sessionID, attachmentID, store, traceId)
   if (operation === "search") return searchAttachmentResource(request, sessionID, attachmentID, store, traceId)
@@ -933,11 +964,12 @@ async function handleAttachmentResourceRequest(
 }
 
 /** 创建一个 Session 绑定的上传资源。 */
-async function createAttachmentResource(request: Request, sessionID: string, store: AttachmentResourceStore, traceId: string): Promise<Response> {
+async function createAttachmentResource(request: Request, sessionID: string, store: AttachmentResourceStore, traceId: string, attachmentLimits: NexumAttachmentLimits): Promise<Response> {
   if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "附件资源创建只支持 POST 请求", traceId)
   const payload = await readJsonRequest(request)
   const input = parseAttachmentResourceCreateInput(payload)
   if (!input) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "附件资源元数据无效", traceId)
+  if (input.sizeBytes > attachmentLimits.maxFileBytes) return errorResponse(413, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", `附件资源不能超过 ${formatBytes(attachmentLimits.maxFileBytes)}`, traceId)
   const headerValue = request.headers.get(IDEMPOTENCY_KEY_HEADER)
   const idempotencyKey = headerValue === null ? undefined : parseCorrelationValue(headerValue)
   if (headerValue !== null && !idempotencyKey) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "Idempotency-Key 无效", traceId)
@@ -1162,9 +1194,15 @@ async function handleRequest(
   workspaceLifecycleStores?: NexumWorkspaceLifecycleStores,
   orchestrationExecutor?: NexumOrchestrationExecutor,
   attachmentResourceStore?: AttachmentResourceStore,
+  attachmentLimits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS,
 ): Promise<Response> {
   const traceId = requestTraceId ?? traceIdFrom(request.headers.get(TRACE_ID_HEADER))
   const url = new URL(request.url)
+
+  if (url.pathname === `${NEXUM_EXPERIMENTAL_API_PREFIX}/attachment-limits`) {
+    if (request.method !== "GET") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 GET 请求", traceId)
+    return jsonResponse({ data: attachmentLimits }, traceId)
+  }
 
   const attachmentResourceMatch = url.pathname.match(new RegExp(`^${NEXUM_EXPERIMENTAL_API_PREFIX}/session/([^/]+)/attachments(?:/([^/]+))?(?:/(chunks|complete|search|read)(?:/(\\d+))?)?$`))
   if (attachmentResourceMatch) {
@@ -1178,6 +1216,7 @@ async function handleRequest(
       sessionService,
       attachmentResourceStore,
       traceId,
+      attachmentLimits,
     )
   }
 
@@ -1738,7 +1777,7 @@ async function handleRequest(
     if (request.method !== "POST") {
       return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
     }
-    return createPrompt(request, decodeURIComponent(promptMatch[1]!), sessionService, messageStore, eventHub, sessionTitleGenerator, codingLoop, modelSnapshotPort, executionStore, idempotencyStore, traceId, requestId, logger, attachmentResourceStore)
+    return createPrompt(request, decodeURIComponent(promptMatch[1]!), sessionService, messageStore, eventHub, sessionTitleGenerator, codingLoop, modelSnapshotPort, executionStore, idempotencyStore, traceId, requestId, logger, attachmentResourceStore, attachmentLimits)
   }
 
   const promptListMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompts$/)
@@ -1750,7 +1789,7 @@ async function handleRequest(
   const steerMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/steer$/)
   if (steerMatch) {
     if (request.method !== "POST") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 POST 请求", traceId)
-    return steerPrompt(request, decodeURIComponent(steerMatch[1]!), sessionService, codingLoop, eventHub, idempotencyStore, traceId, requestId)
+    return steerPrompt(request, decodeURIComponent(steerMatch[1]!), sessionService, codingLoop, eventHub, idempotencyStore, traceId, requestId, attachmentLimits)
   }
 
   const promptCancelMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/prompt\/([^/]+)\/cancel$/)
@@ -4124,6 +4163,7 @@ async function createPrompt(
   requestId?: string,
   logger?: NexumLogger,
   attachmentResourceStore?: AttachmentResourceStore,
+  attachmentLimits: NexumAttachmentLimits = DEFAULT_ATTACHMENT_LIMITS,
 ): Promise<Response> {
   const session = await sessionService.get(sessionID)
   if (!session) {
@@ -4138,11 +4178,11 @@ async function createPrompt(
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "text 必须是非空字符串", traceId)
   }
 
-  const attachments = parseAttachments(payload.attachments, traceId)
+  const attachments = parseAttachments(payload.attachments, traceId, attachmentLimits)
   if (attachments instanceof Response) return attachments
-  const attachmentResources = await parseAttachmentResourceReferences(payload.attachmentResources, sessionID, attachmentResourceStore, traceId)
+  const attachmentResources = await parseAttachmentResourceReferences(payload.attachmentResources, sessionID, attachmentResourceStore, traceId, attachmentLimits)
   if (attachmentResources instanceof Response) return attachmentResources
-  const attachmentBatchError = validatePromptAttachmentBatch(attachments, attachmentResources, traceId)
+  const attachmentBatchError = validatePromptAttachmentBatch(attachments, attachmentResources, traceId, attachmentLimits)
   if (attachmentBatchError) return attachmentBatchError
   const skills = parseSkillReferences(payload.text, payload.skills, traceId)
   if (skills instanceof Response) return skills
@@ -4634,20 +4674,19 @@ function sessionNameSource(session: SessionRecord): "default" | "manual" | "gene
 function parseAttachments(
   value: unknown,
   traceId: string,
+  attachmentLimits: NexumAttachmentLimits,
 ): readonly ModelImageAttachment[] | undefined | Response {
   if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.length > MAX_PROMPT_ATTACHMENTS) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", `attachments 最多支持 ${MAX_PROMPT_ATTACHMENTS} 个附件`, traceId)
+  if (!Array.isArray(value) || value.length > attachmentLimits.maxAttachments) {
+    return errorResponse(400, "NEXUM_INVALID_REQUEST", `attachments 最多支持 ${attachmentLimits.maxAttachments} 个附件`, traceId)
   }
-  const attachments = value.map(parseAttachment)
+  const attachments = value.map((item) => parseAttachment(item, attachmentLimits, traceId))
+  const attachmentError = attachments.find((attachment): attachment is Response => attachment instanceof Response)
+  if (attachmentError) return attachmentError
   if (attachments.some((attachment) => attachment === undefined)) {
     return errorResponse(400, "NEXUM_INVALID_REQUEST", "attachments 包含无效的附件", traceId)
   }
   const validAttachments = attachments.filter((attachment): attachment is NexumAttachment => attachment !== undefined)
-  const totalBytes = validAttachments.reduce((sum, attachment) => sum + decodedBase64Bytes(attachment.base64), 0)
-  if (totalBytes > MAX_PROMPT_ATTACHMENT_BYTES) {
-    return errorResponse(400, "NEXUM_INVALID_REQUEST", "附件总大小不能超过 20 MiB", traceId)
-  }
   return validAttachments
 }
 
@@ -4657,17 +4696,19 @@ async function parseAttachmentResourceReferences(
   sessionID: string,
   store: AttachmentResourceStore | undefined,
   traceId: string,
+  attachmentLimits: NexumAttachmentLimits,
 ): Promise<readonly NexumAttachmentResourceRef[] | undefined | Response> {
   if (value === undefined) return undefined
   if (!store) return errorResponse(503, "NEXUM_RUNTIME_NOT_CONFIGURED", "附件资源能力尚未配置", traceId)
-  if (!Array.isArray(value) || value.length > MAX_PROMPT_ATTACHMENTS) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", `attachmentResources 最多支持 ${MAX_PROMPT_ATTACHMENTS} 个资源`, traceId)
+  if (!Array.isArray(value) || value.length > attachmentLimits.maxAttachments) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", `attachmentResources 最多支持 ${attachmentLimits.maxAttachments} 个资源`, traceId)
   const attachmentIDs = value.map(readAttachmentResourceID)
   if (attachmentIDs.some((attachmentID) => !attachmentID)) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_INVALID", "attachmentResources 包含无效引用", traceId)
   const resources = await Promise.all(attachmentIDs.map((attachmentID) => store.get(sessionID, attachmentID!)))
   if (resources.some((resource) => !resource)) return errorResponse(404, "NEXUM_ATTACHMENT_RESOURCE_NOT_FOUND", "附件资源不存在或不属于当前 Session", traceId)
   if (resources.some((resource) => resource?.status !== "ready")) return errorResponse(409, "NEXUM_ATTACHMENT_RESOURCE_NOT_READY", "附件资源尚未解析完成", traceId)
   const validResources = resources.filter((resource): resource is NexumAttachmentResourceRef => resource !== undefined)
-  if (validResources.reduce((sum, resource) => sum + resource.sizeBytes, 0) > MAX_PROMPT_BATCH_ATTACHMENT_BYTES) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", "附件总大小不能超过 256 MiB", traceId)
+  if (validResources.some((resource) => resource.sizeBytes > attachmentLimits.maxFileBytes)) return errorResponse(413, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", `附件资源不能超过 ${formatBytes(attachmentLimits.maxFileBytes)}`, traceId)
+  if (validResources.reduce((sum, resource) => sum + resource.sizeBytes, 0) > attachmentLimits.maxBatchBytes) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", `附件总大小不能超过 ${formatBytes(attachmentLimits.maxBatchBytes)}`, traceId)
   return validResources
 }
 
@@ -4675,11 +4716,12 @@ function validatePromptAttachmentBatch(
   attachments: readonly ModelImageAttachment[] | undefined,
   attachmentResources: readonly NexumAttachmentResourceRef[] | undefined,
   traceId: string,
+  attachmentLimits: NexumAttachmentLimits,
 ): Response | undefined {
   const count = (attachments?.length ?? 0) + (attachmentResources?.length ?? 0)
-  if (count > MAX_PROMPT_ATTACHMENTS) return errorResponse(400, "NEXUM_INVALID_REQUEST", `一次最多支持 ${MAX_PROMPT_ATTACHMENTS} 个附件`, traceId)
+  if (count > attachmentLimits.maxAttachments) return errorResponse(400, "NEXUM_INVALID_REQUEST", `一次最多支持 ${attachmentLimits.maxAttachments} 个附件`, traceId)
   const totalBytes = (attachments?.reduce((sum, attachment) => sum + decodedBase64Bytes(attachment.base64), 0) ?? 0) + (attachmentResources?.reduce((sum, resource) => sum + resource.sizeBytes, 0) ?? 0)
-  if (totalBytes > MAX_PROMPT_BATCH_ATTACHMENT_BYTES) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", "附件总大小不能超过 256 MiB", traceId)
+  if (totalBytes > attachmentLimits.maxBatchBytes) return errorResponse(400, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", `附件总大小不能超过 ${formatBytes(attachmentLimits.maxBatchBytes)}`, traceId)
 }
 
 function readAttachmentResourceID(value: unknown): string | undefined {
@@ -4687,7 +4729,7 @@ function readAttachmentResourceID(value: unknown): string | undefined {
   return value.attachmentID
 }
 
-function parseAttachment(value: unknown): NexumAttachment | undefined {
+function parseAttachment(value: unknown, attachmentLimits: NexumAttachmentLimits, traceId: string): NexumAttachment | Response | undefined {
   if (!isRecord(value)) return undefined
   const keys = Object.keys(value).sort()
   if (keys.join(",") !== "base64,mime,name") return undefined
@@ -4697,7 +4739,8 @@ function parseAttachment(value: unknown): NexumAttachment | undefined {
   const mime = value.mime.toLowerCase()
   if (!/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(mime)) return undefined
   if (typeof value.base64 !== "string" || !isBase64(value.base64)) return undefined
-  if (decodedBase64Bytes(value.base64) > MAX_PROMPT_ATTACHMENT_BYTES) return undefined
+  const maxBytes = mime.startsWith("image/") ? Math.min(attachmentLimits.maxFileBytes, attachmentLimits.maxInlineImageBytes) : attachmentLimits.maxFileBytes
+  if (decodedBase64Bytes(value.base64) > maxBytes) return errorResponse(413, "NEXUM_ATTACHMENT_RESOURCE_TOO_LARGE", `附件不能超过 ${formatBytes(maxBytes)}`, traceId)
   return { name: value.name, mime, base64: value.base64 }
 }
 

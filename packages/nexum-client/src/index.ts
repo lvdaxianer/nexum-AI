@@ -15,6 +15,7 @@ import {
   type NexumAttachmentResourceReadResult,
   type NexumAttachmentResourceRef,
   type NexumAttachmentResourceSearchResult,
+  type NexumAttachmentLimits,
   type NexumModelConfig,
   type NexumModelConfigInput,
   type NexumModelDefinition,
@@ -129,6 +130,7 @@ export type { NexumAttachmentResourceChunkResult, NexumAttachmentResourceCreateI
 export type { NexumOrchestrationState } from "@nexum/protocol"
 
 export type {
+  NexumAttachmentLimits,
   JsonObject,
   NexumCapabilities,
   NexumEnvelope,

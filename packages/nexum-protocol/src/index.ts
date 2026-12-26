@@ -96,6 +96,13 @@ export const NEXUM_ATTACHMENT_RESOURCE_STATUSES = [
 
 export type NexumAttachmentResourceStatus = (typeof NEXUM_ATTACHMENT_RESOURCE_STATUSES)[number]
 
+export type NexumAttachmentLimits = {
+  readonly maxFileBytes: number
+  readonly maxBatchBytes: number
+  readonly maxAttachments: number
+  readonly maxInlineImageBytes: number
+}
+
 export type NexumLocale = (typeof NEXUM_SUPPORTED_LOCALES)[number]
 
 export type NexumPromptProfile = {
