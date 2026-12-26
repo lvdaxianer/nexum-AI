@@ -571,6 +571,27 @@ test("ChatSurface orders delayed earlier-run events before a newly sent message"
   ])
 })
 
+test("ChatSurface orders history items by canonical message index", () => {
+  const items: ChatItem[] = [
+    { id: "history:assistant:2", kind: "assistant", title: "Agent", content: "第二条", status: "completed", localTime: "历史", at: 0, historyIndex: 2 },
+    { id: "history:user:1", kind: "user", title: "你", content: "第一条", status: "completed", localTime: "历史", at: 0, historyIndex: 1 },
+  ]
+
+  expect(orderChatItems(items).map((item) => item.id)).toEqual(["history:user:1", "history:assistant:2"])
+})
+
+test("ChatSurface orders same-run items by event sequence before occurredAt", () => {
+  const projected = projectChatEvent([], event("assistant.text", { content: "回答" }, 2, "2026-11-24T00:00:02.000Z", "run_001"))
+  expect(projected[0]).toMatchObject({ eventSequence: 2, runID: "run_001" })
+
+  const items: ChatItem[] = [
+    { id: "tool:tool_001", kind: "execution", title: "工具结果", status: "completed", localTime: "历史", at: 1, runID: "run_001", eventSequence: 3 },
+    { id: "assistant:run_001:2", kind: "assistant", title: "Agent", content: "回答", status: "completed", localTime: "历史", at: 2, runID: "run_001", eventSequence: 2 },
+  ]
+
+  expect(orderChatItems(items).map((item) => item.id)).toEqual(["assistant:run_001:2", "tool:tool_001"])
+})
+
 test("ChatSurface does not render a Session name event as chat content", () => {
   expect(projectChatEvent([], event("session.name.updated", { name: "权限配置整理", updatedAt: "2026-12-02T03:00:00.000Z" }, 1))).toEqual([])
 })

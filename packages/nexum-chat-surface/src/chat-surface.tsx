@@ -180,6 +180,10 @@ export type ChatItem = {
   readonly runID?: string
   /** 排序时间戳（ms）：历史项为 0，事件项取 occurredAt，本地乐观项取发送时刻。 */
   readonly at?: number
+  /** 权威历史消息的 canonical index；同一历史页内优先于到达时间排序。 */
+  readonly historyIndex?: number
+  /** 事件在所属 run 内的单调 sequence；同一 run 内优先于到达时间排序。 */
+  readonly eventSequence?: number
   /** 内容为 Markdown 的 status 条目（如子代理结算报告），按排版渲染而非纯文本。 */
   readonly markdown?: boolean
 }
@@ -4318,7 +4322,7 @@ function ReasoningView(props: { readonly item: ChatItem; readonly locale?: strin
 }
 
 export function historyItemsFromMessages(messages: NexumSessionMessages["messages"], locale = "zh-CN"): ChatItem[] {
-  // 历史项统一 at=0：稳定排序时全部位于任何实时项之前，页间相对顺序由数组合并保持。
+  // 历史项统一 at=0，并保留 canonical index；同一历史页的顺序由 index 决定，实时项仍以时间戳为跨 run 回退。
   // 工具结果沿用上一个 assistant 消息的 runID，与同回合的工具调用渲染在一起。
   let lastAssistantRunID: string | undefined
   return [...messages].sort((a, b) => a.index - b.index).reduce<ChatItem[]>((items, entry) => {
@@ -4326,35 +4330,39 @@ export function historyItemsFromMessages(messages: NexumSessionMessages["message
     if (message.role === "user") {
       lastAssistantRunID = undefined
       if (message.source === "runtime") {
-        return [...items, { id: `history:runtime:${entry.index}`, kind: "status", title: "子代理结算", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0, markdown: true }]
+        return [...items, { id: `history:runtime:${entry.index}`, kind: "status", title: "子代理结算", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0, historyIndex: entry.index, markdown: true }]
       }
       const attachmentViews = message.attachments?.map((attachment, attachmentIndex) => ({
         name: attachment.name,
         ...(attachment.kind === "image" ? { messageIndex: entry.index, attachmentIndex } : {}),
       }))
-      return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], attachmentViews?.[0]?.name, undefined, attachmentViews), ...(message.attachments?.[0]?.kind === "image" ? { attachmentMessageIndex: entry.index } : {}), at: 0 }]
+      return [...items, { ...userChatItem(message.content, `history:user:${entry.index}`, chatSurfaceText(locale, "history"), message.skills ?? [], attachmentViews?.[0]?.name, undefined, attachmentViews), ...(message.attachments?.[0]?.kind === "image" ? { attachmentMessageIndex: entry.index } : {}), at: 0, historyIndex: entry.index }]
     }
     if (message.role === "assistant") {
       const next = [...items]
       const runID = `history:${entry.index}`
       lastAssistantRunID = runID
-      if (message.reasoningContent !== undefined) next.push({ id: `history:reasoning:${entry.index}`, kind: "reasoning", title: chatSurfaceText(locale, "thinking"), content: message.reasoningContent, status: "completed", localTime: chatSurfaceText(locale, "history"), runID, at: 0 })
-      if (message.content !== undefined) next.push({ id: `history:assistant:${entry.index}`, kind: "assistant", title: "Agent", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), runID, at: 0 })
-      message.toolCalls?.forEach((toolCall) => next.push({ id: `history:tool-call:${entry.index}:${toolCall.id}`, kind: "execution", title: `${chatSurfaceText(locale, "toolCall")} · ${toolCall.name}`, content: "", detail: JSON.stringify(toolCall.input, null, 2), status: "completed", localTime: chatSurfaceText(locale, "history"), runID, at: 0 }))
+      if (message.reasoningContent !== undefined) next.push({ id: `history:reasoning:${entry.index}`, kind: "reasoning", title: chatSurfaceText(locale, "thinking"), content: message.reasoningContent, status: "completed", localTime: chatSurfaceText(locale, "history"), runID, at: 0, historyIndex: entry.index })
+      if (message.content !== undefined) next.push({ id: `history:assistant:${entry.index}`, kind: "assistant", title: "Agent", content: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), runID, at: 0, historyIndex: entry.index })
+      message.toolCalls?.forEach((toolCall) => next.push({ id: `history:tool-call:${entry.index}:${toolCall.id}`, kind: "execution", title: `${chatSurfaceText(locale, "toolCall")} · ${toolCall.name}`, content: "", detail: JSON.stringify(toolCall.input, null, 2), status: "completed", localTime: chatSurfaceText(locale, "history"), runID, at: 0, historyIndex: entry.index }))
       return next
     }
-    if (message.role === "tool") return [...items, { id: `history:tool-result:${entry.index}:${message.toolCallID}`, kind: "execution", title: chatSurfaceText(locale, "toolResult"), content: historyToolSummary(message.content, locale), detail: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), runID: lastAssistantRunID ?? `history:${entry.index}`, at: 0 }]
-    return [...items, { id: `history:system:${entry.index}`, kind: "execution", title: message.sourceID === "context:summary" ? chatSurfaceText(locale, "contextCompaction") : chatSurfaceText(locale, "projectContextLoaded"), content: message.sourceID === "context:summary" ? chatSurfaceText(locale, "contextCompactionCompleted") : chatSurfaceText(locale, "projectContextDescription"), detail: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0 }]
+    if (message.role === "tool") return [...items, { id: `history:tool-result:${entry.index}:${message.toolCallID}`, kind: "execution", title: chatSurfaceText(locale, "toolResult"), content: historyToolSummary(message.content, locale), detail: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), runID: lastAssistantRunID ?? `history:${entry.index}`, at: 0, historyIndex: entry.index }]
+    return [...items, { id: `history:system:${entry.index}`, kind: "execution", title: message.sourceID === "context:summary" ? chatSurfaceText(locale, "contextCompaction") : chatSurfaceText(locale, "projectContextLoaded"), content: message.sourceID === "context:summary" ? chatSurfaceText(locale, "contextCompactionCompleted") : chatSurfaceText(locale, "projectContextDescription"), detail: message.content, status: "completed", localTime: chatSurfaceText(locale, "history"), at: 0, historyIndex: entry.index }]
   }, [])
 }
 
 /**
- * 按时间戳稳定排序聊天项。延迟到达的旧运行事件（occurredAt 早于新发送的消息）
- * 在排序时自动落回旧输出之前，避免事件补放把新消息顶到上一轮输出上方。
+ * 按 canonical index、run-local sequence 和时间戳稳定排序聊天项。延迟到达的旧运行事件
+ * （occurredAt 早于新发送的消息）在跨 run 比较时仍落回旧输出之前。
  * 未带时间戳的本地项（待处理交互等）排在最后。
  */
 export function orderChatItems(items: readonly ChatItem[]): ChatItem[] {
-  return [...items].sort((a, b) => (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER))
+  return [...items].sort((a, b) => {
+    if (a.historyIndex !== undefined && b.historyIndex !== undefined && a.historyIndex !== b.historyIndex) return a.historyIndex - b.historyIndex
+    if (a.runID !== undefined && a.runID === b.runID && a.eventSequence !== undefined && b.eventSequence !== undefined && a.eventSequence !== b.eventSequence) return a.eventSequence - b.eventSequence
+    return (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER)
+  })
 }
 
 function userChatItem(content: string, id: string, localTime: string, skills: readonly NexumSkillReference[] = [], attachmentName?: string, attachmentImage?: { readonly name: string; readonly mime: string; readonly base64: string }, attachmentViews?: readonly { readonly name: string; readonly imageUrl?: string; readonly messageIndex?: number; readonly attachmentIndex?: number }[]): ChatItem {
@@ -4459,12 +4467,15 @@ export function projectChatEvent(items: ChatItem[], event: NexumEvent, locale = 
   const existingIDs = new Set(items.map((item) => item.id))
   const at = Date.parse(event.occurredAt)
   const next = projectChatEventChanges(items, event, locale)
-  if (Number.isNaN(at)) return next
   return next.map((item) => {
     if (existingIDs.has(item.id)) return item
-    const stamped = item.at !== undefined ? item : { ...item, at }
+    const stamped = Number.isNaN(at) || item.at !== undefined ? item : { ...item, at }
     // 新建条目统一盖上事件所属 run：同一 run 的连续 agent 条目渲染为一个回合。
-    return AGENT_TURN_KINDS.has(item.kind) && item.runID === undefined ? { ...stamped, runID: event.runID } : stamped
+    return {
+      ...stamped,
+      ...(stamped.eventSequence === undefined ? { eventSequence: event.sequence } : {}),
+      ...(AGENT_TURN_KINDS.has(item.kind) && item.runID === undefined ? { runID: event.runID } : {}),
+    }
   })
 }
 
