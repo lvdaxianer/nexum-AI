@@ -1579,7 +1579,7 @@ async function handleRequest(
   }
   if (sessionGoalModeMatch) {
     if (request.method !== "PUT") return errorResponse(405, "NEXUM_METHOD_NOT_ALLOWED", "只支持 PUT 请求", traceId)
-    return updateSessionGoalMode(request, decodeURIComponent(sessionGoalModeMatch[1]!), sessionService, traceId)
+    return updateSessionGoalMode(request, decodeURIComponent(sessionGoalModeMatch[1]!), sessionService, permissionBroker, questionPort, traceId)
   }
   const sessionModelMatch = url.pathname.match(/^\/api\/nexum\/session\/([^/]+)\/model$/)
   if (sessionModelMatch) {
@@ -6432,6 +6432,8 @@ async function updateSessionMode(
  * @param request 包含 enabled 布尔值的 JSON 请求。
  * @param sessionID 要更新的 Session 标识。
  * @param sessionService 提供串行化持久化能力的 Session 服务。
+ * @param permissionBroker 用于结算已有 pending Permission 的 Broker。
+ * @param questionPort 用于结算已有 pending Question 的端口。
  * @param traceId 当前请求的追踪标识。
  * @returns 成功时返回更新后的公开 Session，失败时返回稳定错误响应。
  */
@@ -6439,6 +6441,8 @@ async function updateSessionGoalMode(
   request: Request,
   sessionID: string,
   sessionService: NexumSessionService,
+  permissionBroker: NexumPermissionBroker | undefined,
+  questionPort: NexumQuestionPort | undefined,
   traceId: string,
 ): Promise<Response> {
   const payload = await readJsonRequest(request)
@@ -6448,6 +6452,12 @@ async function updateSessionGoalMode(
 
   try {
     const session = await sessionService.setGoalMode(sessionID, payload.enabled)
+    if (payload.enabled) {
+      await Promise.all([
+        permissionBroker?.activateGoalMode?.(sessionID),
+        questionPort?.activateGoalMode?.(sessionID),
+      ])
+    }
     return jsonResponse({ data: toPublicSession(session) }, traceId)
   } catch (error) {
     if (error instanceof NexumSessionError && error.code === "session_not_found") {

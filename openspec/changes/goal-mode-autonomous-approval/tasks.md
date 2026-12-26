@@ -7,9 +7,9 @@
 
 ## 2. Question 自动回答与挂起结算
 
-- [ ] 2.1 先补充 Question Port 测试：推荐项、多选推荐项、无推荐回退首项、普通模式人工等待；验证：新增测试在现实现上按预期失败
-- [ ] 2.2 实现 Question 推荐选择和 pending activation，并接入 Application 的 Goal 模式切换；验证：Question 测试通过，已有 pending 自动返回结构化答案
-- [ ] 2.3 在 Server Goal 模式更新路径接入自定义 Permission/Question 端口 activation；验证：HTTP 更新成功后不会遗留同 Session pending 交互
+- [x] 2.1 先补充 Question Port 测试：推荐项、多选推荐项、无推荐回退首项、普通模式人工等待；验证：新增测试在现实现上按预期失败
+- [x] 2.2 实现 Question 推荐选择和 pending activation，并接入 Application 的 Goal 模式切换；验证：Question 测试通过，已有 pending 自动返回结构化答案
+- [x] 2.3 在 Server Goal 模式更新路径接入自定义 Permission/Question 端口 activation；验证：HTTP 更新成功后不会遗留同 Session pending 交互
 
 ## 3. Goal 完成门禁
 

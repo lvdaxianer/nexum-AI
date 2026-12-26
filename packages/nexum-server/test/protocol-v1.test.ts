@@ -449,12 +449,29 @@ test("exposes and updates Session goal mode through Protocol", async () => {
   directories.push(directory)
   const sessionService = createNexumSessionService()
   const session = await sessionService.create({ directory })
-  const server = await startNexumServer({ port: 0, sessionService })
+  const runtime = createEmbeddedRuntime({ sessions: sessionService })
+  const server = await startNexumServer({ port: 0, runtime })
   servers.push(server)
 
   const listed = await fetch(new URL("/api/nexum/session", server.url))
   const listedBody = (await listed.json()) as { data: readonly [{ id: string; goalMode?: boolean }] }
   expect(listedBody.data[0]).toMatchObject({ id: session.sessionID, goalMode: false })
+
+  const pending = runtime.questionPort.ask({
+    id: "protocol-goal-question",
+    sessionID: session.sessionID,
+    toolCallID: "call-protocol-goal-question",
+    questions: [{
+      header: "目录",
+      question: "选择目录",
+      options: [
+        { label: "src", description: "源代码" },
+        { label: "app", description: "推荐" },
+      ],
+    }],
+  })
+  await Bun.sleep(0)
+  await expect(runtime.questionPort.list(session.sessionID)).resolves.toHaveLength(1)
 
   const changed = await fetch(new URL(`/api/nexum/session/${session.sessionID}/goal-mode`, server.url), {
     method: "PUT",
@@ -465,6 +482,11 @@ test("exposes and updates Session goal mode through Protocol", async () => {
   expect(changed.status).toBe(200)
   expect(changedBody.data.goalMode).toBe(true)
   await expect(sessionService.get(session.sessionID)).resolves.toMatchObject({ goalMode: true })
+  await expect(pending).resolves.toMatchObject({
+    ok: true,
+    output: JSON.stringify({ requestID: "protocol-goal-question", answers: [["app"]] }),
+  })
+  await expect(runtime.questionPort.list(session.sessionID)).resolves.toEqual([])
 
   const invalid = await fetch(new URL(`/api/nexum/session/${session.sessionID}/goal-mode`, server.url), {
     method: "PUT",
@@ -473,6 +495,7 @@ test("exposes and updates Session goal mode through Protocol", async () => {
   })
   expect(invalid.status).toBe(400)
   expect(((await invalid.json()) as { errorCode: string }).errorCode).toBe("NEXUM_INVALID_REQUEST")
+  await runtime.close()
 })
 
 test("emits SSE event and id fields and replays after Last-Event-ID", async () => {

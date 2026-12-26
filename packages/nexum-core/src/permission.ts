@@ -65,7 +65,7 @@ export interface NexumPermissionBroker extends PermissionPort {
   readonly reply: (input: NexumPermissionReply) => Promise<NexumPermissionDecision>
   readonly cancel: (sessionID: string, requestID?: string) => Promise<void>
   /** 将指定 Session 中已有的 pending 请求按一次性允许结算。 */
-  readonly activateGoalMode: (sessionID: string) => Promise<void>
+  readonly activateGoalMode?: (sessionID: string) => Promise<void>
 }
 
 export interface NexumPermissionBrokerOptions {

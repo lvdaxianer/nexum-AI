@@ -789,6 +789,37 @@ test("uses Session Goal mode for the default permission broker", async () => {
   await runtime.close()
 })
 
+test("settles pending Questions when Session Goal mode is enabled", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-runtime-goal-question-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime()
+  const session = await runtime.sessions.create({ directory })
+  const pending = runtime.questionPort.ask({
+    id: "runtime-goal-question",
+    sessionID: session.sessionID,
+    toolCallID: "call-runtime-goal-question",
+    questions: [{
+      header: "目录",
+      question: "选择目录",
+      options: [
+        { label: "src", description: "源代码" },
+        { label: "app", description: "推荐" },
+      ],
+    }],
+  })
+
+  await Bun.sleep(0)
+  await expect(runtime.questionPort.list(session.sessionID)).resolves.toHaveLength(1)
+  await runtime.sessions.setGoalMode(session.sessionID, true)
+
+  await expect(pending).resolves.toEqual({
+    ok: true,
+    output: JSON.stringify({ requestID: "runtime-goal-question", answers: [["app"]] }),
+  })
+  await expect(runtime.questionPort.list(session.sessionID)).resolves.toEqual([])
+  await runtime.close()
+})
+
 test("captures Runtime locale changes only in new Sessions", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-runtime-locale-"))
   directories.push(directory)
