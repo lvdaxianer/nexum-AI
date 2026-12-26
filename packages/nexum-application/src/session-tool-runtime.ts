@@ -17,9 +17,9 @@ import type {
   ToolResult,
 } from "@nexum/core"
 import { createNexumToolRegistry, type NexumToolGroupRegistration, type NexumToolRegistration } from "@nexum/function-calling"
-import type { NexumJsonObject, NexumToolResult } from "@nexum/protocol"
+import type { NexumAttachmentResourceRef, NexumJsonObject, NexumToolResult } from "@nexum/protocol"
 
-const DIX_FORBIDDEN_HOST_TOOL_NAMES = new Set(["shell", "read", "write", "edit"])
+const DIX_FORBIDDEN_HOST_TOOL_NAMES = new Set(["shell", "read", "write", "delete", "list", "search", "edit"])
 const ORCHESTRATION_TOOL_NAMES = new Set(["subagent", "subagent_fork", "subagent_collect"])
 
 export interface NexumSessionToolRuntimeOptions {
@@ -30,6 +30,11 @@ export interface NexumSessionToolRuntimeOptions {
   readonly globalTool: ToolPort
   readonly events?: EventSink
 }
+
+export type NexumToolGroupVisibilityResolver = (input: {
+  readonly sessionID: string
+  readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
+}) => readonly string[] | Promise<readonly string[]>
 
 export interface NexumSessionToolCatalog {
   readonly definitions: readonly ModelToolDefinition[]
@@ -50,11 +55,13 @@ export interface NexumSessionToolRuntime {
     readonly requestId?: string
     readonly traceId?: string
     readonly workflowId?: string
+    readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
   }) => Promise<NexumSessionToolCatalog>
   readonly port: ToolPort
   readonly fork: (sourceSessionID: string, targetSessionID: string) => Promise<void>
   readonly registerTool: (sessionID: string, registration: NexumToolRegistration) => void
   readonly registerToolGroup: (sessionID: string, registration: NexumToolGroupRegistration) => void
+  readonly setToolGroupVisibilityResolver: (resolver?: NexumToolGroupVisibilityResolver) => void
 }
 
 export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOptions): NexumSessionToolRuntime {
@@ -63,6 +70,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
   const sessionContexts = new Map<string, { readonly requestId?: string; readonly traceId?: string; readonly workflowId?: string }>()
   const sequences = new Map<string, number>()
   const functionCallingRegistries = new Map<string, ReturnType<typeof createNexumToolRegistry>>()
+  let toolGroupVisibilityResolver: NexumToolGroupVisibilityResolver | undefined
 
   return {
     resolveCatalog,
@@ -70,6 +78,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     fork,
     registerTool,
     registerToolGroup,
+    setToolGroupVisibilityResolver,
   }
 
   function registerTool(sessionID: string, registration: NexumToolRegistration): void {
@@ -78,6 +87,16 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
 
   function registerToolGroup(sessionID: string, registration: NexumToolGroupRegistration): void {
     getFunctionCallingRegistry(sessionID).registerGroup(registration)
+  }
+
+  /**
+   * 设置宿主提供的 Session 级 Tool Group 可见性解析器。
+   *
+   * @param resolver - 返回当前 Session 可见 Group ID 的解析器
+   * @author lvdaxianer@yeah.net
+   */
+  function setToolGroupVisibilityResolver(resolver?: NexumToolGroupVisibilityResolver): void {
+    toolGroupVisibilityResolver = resolver
   }
 
   async function fork(sourceSessionID: string, targetSessionID: string): Promise<void> {
@@ -97,13 +116,17 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     readonly requestId?: string
     readonly traceId?: string
     readonly workflowId?: string
+    readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
   }): Promise<NexumSessionToolCatalog> {
     const explicitCatalog = input.catalog && input.catalog.mode !== "default" ? input.catalog : undefined
     const functionCallingRegistry = functionCallingRegistries.get(input.sessionID)
     const injectedDefinitions = functionCallingRegistry?.definitions() ?? []
+    const visibleGroupIDs = toolGroupVisibilityResolver
+      ? new Set(await toolGroupVisibilityResolver({ sessionID: input.sessionID, attachmentResources: input.attachmentResources }))
+      : undefined
     const visibleInjectedDefinitions = explicitCatalog
-      ? injectedDefinitions.filter((definition) => explicitCatalog.definitions.some((item) => item.name === definition.id))
-      : injectedDefinitions
+      ? injectedDefinitions.filter((definition) => explicitCatalog.definitions.some((item) => item.name === definition.id) && (visibleGroupIDs === undefined || visibleGroupIDs.has(definition.groupID)))
+      : injectedDefinitions.filter((definition) => visibleGroupIDs === undefined || visibleGroupIDs.has(definition.groupID))
     const allGlobalDefinitions = [
       ...input.globalDefinitions,
       ...visibleInjectedDefinitions.map((definition) => ({ name: definition.id, description: definition.description, parameters: { ...definition.inputSchema } })),

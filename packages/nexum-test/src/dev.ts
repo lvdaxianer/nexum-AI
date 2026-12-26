@@ -73,7 +73,7 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
   ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, attachmentResources, modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
   : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), attachmentResources, modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
-installNexumTestFunctionCallingTools(runtime.sessionToolRuntime, functionCallingToolGroups)
+installNexumTestFunctionCallingTools(runtime.sessionToolRuntime, functionCallingToolGroups, { dynamicAttachments: true })
 const server = await startNexumServer({
   port: API_PORT,
   runtime,

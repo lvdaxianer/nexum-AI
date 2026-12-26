@@ -4,20 +4,16 @@ import {
   createBrowserReadonlyTools,
   createCsvTools,
   createDocumentTools,
-  createGitReadonlyTools,
-  createGitWriteTools,
+  createFilesystemTools,
   createJsonTools,
   createOrchestrationTools,
   createShellTools,
-  createWebReadonlyTools,
-  createWorkspaceReadonlyTools,
-  createWorkspaceWriteTools,
   type NexumToolGroupRegistration,
   type AttachmentDataSourcePort,
   type CsvDataSourcePort,
   type DocumentDataSourcePort,
 } from "@nexum/function-calling"
-import type { NexumJsonObject } from "@nexum/protocol"
+import type { NexumAttachmentResourceRef, NexumJsonObject } from "@nexum/protocol"
 import { createCsvDataSource } from "../../nexum-server/src/csv-data-source.ts"
 import type { AttachmentResourceStore } from "../../nexum-server/src/attachment-resource.ts"
 
@@ -108,12 +104,8 @@ export function createNexumTestFunctionCallingToolGroups(sources: NexumTestFunct
     createCsvTools(sources.csv),
     createJsonTools(),
     createDocumentTools(sources.document),
-    createWorkspaceReadonlyTools(),
-    createWorkspaceWriteTools(),
-    createGitReadonlyTools(),
-    createGitWriteTools(),
+    createFilesystemTools(),
     createBrowserReadonlyTools(),
-    createWebReadonlyTools(),
     createShellTools(),
     createOrchestrationTools(),
   ]
@@ -124,6 +116,7 @@ export const NEXUM_TEST_FUNCTION_CALLING_TOOL_GROUPS = createNexumTestFunctionCa
 export function installNexumTestFunctionCallingTools(
   runtime: NexumSessionToolRuntime,
   groups: readonly NexumToolGroupRegistration[] = NEXUM_TEST_FUNCTION_CALLING_TOOL_GROUPS,
+  options: { readonly dynamicAttachments?: boolean } = {},
 ): void {
   const initializedSessions = new Set<string>()
   const ensureGroups = (sessionID: string): void => {
@@ -146,4 +139,65 @@ export function installNexumTestFunctionCallingTools(
       return execute(request)
     },
   })
+  runtime.setToolGroupVisibilityResolver(options.dynamicAttachments ? (input) => resolveVisibleAttachmentGroups(groups, input.attachmentResources) : undefined)
+}
+
+/**
+ * 根据 ready 附件的 MIME 和文件名计算当前 Session 可见的专用 Group。
+ *
+ * @param groups - 已显式注册的 Tool Group
+ * @param resources - 当前 Prompt 携带的附件资源引用
+ * @returns 当前 Session 可见的 Group ID
+ * @author lvdaxianer@yeah.net
+ */
+function resolveVisibleAttachmentGroups(
+  groups: readonly NexumToolGroupRegistration[],
+  resources: readonly NexumAttachmentResourceRef[] | undefined,
+): readonly string[] {
+  const dynamicGroups = new Set(["attachment.readonly", "dataset.csv", "dataset.json", "document.readonly"])
+  const visible = new Set(groups.map((registration) => registration.group.id).filter((id) => !dynamicGroups.has(id)))
+  const available = resources?.filter((resource) => resource.status === "ready") ?? []
+  if (groups.some((registration) => registration.group.id === "attachment.readonly")) visible.add("attachment.readonly")
+  if (available.some(isCsvResource) && groups.some((registration) => registration.group.id === "dataset.csv")) visible.add("dataset.csv")
+  if (available.some(isJsonResource) && groups.some((registration) => registration.group.id === "dataset.json")) visible.add("dataset.json")
+  if (available.some(isDocumentResource) && groups.some((registration) => registration.group.id === "document.readonly")) visible.add("document.readonly")
+  return [...visible]
+}
+
+/**
+ * 判断附件是否属于 CSV。
+ *
+ * @param resource - 附件资源引用
+ * @returns 是否为 CSV
+ * @author lvdaxianer@yeah.net
+ */
+function isCsvResource(resource: NexumAttachmentResourceRef): boolean {
+  return resource.mime === "text/csv" || resource.name.toLowerCase().endsWith(".csv")
+}
+
+/**
+ * 判断附件是否属于 JSON。
+ *
+ * @param resource - 附件资源引用
+ * @returns 是否为 JSON
+ * @author lvdaxianer@yeah.net
+ */
+function isJsonResource(resource: NexumAttachmentResourceRef): boolean {
+  return resource.mime === "application/json" || resource.name.toLowerCase().endsWith(".json")
+}
+
+/**
+ * 判断附件是否属于文档类解析器支持的格式。
+ *
+ * @param resource - 附件资源引用
+ * @returns 是否为文档格式
+ * @author lvdaxianer@yeah.net
+ */
+function isDocumentResource(resource: NexumAttachmentResourceRef): boolean {
+  return [
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/plain",
+    "text/markdown",
+  ].includes(resource.mime) || /\.(pdf|docx|txt|md)$/i.test(resource.name)
 }

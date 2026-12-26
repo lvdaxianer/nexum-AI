@@ -130,35 +130,18 @@ export type DocumentDataSourcePort = {
   readonly read: (input: { readonly sessionID: string; readonly attachmentID: string; readonly locator: string; readonly maxBytes: number }) => Promise<NexumJsonObject>
 }
 
-export type ToolPortResult = NexumToolResult
-
-export type WorkspaceDataSourcePort = {
-  readonly list: (input: { readonly sessionID: string; readonly path?: string; readonly limit: number }) => Promise<NexumJsonObject>
-  readonly status: (input: { readonly sessionID: string; readonly path: string }) => Promise<NexumJsonObject>
+export type FilesystemDataSourcePort = {
   readonly read: (input: { readonly sessionID: string; readonly path: string; readonly offset: number; readonly length: number }) => Promise<NexumJsonObject>
+  readonly list: (input: { readonly sessionID: string; readonly path?: string; readonly limit: number }) => Promise<NexumJsonObject>
   readonly search: (input: { readonly sessionID: string; readonly query: string; readonly path?: string; readonly limit: number }) => Promise<NexumJsonObject>
-  readonly write: (input: { readonly sessionID: string; readonly path: string; readonly content: string }) => Promise<NexumJsonObject>
-  readonly remove: (input: { readonly sessionID: string; readonly path: string }) => Promise<NexumJsonObject>
 }
 
-export type GitDataSourcePort = {
-  readonly status: (input: { readonly sessionID: string; readonly path?: string }) => Promise<NexumJsonObject>
-  readonly diff: (input: { readonly sessionID: string; readonly path?: string; readonly staged: boolean; readonly maxBytes: number }) => Promise<NexumJsonObject>
-  readonly log: (input: { readonly sessionID: string; readonly path?: string; readonly limit: number }) => Promise<NexumJsonObject>
-  readonly branches: (input: { readonly sessionID: string; readonly path?: string }) => Promise<NexumJsonObject>
-  readonly commit: (input: { readonly sessionID: string; readonly path?: string; readonly message: string }) => Promise<NexumJsonObject>
-  readonly checkout: (input: { readonly sessionID: string; readonly path?: string; readonly branch: string; readonly create: boolean }) => Promise<NexumJsonObject>
-}
+export type ToolPortResult = NexumToolResult
 
 export type BrowserDataSourcePort = {
   readonly tabs: (input: { readonly sessionID: string }) => Promise<NexumJsonObject>
   readonly snapshot: (input: { readonly sessionID: string; readonly tabID?: string; readonly maxBytes: number }) => Promise<NexumJsonObject>
   readonly read: (input: { readonly sessionID: string; readonly tabID?: string; readonly locator: string; readonly maxBytes: number }) => Promise<NexumJsonObject>
-}
-
-export type WebDataSourcePort = {
-  readonly search: (input: { readonly sessionID: string; readonly query: string; readonly limit: number }) => Promise<NexumJsonObject>
-  readonly open: (input: { readonly sessionID: string; readonly url: string; readonly maxBytes: number }) => Promise<NexumJsonObject>
 }
 
 export type ShellDataSourcePort = {

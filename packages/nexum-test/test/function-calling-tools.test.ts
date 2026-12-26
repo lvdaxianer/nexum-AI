@@ -31,12 +31,8 @@ test("test runtime injects every built-in Function Calling Tool Group by default
     "dataset.csv",
     "dataset.json",
     "document.readonly",
-    "workspace.readonly",
-    "workspace.write",
-    "git.readonly",
-    "git.write",
+    "filesystem",
     "browser.readonly",
-    "web.readonly",
     "shell",
     "orchestration",
   ])
@@ -73,4 +69,32 @@ test("test runtime can inject a configured attachment data source", async () => 
 
   expect(result.ok).toBe(true)
   expect(result.output).toContain('"attachmentID":"attachment-1"')
+})
+
+test("dynamic attachment visibility is resolved per Session", async () => {
+  const runtime = createRuntime()
+  const groups = createNexumTestFunctionCallingToolGroups()
+  installNexumTestFunctionCallingTools(runtime, groups, { dynamicAttachments: true })
+
+  const withoutAttachment = await runtime.resolveCatalog({ sessionID: "session-a", globalDefinitions: [] })
+  const csv = await runtime.resolveCatalog({
+    sessionID: "session-b",
+    globalDefinitions: [],
+    attachmentResources: [{ attachmentID: "csv-1", name: "data.csv", mime: "text/csv", sizeBytes: 10, status: "ready" }],
+  })
+  const pdf = await runtime.resolveCatalog({
+    sessionID: "session-c",
+    globalDefinitions: [],
+    attachmentResources: [{ attachmentID: "pdf-1", name: "report.pdf", mime: "application/pdf", sizeBytes: 10, status: "ready" }],
+  })
+
+  expect(withoutAttachment.definitions.map((definition) => definition.name)).not.toContain("csv_inspect")
+  expect(withoutAttachment.definitions.map((definition) => definition.name)).not.toContain("document_inspect")
+  expect(withoutAttachment.definitions.map((definition) => definition.name)).toContain("filesystem_read")
+  const hiddenCall = await runtime.port.execute({ sessionID: "session-a", toolName: "csv_inspect", input: { attachmentID: "csv-1" } })
+  expect(hiddenCall).toMatchObject({ ok: false, errorCode: "tool_failed", status: "failed" })
+  expect(csv.definitions.map((definition) => definition.name)).toContain("csv_inspect")
+  expect(csv.definitions.map((definition) => definition.name)).not.toContain("document_inspect")
+  expect(pdf.definitions.map((definition) => definition.name)).toContain("document_inspect")
+  expect(pdf.definitions.map((definition) => definition.name)).not.toContain("csv_inspect")
 })

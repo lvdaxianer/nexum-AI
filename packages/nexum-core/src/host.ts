@@ -47,6 +47,25 @@ export interface HostWriteInput {
   readonly content: unknown
 }
 
+export interface HostDeleteInput {
+  readonly directory: string
+  readonly path: unknown
+  readonly recursive?: unknown
+}
+
+export interface HostListInput {
+  readonly directory: string
+  readonly path: unknown
+  readonly limit?: unknown
+}
+
+export interface HostSearchInput {
+  readonly directory: string
+  readonly path: unknown
+  readonly query: unknown
+  readonly limit?: unknown
+}
+
 export interface HostShellInput {
   readonly directory: string
   readonly command: unknown
@@ -58,5 +77,8 @@ export interface HostShellInput {
 export interface HostPort {
   readonly readText: (input: HostReadInput) => Promise<ToolResult>
   readonly writeText: (input: HostWriteInput) => Promise<ToolResult>
+  readonly deletePath?: (input: HostDeleteInput) => Promise<ToolResult>
+  readonly listDirectory?: (input: HostListInput) => Promise<ToolResult>
+  readonly searchText?: (input: HostSearchInput) => Promise<ToolResult>
   readonly runShell: (input: HostShellInput) => Promise<ToolResult>
 }

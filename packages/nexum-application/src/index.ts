@@ -150,7 +150,7 @@ export type {
 } from "./workspace-lifecycle.ts"
 export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProviderResolver } from "./mcp-provider.ts"
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
-export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions } from "./session-tool-runtime.ts"
+export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions, NexumToolGroupVisibilityResolver } from "./session-tool-runtime.ts"
 export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
 export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
 export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"

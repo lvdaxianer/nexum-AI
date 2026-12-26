@@ -91,3 +91,23 @@ test("rejects symlinks that resolve outside the session directory", async () => 
   await rm(workingDirectory, { recursive: true, force: true })
   await rm(outsideDirectory, { recursive: true, force: true })
 })
+
+test("lists, searches, and deletes bounded workspace resources", async () => {
+  const workingDirectory = await directory()
+  await writeFile(join(workingDirectory, "match.txt"), "hello world", "utf8")
+  await writeFile(join(workingDirectory, "other.txt"), "other", "utf8")
+  const host = createLocalHostAdapter()
+
+  const listed = await host.listDirectory!({ directory: workingDirectory, path: ".", limit: 10 })
+  const searched = await host.searchText!({ directory: workingDirectory, path: ".", query: "hello", limit: 10 })
+  const deleted = await host.deletePath!({ directory: workingDirectory, path: "match.txt", recursive: false })
+  const rootDelete = await host.deletePath!({ directory: workingDirectory, path: ".", recursive: true })
+
+  expect(listed).toMatchObject({ ok: true })
+  expect(listed.output).toContain("match.txt")
+  expect(searched).toMatchObject({ ok: true })
+  expect(searched.output).toContain("hello")
+  expect(deleted).toEqual({ ok: true, output: "" })
+  expect(rootDelete.ok).toBe(false)
+  await rm(workingDirectory, { recursive: true, force: true })
+})

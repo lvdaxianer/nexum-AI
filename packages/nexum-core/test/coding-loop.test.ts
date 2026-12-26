@@ -1139,6 +1139,9 @@ test("limits Plan mode tools and injects the current plan path", async () => {
     tools: [
       { name: "read", description: "read", parameters: {} },
       { name: "write", description: "write", parameters: {} },
+      { name: "delete", description: "delete", parameters: {} },
+      { name: "list", description: "list", parameters: {} },
+      { name: "search", description: "search", parameters: {} },
       { name: "edit", description: "edit", parameters: {} },
       { name: "shell", description: "shell", parameters: {} },
       { name: "mcp__github", description: "mcp", parameters: {} },
@@ -1146,7 +1149,7 @@ test("limits Plan mode tools and injects the current plan path", async () => {
     ],
   }).run({ sessionID: session.sessionID, text: "制定实现计划" })
 
-  expect(prompts[0]?.tools?.map((tool) => tool.name)).toEqual(["read", "write", "edit", "skill_registry"])
+  expect(prompts[0]?.tools?.map((tool) => tool.name)).toEqual(["read", "write", "list", "search", "skill_registry"])
   const agentModeTemplate = await Bun.file(new URL("../src/prompts/agent-mode-plan.txt", import.meta.url)).text()
   expect(prompts[0]?.messages).toContainEqual({
     role: "system",
