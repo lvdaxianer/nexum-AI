@@ -12,14 +12,14 @@ afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
 
-test("registers read, write/edit, and shell tools with normalized permission resources", async () => {
+test("registers basic filesystem and shell tools with normalized permission resources", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-tools-"))
   temporaryDirectories.push(directory)
   const sessions = createNexumSessionService()
   const session = await sessions.create({ directory })
   const registry = createNexumToolRegistry({ sessions })
 
-  expect(registry.names).toEqual(["read", "write", "edit", "shell"])
+  expect(registry.names).toEqual(["read", "write", "delete", "list", "search", "shell"])
   expect(normalizeNexumToolRequest(session.sessionID, "read", { path: "README.md" })).toMatchObject({
     action: "read",
     resource: "README.md",
@@ -30,6 +30,9 @@ test("registers read, write/edit, and shell tools with normalized permission res
     action: "write",
     resource: "README.md",
   })
+  expect(normalizeNexumToolRequest(session.sessionID, "delete", { path: "tmp.txt" })).toMatchObject({ action: "write", resource: "tmp.txt" })
+  expect(normalizeNexumToolRequest(session.sessionID, "list", { path: "." })).toMatchObject({ action: "read", resource: "." })
+  expect(normalizeNexumToolRequest(session.sessionID, "search", { path: ".", query: "hello" })).toMatchObject({ action: "read", resource: "." })
   expect(normalizeNexumToolRequest(session.sessionID, "shell", { command: "echo ok" })).toMatchObject({
     action: "shell",
     resource: "echo ok",
@@ -202,10 +205,16 @@ test("executes registered file tools inside the session directory", async () => 
   const shell = await registry.port.execute(
     normalizeNexumToolRequest(session.sessionID, "shell", { command: "printf ok" }),
   )
+  const listed = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "list", { path: "." }))
+  const searched = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "search", { path: ".", query: "hello" }))
+  const deleted = await registry.port.execute(normalizeNexumToolRequest(session.sessionID, "delete", { path: "notes.txt" }))
 
   expect(write).toEqual({ ok: true, output: "" })
   expect(read).toEqual({ ok: true, output: "hello" })
   expect(shell).toEqual({ ok: true, output: "ok" })
+  expect(listed.ok).toBe(true)
+  expect(searched.ok).toBe(true)
+  expect(deleted).toEqual({ ok: true, output: "" })
 })
 
 test("rejects file resources that escape the session directory", async () => {

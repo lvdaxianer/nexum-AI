@@ -3,7 +3,7 @@
 import type { HostPort, ToolResult } from "@nexum/core"
 
 export interface NexumSandboxOptions {
-  readonly allowedActions?: readonly ("read" | "write" | "shell")[]
+  readonly allowedActions?: readonly ("read" | "write" | "delete" | "list" | "search" | "shell")[]
   readonly maxOutputBytes?: number
 }
 
@@ -21,6 +21,18 @@ export function createSandboxHost(host: HostPort, options: NexumSandboxOptions =
     writeText(input) {
       if (!allowedActions.has("write")) return Promise.resolve(deniedResult("write"))
       return host.writeText(input).then((result) => boundResult(result, maxOutputBytes))
+    },
+    deletePath(input) {
+      if (!allowedActions.has("delete")) return Promise.resolve(deniedResult("delete"))
+      return host.deletePath ? host.deletePath(input).then((result) => boundResult(result, maxOutputBytes)) : Promise.resolve(deniedResult("delete"))
+    },
+    listDirectory(input) {
+      if (!allowedActions.has("list")) return Promise.resolve(deniedResult("list"))
+      return host.listDirectory ? host.listDirectory(input).then((result) => boundResult(result, maxOutputBytes)) : Promise.resolve(deniedResult("list"))
+    },
+    searchText(input) {
+      if (!allowedActions.has("search")) return Promise.resolve(deniedResult("search"))
+      return host.searchText ? host.searchText(input).then((result) => boundResult(result, maxOutputBytes)) : Promise.resolve(deniedResult("search"))
     },
     runShell(input) {
       if (!allowedActions.has("shell")) return Promise.resolve(deniedResult("shell"))

@@ -2,7 +2,7 @@
  * 本地文件系统和 Shell Host Adapter。
  */
 
-import { mkdir, realpath, stat, writeFile } from "node:fs/promises"
+import { mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import type { HostPort, ToolResult } from "@nexum/core"
 
@@ -18,6 +18,8 @@ export interface LocalHostOptions {
   readonly maxReadBytes?: number
   readonly maxWriteBytes?: number
   readonly maxOutputBytes?: number
+  readonly maxSearchFiles?: number
+  readonly maxSearchBytes?: number
 }
 
 export function createLocalHostAdapter(options: LocalHostOptions = {}): HostPort {
@@ -34,6 +36,8 @@ export function createLocalHostAdapter(options: LocalHostOptions = {}): HostPort
   const maxReadBytes = normalizeLimit(options.maxReadBytes) ?? DEFAULT_MAX_READ_BYTES
   const maxWriteBytes = normalizeLimit(options.maxWriteBytes) ?? DEFAULT_MAX_WRITE_BYTES
   const maxOutputBytes = normalizeLimit(options.maxOutputBytes) ?? DEFAULT_MAX_OUTPUT_BYTES
+  const maxSearchFiles = normalizeLimit(options.maxSearchFiles) ?? DEFAULT_MAX_SEARCH_FILES
+  const maxSearchBytes = normalizeLimit(options.maxSearchBytes) ?? DEFAULT_MAX_SEARCH_BYTES
   return {
     async readText(input) {
       const path = await resourcePath(input.directory, input.path)
@@ -58,6 +62,45 @@ export function createLocalHostAdapter(options: LocalHostOptions = {}): HostPort
         return { ok: false, output: "write 工具执行失败" }
       }
     },
+    async deletePath(input) {
+      const path = await resourcePath(input.directory, input.path)
+      if (!path) return { ok: false, output: "工具资源必须位于 Session 工作目录内" }
+      const root = await realpath(input.directory).catch(() => undefined)
+      if (!root || path === root) return { ok: false, output: "delete 工具不允许删除 Session 工作目录" }
+      try {
+        const info = await stat(path)
+        const recursive = input.recursive === true
+        if (info.isDirectory() && !recursive) return { ok: false, output: "delete 工具删除目录必须显式设置 recursive=true" }
+        await rm(path, { recursive, force: false })
+        return { ok: true, output: "" }
+      } catch {
+        return { ok: false, output: "delete 工具执行失败" }
+      }
+    },
+    async listDirectory(input) {
+      const path = await resourcePath(input.directory, input.path)
+      if (!path) return { ok: false, output: "工具资源必须位于 Session 工作目录内" }
+      const limit = boundedRequestLimit(input.limit, DEFAULT_LIST_LIMIT)
+      try {
+        const entries = await readdir(path, { withFileTypes: true })
+        const result = entries.slice(0, limit).map((entry) => ({ name: entry.name, type: entry.isDirectory() ? "directory" : "file" }))
+        return { ok: true, output: JSON.stringify({ entries: result, truncated: entries.length > result.length }) }
+      } catch {
+        return { ok: false, output: "list 工具执行失败" }
+      }
+    },
+    async searchText(input) {
+      const path = await resourcePath(input.directory, input.path)
+      if (!path) return { ok: false, output: "工具资源必须位于 Session 工作目录内" }
+      if (typeof input.query !== "string" || !input.query) return { ok: false, output: "search 工具缺少 query" }
+      const limit = boundedRequestLimit(input.limit, DEFAULT_SEARCH_LIMIT)
+      try {
+        const matches = await searchDirectory(path, input.query, limit, maxSearchFiles, maxSearchBytes)
+        return { ok: true, output: JSON.stringify(matches) }
+      } catch {
+        return { ok: false, output: "search 工具执行失败" }
+      }
+    },
     async runShell(input) {
       if (typeof input.command !== "string" || !input.command.trim()) return { ok: false, output: "shell 工具缺少 command" }
       if (input.signal?.aborted) return { ok: false, output: "shell 工具已取消", errorCode: "cancelled", status: "cancelled" }
@@ -78,6 +121,10 @@ const DEFAULT_SHELL_CLEANUP_TIMEOUT_MS = 250
 const DEFAULT_MAX_READ_BYTES = 1_048_576
 const DEFAULT_MAX_WRITE_BYTES = 4_194_304
 const DEFAULT_MAX_OUTPUT_BYTES = 1_048_576
+const DEFAULT_MAX_SEARCH_FILES = 1_000
+const DEFAULT_MAX_SEARCH_BYTES = 4_194_304
+const DEFAULT_LIST_LIMIT = 500
+const DEFAULT_SEARCH_LIMIT = 100
 const OUTPUT_TRUNCATED_SUFFIX = "\n[输出已截断]"
 type ShellTermination = "timeout" | "cancelled"
 type ShellOutcome = { readonly type: "exit"; readonly exitCode: number } | { readonly type: ShellTermination }
@@ -107,6 +154,18 @@ function normalizeTimeout(value: number | undefined): number | undefined {
 function normalizeLimit(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value) || value <= 0) return undefined
   return Math.max(1, Math.floor(value))
+}
+
+/**
+ * 将客户端 limit 收敛到 Host 的固定上限。
+ *
+ * @param value - 客户端传入的 limit
+ * @param fallback - Host 的最大允许值
+ * @returns 有界的请求数量
+ * @author lvdaxianer@yeah.net
+ */
+function boundedRequestLimit(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? Math.min(value, fallback) : fallback
 }
 
 /**
@@ -366,4 +425,68 @@ async function readText(path: string, maxBytes: number): Promise<string | undefi
     }
     chunks.push(decoder.decode(chunk.value, { stream: true }))
   }
+}
+
+/**
+ * 在受限文件数和字节数内搜索文本文件。
+ *
+ * @param path - 搜索根路径
+ * @param query - 待匹配文本
+ * @param limit - 返回结果数量上限
+ * @param maxFiles - 遍历文件数量上限
+ * @param maxBytes - 读取字节总量上限
+ * @returns 匹配结果和是否截断
+ * @author lvdaxianer@yeah.net
+ */
+async function searchDirectory(
+  path: string,
+  query: string,
+  limit: number,
+  maxFiles: number,
+  maxBytes: number,
+): Promise<{ readonly matches: readonly { readonly path: string; readonly snippet: string }[]; readonly truncated: boolean }> {
+  const matches: Array<{ readonly path: string; readonly snippet: string }> = []
+  let files = 0
+  let bytes = 0
+  let truncated = false
+  const visit = async (current: string): Promise<void> => {
+    if (matches.length >= limit || files >= maxFiles || bytes >= maxBytes) {
+      truncated = true
+      return
+    }
+    const entries = await readdir(current, { withFileTypes: true })
+    for (const entry of entries) {
+      if (matches.length >= limit || files >= maxFiles || bytes >= maxBytes) {
+        truncated = true
+        return
+      }
+      const child = resolve(current, entry.name)
+      if (entry.isDirectory()) {
+        await visit(child)
+        continue
+      }
+      if (!entry.isFile()) continue
+      files += 1
+      const info = await stat(child)
+      if (info.size > maxBytes - bytes) {
+        truncated = true
+        continue
+      }
+      bytes += info.size
+      const content = await readText(child, info.size)
+      if (content === undefined || !content.includes(query)) continue
+      const index = content.indexOf(query)
+      matches.push({ path: relative(path, child) || ".", snippet: content.slice(Math.max(0, index - 80), index + query.length + 160) })
+    }
+  }
+  const info = await stat(path)
+  if (info.isDirectory()) await visit(path)
+  if (info.isFile()) {
+    const content = await readText(path, maxBytes)
+    if (content?.includes(query)) {
+      const index = content.indexOf(query)
+      matches.push({ path: ".", snippet: content.slice(Math.max(0, index - 80), index + query.length + 160) })
+    }
+  }
+  return { matches, truncated }
 }

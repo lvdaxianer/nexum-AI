@@ -40,10 +40,8 @@ export const publicEntries = {
   "./function-calling/csv": { source: "packages/nexum-function-calling/src/csv.ts", output: "function-calling-csv" },
   "./function-calling/json": { source: "packages/nexum-function-calling/src/json.ts", output: "function-calling-json" },
   "./function-calling/document": { source: "packages/nexum-function-calling/src/document.ts", output: "function-calling-document" },
-  "./function-calling/workspace": { source: "packages/nexum-function-calling/src/workspace.ts", output: "function-calling-workspace" },
-  "./function-calling/git": { source: "packages/nexum-function-calling/src/git.ts", output: "function-calling-git" },
+  "./function-calling/filesystem": { source: "packages/nexum-function-calling/src/filesystem.ts", output: "function-calling-filesystem" },
   "./function-calling/browser": { source: "packages/nexum-function-calling/src/browser.ts", output: "function-calling-browser" },
-  "./function-calling/web": { source: "packages/nexum-function-calling/src/web.ts", output: "function-calling-web" },
   "./function-calling/shell": { source: "packages/nexum-function-calling/src/shell.ts", output: "function-calling-shell" },
   "./function-calling/orchestration": { source: "packages/nexum-function-calling/src/orchestration.ts", output: "function-calling-orchestration" },
 } as const

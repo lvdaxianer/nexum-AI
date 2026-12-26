@@ -33,7 +33,7 @@ import type { NexumMcpRuntime } from "./index.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 
 /** POC 首期内置工具名称。 */
-export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot"
+export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot"
 
 export type NexumToolSource =
   | { readonly kind: "builtin" }
@@ -89,7 +89,7 @@ export function normalizeNexumToolRequest(
   input: Record<string, unknown>,
   signal?: AbortSignal,
 ): ToolRequest {
-  const action = toolName === "read" ? "read" : toolName === "write" || toolName === "edit" ? "write" : toolName
+  const action = toolName === "read" || toolName === "list" || toolName === "search" ? "read" : toolName === "write" || toolName === "edit" || toolName === "delete" ? "write" : toolName
   const resource =
     toolName === "shell"
       ? typeof input.command === "string"
@@ -105,7 +105,7 @@ export function normalizeNexumToolRequest(
  * 创建只依赖 Session Service 的最小内置工具注册表。
  *
  * @param options - Session 查询端口
- * @returns read、write/edit 和 shell 工具的统一执行端口
+ * @returns read、write、delete、list、search 和 shell 工具的统一执行端口
  * @author lvdaxianer@yeah.net
  * @date 2026-11-19
  */
@@ -120,7 +120,9 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   const names: string[] = [
     "read",
     "write",
-    "edit",
+    "delete",
+    "list",
+    "search",
     "shell",
     ...(options.skillRegistry ? ["skill_registry" as const] : []),
     ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? ["mcp_registry" as const] : []),
@@ -153,15 +155,32 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
       },
     },
     {
-      name: "edit",
-      description: "覆盖写入 Session 工作目录内的文本文件",
+      name: "delete",
+      description: "删除 Session 工作目录内的文件或显式确认的目录",
       parameters: {
         type: "object",
-        properties: {
-          path: { type: "string", description: "相对于工作目录的文件路径" },
-          content: { type: "string", description: "更新后的文本" },
-        },
-        required: ["path", "content"],
+        properties: { path: { type: "string", description: "相对于工作目录的文件或目录路径" }, recursive: { type: "boolean", description: "删除目录时必须显式设置为 true" } },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "list",
+      description: "列出 Session 工作目录内的文件和目录",
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string", description: "相对于工作目录的目录路径" }, limit: { type: "integer", minimum: 1, maximum: 500 } },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "search",
+      description: "在 Session 工作目录内按文本搜索文件",
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string", description: "相对于工作目录的搜索根目录" }, query: { type: "string", minLength: 1 }, limit: { type: "integer", minimum: 1, maximum: 100 } },
+        required: ["path", "query"],
         additionalProperties: false,
       },
     },
@@ -212,6 +231,9 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
         if (request.toolName === "write" || request.toolName === "edit") {
           return host.writeText({ directory: session.directory, path: request.input.path, content: request.input.content })
         }
+        if (request.toolName === "delete") return host.deletePath ? host.deletePath({ directory: session.directory, path: request.input.path, recursive: request.input.recursive }) : { ok: false, output: "Host 未配置 delete 能力" }
+        if (request.toolName === "list") return host.listDirectory ? host.listDirectory({ directory: session.directory, path: request.input.path, limit: request.input.limit }) : { ok: false, output: "Host 未配置 list 能力" }
+        if (request.toolName === "search") return host.searchText ? host.searchText({ directory: session.directory, path: request.input.path, query: request.input.query, limit: request.input.limit }) : { ok: false, output: "Host 未配置 search 能力" }
         if (request.toolName === "shell") {
           return host.runShell({ directory: session.directory, command: request.input.command, signal: request.signal })
         }

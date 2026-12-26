@@ -466,6 +466,7 @@ export interface NexumToolCatalogResolver {
     readonly requestId?: string
     readonly traceId?: string
     readonly workflowId?: string
+    readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
   }) => Promise<readonly ModelToolDefinition[]>
 }
 
@@ -1315,7 +1316,7 @@ export interface NexumCodingLoop {
 
 type NexumCodingLoopExecutionInput =
   | (NexumPreparedPrompt & { readonly sessionID: string; readonly executionID?: string; readonly modelBindings?: NexumRunModelSnapshot })
-  | (NexumExecutionContext & Pick<NexumCodingLoopInput, "toolCatalog"> & { readonly sessionID: string; readonly mode: "continue" | "recovery"; readonly executionID: string; readonly modelBindings?: NexumRunModelSnapshot })
+  | (NexumExecutionContext & Pick<NexumCodingLoopInput, "toolCatalog" | "attachmentResources"> & { readonly sessionID: string; readonly mode: "continue" | "recovery"; readonly executionID: string; readonly modelBindings?: NexumRunModelSnapshot })
 
 type NexumCodingLoopStartInput =
   | (NexumCodingLoopInput & { readonly executionID?: string })
@@ -1834,6 +1835,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               ...(input.requestId ? { requestId: input.requestId } : {}),
               ...(input.traceId ? { traceId: input.traceId } : {}),
               ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+              ...(input.attachmentResources ? { attachmentResources: input.attachmentResources } : {}),
             })
           : options.tools
         toolDefinitions = selectAgentTools(agentMode, definitions)
@@ -3246,7 +3248,7 @@ function selectAgentTools(
   tools: readonly ModelToolDefinition[] | undefined,
 ): readonly ModelToolDefinition[] | undefined {
   if (!tools || mode === "build") return tools
-  return tools.filter((tool) => tool.name === "read" || tool.name === "write" || tool.name === "edit" || tool.name === "skill_registry")
+  return tools.filter((tool) => tool.name === "read" || tool.name === "write" || tool.name === "list" || tool.name === "search" || tool.name === "skill_registry")
 }
 
 function restrictPlanToolRequest(request: ToolRequest): string | undefined {

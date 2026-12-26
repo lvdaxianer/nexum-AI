@@ -4,7 +4,7 @@ import type { ModelToolDefinition, NexumSessionService, ToolPort, ToolRequest } 
 import { normalizeNexumHostResource, type HostPort } from "./host.js"
 
 /** POC 首期内置工具名称。 */
-export type NexumBuiltinToolName = "read" | "write" | "edit" | "shell" | "skill_registry"
+export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry"
 
 /** 工具注册配置。 */
 export interface NexumToolRegistryOptions {
@@ -26,9 +26,9 @@ export function normalizeNexumToolRequest(
   input: Record<string, unknown>,
   signal?: AbortSignal,
 ): ToolRequest {
-  const action = toolName === "read"
+  const action = toolName === "read" || toolName === "list" || toolName === "search"
     ? "read"
-    : toolName === "write" || toolName === "edit"
+    : toolName === "write" || toolName === "edit" || toolName === "delete"
       ? "write"
       : toolName === "skill_registry"
         ? skillRegistryPermissionAction(input.operation)
