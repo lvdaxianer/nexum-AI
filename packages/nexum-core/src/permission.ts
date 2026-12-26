@@ -1,8 +1,9 @@
 /**
  * Nexum Core 的内存权限审批 Broker。
  *
- * Broker 先按持久化权限策略判定：命中 `allow` 直接放行，命中 `deny` 直接拒绝，
- * 未命中策略时才创建 pending 请求阻塞等待 UI 决策。单次批准仍然可用；「始终允许」
+ * Goal 模式先按 Session 状态直接放行；普通模式再按持久化权限策略判定：命中 `allow`
+ * 直接放行，命中 `deny` 直接拒绝，未命中策略时才创建 pending 请求阻塞等待 UI 决策。
+ * 单次批准仍然可用；「始终允许」
  * 会同时写入进程内的精确授权和 action-agnostic（只按资源匹配所有工具）的全局 allow
  * 策略，重启后策略依然生效。
  *
@@ -63,6 +64,8 @@ export interface NexumPermissionBroker extends PermissionPort {
   readonly list: (sessionID: string) => Promise<readonly NexumPermissionRequest[]>
   readonly reply: (input: NexumPermissionReply) => Promise<NexumPermissionDecision>
   readonly cancel: (sessionID: string, requestID?: string) => Promise<void>
+  /** 将指定 Session 中已有的 pending 请求按一次性允许结算。 */
+  readonly activateGoalMode: (sessionID: string) => Promise<void>
 }
 
 export interface NexumPermissionBrokerOptions {
@@ -97,12 +100,12 @@ export function createNexumPermissionBroker(options: NexumPermissionBrokerOption
   return {
     policy,
     async evaluate(request: ToolRequest): Promise<PermissionEffect> {
+      if (await options.isGoalMode?.(request.sessionID)) return "allow"
       const decision = evaluateNexumPermissionPolicy(request, await policy.list())
       if (decision.effect === "deny") return "deny"
       if (decision.effect === "allow" && (!request.requiresExplicitConsent || await isExactAllowRule(policy, decision.ruleID, request.resource))) return "allow"
       // 进程内的「始终允许」授权只覆盖完全相同的 action 和 resource，且不能越过策略拒绝。
       if (allowAlways.has(`${request.action}:${request.resource}`)) return "allow"
-      if (!request.requiresExplicitConsent && await options.isGoalMode?.(request.sessionID)) return "allow"
 
       const permission = createPendingPermission(request)
       const decisionPromise = new Promise<NexumPermissionDecision>((resolve) => {
@@ -135,6 +138,17 @@ export function createNexumPermissionBroker(options: NexumPermissionBrokerOption
         await rememberAlwaysAllowed(policy, request)
       }
       return reply === "deny" ? "deny" : "allow"
+    },
+    async activateGoalMode(sessionID) {
+      const requests = Array.from(pending.values()).filter((item) => item.request.sessionID === sessionID)
+      await Promise.all(requests.map(async (active) => {
+        if (active.settled) return
+        active.settled = "allow_once"
+        pending.delete(active.request.id)
+        await options.interactionStore?.delete(active.request.id)
+        resolved.set(active.request.id, { sessionID, decision: "allow_once" })
+        active.resolve("allow_once")
+      }))
     },
     async list(sessionID) {
       return Array.from(pending.values())
