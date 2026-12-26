@@ -14,7 +14,7 @@
 
 ## 4. 集成验证
 
-- [ ] 4.1 完成 OpenSpec 一致性、代码审查和前端交互检查，运行受影响包测试、类型检查及根目录 `bun run check`；验证重复回放、顺序稳定、附件失败可重试和大文件不进入完整 Prompt 上下文。任务边界：只做验证和必要修复，不引入新行为。分派：主代理负责最终审计。验证：所有定向检查和 `bun run check` 通过，且 `openspec validate chat-attachment-reconciliation --strict` 通过。
+- [x] 4.1 完成 OpenSpec 一致性、代码审查和前端交互检查，运行受影响包测试、类型检查及根目录 `bun run check`；验证重复回放、顺序稳定、附件失败可重试和大文件不进入完整 Prompt 上下文。任务边界：只做验证和必要修复，不引入新行为。分派：主代理负责最终审计。验证：所有定向检查和 `bun run check` 通过，且 `openspec validate chat-attachment-reconciliation --strict` 通过。
 
 ## Workflow follow-up
 
