@@ -47,6 +47,31 @@ test("creates an embedded runtime with memory, host and event capabilities", asy
   await runtime.close()
 })
 
+test("default runtime requests consent before a Shell reaches outside the workspace", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-runtime-space-gate-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({
+    model: {
+      async *prompt(input) {
+        if (input.toolResults?.length) {
+          yield { type: "completed" }
+          return
+        }
+        yield { type: "tool-call", toolName: "shell", toolInput: { command: "cat ~/Downloads/report.xlsx" } }
+      },
+    },
+  })
+  const session = await runtime.sessions.create({ directory })
+  const run = runtime.codingLoop.run({ sessionID: session.sessionID, text: "读取下载目录的文件" })
+
+  await Bun.sleep(100)
+  const pending = (await runtime.permissionBroker.list(session.sessionID))[0]!
+  expect(pending).toMatchObject({ action: "external_directory", space: "external", requiresExplicitConsent: true })
+  await runtime.permissionBroker.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "deny" })
+  await expect(run).rejects.toThrow("工具请求被拒绝")
+  await runtime.close()
+})
+
 test("keeps the parent Coding Loop alive while it orchestrates a child", async () => {
   let parentSessionID = ""
   let parentModelCalls = 0

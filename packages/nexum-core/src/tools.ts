@@ -39,7 +39,8 @@ export function normalizeNexumToolRequest(
   input: Record<string, unknown>,
   signal?: AbortSignal,
 ): ToolRequest {
-  const action = toolName === "read" || toolName === "list" || toolName === "search"
+  const attachmentAction = attachmentPermissionAction(toolName, input.attachmentID)
+  const action = attachmentAction ?? (toolName === "read" || toolName === "list" || toolName === "search"
     ? "read"
     : toolName === "write" || toolName === "edit" || toolName === "delete"
       ? "write"
@@ -53,9 +54,11 @@ export function normalizeNexumToolRequest(
             ? "web.fetch"
         : toolName.startsWith("local__")
           ? "local.call"
-        : toolName
+        : toolName)
   const resource =
-    toolName === "shell"
+    attachmentAction && typeof input.attachmentID === "string"
+      ? `attachment:${input.attachmentID}`
+      : toolName === "shell"
       ? typeof input.command === "string"
         ? input.command
         : "shell"
@@ -86,6 +89,13 @@ export function normalizeNexumToolRequest(
     input,
     ...(signal ? { signal } : {}),
   }
+}
+
+function attachmentPermissionAction(toolName: string, attachmentID: unknown): string | undefined {
+  if (typeof attachmentID !== "string" || !attachmentID.trim()) return undefined
+  if (toolName === "attachment_search" || toolName.endsWith("_search")) return "attachment.search"
+  if (toolName === "attachment_read" || toolName.endsWith("_read")) return "attachment.read"
+  return "attachment.query"
 }
 
 function skillRegistryPermissionAction(operation: unknown): "skill.manage" | "skill.read" {

@@ -104,6 +104,21 @@ test("creates an action-agnostic rule and applies it to every tool", async () =>
   expect(await permissionBroker.list(session.sessionID)).toEqual([])
 })
 
+test("accepts the external directory permission action", async () => {
+  const { server } = await startService()
+
+  const created = await fetch(policyUrl(server), jsonRequest("POST", {
+    action: "external_directory",
+    resource: "/tmp/report.txt",
+    effect: "ask",
+  }))
+
+  expect(created.status).toBe(200)
+  expect((await created.json()) as { data: unknown }).toMatchObject({
+    data: { action: "external_directory", resource: "/tmp/report.txt", effect: "ask", scope: "global" },
+  })
+})
+
 test("an action-agnostic wildcard rule still asks for dangerous operations", async () => {
   const { server, permissionBroker, session } = await startService()
 

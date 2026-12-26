@@ -36,3 +36,13 @@ test("attaches normalized Host risk to built-in tool requests", () => {
     risk: "network",
   })
 })
+
+test("normalizes attachment tools to an opaque file-space resource", () => {
+  expect(normalizeNexumToolRequest("session-host", "attachment_read", {
+    attachmentID: "attachment-1",
+    path: "src/index.ts",
+  })).toMatchObject({
+    action: "attachment.read",
+    resource: "attachment:attachment-1",
+  })
+})

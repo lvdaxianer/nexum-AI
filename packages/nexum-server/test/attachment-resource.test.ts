@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createHash } from "node:crypto"
@@ -82,12 +82,15 @@ test("parses a completed resource and returns bounded lexical search and line re
   const ready = await store.parse({ sessionID: "session-a", attachmentID: created.attachmentID })
   const search = await store.search({ sessionID: "session-a", attachmentID: created.attachmentID, query: "database url", limit: 2, maxChars: 100 })
   const read = await store.read({ sessionID: "session-a", attachmentID: created.attachmentID, path: "application.properties", startLine: 2, endLine: 2, maxChars: 100 })
+  await writeFile(join(root, "session-a", "application.properties"), "host shadow must not be read")
+  const shadowedRead = await store.read({ sessionID: "session-a", attachmentID: created.attachmentID, path: "application.properties", startLine: 2, endLine: 2, maxChars: 100 })
 
   expect(ready.status).toBe("ready")
   expect(ready.entryCount).toBe(1)
   expect(search[0]?.content).toContain("database.url")
   expect(search.length).toBeLessThanOrEqual(2)
   expect(read.content).toBe("database.url=jdbc:test")
+  expect(shadowedRead.content).toBe("database.url=jdbc:test")
   expect(read.startLine).toBe(2)
 })
 
