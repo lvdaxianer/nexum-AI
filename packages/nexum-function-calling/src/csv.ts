@@ -20,6 +20,8 @@ import {
 } from "./input.ts"
 import type { CsvAggregateMeasure, CsvDataSourcePort, CsvFilter } from "./ports.ts"
 import type { NexumToolGroupRegistration } from "./registry.ts"
+import type { NexumToolResolver } from "@nexum/core"
+import { createNexumFunctionCallingToolResolver, attachmentMatches } from "./resolver.ts"
 
 const GROUP_ID = "dataset.csv"
 const group: NexumToolGroup = {
@@ -103,6 +105,14 @@ export function createCsvTools(port?: CsvDataSourcePort): NexumToolGroupRegistra
     },
   ]
   return { group: { ...group, tools: definitions }, tools }
+}
+
+export function createCsvToolResolver(options: { readonly dataSource?: CsvDataSourcePort } = {}): NexumToolResolver {
+  return createNexumFunctionCallingToolResolver({
+    resolverID: "function-calling.csv",
+    registration: createCsvTools(options.dataSource),
+    matches: (context) => attachmentMatches(context, [".csv"], ["text/csv", "application/csv"]),
+  })
 }
 
 function definition(id: string, description: string): NexumToolDefinition {

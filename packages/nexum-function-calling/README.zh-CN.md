@@ -11,12 +11,25 @@ npm install nexum-ai
 ```ts
 import { createNexumToolRegistry } from "nexum-ai/function-calling"
 import { createCsvTools } from "nexum-ai/function-calling/csv"
+import { createCsvToolResolver } from "nexum-ai/function-calling/csv"
+import { createPdfToolResolver } from "nexum-ai/function-calling/document"
+import { createSpreadsheetToolResolver } from "nexum-ai/function-calling/spreadsheet"
 import { createFilesystemTools } from "nexum-ai/function-calling/filesystem"
 
 const registry = createNexumToolRegistry({ sessionID: "session-1", capabilities: ["csv.read"] })
 registry.registerGroup(createCsvTools(csvDataSource))
 registry.registerGroup(createFilesystemTools(filesystemDataSource))
 ```
+
+需要按附件元信息懒加载工具时，使用 Resolver subpath。注册 Resolver 不会立即把工具注入模型；每次模型请求前，Runtime 会把当前 Session 的附件后缀、MIME、大小和状态传给 Resolver，只有匹配时才生成当前 Catalog：
+
+```ts
+runtime.registerToolResolver(createCsvToolResolver({ dataSource: csvDataSource }))
+runtime.registerToolResolver(createPdfToolResolver({ dataSource: documentDataSource }))
+runtime.registerToolResolver(createSpreadsheetToolResolver({ dataSource: spreadsheetDataSource }))
+```
+
+Core 也提供通用抽象，可从 `nexum-ai/core/tools` 导入 `createNexumToolResolverChain`、`NexumToolResolver` 和 `NexumToolResolveContext`，用于定义自己的 Resolver。Resolver 由使用方决定匹配条件，Function Calling 包不会根据文件名自动修改 Runtime。
 
 工具包在构建时默认打包导出，但不会自动向 Agent 注入 Tool。宿主必须显式为目标 Session 注册单个 Tool 或整个 Group。Tool 定义和结果遵循可序列化协议；实现只接收抽象 capability Port，不直接依赖文件系统、数据库、HTTP 客户端或模型 SDK。
 

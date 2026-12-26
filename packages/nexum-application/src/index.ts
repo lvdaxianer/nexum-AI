@@ -74,6 +74,7 @@ import {
   type NexumSkillMetadataStore,
   type NexumSkillToolProvider,
   type NexumToolCatalogResolver,
+  type NexumToolResolver,
   type ToolRequest,
   type ToolPort,
   type NexumRuntime,
@@ -349,6 +350,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly skillInvocation?: NexumSkillInvocationPort
   readonly skillToolProviders?: readonly NexumSkillToolProvider[]
   readonly sessionToolRuntime?: NexumSessionToolRuntime
+  readonly toolResolvers?: readonly NexumToolResolver[]
   readonly browser?: NexumApplicationBrowserRuntimeOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
@@ -438,6 +440,7 @@ export interface NexumDefaultRuntime extends NexumRuntime {
   readonly promptQueueStore: NexumPromptQueueStore
   readonly localFunctions: NexumLocalFunctionRegistry
   readonly sessionToolRuntime: NexumSessionToolRuntime
+  readonly registerToolResolver: NexumSessionToolRuntime["registerToolResolver"]
   readonly browserRuntime?: NexumApplicationBrowserRuntime
   readonly sessionSkillRuntime: NexumSessionSkillRuntime
   readonly mcpReady?: Promise<void>
@@ -716,6 +719,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     providers: options.skillToolProviders,
     globalTool: tools.port,
     events: pluginEvents,
+    toolResolvers: options.toolResolvers,
   })
   forkSessionMetadata = async (sourceSessionID: string, targetSessionID: string) => {
     try {
@@ -914,6 +918,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     promptQueueStore,
     localFunctions,
     sessionToolRuntime,
+    registerToolResolver: sessionToolRuntime.registerToolResolver,
     ...(browserRuntime ? { browserRuntime } : {}),
     sessionSkillRuntime,
     persistence,

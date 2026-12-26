@@ -13,6 +13,8 @@ import {
 } from "./input.ts"
 import type { AttachmentDataSourcePort, AttachmentResource } from "./ports.ts"
 import type { NexumToolGroupRegistration } from "./registry.ts"
+import type { NexumToolResolver } from "@nexum/core"
+import { createNexumFunctionCallingToolResolver } from "./resolver.ts"
 
 const GROUP_ID = "attachment.readonly"
 
@@ -80,6 +82,14 @@ export function createAttachmentTools(port?: AttachmentDataSourcePort): NexumToo
     },
   ]
   return { group: { ...group, tools: definitions }, tools }
+}
+
+export function createAttachmentToolResolver(options: { readonly dataSource?: AttachmentDataSourcePort } = {}): NexumToolResolver {
+  return createNexumFunctionCallingToolResolver({
+    resolverID: "function-calling.attachment",
+    registration: createAttachmentTools(options.dataSource),
+    matches: (context) => context.attachments.some((attachment) => attachment.status === "ready"),
+  })
 }
 
 function definition(id: string, description: string): NexumToolDefinition {

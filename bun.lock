@@ -113,6 +113,7 @@
       "name": "@nexum/function-calling",
       "version": "0.1.0",
       "dependencies": {
+        "@nexum/core": "workspace:*",
         "@nexum/protocol": "workspace:*",
       },
       "devDependencies": {

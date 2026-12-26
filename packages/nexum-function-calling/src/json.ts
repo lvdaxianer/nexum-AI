@@ -2,6 +2,8 @@ import { createNexumToolSuccess, type NexumToolDefinition } from "@nexum/protoco
 import { attachmentCitation, executeNexumToolInput, optionalInteger, requireSessionID, requireString, unavailableExecutor } from "./input.ts"
 import type { JsonDataSourcePort } from "./ports.ts"
 import type { NexumToolGroupRegistration } from "./registry.ts"
+import type { NexumToolResolver } from "@nexum/core"
+import { createNexumFunctionCallingToolResolver, attachmentMatches } from "./resolver.ts"
 
 const GROUP_ID = "dataset.json"
 const definitions = [
@@ -32,6 +34,14 @@ export function createJsonTools(port?: JsonDataSourcePort): NexumToolGroupRegist
     },
   ]
   return { group: { id: GROUP_ID, version: "1", name: "JSON dataset tools", description: "Inspect and query JSON attachments.", safety: "readonly", tools: definitions }, tools }
+}
+
+export function createJsonToolResolver(options: { readonly dataSource?: JsonDataSourcePort } = {}): NexumToolResolver {
+  return createNexumFunctionCallingToolResolver({
+    resolverID: "function-calling.json",
+    registration: createJsonTools(options.dataSource),
+    matches: (context) => attachmentMatches(context, [".json"], ["application/json"]),
+  })
 }
 
 function createDefinition(id: string, description: string): NexumToolDefinition {

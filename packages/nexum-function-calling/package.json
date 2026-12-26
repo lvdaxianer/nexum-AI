@@ -5,13 +5,26 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./registry": "./src/registry.ts",
+    "./ports": "./src/ports.ts",
+    "./resolver": "./src/resolver.ts",
+    "./attachment": "./src/attachment.ts",
+    "./csv": "./src/csv.ts",
+    "./json": "./src/json.ts",
+    "./document": "./src/document.ts",
+    "./spreadsheet": "./src/spreadsheet.ts",
+    "./filesystem": "./src/filesystem.ts",
+    "./browser": "./src/browser.ts",
+    "./shell": "./src/shell.ts",
+    "./orchestration": "./src/orchestration.ts"
   },
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc6 --noEmit"
   },
   "dependencies": {
+    "@nexum/core": "workspace:*",
     "@nexum/protocol": "workspace:*"
   },
   "devDependencies": {
