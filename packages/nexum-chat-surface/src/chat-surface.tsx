@@ -4426,7 +4426,20 @@ export function mergeHistoryItems(current: readonly ChatItem[], incoming: readon
     currentUserContent.set(item.sourceContent, count - 1)
     return false
   })
-  return [...history, ...current]
+  const coveredLiveIDs = new Set<string>()
+  for (const historyItem of history) {
+    const covered = current.find((currentItem) => !coveredLiveIDs.has(currentItem.id) && historyCoversLiveItem(historyItem, currentItem))
+    if (covered) coveredLiveIDs.add(covered.id)
+  }
+  return [...history, ...current.filter((item) => !coveredLiveIDs.has(item.id))]
+}
+
+function historyCoversLiveItem(history: ChatItem, current: ChatItem): boolean {
+  if (current.id.startsWith("history:") || history.kind !== current.kind) return false
+  if (history.kind === "assistant" || history.kind === "reasoning") return history.content === current.content
+  if (history.kind !== "execution" || !history.id.startsWith("history:tool-")) return false
+  const toolCallID = history.id.split(":").at(-1)
+  return toolCallID !== undefined && current.id === `tool:${toolCallID}`
 }
 
 /**
