@@ -10,7 +10,7 @@ import {
   type ToolPort,
 } from "../src/index.ts"
 import { createNexumCodingLoop, createNexumPermissionBroker, createNexumSessionService } from "./test-ports.ts"
-import { createFileInteractionStore } from "../../nexum-persistence/src/interaction-store.ts"
+import { createFileInteractionStore, createInMemoryInteractionStore } from "../../nexum-persistence/src/interaction-store.ts"
 import { createInMemoryPermissionPolicyStore } from "../../nexum-persistence/src/permission-policy-store.ts"
 
 async function makeSession() {
@@ -242,7 +242,7 @@ test("goal mode auto-allows ask decisions without creating a pending request", a
   await rm(directory, { recursive: true, force: true })
 })
 
-test("goal mode does not override an explicit deny policy", async () => {
+test("goal mode overrides an explicit deny policy", async () => {
   const { directory, sessions, session } = await makeSession()
   await sessions.setGoalMode(session.sessionID, true)
   const policy = createInMemoryPermissionPolicyStore()
@@ -258,17 +258,17 @@ test("goal mode does not override an explicit deny policy", async () => {
     action: "read",
     resource: "README.md",
     input: { path: "README.md" },
-  })).resolves.toBe("deny")
+  })).resolves.toBe("allow")
   await rm(directory, { recursive: true, force: true })
 })
 
-test("external access still requires explicit consent in goal mode", async () => {
+test("external access is automatically approved in goal mode", async () => {
   const { directory, sessions, session } = await makeSession()
   await sessions.setGoalMode(session.sessionID, true)
   const permission = createNexumPermissionBroker({
     isGoalMode: async (sessionID) => Boolean((await sessions.get(sessionID))?.goalMode),
   })
-  const evaluation = permission.evaluate({
+  const evaluation = await permission.evaluate({
     sessionID: session.sessionID,
     toolName: "read",
     action: "read",
@@ -278,12 +278,37 @@ test("external access still requires explicit consent in goal mode", async () =>
     input: { path: "/Users/example/outside.txt" },
   })
 
-  await Bun.sleep(0)
-  const pending = (await permission.list(session.sessionID))[0]!
-  expect(pending.action).toBe("external_directory")
-  await permission.reply({ sessionID: session.sessionID, requestID: pending.id, decision: "deny" })
-  await expect(evaluation).resolves.toBe("deny")
+  expect(evaluation).toBe("allow")
+  expect(await permission.list(session.sessionID)).toEqual([])
   await rm(directory, { recursive: true, force: true })
+})
+
+test("enabling goal mode settles existing permissions as allow-once", async () => {
+  let goalMode = false
+  const interactionStore = createInMemoryInteractionStore()
+  const broker = createNexumPermissionBroker({
+    interactionStore,
+    policyStore: createInMemoryPermissionPolicyStore(),
+    isGoalMode: async () => goalMode,
+  })
+  const evaluation = broker.evaluate({
+    sessionID: "session-goal-activation",
+    toolName: "read",
+    action: "read",
+    resource: "README.md",
+    input: { path: "README.md" },
+  })
+
+  await Bun.sleep(0)
+  const pending = (await broker.list("session-goal-activation"))[0]!
+  expect((await interactionStore.list()).map((record) => record.requestID)).toEqual([pending.id])
+
+  goalMode = true
+  await broker.activateGoalMode("session-goal-activation")
+
+  expect(await evaluation).toBe("allow")
+  expect(await broker.list("session-goal-activation")).toEqual([])
+  expect(await interactionStore.list()).toEqual([])
 })
 
 test("external access does not accept a broad wildcard allow rule", async () => {
