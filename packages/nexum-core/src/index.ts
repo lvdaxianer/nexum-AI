@@ -3610,6 +3610,9 @@ async function restoreProjectContext(
 
 /** 把未知错误转换为可安全发布到事件流的消息。 */
 function safeErrorMessage(error: unknown): string {
+  if (error instanceof NexumModelResolutionError && error.code === "multimodal_unsupported") {
+    return "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。"
+  }
   if (error instanceof NexumModelResolutionError) return "Session 固定的模型配置当前不可用"
   if (error instanceof NexumModelError) {
     return {

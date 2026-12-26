@@ -56,6 +56,7 @@ import {
   redactNexumSensitiveValue,
   validateNexumModelCapacity,
   type NexumCodingLoop,
+  type NexumCodingLoopStart,
   type NexumExecutionStore,
   type NexumModelConfigStore,
   type NexumModelAdapterRegistry,
@@ -4195,7 +4196,20 @@ async function createPrompt(
     ...(workflowId ? { workflowId } : {}),
     ...(toolCatalog ? { toolCatalog: { ...toolCatalog, traceId } } : {}),
   }
-  const started = codingLoop.start?.(input)
+  let started: NexumCodingLoopStart | undefined
+  try {
+    started = codingLoop.start?.(input)
+  } catch (error) {
+    if (error instanceof NexumModelResolutionError || error instanceof NexumAttachmentInterpretationError) {
+      await sessionService.setStatus(sessionID, "idle").catch(() => undefined)
+    }
+    if (!(error instanceof NexumSessionError)) logRequestFailure(logger, request, requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)), traceId, error, {
+      sessionID,
+      executionID,
+    })
+    if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, promptErrorCode(error))
+    return promptAdmissionError(error, traceId)
+  }
   if (started) {
     if (!started.accepted) {
       if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, "NEXUM_SESSION_RUN_CONFLICT")
@@ -4212,7 +4226,10 @@ async function createPrompt(
       if (error instanceof NexumModelResolutionError || error instanceof NexumAttachmentInterpretationError) {
         await sessionService.setStatus(sessionID, "idle").catch(() => undefined)
       }
-      if (!(error instanceof NexumSessionError)) logRequestFailure(logger, request, requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)), traceId, error)
+      if (!(error instanceof NexumSessionError)) logRequestFailure(logger, request, requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)), traceId, error, {
+        sessionID,
+        executionID,
+      })
       if (idempotency) await settlePromptIdempotency(idempotency, "failed", undefined, promptErrorCode(error))
       return promptAdmissionError(error, traceId)
     }
@@ -4249,10 +4266,27 @@ async function createPrompt(
     if (shouldGenerateTitle) startSessionTitleGeneration({ sessionID, text: payload.text, sessionService, eventHub, sessionTitleGenerator, logger })
     if (idempotency) {
       await settlePromptIdempotency(idempotency, "accepted", accepted)
-      observePromptExecution(started.promise, idempotency)
+      observePromptExecution({
+        promise: started.promise,
+        idempotency,
+        sessionID,
+        executionID,
+        request,
+        requestId: requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)),
+        traceId,
+        logger,
+      })
       return jsonResponse({ data: accepted }, traceId)
     }
-    void started.promise.catch(() => undefined)
+    observePromptExecution({
+      promise: started.promise,
+      sessionID,
+      executionID,
+      request,
+      requestId: requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)),
+      traceId,
+      logger,
+    })
     return jsonResponse({ data: accepted }, traceId)
   }
 
@@ -4273,10 +4307,23 @@ async function createPrompt(
   }, "prompt.submitted", traceId, requestId)
   if (idempotency) {
     await settlePromptIdempotency(idempotency, "accepted", { status: "accepted", executionID, promptID })
-    observePromptExecution(promise, idempotency)
+    observePromptExecution({
+      promise,
+      idempotency,
+      sessionID,
+      executionID,
+      request,
+      requestId: requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)),
+      traceId,
+      logger,
+    })
     return jsonResponse({ data: { status: "accepted", executionID: idempotency.executionID, promptID } }, traceId)
   }
-  void promise.catch(() => {
+  void promise.catch((error) => {
+    if (!(error instanceof NexumSessionError)) logRequestFailure(logger, request, requestId ?? requestIdFrom(request.headers.get(REQUEST_ID_HEADER)), traceId, error, {
+      sessionID,
+      executionID,
+    })
     void sessionService.setStatus(sessionID, "failed").catch(() => undefined)
   })
   return jsonResponse({ data: { status: "accepted", promptID } }, traceId)
@@ -4331,15 +4378,35 @@ async function settlePromptIdempotency(
   }).catch(() => undefined)
 }
 
-function observePromptExecution(promise: Promise<SessionRecord>, input: PromptIdempotency): void {
-  void promise.then(
-    (session) => settlePromptIdempotency(
-      input,
-      session.status === "cancelled" ? "cancelled" : session.status === "failed" ? "failed" : "completed",
-      { status: session.status === "cancelled" ? "cancelled" : session.status === "failed" ? "failed" : "completed", executionID: input.executionID },
-      session.status === "failed" ? "NEXUM_PROMPT_FAILED" : undefined,
-    ),
-    (error) => settlePromptIdempotency(input, "failed", { status: "failed", executionID: input.executionID }, promptErrorCode(error)),
+type PromptExecutionObservation = {
+  readonly promise: Promise<SessionRecord>
+  readonly idempotency?: PromptIdempotency
+  readonly sessionID: string
+  readonly executionID: string
+  readonly request: Request
+  readonly requestId: string
+  readonly traceId: string
+  readonly logger?: NexumLogger
+}
+
+function observePromptExecution(input: PromptExecutionObservation): void {
+  void input.promise.then(
+    (session) => {
+      if (!input.idempotency) return
+      return settlePromptIdempotency(
+        input.idempotency,
+        session.status === "cancelled" ? "cancelled" : session.status === "failed" ? "failed" : "completed",
+        { status: session.status === "cancelled" ? "cancelled" : session.status === "failed" ? "failed" : "completed", executionID: input.executionID },
+        session.status === "failed" ? "NEXUM_PROMPT_FAILED" : undefined,
+      )
+    },
+    (error) => {
+      if (!(error instanceof NexumSessionError)) logRequestFailure(input.logger, input.request, input.requestId, input.traceId, error, {
+        sessionID: input.sessionID,
+        executionID: input.executionID,
+      })
+      if (input.idempotency) return settlePromptIdempotency(input.idempotency, "failed", { status: "failed", executionID: input.executionID }, promptErrorCode(error))
+    },
   )
 }
 
@@ -4446,6 +4513,9 @@ function replayControlIdempotency(record: NexumIdempotencyRecord, traceId: strin
 }
 
 function promptErrorCode(error: unknown): string {
+  if (error instanceof NexumModelResolutionError && (error.code === "file_unsupported" || error.code === "multimodal_unsupported")) {
+    return NEXUM_MULTIMODAL_UNSUPPORTED
+  }
   if (error instanceof NexumModelError && error.code === "multimodal_unsupported") {
     return NEXUM_MULTIMODAL_UNSUPPORTED
   }
@@ -4730,7 +4800,10 @@ function promptAdmissionError(error: unknown, traceId: string): Response {
     return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持通用文件附件", traceId)
   }
   if (error instanceof NexumModelResolutionError && error.code === "multimodal_unsupported") {
-    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前未配置可用的多模态模型，无法解析图片附件", traceId)
+    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。", traceId)
+  }
+  if (error instanceof NexumModelError && error.code === "multimodal_unsupported") {
+    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。", traceId)
   }
   if (error instanceof NexumModelResolutionError) {
     return errorResponse(503, "NEXUM_MODEL_UNAVAILABLE", "当前没有可用的模型", traceId)
@@ -7378,6 +7451,7 @@ function logRequestFailure(
   requestId: string,
   traceId: string,
   error: unknown,
+  context?: { readonly sessionID?: string; readonly executionID?: string },
 ): void {
   const requestLogger = logger ?? createNexumLogger()
   const path = new URL(request.url).pathname
@@ -7408,6 +7482,8 @@ function logRequestFailure(
     failureCode,
     failureFingerprint,
     errorName: error instanceof Error ? error.name : "UnknownError",
+    ...(context?.sessionID ? { sessionID: context.sessionID } : {}),
+    ...(context?.executionID ? { executionID: context.executionID } : {}),
   }
   if (expectedCapabilityRejection) {
     requestLogger.warn("nexum.request_failed", fields)
