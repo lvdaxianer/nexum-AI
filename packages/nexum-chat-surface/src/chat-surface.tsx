@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createRenderEffect, createSignal, onCleanup } from "solid-js"
 import type { Accessor, JSX } from "solid-js"
+import type { NexumInteraction } from "@nexum/client"
 import { ChatProtocolError, createChatProtocolAdapter } from "./index"
 import type {
   ChatAgentMode,
@@ -28,6 +29,7 @@ import DOMPurify from "dompurify"
 import { ATTACHMENT_ACCEPT, ATTACHMENT_BATCH_MAX_BYTES, ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
+import { projectPendingInteractions, statusForPendingInteractions } from "./interaction-recovery"
 import { chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
@@ -47,6 +49,8 @@ type TaskTimingSummary = {
 export type ChatTaskTiming = TaskTimingSummary & { readonly displayStatus: ChatTaskDisplayStatus }
 type PermissionRequest = NexumPermission
 type QuestionRequest = NexumQuestion
+type ChatInteraction = NexumInteraction
+type ChatInteractionAdapter = ChatProtocolAdapter & { readonly loadInteractions?: (sessionID: ChatSessionID) => Promise<readonly ChatInteraction[]> }
 type ContextSource = { readonly sourceID: string; readonly kind: string; readonly path: string }
 type StatusQueryInput = {
   readonly id: string
@@ -318,15 +322,16 @@ export function rebuildChatSnapshot(input: {
   readonly currentItems?: readonly ChatItem[]
   readonly locale?: string
 }) {
-  const recovered = mergePendingChatItems(historyItemsFromMessages(input.history.messages, input.locale), input.state, input.locale)
+  const projection = projectPendingInteractions(input.state)
+  const recovered = mergePendingChatItems(historyItemsFromMessages(input.history.messages, input.locale), { ...input.state, pendingPermissions: projection.permissions, pendingQuestions: projection.questions, recoveryRequired: projection.recoveryRequired }, input.locale)
   const items = mergeRecoveredChatItems(input.currentItems ?? [], recovered)
   return {
     items,
-    status: input.state.session.status,
+    status: statusForPendingInteractions(input.state.session.status, projection),
     canContinue: input.state.canContinue,
     canCancel: input.state.canCancel,
-    permissions: [...input.state.pendingPermissions],
-    questions: [...input.state.pendingQuestions],
+    permissions: [...projection.permissions],
+    questions: [...projection.questions],
     lastSequence: Math.max(input.history.lastSequence ?? 0, input.state.lastSequence),
     nextBefore: input.history.nextBefore,
     hasMore: input.history.hasMore,
@@ -918,6 +923,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   let surfaceRoot: HTMLElement | undefined
   let gapRecoveryAttempted = false
   let recoveryGeneration = 0
+  let interactionRefreshGeneration = 0
   let stateReconciliationKey = ""
   const [followTail, setFollowTail] = createSignal(true)
   /** 内容变化（输入、发送清空、外部回填）后把输入框高度收敛到内容实际高度。 */
@@ -1163,7 +1169,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
     try {
       const [state, history] = await Promise.all([adapter.loadState(id), adapter.loadHistory({ sessionID: id, limit: historyPageSize() })])
       if (!isCurrent(id, currentLifecycle)) return
-      applyState(state)
+      const interactions = await loadInteractions(id, currentLifecycle)
+      if (!isCurrent(id, currentLifecycle)) return
+      applyState(state, interactions)
       applyHistory(history)
       void loadSkills(id, currentLifecycle)
       void loadSessionSkills(id, currentLifecycle)
@@ -1452,16 +1460,34 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
   }
 
-  async function refreshPending(id: string) {
+  async function refreshPending(id: string, currentLifecycle = lifecycle) {
+    const expectedGeneration = ++interactionRefreshGeneration
     try {
-      const state = await adapter.loadState(id)
-      if (id !== props.sessionID) return
-      setPermissions([...state.pendingPermissions])
-      setQuestions([...state.pendingQuestions])
+      const [state, interactions] = await Promise.all([
+        adapter.loadState(id),
+        loadInteractions(id, currentLifecycle),
+      ])
+      if (!isCurrent(id, currentLifecycle)) return
+      const projection = projectPendingInteractions(state, interactions, { expectedGeneration, currentGeneration: interactionRefreshGeneration })
+      if (!projection) return
+      setPermissions([...projection.permissions])
+      setQuestions([...projection.questions])
       setGoals([...(state.goals ?? [])])
+      const currentStatus = status()
+      const baseStatus = currentStatus === "awaiting permission" || currentStatus === "awaiting question" ? state.session.status : currentStatus
+      setStatus(statusForPendingInteractions(baseStatus, projection))
     } catch (error) {
-      if (id === props.sessionID) setNotice(messageFrom(error, copy("interactionRefreshFailed")))
+      if (isCurrent(id, currentLifecycle)) setNotice(messageFrom(error, copy("interactionRefreshFailed")))
     }
+  }
+
+  function loadInteractions(id: string, currentLifecycle: number): Promise<readonly ChatInteraction[] | undefined> {
+    const interactionAdapter = adapter as ChatInteractionAdapter
+    if (!interactionAdapter.loadInteractions) return Promise.resolve(undefined)
+    return interactionAdapter.loadInteractions(id).catch((error) => {
+      if (isCurrent(id, currentLifecycle)) setNotice(messageFrom(error, copy("interactionRefreshFailed")))
+      return undefined
+    })
   }
 
   async function connectEvents(id: string, currentLifecycle = lifecycle, afterSequence?: number) {
@@ -1599,16 +1625,22 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (!isCurrent(id, currentLifecycle) || currentRecoveryGeneration !== recoveryGeneration) {
       return { sequence: Math.max(state.lastSequence, eventSequences.get(id) ?? 0), terminal: true as const }
     }
+    const interactions = await loadInteractions(id, currentLifecycle)
+    if (!isCurrent(id, currentLifecycle) || currentRecoveryGeneration !== recoveryGeneration) {
+      return { sequence: Math.max(state.lastSequence, eventSequences.get(id) ?? 0), terminal: true as const }
+    }
+    const projection = projectPendingInteractions(state, interactions)
+    const recoveredState = { ...state, pendingPermissions: projection.permissions, pendingQuestions: projection.questions, recoveryRequired: projection.recoveryRequired }
     eventBatch.clear()
-    const snapshot = rebuildChatSnapshot({ history, state, currentItems: chatItems(), locale: locale() })
-    applyState(state)
+    const snapshot = rebuildChatSnapshot({ history, state: recoveredState, currentItems: chatItems(), locale: locale() })
+    applyState(recoveredState)
     setChatItems(snapshot.items)
     setHistoryBefore(snapshot.nextBefore)
     setHistorySnapshot(snapshot.snapshotID)
     setHistoryHasMore(snapshot.hasMore)
     setHistoryError("")
     setBusy(false)
-    setTaskTiming(taskTimingFromSummary(taskSummaryFromUnknown(state.task), (state.recoveryRequired?.length ?? 0) > 0))
+    setTaskTiming(taskTimingFromSummary(taskSummaryFromUnknown(recoveredState.task), recoveredState.recoveryRequired.length > 0))
     taskTimingSequence = snapshot.lastSequence
     setTaskClock(Date.now())
     setContinueBusy(false)
@@ -1616,18 +1648,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
     await loadSubagents(id, currentLifecycle, true)
     seenEventIDs.set(id, new Set())
     eventSequences.set(id, snapshot.lastSequence)
-    if (snapshot.terminal) props.onSessionStatusChange?.(id, snapshot.status)
+    if (snapshot.terminal) props.onSessionStatusChange?.(id, state.session.status)
     return { sequence: snapshot.lastSequence, terminal: snapshot.terminal }
   }
 
-  function applyState(state: ChatStateSnapshot) {
+  function applyState(state: ChatStateSnapshot, interactions?: readonly ChatInteraction[]) {
+    interactionRefreshGeneration += 1
+    const projection = projectPendingInteractions(state, interactions)
+    if (!projection) return
     const nextSessionPrompt = state.session.sessionPrompt ?? ""
     const replaceDraft = !sessionPromptOpen() || !sessionPromptDirty()
-    setStatus(state.session.status)
+    setStatus(statusForPendingInteractions(state.session.status, projection))
     setContinueAvailable(canOfferContinue(state.session.status, state.canContinue))
     setCanCancel(state.canCancel)
-    setPermissions([...state.pendingPermissions])
-    setQuestions([...state.pendingQuestions])
+    setPermissions([...projection.permissions])
+    setQuestions([...projection.questions])
     setGoals([...(state.goals ?? [])])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
@@ -1635,12 +1670,12 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setSelectedMultimodal(state.session.modelBindings?.multimodal?.modelID)
     setModelError("")
     setGoalModeError("")
-    setTaskTiming(taskTimingFromSummary(taskSummaryFromUnknown(state.task), (state.recoveryRequired?.length ?? 0) > 0))
+    setTaskTiming(taskTimingFromSummary(taskSummaryFromUnknown(state.task), projection.recoveryRequired.length > 0))
     taskTimingSequence = state.lastSequence
     setTaskClock(Date.now())
     setSessionPrompt(nextSessionPrompt)
     if (replaceDraft) setSessionPromptDraft(nextSessionPrompt)
-    setChatItems((current) => mergePendingChatItems(current, state, locale()))
+    setChatItems((current) => mergePendingChatItems(current, { ...state, pendingPermissions: projection.permissions, pendingQuestions: projection.questions, recoveryRequired: projection.recoveryRequired }, locale()))
   }
 
   function openSessionPromptEditor() {
@@ -2106,7 +2141,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setStatus("awaiting permission")
       setContinueAvailable(false)
       setCanCancel(true)
-      void refreshPending(id)
+      void refreshPending(id, currentLifecycle)
     }
     if (event.type === "question.request") {
       const request = questionFromEvent(data, id)
@@ -2114,12 +2149,12 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setStatus("awaiting question")
       setContinueAvailable(false)
       setCanCancel(true)
-      void refreshPending(id)
+      void refreshPending(id, currentLifecycle)
     }
     if (event.type === "question.result" || event.type === "question.cancelled") {
       const requestID = stringValue(data.requestID)
       setQuestions((current) => current.filter((request) => request.id !== requestID))
-      void refreshPending(id)
+      void refreshPending(id, currentLifecycle)
     }
     if (event.type === "context.project.loaded") setContextSources(sourcesFromEvent(data))
     if (event.type === "skill.updated") {
@@ -2155,6 +2190,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   async function sendPrompt() {
     const id = props.sessionID
+    const currentLifecycle = lifecycle
     const rawText = prompt()
     const text = rawText.trim()
     const admission = resolveChatPromptAdmission(status(), text)
@@ -2209,9 +2245,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setNotice(copy(isSteer ? "steerSubmitted" : "messageSubmitted"))
       // Prompt admission can race the initial SSE subscription; replay from the last known sequence.
       void connectEvents(id)
-      void refreshPending(id)
+      void refreshPending(id, currentLifecycle)
       globalThis.setTimeout(() => {
-        if (id === props.sessionID) void refreshPending(id)
+        if (id === props.sessionID) void refreshPending(id, currentLifecycle)
       }, 50)
     } catch (error) {
       // 发送失败时恢复草稿，避免已输入内容和引用丢失。

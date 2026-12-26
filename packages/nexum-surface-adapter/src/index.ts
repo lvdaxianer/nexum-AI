@@ -8,6 +8,7 @@ import type {
   NexumAttachmentResourceRef,
   NexumImageAttachment,
   NexumPermission,
+  NexumInteraction,
   NexumQuestion,
   NexumSession,
   NexumSessionMessages,
@@ -41,6 +42,7 @@ export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/client"
 export const CHAT_PROTOCOL_METHODS = [
   "loadHistory",
   "loadState",
+  "loadInteractions",
   "subscribeEvents",
   "listSkills",
   "loadSessionSkills",
@@ -92,6 +94,9 @@ export type ChatHistoryPage = NexumSessionMessages
 
 /** ChatSurface 的会话状态快照。 */
 export type ChatStateSnapshot = NexumSessionState
+
+/** ChatSurface 可用于刷新恢复的 Session 交互快照。 */
+export type ChatInteraction = NexumInteraction
 
 /** ChatSurface 事件订阅参数；onGap 返回 state/messages 快照覆盖的最高 sequence。 */
 export type ChatEventSubscription = {
@@ -173,6 +178,8 @@ export interface ChatProtocolAdapter {
   loadHistory(input: ChatHistoryRequest): Promise<ChatHistoryPage>
   /** 加载指定会话的当前状态。 */
   loadState(sessionID: ChatSessionID): Promise<ChatStateSnapshot>
+  /** 加载指定会话的持久化交互快照；旧宿主可不提供此可选能力。 */
+  loadInteractions?(sessionID: ChatSessionID): Promise<readonly ChatInteraction[]>
   /** 从指定序号之后订阅会话事件。 */
   subscribeEvents(input: ChatEventSubscription): AsyncIterable<NexumEvent>
   /** 查询可用于 @skill 自动补全的技能列表。 */
@@ -296,6 +303,7 @@ export function createChatProtocolAdapter(options: NexumClientOptions = {}): Cha
       return { ...page, messages: [...page.messages].sort((a, b) => a.index - b.index) }
     },
     loadState: (sessionID) => readData(client.experimental.nexum.session.state({ sessionID })),
+    loadInteractions: (sessionID) => readData(client.experimental.nexum.session.interactions({ sessionID })),
     subscribeEvents: (input) => subscribeEvents(client, input),
     listSkills: () => readData(client.experimental.nexum.skill.list()),
     loadSessionSkills: (sessionID) => readData(client.experimental.nexum.session.skills.list({ sessionID })),

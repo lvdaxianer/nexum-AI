@@ -355,6 +355,41 @@ ChatSurface SHALL render pending Permission and Question requests from the Sessi
 - **WHEN** the child permission reply fails
 - **THEN** the drawer keeps the pending request visible, restores the decision controls, and displays an actionable error without falsely marking the request resolved
 
+#### Scenario: Refresh while a permission is pending
+
+- **WHEN** the browser reloads while the service is still waiting for a Permission decision
+- **THEN** ChatSurface restores the same request ID, action, resource and reason, and keeps all supported decision controls actionable
+
+#### Scenario: Refresh while a question is pending
+
+- **WHEN** the browser reloads while the service is still waiting for a Question answer
+- **THEN** ChatSurface restores the same request ID and question options, and keeps the answer and cancel actions available
+
+#### Scenario: Recovery-required interaction is returned
+
+- **WHEN** the interaction snapshot marks a request as `recovery_required`, `orphaned` or `expired`
+- **THEN** ChatSurface does not present that record as an actionable pending reply and shows the existing recoverable recovery state instead
+
+#### Scenario: Historical request event has no pending request
+
+- **WHEN** event replay contains an old `permission.requested` or `question.request` event but the authoritative snapshot contains no pending request
+- **THEN** ChatSurface does not remain blocked in “awaiting permission” or “awaiting question” and does not show an empty request area as a live approval task
+
+#### Scenario: Pending request is present in the authoritative snapshot
+
+- **WHEN** the snapshot contains at least one pending Permission or Question
+- **THEN** ChatSurface displays the corresponding request area and keeps the Session input blocked according to the active interaction state
+
+#### Scenario: Empty response arrives after a pending request
+
+- **WHEN** an older refresh returns an empty interaction list after a newer event or refresh has restored a pending request
+- **THEN** ChatSurface keeps the newer pending request visible and actionable
+
+#### Scenario: Failed refresh does not erase an existing request
+
+- **WHEN** an interaction refresh fails after a pending request is already visible
+- **THEN** ChatSurface keeps the request and decision controls visible, and exposes a retryable diagnostic without claiming that the request was resolved
+
 ### Requirement: ChatSurface SHALL support Skill discovery and use
 
 ChatSurface SHALL load safe Skill summaries for composer autocomplete and SHALL mark a Skill as selected only after the user chooses it from the autocomplete results. ChatSurface SHALL preserve selected `@<skill-id>` mentions and their metadata in submitted requests. Skill registration, refresh, validation and removal SHALL remain outside ChatSurface.

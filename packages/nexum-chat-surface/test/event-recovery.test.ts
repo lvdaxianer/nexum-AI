@@ -106,7 +106,7 @@ test("rebuilds pending permissions and questions from the recovered state", () =
 
   const snapshot = rebuildChatSnapshot({ history, state, locale: "zh-CN" })
 
-  expect(snapshot.status).toBe("running")
+  expect(snapshot.status).toBe("awaiting question")
   expect(snapshot.canCancel).toBe(true)
   expect(snapshot.permissions.map((item) => item.id)).toEqual(["permission_001"])
   expect(snapshot.questions.map((item) => item.id)).toEqual(["question_001"])

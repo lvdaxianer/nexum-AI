@@ -44,12 +44,27 @@ Session transport SHALL 使用 eventID 或 sequence cursor 重放 durable Prompt
 
 ### Requirement: Interaction recovery SHALL preserve pending replies
 
-待处理 Permission、Question 或其他 interaction SHALL 暴露稳定 request identity 和状态；重连不得丢失 pending interaction，也不得重复结算已回复 interaction。
+待处理 Permission、Question 或其他 interaction SHALL 暴露稳定 request identity 和状态；重连不得丢失 pending interaction，也不得重复结算已回复 interaction。Interaction snapshot SHALL distinguish `pending` requests that can still be replied to from `recovery_required`, `orphaned` or `expired` records that require runtime recovery.
 
 #### Scenario: Reply after reconnect
 - **WHEN** 客户端重连后回复一个仍 pending 的 interaction
 - **THEN** Runtime 接受一次幂等 reply 并发布 resolved fact
 - **AND** 后续重复 reply 返回原结果
+
+#### Scenario: Snapshot contains a live pending interaction
+
+- **WHEN** the runtime is still waiting for a Permission or Question reply
+- **THEN** the snapshot returns the stable request ID with status `pending` and enough safe request data for the client to render the reply controls
+
+#### Scenario: Snapshot contains an interaction without a live waiter
+
+- **WHEN** a persisted interaction cannot be resumed by the current runtime
+- **THEN** the snapshot returns its recovery status and the client can distinguish it from a replyable pending interaction
+
+#### Scenario: Reply uses the restored request identity
+
+- **WHEN** a client replies to a `pending` interaction after browser refresh
+- **THEN** the runtime routes the reply using the same request ID and preserves its existing idempotent result behavior
 
 ### Requirement: Transport failure SHALL remain separate from Session failure
 
