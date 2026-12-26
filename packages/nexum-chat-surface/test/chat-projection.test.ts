@@ -245,6 +245,30 @@ test("ChatSurface does not drop an older identical question while prepending his
   expect(mergeHistoryItems(current, incoming).map((item) => item.id)).toEqual(["history:user:1", "history:user:2"])
 })
 
+test("ChatSurface reconciles live assistant and tool items with terminal history", () => {
+  const live = [
+    event("assistant.text", { content: "文件内容已读取" }, 1),
+    event("tool.request", { toolCallID: "tool_001", toolName: "attachment_read" }, 2),
+    event("tool.result", { toolCallID: "tool_001", toolName: "attachment_read", ok: true, output: "文件内容已读取" }, 3),
+  ].reduce<ChatItem[]>((items, current) => projectChatEvent(items, current), [])
+  const history = historyItemsFromMessages([
+    { index: 1, message: { role: "user", content: "请读取附件" } },
+    { index: 2, message: { role: "assistant", content: "文件内容已读取", toolCalls: [{ id: "tool_001", name: "attachment_read", input: {} }] } },
+    { index: 3, message: { role: "tool", toolCallID: "tool_001", content: "文件内容已读取" } },
+  ])
+
+  const merged = mergeHistoryItems(live, history)
+
+  expect(merged.filter((item) => item.kind === "assistant")).toHaveLength(1)
+  expect(merged.filter((item) => item.kind === "execution")).toHaveLength(2)
+  expect(merged.map((item) => item.id)).toEqual([
+    "history:user:1",
+    "history:assistant:2",
+    "history:tool-call:2:tool_001",
+    "history:tool-result:3:tool_001",
+  ])
+})
+
 test("ChatSurface merges streaming assistant text and renders permission/question events", () => {
   const first = projectChatEvent([], event("assistant.text", { content: "你好" }, 1))
   const second = projectChatEvent(first, event("assistant.text", { content: "，世界" }, 2))
