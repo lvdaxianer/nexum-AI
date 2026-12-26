@@ -130,12 +130,14 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     const explicitCatalog = input.catalog && input.catalog.mode !== "default" ? input.catalog : undefined
     const functionCallingRegistry = functionCallingRegistries.get(input.sessionID)
     const injectedDefinitions = functionCallingRegistry?.definitions() ?? []
+    const hostGlobalNames = new Set(input.globalDefinitions.map((definition) => definition.name))
     const visibleGroupIDs = toolGroupVisibilityResolver
       ? new Set(await toolGroupVisibilityResolver({ sessionID: input.sessionID, attachmentResources: input.attachmentResources }))
       : undefined
-    const visibleInjectedDefinitions = explicitCatalog
-      ? injectedDefinitions.filter((definition) => explicitCatalog.definitions.some((item) => item.name === definition.id) && (visibleGroupIDs === undefined || visibleGroupIDs.has(definition.groupID)))
-      : injectedDefinitions.filter((definition) => visibleGroupIDs === undefined || visibleGroupIDs.has(definition.groupID))
+    const visibleInjectedDefinitions = (explicitCatalog
+      ? injectedDefinitions.filter((definition) => explicitCatalog.definitions.some((item) => item.name === definition.id))
+      : injectedDefinitions
+    ).filter((definition) => !hostGlobalNames.has(definition.id) && (visibleGroupIDs === undefined || visibleGroupIDs.has(definition.groupID)))
     const allGlobalDefinitions = [
       ...input.globalDefinitions,
       ...visibleInjectedDefinitions.map((definition) => ({ name: definition.id, description: definition.description, parameters: { ...definition.inputSchema } })),
@@ -240,7 +242,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     resolved.bindings
       .filter((binding) => explicitCatalog?.mode === "dix-only" ? false : explicitCatalog ? resolverExplicitToolNames.has(binding.definition.name) : true)
       .forEach((binding) => {
-        if (!loaded.has(binding.definition.name)) loaded.set(binding.definition.name, binding)
+        if (!hostGlobalNames.has(binding.definition.name) && !loaded.has(binding.definition.name)) loaded.set(binding.definition.name, binding)
       })
     await options.store.replace(input.sessionID, nextBindings)
     for (const key of [...sessionBindings.keys()]) {

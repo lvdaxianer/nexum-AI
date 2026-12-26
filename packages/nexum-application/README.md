@@ -64,6 +64,12 @@ Nexum accepts text, configuration, source-code, Markdown, CSV, DOC/DOCX, and PDF
 Larger files are uploaded to a Runtime-managed, Session-scoped attachment workspace separate from the project workspace. Uploads use resumable binary chunks of about 8 MiB, idempotency keys, checksum validation, and status polling. The Prompt carries only an attachment reference, never a large Base64 payload or the server's absolute path.
 
 Models retrieve resources on demand through bounded lexical search and file/line-range reads. Results include source metadata and are capped per call; full-file contents are not placed into context automatically. OCR, RAR, 7z, encrypted archives, and recursive nested-archive extraction are not supported.
+## Tools and on-demand tool loading
+
+- **Default workspace tools**: Application registers `read`, `write`, `delete`, `list` and `search` by default inside the Session workspace behind Host Port and Permission Policy (`read`/`list`/`search` → `read` permission; `write`/`delete` → `write` permission). Legacy `edit` is only a compatibility execution alias and is not in the default model catalog.
+- **Attachment-aware lazy tools**: pass `toolResolvers` to `NexumRuntimeOptions` or call `runtime.registerToolResolver(...)` with factories such as `createCsvToolResolver`, `createPdfToolResolver` and `createSpreadsheetToolResolver` from `nexum-ai/function-calling/...`. Runtime resolves them per model request from attachment metadata (`ready` status, dot-prefixed extension, MIME, size) in a Session-isolated catalog, without mutating catalogs on import.
+- **Executor and collision rules**: prebuilt Resolver factories contribute nothing without a configured `dataSource`. Host global built-in tool names (such as built-in `attachment_search`/`attachment_read`) take precedence over Function Calling Group or Resolver duplicates so tool schemas do not switch when attachments become `ready`; Skill Session Tools keep precedence over globals. See the localized [Function Calling guide](../../packages/nexum-function-calling/README.md)
+
 ## License
 
 MIT

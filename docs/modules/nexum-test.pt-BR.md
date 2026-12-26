@@ -26,6 +26,15 @@ The workbench verifies Session creation/recovery, model and directory
 configuration, Prompt, text/tool/Permission/Question/Skill/Context events,
 terminal states, and recovery after refresh or restart.
 
+On first catalog resolution, Test mode registers the non-dynamic built-in Function
+Calling groups (`filesystem`, `browser.readonly`, `shell`, `orchestration`) for
+each Session and registers four attachment-metadata Resolvers (attachment, CSV, JSON and document) that contribute tools only
+when matching `ready` attachments exist and a data source is configured.
+Function Calling no longer publishes workspace, Git or Web groups. XLSX
+attachments are parsed by the Server and read through the built-in attachment
+tools. Explicit groups without a configured host port return the normal stable
+unavailable result.
+
 ## Persistence check
 
 The persistent POC reopens the same data directory after closing Server and

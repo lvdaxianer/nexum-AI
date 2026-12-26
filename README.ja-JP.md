@@ -73,6 +73,8 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 ![ワークベンチでの権限承認](docs/assets/readme/en-permission.png)
 
 ### オンデマンドでロードされる Tools
+- 添付メタデータは Tool Resolver Chain によるオンデマンド提供にも使えます：ホストが `NexumToolResolver` を明示登録（`toolResolvers` または `runtime.registerToolResolver`）すると、Runtime が各モデルリクエスト前に Session 単位の binding を解決します（ビルド済み Factory には `dataSource` が必須で、インポートで自動注入はされません）
+- デフォルトのワークスペースツールは `read`/`write`/`delete`/`list`/`search`（`edit` は互換実行エイリアスのみ）で、ホストの組み込みツール名は同名の Function Calling ツールより優先されます
 
 - Skill は frontmatter で必要なツールを宣言し、Host Provider は Session がツールカタログを解決するまで遅延ロードされます
 - モデルには現在の Session に関係するツールだけが見え、Skill の変更は次のモデルリクエストで反映されます

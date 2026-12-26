@@ -39,6 +39,7 @@ export function createJsonTools(port?: JsonDataSourcePort): NexumToolGroupRegist
 export function createJsonToolResolver(options: { readonly dataSource?: JsonDataSourcePort } = {}): NexumToolResolver {
   return createNexumFunctionCallingToolResolver({
     resolverID: "function-calling.json",
+    executable: options.dataSource !== undefined,
     registration: createJsonTools(options.dataSource),
     matches: (context) => attachmentMatches(context, [".json"], ["application/json"]),
   })

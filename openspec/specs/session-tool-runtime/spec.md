@@ -43,7 +43,7 @@ The Runtime SHALL expose a Session Tool only to the Session whose active Skill b
 
 ### Requirement: Model Tool catalogs SHALL be resolved per Session
 
-Before each model request, the Runtime SHALL resolve the current Session or workflow Tool catalog and SHALL pass only the resulting definitions to the model. When an activation does not provide explicit declarations, the Runtime SHALL use the declarations retained by the Registry summary. Default global Tools SHALL be merged only when the workflow does not request an explicit catalog. The Runtime SHALL deduplicate conflicting names deterministically and keep the resolved catalog isolated per Session/run.
+Before each model request, the Runtime SHALL resolve the current Session or workflow Tool catalog and SHALL pass only the resulting definitions to the model. The Runtime SHALL merge default filesystem Tools with explicitly registered Tools, resolve attachment-driven dynamic Groups before the model call, deduplicate conflicting names deterministically, and keep the resolved catalog isolated per Session/run。
 
 #### Scenario: Registry summary activates a workflow Provider
 
@@ -67,6 +67,24 @@ Before each model request, the Runtime SHALL resolve the current Session or work
 
 - **WHEN** a workflow injects an explicit catalog containing only two DIX Tool definitions
 - **THEN** the next model request contains only those declared definitions and no default Host Tool
+
+#### Scenario: Default and dynamic tools are merged
+
+- **WHEN** a Session resolves its catalog with the default filesystem Tools and a ready CSV attachment
+- **THEN** the model request contains the basic filesystem definitions and `dataset.csv` definitions
+- **AND** another Session without that attachment does not receive `dataset.csv`
+
+#### Scenario: Removed attachment capability disappears from the next request
+
+- **WHEN** a CSV attachment is removed or its parser status changes from ready to failed
+- **THEN** the next model request does not contain the `dataset.csv` definitions
+- **AND** the current in-flight model request is not mutated
+
+#### Scenario: Dynamic resolution is isolated by Session
+
+- **WHEN** Session A has a ready PDF and Session B has a ready CSV
+- **THEN** Session A receives only the document Group and Session B receives only the CSV Group
+- **AND** neither Session can execute the other Session's dynamic Tool
 
 ### Requirement: Session Tool bindings SHALL be durable through an abstract Port
 
@@ -205,7 +223,7 @@ zero, one or many Tools.
 
 ### Requirement: Function Calling registrations SHALL be explicit and Session-scoped
 
-Application SHALL accept protocol-serializable Function Calling Tools and Tool Groups through explicit Session registration. A newly created Runtime or an imported Function Calling module SHALL NOT mutate the default catalog.
+Application SHALL accept protocol-serializable Function Calling Tools and Tool Groups through explicit Session registration or an explicit Session-scoped default/dynamic resolver. A newly created Runtime or an imported Function Calling module SHALL NOT mutate the default catalog without that host configuration。
 
 #### Scenario: Register one Function Calling Tool
 
@@ -224,3 +242,19 @@ Application SHALL accept protocol-serializable Function Calling Tools and Tool G
 - **WHEN** a host imports `nexum-ai/function-calling/csv` without registering its Group
 - **THEN** no CSV Tool is added to any Session catalog
 - **AND** an unregistered call returns a stable unavailable result without executing a Port
+
+#### Scenario: Dynamic resolver registers only the current Session groups
+
+- **WHEN** a host resolver returns a CSV Group for Session A during catalog resolution
+- **THEN** Session A's next catalog contains that Group
+- **AND** Session B's catalog does not contain it unless its resolver also returns the Group
+
+### Requirement: Attachment-driven Groups SHALL degrade safely
+
+The Runtime SHALL inject a specialized attachment Group only after the corresponding parser reports ready; pending, unsupported and failed attachments SHALL retain generic attachment access without exposing an unavailable specialized Tool。
+
+#### Scenario: Parser is still pending
+
+- **WHEN** a Session uploads a PDF whose parser status is pending
+- **THEN** the catalog contains generic attachment tools but no document tools
+- **AND** the next catalog resolution may add document tools after the parser becomes ready

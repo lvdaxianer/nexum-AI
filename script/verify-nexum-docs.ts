@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { releasePackageName } from "./nexum-package"
 
 const modules = [
@@ -37,6 +37,44 @@ for (const module of modules) {
     failures.push(`${module.package}/README.md 缺少 npm install ${releasePackageName}`)
   }
   if (!module.public && !packageText.includes("内部")) failures.push(`${module.package}/README.md 未标记内部模块`)
+}
+
+const locales = ["zh-CN", "zh-TW", "es", "ja-JP", "ko-KR", "pt-BR"] as const
+const localizedReadmes: string[] = []
+const localizedModuleDocs: string[] = []
+
+for (const module of modules) {
+  for (const locale of locales) {
+    const readme = join(process.cwd(), "packages", module.package, `README.${locale}.md`)
+    const doc = join(process.cwd(), "docs", "modules", `${module.package}.${locale}.md`)
+    if (!existsSync(readme)) failures.push(`缺少多语言文档 ${readme}`)
+    else localizedReadmes.push(readme)
+    if (!existsSync(doc)) failures.push(`缺少多语言模块文档 ${doc}`)
+    else localizedModuleDocs.push(doc)
+  }
+}
+
+for (const indexFile of [join(process.cwd(), "docs", "modules", "README.md"), join(process.cwd(), "docs", "modules", "README.zh-CN.md")]) {
+  if (!existsSync(indexFile)) {
+    failures.push(`缺少模块索引 ${indexFile}`)
+    continue
+  }
+  const indexText = await Bun.file(indexFile).text()
+  for (const module of modules) {
+    if (!indexText.includes(module.package)) failures.push(`${indexFile} 未收录 ${module.package}`)
+  }
+}
+
+for (const filePath of [...localizedReadmes, ...localizedModuleDocs]) {
+  const text = await Bun.file(filePath).text()
+  for (const match of text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
+    const link = match[1]
+    if (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:") || link.startsWith("#")) continue
+    const target = link.split("#")[0] ?? ""
+    if (!target.endsWith(".md")) continue
+    const resolved = resolve(dirname(filePath), target)
+    if (!existsSync(resolved)) failures.push(`${filePath} 存在失效链接 ${link}`)
+  }
 }
 
 if (failures.length > 0) {

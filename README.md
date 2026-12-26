@@ -112,6 +112,14 @@ runtime semantics:
 ![Permission approval in the workbench](docs/assets/readme/en-permission.png)
 
 ### Tools loaded on demand
+- Attachment metadata also drives lazy tools through the Tool Resolver Chain:
+  hosts register `NexumToolResolver`s via `toolResolvers` or
+  `runtime.registerToolResolver(...)` and Runtime resolves Session-isolated
+  bindings per model request (prebuilt CSV/Document/Spreadsheet factories
+  require a configured `dataSource`; imports never inject tools)
+- Default workspace tools are `read`/`write`/`delete`/`list`/`search` (`edit` is a
+  legacy execution alias only); host built-in names take precedence over
+  Function Calling duplicates
 
 - Skills declare the tools they need in frontmatter; host Providers stay lazy
   until a Session resolves its tool catalog

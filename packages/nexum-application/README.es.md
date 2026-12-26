@@ -40,12 +40,12 @@ Si el Provider no devuelve incrementos reasoning, el host publica `plugin.model.
 Enlaces relacionados
 
 - [README.md](../../README.md)
-- [README.md](../../docs/README.md)
-- [nexum.md](../../apis/nexum.md)
-- [nexum-application.md](../../docs/modules/nexum-application.md)
-- [session-tool-runtime.md](../../docs/zh-CN/examples/session-tool-runtime.md)
-- [plugin-integration.md](../../docs/zh-CN/capabilities/plugin-integration.md)
-- [plugins.md](../../docs/capabilities/plugins.md)
+- [README.md](../../docs/README.es.md)
+- [nexum.md](../../apis/nexum.es.md)
+- [nexum-application.md](../../docs/modules/nexum-application.es.md)
+- [session-tool-runtime.md](../../docs/examples/session-tool-runtime.es.md)
+- [plugin-integration.md](../../docs/capabilities/plugin-integration.es.md)
+- [plugins.md](../../docs/capabilities/plugins.es.md)
 ## Archivos adjuntos
 
 Extensiones compatibles: .txt, .md, .properties, .json, .yaml/.yml, .js/.ts, .py, .java, .go, .rs, .c/.cpp, .css/.html/.xml, .csv, .doc/.docx, .pdf, .zip, .tar, .tar.gz y .tgz.
@@ -56,5 +56,11 @@ Nexum admite texto, configuración, código fuente, Markdown, CSV, DOC/DOCX y PD
 Los archivos grandes se suben a un workspace de adjuntos administrado por el Runtime y aislado por Session, separado del workspace del proyecto. La carga usa chunks binarios reanudables de unos 8 MiB, idempotencia, checksum y consulta de estado; el Prompt solo contiene la referencia, nunca un Base64 grande ni la ruta absoluta del servidor.
 
 El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
+## Herramientas y carga bajo demanda
+
+- **Herramientas de workspace por defecto**: Application registra `read`, `write`, `delete`, `list` y `search` dentro del workspace de la Session bajo Host Port y Permission Policy (`read`/`list`/`search` → permiso `read`; `write`/`delete` → `write`). El antiguo `edit` es solo un alias de compatibilidad.
+- **Tools perezosas por adjuntos**: pasa `toolResolvers` a `NexumRuntimeOptions` o llama a `runtime.registerToolResolver(...)` con fábricas como `createCsvToolResolver` de `nexum-ai/function-calling/csv`. Runtime las resuelve antes de cada solicitud al modelo según metadatos de adjuntos `ready` en un catálogo aislado por Session; importar no inyecta Tools.
+- **Ejecutores y nombres repetidos**: una fábrica sin `dataSource` configurado no aporta Tools. Los nombres de herramientas globales integradas del host (`attachment_search`/`attachment_read`) tienen precedencia sobre duplicados de Function Calling; los Tools de Session de Skills mantienen su precedencia. Ver [guía de Function Calling](../../packages/nexum-function-calling/README.es.md).
+
 ## License
 MIT

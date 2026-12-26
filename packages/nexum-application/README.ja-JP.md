@@ -40,12 +40,12 @@ Provider が reasoning 増分を返さない場合、ホストは `plugin.model.
 関連リンク
 
 - [README.md](../../README.md)
-- [README.md](../../docs/README.md)
-- [nexum.md](../../apis/nexum.md)
-- [nexum-application.md](../../docs/modules/nexum-application.md)
-- [session-tool-runtime.md](../../docs/zh-CN/examples/session-tool-runtime.md)
-- [plugin-integration.md](../../docs/zh-CN/capabilities/plugin-integration.md)
-- [plugins.md](../../docs/capabilities/plugins.md)
+- [README.md](../../docs/README.ja-JP.md)
+- [nexum.md](../../apis/nexum.ja-JP.md)
+- [nexum-application.md](../../docs/modules/nexum-application.ja-JP.md)
+- [session-tool-runtime.md](../../docs/examples/session-tool-runtime.ja-JP.md)
+- [plugin-integration.md](../../docs/capabilities/plugin-integration.ja-JP.md)
+- [plugins.md](../../docs/capabilities/plugins.ja-JP.md)
 ## ファイル添付
 
 対応拡張子: .txt、.md、.properties、.json、.yaml/.yml、.js/.ts、.py、.java、.go、.rs、.c/.cpp、.css/.html/.xml、.csv、.doc/.docx、.pdf、.zip、.tar、.tar.gz、.tgz。
@@ -56,5 +56,11 @@ Nexum はテキスト、設定、ソースコード、Markdown、CSV、DOC/DOCX�
 大きなファイルは Runtime が管理する Session 単位の添付 workspace にアップロードされ、プロジェクト workspace とは分離されます。約 8 MiB の再開可能なバイナリチャンク、冪等キー、チェックサム検証、状態ポーリングを使い、Prompt には添付参照だけを渡します。
 
 モデルは必要なときだけ有界の語彙検索とファイル/行範囲読み取りで取得します。結果にはソースメタデータと上限があり、完全なファイルを自動的にコンテキストへ入れません。OCR、RAR、7z、暗号化アーカイブ、再帰的なネスト解析は未対応です。
+## ツールとオンデマンド読み込み
+
+- **デフォルトのワークスペースツール**：Application は Session ワークスペース内に限定して `read`、`write`、`delete`、`list`、`search` をデフォルト登録し、Host Port と Permission Policy を通します（`read`/`list`/`search` は `read` 権限、`write`/`delete` は `write` 権限）。旧 `edit` は互換実行エイリアスのみです。
+- **添付メタデータによるツールの遅延解決**：`NexumRuntimeOptions.toolResolvers` または `runtime.registerToolResolver(...)` で `nexum-ai/function-calling/...` の Factory を登録します。Runtime は各モデルリクエスト前に添付メタデータ（`ready` 状態、ドット付き拡張子、MIME、サイズ）から Session 単位でカタログを解決します。
+- **実行器と同名の優先順位**：`dataSource` 未設定の Factory はツールを提供しません。ホストのグローバル組み込みツール名（`attachment_search`/`attachment_read` など）は同名の Function Calling Group/Resolver ツールより優先され、スキーマが切り替わることはありません。詳しくは[Function Calling ガイド](../../packages/nexum-function-calling/README.ja-JP.md)。
+
 ## License
 MIT

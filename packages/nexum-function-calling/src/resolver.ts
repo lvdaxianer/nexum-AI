@@ -13,6 +13,8 @@ export type NexumFunctionCallingToolResolverOptions = {
   readonly priority?: number
   readonly registration: NexumToolGroupRegistration
   readonly matches: (context: NexumToolResolveContext) => boolean | Promise<boolean>
+  /** 为 false 时不贡献任何工具，用于数据源未配置等执行能力缺失场景。 */
+  readonly executable?: boolean
 }
 
 export function createNexumFunctionCallingToolResolver(options: NexumFunctionCallingToolResolverOptions): NexumToolResolver {
@@ -20,7 +22,7 @@ export function createNexumFunctionCallingToolResolver(options: NexumFunctionCal
     resolverID: options.resolverID,
     ...(options.priority === undefined ? {} : { priority: options.priority }),
     resolve: async (context) => {
-      if (!(await options.matches(context))) return []
+      if (options.executable === false || !(await options.matches(context))) return []
       const registry = createNexumToolRegistry({ sessionID: context.sessionID })
       registry.registerGroup(options.registration)
       return registry.definitions().map((definition) => createBinding(registry, definition))

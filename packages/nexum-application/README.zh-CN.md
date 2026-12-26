@@ -24,11 +24,11 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 
 它把 Core、Persistence 和 Integrations 组合成可运行 Runtime。快速嵌入使用 `createEmbeddedRuntime`，本地文件运行使用 `createLocalRuntime`，SQLite/服务端恢复使用 `createSqliteRuntime`；也可以通过 `NexumRuntimeOptions` 注入自己的 Model、Host、Permission、Store、`defaultAgentMode` 或初始 `locale`。Runtime 的 `localeStore` 支持动态切换，但切换只作用于之后创建的 Session；已有 Session 使用创建时保存的 Prompt Profile。Runtime 默认模式同样只作用于未显式指定 mode 的新 Session，Session 创建参数优先级更高。
 
-Skill 可以在 `SKILL.md` frontmatter 中声明 `tools`，宿主通过 `skillToolProviders` 注册对应的本地、MCP 或 HTTP Provider。Provider 只在当前 Session 的模型请求需要解析 Tool catalog 时懒加载；Persistence 只保存 binding 元数据，不保存执行函数、连接对象或凭据。完整示例见 [`Skill Session Tool`](../../docs/zh-CN/examples/session-tool-runtime.md)。
+Skill 可以在 `SKILL.md` frontmatter 中声明 `tools`，宿主通过 `skillToolProviders` 注册对应的本地、MCP 或 HTTP Provider。Provider 只在当前 Session 的模型请求需要解析 Tool catalog 时懒加载；Persistence 只保存 binding 元数据，不保存执行函数、连接对象或凭据。完整示例见 [`Skill Session Tool`](../../docs/examples/session-tool-runtime.zh-CN.md)。
 
 Runtime 只使用一个受控 `skillRoot`：未传入时默认为当前运行用户的家目录，显式传入时必须是绝对路径；Global Skill 位于 `<skillRoot>/.nexum/skills`，Session Skill 位于 `<skillRoot>/.nexum/sessions/<sessionID>/skills`。注册参数中的 `path` 是调用方提供的源目录绝对路径，Runtime 只在注册或更新时读取并复制到受控目录，后续激活使用受控副本。内置 Skill 通过 `builtins: [{ name, path }]` 显式安装，不再自动扫描项目目录。
 
-Plugin Hook 使用 Session 级扩展上下文作为产品适配边界。创建 Session 时传入一个 JSON 对象，Runtime 会把它原样传给当前 Session 激活的 `nexum.plugin-hook.v1` Hook。Application 不解释对象字段，也不实现 token 统计、计费或租户聚合；这些行为由接入方自己的 Plugin 实现。Hook 失败会记录诊断，但不会中断宿主 Agent 运行。接入步骤见 [`Plugin 接入指南`](../../docs/zh-CN/capabilities/plugin-integration.md)，协议和示例见 [`Plugin 能力`](../../docs/capabilities/plugins.md)。
+Plugin Hook 使用 Session 级扩展上下文作为产品适配边界。创建 Session 时传入一个 JSON 对象，Runtime 会把它原样传给当前 Session 激活的 `nexum.plugin-hook.v1` Hook。Application 不解释对象字段，也不实现 token 统计、计费或租户聚合；这些行为由接入方自己的 Plugin 实现。Hook 失败会记录诊断，但不会中断宿主 Agent 运行。接入步骤见 [`Plugin 接入指南`](../../docs/capabilities/plugin-integration.zh-CN.md)，协议和示例见 [`Plugin 能力`](../../docs/capabilities/plugins.zh-CN.md)。
 
 Application 不负责 UI 和 HTTP 传输。需要服务端时再组合 `nexum-ai/server`，需要客户端时组合 `nexum-ai/client`；持久化实现见 `nexum-ai/persistence/memory`、`nexum-ai/persistence/file` 和 `nexum-ai/persistence/sqlite`。
 
@@ -92,3 +92,9 @@ for await (const chunk of context.services.model.stream({
 如果 Provider 没有返回 reasoning 增量，宿主会发布 `plugin.model.reasoning.unavailable`，不会臆造思考过程。UI 通过 `plugin.model.*` 事件类型和 `data.pluginID`，即可把 Plugin 推理和主 Agent 事件放在同一页面展示，不需要新增抽屉或传输通道。
 
 仓库内开发：`bun test --cwd packages/nexum-application`、`bun run --cwd packages/nexum-application typecheck`。
+
+## 工具与按需加载
+
+- **默认工作区工具**：Application 默认提供 `read`、`write`、`delete`、`list`、`search`，作用域限定在 Session 工作目录内，并受 Host Port 和 Permission Policy 约束（`read`/`list`/`search` 对应 `read` 权限，`write`/`delete` 对应 `write` 权限）。旧 `edit` 仅保留为兼容执行别名，不在默认模型目录中。
+- **附件元信息按需工具**：将 `toolResolvers` 传给 `NexumRuntimeOptions`，或调用 `runtime.registerToolResolver(...)` 注册 `nexum-ai/function-calling/...` 下的 `createCsvToolResolver`、`createPdfToolResolver`、`createSpreadsheetToolResolver` 等 Factory。Runtime 在每次模型请求前按附件元数据（`ready` 状态、带点号后缀、MIME、大小）解析出当前 Session 隔离的工具目录，导入包本身不注入任何工具。
+- **执行器与同名优先级**：预制 Factory 未配置 `dataSource` 时不贡献任何工具。宿主全局内置工具名（如内置 `attachment_search`/`attachment_read`）优先于同名的 Function Calling Group 或 Resolver 工具，因此参数 schema 不会随附件 ready 状态切换；Skill Session Tool 仍优先于全局工具。详见[本仓库 Function Calling 指南](../../packages/nexum-function-calling/README.zh-CN.md)。

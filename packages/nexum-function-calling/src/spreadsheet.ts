@@ -37,6 +37,7 @@ export function createSpreadsheetTools(port?: SpreadsheetDataSourcePort): NexumT
 export function createSpreadsheetToolResolver(options: { readonly dataSource?: SpreadsheetDataSourcePort } = {}): NexumToolResolver {
   return createNexumFunctionCallingToolResolver({
     resolverID: "function-calling.spreadsheet",
+    executable: options.dataSource !== undefined,
     registration: createSpreadsheetTools(options.dataSource),
     matches: (context) => attachmentMatches(
       context,

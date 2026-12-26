@@ -35,6 +35,7 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 | `NexumCodingLoop.run(input)`          | `sessionID`、`text`                                    | 执行一次用户任务，自动处理工具、权限、Question 和事件 |
 | `NexumSessionService.create(input)`   | `directory`、`name?`                                   | 创建绑定工作目录的 Session                            |
 | `ToolPort.execute(request)`           | `sessionID`、`toolName`、`action`、`resource`、`input` | 执行已通过权限判断的工具请求                          |
+| `createNexumToolResolverChain` | `NexumToolResolver` list (`resolverID`, optional `priority`, `resolve(context)`) | Resolve isolated per-request Tool bindings from Session and attachment metadata; also exported from `nexum-ai/core/tools` |
 | `NexumRolePromptStore.update(prompt)` | `prompt`                                               | 更新 Runtime 级默认角色提示词                         |
 
 `ModelPrompt.messages` 是模型可见的消息列表；一般由 Coding Loop 组合历史、角色提示词、Skill 和项目上下文，普通使用者不需要手动维护。用户本轮输入使用 `NexumCodingLoopInput.text`，不是角色提示词字段。

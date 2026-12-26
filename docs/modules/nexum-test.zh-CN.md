@@ -24,7 +24,7 @@ bun run --cwd packages/nexum-test dev
 
 打开 `http://127.0.0.1:5173` 后，可验证 Session 创建/恢复、模型和执行目录配置、Prompt、文本/工具/Permission/Question/Skill/Context 事件、终态以及刷新或重启后的历史恢复。
 
-Test 模式会在每个 Session 首次解析工具目录时，默认注入全部内置 Function Calling Tool Group，包括附件、CSV/JSON/文档、工作区、Git、浏览器、Web、Shell 和编排工具。未配置宿主能力的工具仍按统一协议返回稳定的不可用结果。
+Test 模式在每个 Session 首次解析工具目录时，注册非动态的 Function Calling Group（`filesystem`、`browser.readonly`、`shell`、`orchestration`），并注册 4 个按附件元数据匹配的 Resolver（附件、CSV、JSON、文档），只在存在匹配的 `ready` 附件且已配置数据源时贡献对应工具。Function Calling 已不再发布工作区、Git 或 Web Group；XLSX 附件由 Server 解析后通过内置附件工具读取。未配置宿主 Port 的显式 Group 仍返回稳定的不可用结果。
 
 ## 持久化 POC
 

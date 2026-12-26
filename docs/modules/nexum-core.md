@@ -19,6 +19,7 @@ recovery semantics.
 | `NexumCodingLoop.run(input)` | `sessionID`, `text` | Run a task with tools and interactions |
 | `NexumSessionService.create(input)` | `directory`, optional `name` | Create a Session |
 | `ToolPort.execute(request)` | Session, tool, action, resource, input | Execute an authorized tool request |
+| `createNexumToolResolverChain` | `NexumToolResolver` list (`resolverID`, optional `priority`, `resolve(context)`) | Resolve isolated per-request Tool bindings from Session and attachment metadata; also exported from `nexum-ai/core/tools` |
 | `NexumRolePromptStore.update(prompt)` | `prompt` | Update the Runtime role prompt |
 
 The Coding Loop assembles history, role prompt, Skills, and project context into

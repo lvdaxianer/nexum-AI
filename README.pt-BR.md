@@ -73,6 +73,8 @@ A maioria dos frameworks de Agent entrega um loop de chat e deixa recuperação,
 ![Aprovação de permissão no workbench](docs/assets/readme/en-permission.png)
 
 ### Tools carregadas sob demanda
+- Metadados de anexos também alimentam a Tool Resolver Chain: o host registra `NexumToolResolver` explicitamente (`toolResolvers` ou `runtime.registerToolResolver`) e Runtime resolve bindings isolados por Session antes de cada requisição (fábricas pré-construídas exigem `dataSource`; importar não injeta Tools)
+- As ferramentas base de workspace são `read`/`write`/`delete`/`list`/`search` (`edit` é apenas alias legado); nomes embutidos do host têm precedência sobre duplicatas do Function Calling
 
 - Skills declaram as ferramentas necessárias no frontmatter; os Providers do Host permanecem sob demanda até que uma Session resolva seu catálogo.
 - O modelo vê apenas as ferramentas relevantes para a Session atual, e alterações de Skill são aplicadas na próxima solicitação ao modelo.

@@ -29,6 +29,7 @@ await runtime.close()
 | `createDefaultRuntime` | Alias for the local default runtime |
 | `createNexumQuestionPort`, `createNexumSkillRegistry`, `createNexumToolRegistry` | Compose application services |
 | `createNexumSessionToolRuntime` | Resolve Skill Tool declarations into a lazy Session catalog |
+- `NexumRuntime.registerToolResolver` / `NexumRuntimeOptions.toolResolvers`：依附件中繼資料在每次模型請求前解析 `NexumToolResolver` 的按需 Tool binding（未設 `dataSource` 不貢獻工具；宿主全域內建工具同名時優先於 FC Group/Resolver）。
 
 ### Common options
 

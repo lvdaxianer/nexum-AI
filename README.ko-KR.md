@@ -73,6 +73,8 @@ ChatSurface로 렌더링됩니다. [MP4 버전](docs/assets/readme/goal-permissi
 ![워크벤치의 권한 승인](docs/assets/readme/en-permission.png)
 
 ### 필요할 때 로드되는 Tools
+- 첨부 메타데이터는 Tool Resolver Chain으로 도구를 온디맨드 제공하는 데도 쓰입니다: 호스트가 `NexumToolResolver`를 명시적으로 등록하면(`toolResolvers` 또는 `runtime.registerToolResolver`) Runtime이 매 모델 요청 전 Session별 격리된 binding을 해석합니다(사전 빌드 Factory에는 `dataSource`가 필요하며 import만으로 주입되지 않습니다)
+- 기본 작업 공간 도구는 `read`/`write`/`delete`/`list`/`search`이며(`edit`는 호환 실행 별칭일 뿐), 호스트 내장 도구 이름이 같은 이름의 Function Calling 도구보다 우선합니다
 
 - Skill은 frontmatter에 필요한 도구를 선언하고 Host Provider는 Session이 도구 카탈로그를 해석할 때까지 지연 로드됩니다.
 - 모델에는 현재 Session에 필요한 도구만 표시되며 Skill 변경은 다음 모델 요청에 적용됩니다.

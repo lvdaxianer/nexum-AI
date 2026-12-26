@@ -29,6 +29,7 @@ await runtime.close()
 | `createDefaultRuntime` | Alias for the local default runtime |
 | `createNexumQuestionPort`, `createNexumSkillRegistry`, `createNexumToolRegistry` | Compose application services |
 | `createNexumSessionToolRuntime` | Resolve Skill Tool declarations into a lazy Session catalog |
+| `NexumRuntime.registerToolResolver` / `NexumRuntimeOptions.toolResolvers` | Register metadata-driven `NexumToolResolver`s for per-model-request lazy Tool bindings |
 
 ### Common options
 

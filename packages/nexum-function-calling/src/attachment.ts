@@ -87,6 +87,7 @@ export function createAttachmentTools(port?: AttachmentDataSourcePort): NexumToo
 export function createAttachmentToolResolver(options: { readonly dataSource?: AttachmentDataSourcePort } = {}): NexumToolResolver {
   return createNexumFunctionCallingToolResolver({
     resolverID: "function-calling.attachment",
+    executable: options.dataSource !== undefined,
     registration: createAttachmentTools(options.dataSource),
     matches: (context) => context.attachments.some((attachment) => attachment.status === "ready"),
   })

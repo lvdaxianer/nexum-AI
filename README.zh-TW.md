@@ -72,6 +72,8 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 ![工作台中的權限核准](docs/assets/readme/en-permission.png)
 
 ### 按需載入 Tools
+- 附件中繼資料也可透過 Tool Resolver Chain 按需貢獻工具：宿主明確註冊 `NexumToolResolver`（`toolResolvers` 或 `runtime.registerToolResolver`），Runtime 在每次模型請求前解析 Session 獨立的綁定；預製 CSV/Document/Spreadsheet Factory 需設定 `dataSource`，匯入套件不自動注入工具
+- 預設工作區工具為 `read`/`write`/`delete`/`list`/`search`（`edit` 僅為相容執行別名）；宿主全域內建工具同名時優先於 Function Calling Group/Resolver 工具
 
 - Skill 在 frontmatter 中宣告所需工具；Host Provider 會等到 Session 解析工具目錄時才延遲載入。
 - 模型只會看到目前 Session 相關的工具，Skill 變更會在下一次模型請求套用。

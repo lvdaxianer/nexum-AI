@@ -74,6 +74,8 @@ La mayoría de los frameworks de Agent te entregan un bucle de chat y dejan la r
 ![Aprobación de permisos en el workbench](docs/assets/readme/en-permission.png)
 
 ### Tools cargadas bajo demanda
+- Los metadatos de adjuntos también alimentan la Tool Resolver Chain: el host registra `NexumToolResolver` explícitamente (`toolResolvers` o `runtime.registerToolResolver`) y Runtime resuelve bindings aislados por Session antes de cada solicitud (las fábricas preconstruidas exigen `dataSource`; importar no inyecta Tools)
+- Las herramientas base de workspace son `read`/`write`/`delete`/`list`/`search` (`edit` es solo un alias legado); los nombres integrados del host tienen precedencia sobre duplicados de Function Calling
 
 - Las Skills declaran las herramientas que necesitan en frontmatter; los Providers del Host se mantienen perezosos hasta que una Session resuelve su catálogo.
 - El modelo solo ve las herramientas relevantes para la Session actual, y los cambios de una Skill se aplican en la siguiente solicitud al modelo.

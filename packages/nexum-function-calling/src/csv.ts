@@ -110,6 +110,7 @@ export function createCsvTools(port?: CsvDataSourcePort): NexumToolGroupRegistra
 export function createCsvToolResolver(options: { readonly dataSource?: CsvDataSourcePort } = {}): NexumToolResolver {
   return createNexumFunctionCallingToolResolver({
     resolverID: "function-calling.csv",
+    executable: options.dataSource !== undefined,
     registration: createCsvTools(options.dataSource),
     matches: (context) => attachmentMatches(context, [".csv"], ["text/csv", "application/csv"]),
   })

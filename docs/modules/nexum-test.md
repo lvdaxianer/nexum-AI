@@ -26,10 +26,15 @@ The workbench verifies Session creation/recovery, model and directory
 configuration, Prompt, text/tool/Permission/Question/Skill/Context events,
 terminal states, and recovery after refresh or restart.
 
-Test mode lazily injects all built-in Function Calling Tool Groups into each
-Session by default, including attachment, CSV/JSON/document, workspace, Git,
-browser, web, shell, and orchestration tools. Tools without a configured host
-capability return the normal stable unavailable result.
+On first catalog resolution, Test mode registers the non-dynamic built-in Function
+Calling groups (`filesystem`, `browser.readonly`, `shell`, `orchestration`) for
+each Session and registers four attachment-metadata Resolvers (`attachment`,
+`dataset.csv` via CSV Resolver, JSON and document) that contribute tools only
+when matching `ready` attachments exist and a data source is configured.
+Function Calling no longer publishes workspace, Git or Web groups. XLSX
+attachments are parsed by the Server and read through the built-in attachment
+tools. Explicit groups without a configured host port return the normal stable
+unavailable result.
 
 The default local API port is `4097`. Set `NEXUM_TEST_API_PORT` to use another
 port; the backend Server and Vite UI are configured with the same endpoint.

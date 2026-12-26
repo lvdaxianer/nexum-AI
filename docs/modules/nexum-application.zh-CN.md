@@ -27,6 +27,7 @@ Application 不定义通用存储格式，也不直接处理 HTTP/UI。替换模
 - `createDefaultRuntime`：`createLocalRuntime` 的别名。
 - `createNexumQuestionPort`、`createNexumSkillRegistry`、`createNexumToolRegistry`、`createNexumConfiguredCodingLoop`。
 - `createNexumSessionToolRuntime`：把 Skill Tool 声明解析为当前 Session 的懒加载 Tool catalog。
+- `NexumRuntime.registerToolResolver` / `NexumRuntimeOptions.toolResolvers`：按附件元数据在每次模型请求前注册并解析 `NexumToolResolver` 的懒加载 Tool binding（预制 Factory 需配置 `dataSource`；宿主全局内置工具同名时优先于 Function Calling Group/Resolver 工具）。
 - `createNexumEventHub` 及相关 Event 类型。
 
 ```ts

@@ -90,6 +90,8 @@ Nexum 的差异化能力以具名运行时语义交付——是可以直接指�
 ![工作台中的权限审批](docs/assets/readme/zh-permission.png)
 
 ### 工具按需加载
+- 附件元数据还可通过 Tool Resolver Chain 按需贡献工具：宿主显式注册 `NexumToolResolver`（`toolResolvers` 或 `runtime.registerToolResolver`），Runtime 在每次模型请求前解析当前 Session 隔离的绑定；预制 CSV/Document/Spreadsheet Factory 需配置 `dataSource`，导入包不会自动注入工具
+- 默认工作区工具为 `read`/`write`/`delete`/`list`/`search`（`edit` 仅为兼容执行别名）；宿主全局内置工具同名时优先于 Function Calling Group/Resolver 工具
 
 - Skill 在 frontmatter 中声明所需工具;宿主注册的 Provider 保持懒加载,直到某个 Session 解析自己的工具目录
 - 模型只看到与当前 Session 相关的工具,Skill 声明变更在下一个模型请求即生效

@@ -15,6 +15,7 @@
 | `nexum-core`               | `nexum-ai/core`                                          | [`nexum-core.md`](nexum-core.zh-CN.md)                             |
 | `nexum-protocol`           | `nexum-ai/protocol`                                      | [`nexum-protocol.md`](nexum-protocol.zh-CN.md)                     |
 | `nexum-application`        | `nexum-ai/application`                                   | [`nexum-application.md`](nexum-application.zh-CN.md)               |
+| Function Calling | `nexum-ai/function-calling` | [Function Calling](nexum-function-calling.zh-CN.md) |
 | `nexum-web`                | `nexum-ai/web`                                           | [`nexum-web.md`](nexum-web.zh-CN.md)                               |
 | `nexum-persistence`        | `nexum-ai/persistence`                                   | [`nexum-persistence.md`](nexum-persistence.zh-CN.md)               |
 | `nexum-persistence-memory` | `nexum-ai/persistence/memory`                            | [`nexum-persistence-memory.md`](nexum-persistence-memory.zh-CN.md) |

@@ -13,6 +13,7 @@ separate packages users should install.
 | Core | `nexum-ai/core` | [Core](nexum-core.md) |
 | Protocol | `nexum-ai/protocol` | [Protocol](nexum-protocol.md) |
 | Application | `nexum-ai/application` | [Application](nexum-application.md) |
+| Function Calling | `nexum-ai/function-calling` | [Function Calling](nexum-function-calling.md) |
 | Web | `nexum-ai/web` | [Web](nexum-web.md) |
 | Persistence contract | `nexum-ai/persistence` | [Persistence](nexum-persistence.md) |
 | Memory Persistence | `nexum-ai/persistence/memory` | [Memory](nexum-persistence-memory.md) |

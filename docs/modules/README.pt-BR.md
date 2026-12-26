@@ -24,6 +24,7 @@ Links relacionados
 - [nexum-core.md](nexum-core.md)
 - [nexum-protocol.md](nexum-protocol.md)
 - [nexum-application.md](nexum-application.md)
+- [nexum-function-calling](nexum-function-calling.pt-BR.md)
 - [nexum-web.md](nexum-web.md)
 - [nexum-persistence.md](nexum-persistence.md)
 - [nexum-persistence-memory.md](nexum-persistence-memory.md)

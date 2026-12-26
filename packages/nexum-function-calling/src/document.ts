@@ -34,6 +34,7 @@ export function createDocumentTools(port?: DocumentDataSourcePort): NexumToolGro
 export function createDocumentToolResolver(options: { readonly dataSource?: DocumentDataSourcePort } = {}): NexumToolResolver {
   return createNexumFunctionCallingToolResolver({
     resolverID: "function-calling.document",
+    executable: options.dataSource !== undefined,
     registration: createDocumentTools(options.dataSource),
     matches: (context) => attachmentMatches(
       context,
@@ -46,6 +47,7 @@ export function createDocumentToolResolver(options: { readonly dataSource?: Docu
 export function createPdfToolResolver(options: { readonly dataSource?: DocumentDataSourcePort } = {}): NexumToolResolver {
   return createNexumFunctionCallingToolResolver({
     resolverID: "function-calling.pdf",
+    executable: options.dataSource !== undefined,
     registration: createDocumentTools(options.dataSource),
     matches: (context) => attachmentMatches(context, [".pdf"], ["application/pdf"]),
   })
