@@ -34,6 +34,12 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   const events = []
   for await (const nextEvent of adapter.subscribeEvents({ sessionID: "session_001", afterSequence: 7 })) events.push(nextEvent)
   await adapter.listSkills()
+  await expect(adapter.loadAttachmentLimits?.()).resolves.toEqual({
+    maxFileBytes: 100 * 1024 * 1024,
+    maxBatchBytes: 256 * 1024 * 1024,
+    maxAttachments: 10,
+    maxInlineImageBytes: 20 * 1024 * 1024,
+  })
   await adapter.loadSessionSkills?.("session_001")
   await adapter.enableSessionSkill?.({ sessionID: "session_001", skillID: "review" })
   await adapter.disableSessionSkill?.({ sessionID: "session_001", skillID: "review" })
@@ -67,6 +73,7 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
     ["GET", "/api/nexum/session/session_001/state"],
     ["GET", "/api/nexum/session/session_001/events"],
     ["GET", "/api/nexum/skills"],
+    ["GET", "/api/experimental/nexum/attachment-limits"],
     ["GET", "/api/nexum/session/session_001/skills"],
     ["PUT", "/api/nexum/session/session_001/skills/review"],
     ["DELETE", "/api/nexum/session/session_001/skills/review"],
@@ -86,7 +93,7 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
   ])
   expect(new URL(requests[0]!.url).search).toBe("?before=10&limit=20&snapshot=snapshot_001")
   expect(new URL(requests[2]!.url).search).toBe("?afterSequence=7")
-  expect(await requests[7]?.json()).toEqual({
+  expect(await requests[8]?.json()).toEqual({
     text: "看附件",
     skills: [],
     attachments: [
@@ -94,9 +101,9 @@ test("default adapter maps Nexum HTTP and SSE operations to the ChatSurface cont
       { name: "archive.bin", mime: "application/octet-stream", base64: "AP8B" },
     ],
   })
-  expect(await requests[8]?.json()).toEqual({ text: "改为先总结", skills: [], attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }] })
-  expect(await requests[16]?.json()).toEqual({ kind: "spawn", name: "reviewer", text: "检查代码", mode: "continuable" })
-  expect(await requests[17]?.json()).toEqual({ text: "继续" })
+  expect(await requests[9]?.json()).toEqual({ text: "改为先总结", skills: [], attachments: [{ name: "diagram.png", mime: "image/png", base64: "AQID" }] })
+  expect(await requests[17]?.json()).toEqual({ kind: "spawn", name: "reviewer", text: "检查代码", mode: "continuable" })
+  expect(await requests[18]?.json()).toEqual({ text: "继续" })
 })
 
 test("default adapter loads the stable interaction snapshot", async () => {
@@ -391,6 +398,7 @@ test("default adapter forwards the optional gap recovery callback", async () => 
 
 function responseData(request: Request) {
   if (request.url.includes("/messages")) return { messages: [], total: 0, hasMore: false, snapshotID: "snapshot_001" }
+  if (request.url.endsWith("/attachment-limits")) return { maxFileBytes: 100 * 1024 * 1024, maxBatchBytes: 256 * 1024 * 1024, maxAttachments: 10, maxInlineImageBytes: 20 * 1024 * 1024 }
   if (request.url.includes("/state")) {
     return {
       session: {

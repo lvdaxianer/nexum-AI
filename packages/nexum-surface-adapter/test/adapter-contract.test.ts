@@ -26,6 +26,7 @@ test("ChatProtocolAdapter exposes the complete chat protocol boundary", () => {
     "replaceGoal",
     "cancelGoal",
     "loadModelPools",
+    "loadAttachmentLimits",
     "updateSessionModels",
     "listSubagents",
     "getSubagent",
@@ -118,6 +119,12 @@ test("ChatProtocolAdapter exposes the complete chat protocol boundary", () => {
       updatedAt: "2026-11-24T00:00:00.000Z",
     }),
     loadModelPools: async () => ({ llm: [], multimodal: [] }),
+    loadAttachmentLimits: async () => ({
+      maxFileBytes: 100 * 1024 * 1024,
+      maxBatchBytes: 256 * 1024 * 1024,
+      maxAttachments: 10,
+      maxInlineImageBytes: 20 * 1024 * 1024,
+    }),
     updateSessionModels: async () => ({
       id: "session-001",
       name: "测试 Session",

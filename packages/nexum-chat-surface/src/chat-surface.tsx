@@ -4,6 +4,7 @@ import type { NexumInteraction } from "@nexum/client"
 import { ChatProtocolError, createChatProtocolAdapter } from "./index"
 import type {
   ChatAgentMode,
+  ChatAttachmentLimits,
   ChatHistoryPage,
   ChatPermissionMode,
   ChatProtocolAdapter,
@@ -26,7 +27,7 @@ import type {
 } from "./index"
 import { Marked } from "marked"
 import DOMPurify from "dompurify"
-import { ATTACHMENT_ACCEPT, ATTACHMENT_BATCH_MAX_BYTES, ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
+import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, DEFAULT_ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
 import { projectPendingInteractions, statusForPendingInteractions } from "./interaction-recovery"
@@ -779,6 +780,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   }
   const [permissions, setPermissions] = createSignal<PermissionRequest[]>([])
   const [questions, setQuestions] = createSignal<QuestionRequest[]>([])
+  const [recoveryRequired, setRecoveryRequired] = createSignal<readonly NonNullable<ChatStateSnapshot["recoveryRequired"]>[number][]>([])
   const [questionAnswers, setQuestionAnswers] = createSignal<Record<string, string[][]>>({})
   const [skills, setSkills] = createSignal<readonly NexumSkill[]>([])
   const [sessionSkills, setSessionSkills] = createSignal<readonly NexumSessionSkill[]>([])
@@ -900,10 +902,26 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [subagentTranscriptLoading, setSubagentTranscriptLoading] = createSignal("")
   const [subagentTranscriptErrors, setSubagentTranscriptErrors] = createSignal<Record<string, string>>({})
   const [pendingAttachments, setPendingAttachments] = createSignal<readonly PendingAttachment[]>([])
+  const [attachmentLimits, setAttachmentLimits] = createSignal<ChatAttachmentLimits>(DEFAULT_ATTACHMENT_LIMITS)
   const [previewImage, setPreviewImage] = createSignal<{ readonly src: string; readonly name: string }>()
   const fileBusy = createMemo(() => pendingAttachments().some((entry) => entry.busy))
   const fileError = createMemo(() => pendingAttachments().find((entry) => entry.error)?.error ?? "")
   const pendingAttachmentBytes = createMemo(() => pendingAttachments().reduce((total, entry) => total + entry.file.size, 0))
+  let attachmentLimitsLoadSequence = 0
+
+  createEffect(() => {
+    props.sessionID
+    const loadSequence = ++attachmentLimitsLoadSequence
+    setAttachmentLimits(DEFAULT_ATTACHMENT_LIMITS)
+    if (!adapter.loadAttachmentLimits) return
+    void adapter.loadAttachmentLimits().then((limits) => {
+      if (loadSequence === attachmentLimitsLoadSequence) setAttachmentLimits(limits)
+    }).catch(() => {
+      if (loadSequence !== attachmentLimitsLoadSequence) return
+      setAttachmentLimits(DEFAULT_ATTACHMENT_LIMITS)
+      setNotice(copy("attachmentLimitsLoadFailed"))
+    })
+  })
 
   let conversationBody: HTMLDivElement | undefined
   /** 程序性滚动标记：程序化设置 scrollTop 触发的 scroll 事件不参与 followTail 判定，
@@ -1490,6 +1508,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       if (!projection) return
       setPermissions([...projection.permissions])
       setQuestions([...projection.questions])
+      setRecoveryRequired([...projection.recoveryRequired])
       setGoals([...(state.goals ?? [])])
       const currentStatus = status()
       const baseStatus = currentStatus === "awaiting permission" || currentStatus === "awaiting question" ? state.session.status : currentStatus
@@ -1681,6 +1700,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setCanCancel(state.canCancel)
     setPermissions([...projection.permissions])
     setQuestions([...projection.questions])
+    setRecoveryRequired([...projection.recoveryRequired])
     setGoals([...(state.goals ?? [])])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
@@ -1970,6 +1990,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setFollowTail(true)
     setPermissions([])
     setQuestions([])
+    setRecoveryRequired([])
     setSubagentPermissions({})
     setQuestionAnswers({})
     setSkills([])
@@ -2414,7 +2435,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
   }
 
   async function parseSelectedFiles(files: readonly File[]) {
-    const batchError = validateAttachmentBatch([...pendingAttachments().map((entry) => entry.file), ...files])
+    const limits = attachmentLimits()
+    const batchError = validateAttachmentBatch([...pendingAttachments().map((entry) => entry.file), ...files], limits)
     if (batchError) {
       setNotice(batchError)
       return
@@ -2423,7 +2445,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setPendingAttachments((current) => [...current, ...entries])
     const results = await Promise.all(entries.map(async (entry) => {
       try {
-        const context = await resolveAttachmentContext(entry.file, entry.controller.signal)
+        const context = await resolveAttachmentContext(entry.file, entry.controller.signal, limits)
         setPendingAttachments((current) => current.map((candidate) => candidate.id === entry.id ? { ...candidate, context, busy: false, error: undefined } : candidate))
         return true
       } catch (error) {
@@ -2436,8 +2458,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (results.every(Boolean)) setNotice(copy("attachedFile", { name: files.length === 1 ? files[0]!.name : `${files.length} 个附件` }))
   }
 
-  async function resolveAttachmentContext(file: File, signal?: AbortSignal): Promise<AttachmentContext> {
-    const parsed = await parseAttachmentFile(file)
+  async function resolveAttachmentContext(file: File, signal?: AbortSignal, limits = attachmentLimits()): Promise<AttachmentContext> {
+    const parsed = await parseAttachmentFile(file, limits)
     if (parsed.kind !== "resource") return parsed
     if (!props.sessionID || !adapter.uploadAttachmentResource) throw new Error("当前宿主不支持大文件附件上传")
     return { ...parsed, resource: await adapter.uploadAttachmentResource({ sessionID: props.sessionID, file, signal }) }
@@ -2853,6 +2875,13 @@ export function ChatSurface(props: ChatSurfaceProps) {
         </section>
       </Show>
 
+      <Show when={recoveryRequired().length > 0}>
+        <section class="nexum-chat-error" data-testid="interaction-recovery" role="alert">
+          <strong>{copy("interactionRecoveryTitle")}</strong>
+          <p>{copy("interactionRecoveryHint")}</p>
+        </section>
+      </Show>
+
       <Show when={questions().length > 0}>
         <section class="nexum-chat-requests" aria-live="assertive"><div class="nexum-chat-request-title"><strong>{copy("questionTitle")}</strong><span>{questions().length}</span></div><For each={questions()}>{(request) => <div class="nexum-chat-question"><div class="nexum-chat-question-head"><strong>{request.id}</strong><button type="button" onClick={() => void cancelQuestion(request.id)} disabled={pendingQuestionID() === request.id}>{pendingQuestionID() === request.id ? copy("cancelling") : copy("cancel")}</button></div><For each={request.questions}>{(question, questionIndex) => <div class="nexum-chat-question-block"><strong>{question.question}</strong><div class="nexum-chat-options"><For each={question.options}>{(option) => <button type="button" classList={{ "is-selected": questionAnswers()[request.id]?.[questionIndex()]?.includes(option.label) }} aria-pressed={questionAnswers()[request.id]?.[questionIndex()]?.includes(option.label)} onClick={() => chooseAnswer(request, questionIndex(), option.label)}><span>{option.label}</span><small>{option.description}</small></button>}</For></div></div>}</For><button type="button" class="nexum-chat-primary" disabled={busy()} onClick={() => void replyQuestion(request)}>{busy() ? copy("submitting") : copy("submitAnswer")}</button></div>}</For></section>
       </Show>
@@ -2882,7 +2911,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </Show>
             <Show when={pendingAttachments().length > 0}>
               <div class="nexum-chat-file-status" aria-live="polite">
-                <span class="nexum-chat-file-summary">{copy("attachmentSummary", { count: pendingAttachments().length, size: formatAttachmentBytes(pendingAttachmentBytes()), limit: formatAttachmentBytes(ATTACHMENT_BATCH_MAX_BYTES) })}</span>
+                <span class="nexum-chat-file-summary">{copy("attachmentSummary", { count: pendingAttachments().length, size: formatAttachmentBytes(pendingAttachmentBytes()), limit: formatAttachmentBytes(attachmentLimits().maxBatchBytes) })}</span>
                 <For each={pendingAttachments()}>{(entry) => (
                   <div class="nexum-chat-file-entry">
                     <Show when={entry.busy}><span class="nexum-chat-file-chip is-busy"><span class="nexum-chat-file-icon" aria-hidden="true">📎</span>{copy("parsingAttachment")}</span></Show>
@@ -5145,7 +5174,9 @@ function isSnapshotError(error: unknown): boolean {
 }
 
 function messageFrom(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
+  if (!(error instanceof Error)) return fallback
+  if (error instanceof ChatProtocolError && error.traceId) return `${error.message}（追踪 ID: ${error.traceId}）`
+  return error.message
 }
 
 function escapeAttribute(value: string): string {

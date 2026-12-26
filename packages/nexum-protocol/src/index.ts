@@ -103,6 +103,14 @@ export type NexumAttachmentLimits = {
   readonly maxInlineImageBytes: number
 }
 
+/** Nexum Server 与兼容客户端共同使用的附件限制默认值。 */
+export const NEXUM_DEFAULT_ATTACHMENT_LIMITS = {
+  maxFileBytes: 100 * 1024 * 1024,
+  maxBatchBytes: 256 * 1024 * 1024,
+  maxAttachments: 10,
+  maxInlineImageBytes: 20 * 1024 * 1024,
+} as const satisfies NexumAttachmentLimits
+
 export type NexumLocale = (typeof NEXUM_SUPPORTED_LOCALES)[number]
 
 export type NexumPromptProfile = {

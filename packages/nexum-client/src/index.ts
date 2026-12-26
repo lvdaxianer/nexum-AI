@@ -123,6 +123,7 @@ import {
 } from "@nexum/protocol"
 
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/protocol"
+export { NEXUM_DEFAULT_ATTACHMENT_LIMITS } from "@nexum/protocol"
 export type { NexumAgentMode, NexumLocale, NexumPromptProfile } from "@nexum/protocol"
 export type { NexumModelCatalog } from "@nexum/protocol"
 export type { NexumAttachment } from "@nexum/protocol"
@@ -436,6 +437,7 @@ export const Nexum = {
       },
       experimental: {
         nexum: {
+          attachmentLimits: () => experimentalRequest<NexumAttachmentLimits>("/attachment-limits"),
           workItem: {
             createTodo: (input: NexumTodoCreateRequest) =>
               experimentalRequest<NexumTodoCreateResponse>("/work-items/todo", {

@@ -11,6 +11,11 @@ Runtime SHALL use the effective `attachmentMaxFileBytes` value for resource file
 - **WHEN** a resource file is at or above the configured boundary
 - **THEN** resource validation accepts exactly the boundary and rejects the first byte above it with a stable size error
 
+#### Scenario: Reject a resource over the effective limit
+
+- **WHEN** a caller creates a resource larger than the configured `maxFileBytes` limit
+- **THEN** Runtime rejects it before allocating attachment storage
+
 #### Scenario: Reject a resource over the default limit
 
 - **WHEN** a caller creates a resource larger than 100 MiB without a higher explicit policy

@@ -1254,6 +1254,7 @@ test("rejects invalid attachment batches before Coding Loop admission or message
   const prompts: NexumCodingLoopInput[] = []
   const server = await startNexumServer({
     port: 0,
+    attachmentMaxBatchBytes: 20 * 1024 * 1024,
     sessionService,
     messageStore,
     codingLoop: {
@@ -2764,7 +2765,7 @@ test("rejects image admission when no configured multimodal model can interpret 
   expect(response.status).toBe(422)
   expect(await response.json()).toMatchObject({
     errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
-    message: "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。",
+    message: "当前未配置可用的多模态模型，无法处理图片输入。请在模型设置中配置并选择支持图片输入的多模态模型后再重试。",
   })
   expect((await runtime.sessionService.get(session.data.id))?.status).toBe("idle")
 
@@ -2822,7 +2823,7 @@ test("maps a synchronous multimodal admission failure to an actionable response"
   expect(response.status).toBe(422)
   expect(body).toMatchObject({
     errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
-    message: "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。",
+    message: "当前未配置可用的多模态模型，无法处理图片输入。请在模型设置中配置并选择支持图片输入的多模态模型后再重试。",
     traceId: "image_sync_trace",
     meta: { protocolVersion: "nexum.runtime.v1" },
   })

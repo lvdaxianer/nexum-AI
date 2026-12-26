@@ -197,6 +197,16 @@ test("validates attachment batch count and raw byte total", () => {
   expect(validateAttachmentFile({ name: "large.bin", size: ATTACHMENT_MAX_BYTES + 1 })).toContain("100 MB")
 })
 
+test("uses the server attachment limits when provided", async () => {
+  const limits = { maxFileBytes: 4 * 1024 * 1024, maxBatchBytes: 5 * 1024 * 1024, maxAttachments: 1, maxInlineImageBytes: 3 * 1024 * 1024 } as const
+
+  expect(validateAttachmentFile({ name: "large.bin", size: 5 * 1024 * 1024 }, limits)).toContain("4 MB")
+  expect(validateAttachmentFile({ name: "large.png", size: 4 * 1024 * 1024 }, limits)).toContain("3 MB")
+  expect(validateAttachmentBatch([{ name: "one.bin", size: 3 }, { name: "two.bin", size: 3 }], limits)).toContain("最多选择 1 个")
+  expect(validateAttachmentBatch([{ name: "one.bin", size: 6 * 1024 * 1024 }], limits)).toContain("5 MB")
+  await expect(parseAttachmentFile(new File([new Uint8Array(5 * 1024 * 1024)], "large.bin"), limits)).rejects.toThrow("4 MB")
+})
+
 test("returns stable errors for empty and malformed tables", async () => {
   await expect(parseAttachmentFile(new File(["\n"], "empty.csv", { type: "text/csv" }))).rejects.toThrow(
     "无法从 CSV 附件提取表格：empty.csv",

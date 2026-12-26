@@ -121,6 +121,7 @@ import {
 import {
   NEXUM_EVENT_TYPES,
   NEXUM_EXPERIMENTAL_API_PREFIX,
+  NEXUM_DEFAULT_ATTACHMENT_LIMITS,
   NEXUM_ATTACHMENT_INTERPRETATION_FAILED,
   NEXUM_MULTIMODAL_UNSUPPORTED,
   NEXUM_INVALID_LOCALE,
@@ -848,17 +849,9 @@ function isAllowedOrigin(origin: string, origins: readonly string[]): boolean {
 
 const MAX_JSON_BODY_BYTES = 1_048_576
 const MAX_PROMPT_JSON_BODY_BYTES = 32 * 1024 * 1024
-const MAX_PROMPT_ATTACHMENTS = 10
-const MAX_PROMPT_ATTACHMENT_BYTES = 20 * 1024 * 1024
-const MAX_PROMPT_BATCH_ATTACHMENT_BYTES = 256 * 1024 * 1024
 const MAX_ATTACHMENT_CHUNK_BYTES = 8 * 1024 * 1024
 
-const DEFAULT_ATTACHMENT_LIMITS: NexumAttachmentLimits = {
-  maxFileBytes: 100 * 1024 * 1024,
-  maxBatchBytes: MAX_PROMPT_BATCH_ATTACHMENT_BYTES,
-  maxAttachments: MAX_PROMPT_ATTACHMENTS,
-  maxInlineImageBytes: MAX_PROMPT_ATTACHMENT_BYTES,
-}
+const DEFAULT_ATTACHMENT_LIMITS: NexumAttachmentLimits = NEXUM_DEFAULT_ATTACHMENT_LIMITS
 
 function resolveAttachmentLimits(options: NexumServerOptions): NexumAttachmentLimits {
   const maxFileBytes = options.attachmentMaxFileBytes ?? options.attachmentMaxResourceBytes ?? DEFAULT_ATTACHMENT_LIMITS.maxFileBytes
@@ -4843,10 +4836,10 @@ function promptAdmissionError(error: unknown, traceId: string): Response {
     return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持通用文件附件", traceId)
   }
   if (error instanceof NexumModelResolutionError && error.code === "multimodal_unsupported") {
-    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。", traceId)
+    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前未配置可用的多模态模型，无法处理图片输入。请在模型设置中配置并选择支持图片输入的多模态模型后再重试。", traceId)
   }
   if (error instanceof NexumModelError && error.code === "multimodal_unsupported") {
-    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。", traceId)
+    return errorResponse(422, NEXUM_MULTIMODAL_UNSUPPORTED, "当前未配置可用的多模态模型，无法处理图片输入。请在模型设置中配置并选择支持图片输入的多模态模型后再重试。", traceId)
   }
   if (error instanceof NexumModelResolutionError) {
     return errorResponse(503, "NEXUM_MODEL_UNAVAILABLE", "当前没有可用的模型", traceId)

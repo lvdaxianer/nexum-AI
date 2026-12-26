@@ -22,7 +22,12 @@
 
 ### Requirement: Attachment batches SHALL be bounded
 
-一次待发送附件批次 MUST 不超过 10 个，批次原始字节总数 MUST 不超过 256 MiB；单个图片内联附件仍 MUST 不超过 20 MiB。小型文本上下文 MUST 同时满足 64 KiB 原始字节上限和 8,000 Token 预算。超过内联预算的文件 SHALL 进入附件资源上传流程，并由独立的可配置资源上限控制；分流 MUST 在读取全文或 Base64 编码前完成。
+一次待发送附件批次 MUST 使用服务端下发的有效 `maxAttachments` 与 `maxBatchBytes`；未配置时默认不超过 10 个和 256 MiB。单个附件 MUST 使用服务端下发的 `maxFileBytes`，单个图片内联附件仍 MUST 不超过 `min(maxFileBytes, maxInlineImageBytes)`，默认图片安全上限为 20 MiB。小型文本上下文 MUST 同时满足 64 KiB 原始字节上限和 8,000 Token 预算。超过内联预算的文件 SHALL 进入附件资源上传流程；分流 MUST 在读取全文或 Base64 编码前完成。
+
+#### Scenario: Dynamic single-file error
+
+- **WHEN** a selected file exceeds the configured single-file limit
+- **THEN** ChatSurface rejects it before reading the file and displays the configured limit in the actionable error
 
 #### Scenario: Reach the attachment count limit
 
@@ -33,6 +38,11 @@
 
 - **WHEN** 新增附件会使批次原始字节总数超过 256 MiB
 - **THEN** 新文件被拒绝，已有附件保持不变，并显示总大小错误
+
+#### Scenario: Dynamic batch error
+
+- **WHEN** adding a file would exceed the configured batch limit
+- **THEN** ChatSurface rejects only the new addition, preserves accepted files and prompt text, and displays the configured total limit
 
 ### Requirement: Attachment preparation SHALL be retryable
 
@@ -94,3 +104,20 @@ ChatSurface SHALL accept file objects from the browser clipboard and add them to
 
 - **WHEN** 大文件上传或解压失败
 - **THEN** ChatSurface 停止忙碌状态，保留失败附件和错误信息，并允许只重试该附件
+
+### Requirement: ChatSurface SHALL consume effective server attachment limits
+
+ChatSurface SHALL read effective attachment limits through its protocol adapter
+and use them for file, batch, image, and summary validation. An older adapter
+or a failed limits read MUST use the documented defaults without clearing the
+current Prompt or selected files.
+
+#### Scenario: Apply configured limits before selection
+
+- **WHEN** the adapter returns a configured file and batch limit
+- **THEN** ChatSurface uses those values in selection errors, paste errors, and the batch summary
+
+#### Scenario: Preserve input when limit discovery fails
+
+- **WHEN** the limits endpoint is unavailable after files or Prompt text have been selected
+- **THEN** ChatSurface keeps the selected files and Prompt, falls back to defaults, and shows a caller-safe notice

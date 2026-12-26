@@ -4,7 +4,7 @@
 
 ### Requirement: Prompt SHALL accept an ordered mixed attachment batch
 
-公开 Prompt 输入 MUST 允许最多 15 个有序附件；附件总原始大小 MUST 使用 Server 的有效 attachment-limits 配置，单个 inline 图片仍受显式安全上限约束；未提供附件的旧请求 MUST 保持原有 JSON 和模型消息形状。
+公开 Prompt 输入 MUST 允许最多 `maxAttachments` 个有序附件，默认 10 个；附件总原始大小 MUST 使用 Server 的有效 `maxBatchBytes`，单个附件 MUST 使用 `maxFileBytes`，单个 inline 图片仍受显式 `maxInlineImageBytes` 安全上限约束；未提供附件的旧请求 MUST 保持原有 JSON 和模型消息形状。
 
 #### Scenario: Configured inline attachment is accepted
 
