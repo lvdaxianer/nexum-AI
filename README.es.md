@@ -198,13 +198,22 @@ Salta directamente a la guía o referencia que necesites, o empieza por el [Cent
 | --- | --- |
 | **Primeros pasos** | [Guía de inicio rápido (EN)](QUICKSTART.md) · [Ejemplos de composición](docs/examples/README.zh-CN.md) · [Tutorial de chat full-stack](docs/examples/full-stack-chat.zh-CN.md) |
 | **Modelos y herramientas** | [Modelos y runtime](docs/capabilities/model-runtime.es.md) · [Adaptadores y límites de tokens](docs/capabilities/model-adapters.es.md) · [Funciones JS locales](docs/capabilities/local-functions.es.md) · [Integraciones externas](docs/capabilities/integrations.es.md) |
-| **Capacidades del Agent** | [Session](docs/capabilities/session.zh-CN.md) · [Eventos y SSE](docs/capabilities/events.zh-CN.md) · [Contexto e historial](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [Ciclo de vida MCP](docs/capabilities/mcp.zh-CN.md) |
+| **Capacidades del Agent** | [Session](docs/capabilities/session.zh-CN.md) · [Eventos, SSE y progreso de tareas](docs/capabilities/events.es.md) · [Contexto e historial](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [Ciclo de vida MCP](docs/capabilities/mcp.zh-CN.md) |
 | **Extensibilidad y Web** | [Guía de integración de Plugins](docs/capabilities/plugin-integration.zh-CN.md) · [Referencia de Plugins (EN)](docs/capabilities/plugins.md) · [Búsqueda Web opcional (EN)](QUICKSTART.md#optional-web-access) |
 | **UI e interacción** | [Protocolo de interacción UI](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [Estados y fiabilidad de UI](docs/ui/states.zh-CN.md) · [Estilos y temas](docs/ui/theming.zh-CN.md) |
 | **Paquetes y referencia de API** | [Índice de API de módulos](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Guía de Runtime API](apis/README.es.md) ([contrato completo](apis/nexum.md)) |
 | **Arquitectura** | [Límites de módulos](docs/architecture/module-boundaries.zh-CN.md) · [Flujo del runtime](docs/architecture/runtime-flow.zh-CN.md) |
 
 Los documentos de capacidades tienen espejos en chino simplificado o inglés; usa el enlace de idioma en la parte superior de cada página para cambiar.
+
+### Suscripción a eventos, reconexión y paneles de progreso
+
+Toda la guía de eventos está reunida en una sola página: [Eventos, SSE y progreso de tareas](docs/capabilities/events.es.md):
+
+- **Suscripción y reconexión**: [Suscripción rápida y cursores](docs/capabilities/events.es.md#2-quick-subscription) (Client `session.events()` y `curl -N`), además de las reglas de recuperación con `state.lastSequence`, `Last-Event-ID`, `onGap` y `410`.
+- **Eventos y campos de progreso**: catálogo completo (sección 4) y campos clave (sección 5), incluidos `session.started`, `run.started`, `tool.started` / `tool.completed` y `session.recovery.pending`.
+- **Combinar snapshots de Goal / Orchestration / task**: `orchestration.plan.accepted` / `worker_done` / `plan.completed` son registros del **Execution Journal** (lectura por HTTP, sección 6), no eventos SSE. El progreso agregado sale de `state.orchestrations.verifiedTasks / totalTasks` y el detalle por hijo de `subagent.list` (sección 7).
+- **Ejemplo completo ejecutable**: consulta el [ejemplo completo del panel de progreso](docs/capabilities/events.es.md#9-complete-task-progress-panel-example).
 
 ## Validación de estabilidad de tareas largas (objetivo de 12 horas)
 

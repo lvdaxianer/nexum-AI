@@ -197,13 +197,22 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 | --- | --- |
 | **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/examples/README.zh-CN.md) · [フルスタックチャット例](docs/examples/full-stack-chat.zh-CN.md) |
 | **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.ja-JP.md) · [モデルアダプターと Token 上限](docs/capabilities/model-adapters.ja-JP.md) · [ローカル JS 関数](docs/capabilities/local-functions.ja-JP.md) · [外部連携](docs/capabilities/integrations.ja-JP.md) |
-| **Agent の中核機能** | [Session](docs/capabilities/session.zh-CN.md) · [イベントと SSE](docs/capabilities/events.zh-CN.md) · [コンテキストと履歴](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP ライフサイクル](docs/capabilities/mcp.zh-CN.md) |
+| **Agent の中核機能** | [Session](docs/capabilities/session.zh-CN.md) · [イベント、SSE とタスク進捗](docs/capabilities/events.ja-JP.md) · [コンテキストと履歴](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP ライフサイクル](docs/capabilities/mcp.zh-CN.md) |
 | **拡張と Web アクセス** | [Plugin 統合ガイド](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
 | **UI とインタラクション** | [UI インタラクションプロトコル](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 状態と信頼性](docs/ui/states.zh-CN.md) · [スタイルとテーマ](docs/ui/theming.zh-CN.md) |
 | **パッケージと API リファレンス** | [モジュール API 索引](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 案内](apis/README.ja-JP.md)（[完全な契約](apis/nexum.md)） |
 | **アーキテクチャ** | [モジュール境界](docs/architecture/module-boundaries.zh-CN.md) · [ランタイムフロー](docs/architecture/runtime-flow.zh-CN.md) |
 
 機能ドキュメントは中国語（簡体字）または英語のミラーがあります。各ページ上部の言語リンクで切り替えられます。
+
+### イベント購読・切断復旧・タスク進捗パネル
+
+イベント関連の説明は 1 つのページ [イベント、SSE とタスク進捗](docs/capabilities/events.ja-JP.md) にまとめられています：
+
+- **購読と切断復旧**：[クイック購読とカーソル](docs/capabilities/events.ja-JP.md#2-quick-subscription)（Client `session.events()` と `curl -N`）、および `state.lastSequence`・`Last-Event-ID`・`onGap`・`410` の復旧ルール。
+- **進捗イベントとフィールド**：完全なカタログ（第 4 節）と主要フィールド（第 5 節）。`session.started`、`run.started`、`tool.started` / `tool.completed`、`session.recovery.pending` などを網羅。
+- **Goal / Orchestration / task スナップショットの組み合わせ**：`orchestration.plan.accepted` / `worker_done` / `plan.completed` は SSE ではなく **Execution Journal**（HTTP 取得、第 6 節）のレコードです。集計進捗は `state.orchestrations.verifiedTasks / totalTasks`、子タスク明細は `subagent.list` で取得します（第 7 節）。
+- **実行可能な完全な例**：[タスク進捗パネルの完全な例](docs/capabilities/events.ja-JP.md#9-complete-task-progress-panel-example) を参照してください。
 
 ## 長時間タスクの安定性検証（12 時間目標）
 

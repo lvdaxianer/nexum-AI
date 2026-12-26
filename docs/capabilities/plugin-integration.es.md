@@ -35,6 +35,8 @@ Nexum does not define business dimensions and does not calculate, aggregate,
 price, or persist token usage. The product's Plugin decides what the event
 data means and where it is stored.
 
+> To subscribe to SSE from an external client (browser, CLI, or another service), recover after disconnects, or build a task progress panel, read [Events, SSE, and Task Progress](events.md). Hooks run inside the Server process for metering, audit, and forwarding; they do not provide SSE cursors or replay.
+
 ## Quick start
 
 The integration has four steps:

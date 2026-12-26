@@ -36,6 +36,8 @@ Hook is a good boundary for product-owned concerns such as usage reporting,
 tenant/project aggregation, billing, audit, analytics, or forwarding events to
 another system.
 
+> To subscribe to SSE from an external client (browser, CLI, or another service), recover after disconnects, or build a task progress panel, read [Events, SSE, and Task Progress](events.md). Hooks run inside the Server process for metering, audit, and forwarding; they do not provide SSE cursors or replay.
+
 ## What is a Loop Hook?
 
 A Loop Hook is different from the event Hook above. It runs at a controlled

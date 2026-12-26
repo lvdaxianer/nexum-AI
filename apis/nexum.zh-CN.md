@@ -1058,6 +1058,8 @@ Runtime 是连接、timer、transport、工具目录和 OAuth 凭据的唯一所
 
 ## 事件语义
 
+完整事件枚举目录、生命周期与进度关键字段、`orchestration.*` Journal 与快照组合、任务进度面板示例见汇总文档[事件、SSE 与任务进度](../docs/capabilities/events.zh-CN.md)。本节只列常用概览与 SSE 协议细节。
+
 Core 只产生运行事实，Server 将事实编码为协议事件，应用层决定如何呈现。常用事件包括：
 
 - `assistant.thinking`、`assistant.reasoning`、`assistant.text`：模型输出及思考状态；

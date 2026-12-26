@@ -172,6 +172,7 @@ canonical history；`modelPrompt` 和 `toolRequest` 是当前边界的受控补�
 
 ## 8. 相关入口
 
+- [事件、SSE 与任务进度](events.md)（外部客户端 SSE 订阅、事件全目录、断线恢复与进度面板；与本文进程内 Hook 互补）
 - [自定义 Plugin 开发指南](plugin-custom-development.md)
 - [需求编排 Plugin](requirement-orchestration.md)
 - [Plugin Runtime OpenSpec（归档）](../../openspec/changes/archive/2026-11-25-plugin-runtime/)

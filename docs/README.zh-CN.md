@@ -31,7 +31,7 @@
 | 你想了解什么         | 从这里开始                                                | 你会看到什么                                     |
 | -------------------- | --------------------------------------------------------- | ------------------------------------------------ |
 | 创建、查询和恢复会话 | [Session 会话](capabilities/session.zh-CN.md)                   | 创建、列表、状态、Prompt、历史、继续、取消和删除 |
-| 监听运行过程         | [事件与 SSE](capabilities/events.zh-CN.md)                      | 事件类型、sequence、断线恢复和终态               |
+| 监听运行过程与任务进度 | [事件、SSE 与任务进度](capabilities/events.zh-CN.md)            | 完整事件目录、SSE 游标与断线恢复、Goal/Orchestration/task 快照组合与进度面板示例 |
 | 使用 Subagent 子代理 | [Subagent 使用说明](../QUICKSTART.zh-CN.md#使用-subagent-子代理) | 自然语言委派、独立/Fork 子代理和实时交互过程       |
 | 配置角色和模型       | [Model / Runtime](capabilities/model-runtime.zh-CN.md) · [提示词体系与关系矩阵](prompts/README.zh-CN.md) | 模型配置、角色提示词、提示词分层、Runtime 组合和能力探测 |
 | 使用模型适配器       | [模型适配器](capabilities/model-adapters.zh-CN.md)              | 内置 Provider、模型 preset、自定义模型和自定义适配器 |

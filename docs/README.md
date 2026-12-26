@@ -42,7 +42,7 @@ with [Nexum composition examples](examples/README.md):
 | Goal | Start with | You will find |
 | --- | --- | --- |
 | Create, list, and recover Sessions | [Session](capabilities/session.md) | create, list, state, Prompt, history, continue, cancel, and delete |
-| Observe a run | [Events and SSE](capabilities/events.md) | event types, sequence cursors, replay, reconnect, and terminal states |
+| Observe runs and task progress | [Events, SSE, and Task Progress](capabilities/events.md) | full event catalog, SSE cursors and reconnect, Goal/Orchestration/task snapshots, progress panel example |
 | Use Subagents | [Subagent guide](../QUICKSTART.md#use-subagents) | natural-language delegation, independent/fork children, and live transcripts |
 | Configure a role and model | [Model / Runtime](capabilities/model-runtime.md) | model settings, role prompts, composition, and probing |
 | Use model adapters | [Model adapters](capabilities/model-adapters.md) | built-in providers, model presets, custom compatible models, and custom adapters |

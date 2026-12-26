@@ -219,13 +219,22 @@ Nexum 当前提供以下运行时能力：
 | --- | --- |
 | **快速入门** | [快速入门指南](QUICKSTART.zh-CN.md) · [组合案例目录](docs/examples/README.zh-CN.md) · [全栈聊天应用案例](docs/examples/full-stack-chat.zh-CN.md) |
 | **模型与工具** | [模型与运行时](docs/capabilities/model-runtime.zh-CN.md) · [提示词体系与关系矩阵](docs/prompts/README.zh-CN.md) · [模型适配器与 Token 上限](docs/capabilities/model-adapters.zh-CN.md) · [本地 JS 函数调用](docs/capabilities/local-functions.zh-CN.md) · [外部集成](docs/capabilities/integrations.zh-CN.md) |
-| **Agent 核心能力** | [Session 会话](docs/capabilities/session.zh-CN.md) · [事件与 SSE](docs/capabilities/events.zh-CN.md) · [上下文与历史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命周期](docs/capabilities/mcp.zh-CN.md) |
+| **Agent 核心能力** | [Session 会话](docs/capabilities/session.zh-CN.md) · [事件、SSE 与任务进度](docs/capabilities/events.zh-CN.md) · [上下文与历史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命周期](docs/capabilities/mcp.zh-CN.md) |
 | **扩展与联网** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力参考（英文）](docs/capabilities/plugins.md) · [可选联网搜索](QUICKSTART.zh-CN.md#可选联网能力) |
 | **UI 与交互协议** | [UI 交互协议](docs/ui/interaction-protocol.zh-CN.md) · [Permission 协议](docs/ui/permission.zh-CN.md) · [Question 协议](docs/ui/question.zh-CN.md) · [UI 状态与可靠性](docs/ui/states.zh-CN.md) · [样式与主题适配](docs/ui/theming.zh-CN.md) |
 | **模块与 API 参考** | [模块文档索引](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 说明](apis/README.zh-CN.md)（[完整契约](apis/nexum.md)） |
 | **架构设计** | [模块边界](docs/architecture/module-boundaries.zh-CN.md) · [运行时流程](docs/architecture/runtime-flow.zh-CN.md) |
 
 公开使用文档均提供中文镜像，点击页面顶部语言链接即可切换。
+
+### 事件订阅、断线恢复与任务进度面板
+
+事件相关内容已汇总到一篇文档：[事件、SSE 与任务进度](docs/capabilities/events.zh-CN.md)，避免在 README、Session 和 Plugin 文档之间来回拼凑：
+
+- **怎么订阅与断线恢复**：[快速订阅与游标](docs/capabilities/events.zh-CN.md#2-快速订阅)（Client `session.events()` 与 `curl -N`）、`state.lastSequence` / `Last-Event-ID` / `onGap` / `410` 恢复规则。
+- **有哪些进度事件、字段是什么**：[完整事件目录](docs/capabilities/events.zh-CN.md)（第 4 节）与[任务进度关键字段](docs/capabilities/events.zh-CN.md)（第 5 节），覆盖 `session.started`、`run.started`、`tool.started` / `tool.completed`、`session.recovery.pending` 等。
+- **Goal、Orchestration、task 快照如何组合**：注意 `orchestration.plan.accepted` / `worker_done` / `plan.completed` 属于 **Execution Journal**（HTTP 拉取）而非 SSE 事件（第 6 节）；聚合进度读 `state.orchestrations.verifiedTasks / totalTasks`，子任务明细读 `subagent.list`（第 7 节）。
+- **可直接运行的进度面板示例**：见[任务进度面板完整示例](docs/capabilities/events.zh-CN.md#9-任务进度面板完整示例)，演示 SSE 实时事件、`state` 快照、`subagent.list` 与 Journal 的组合及跨 Run 恢复。
 
 ## 长任务稳定性验证（12 小时目标）
 

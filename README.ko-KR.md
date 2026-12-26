@@ -197,13 +197,22 @@ Nexum은 이 요소들을 독립적으로 이해하고 교체할 수 있도록 �
 | --- | --- |
 | **시작하기** | [빠른 시작 가이드(영문)](QUICKSTART.md) · [구성 예시 모음](docs/examples/README.zh-CN.md) · [풀스택 채팅 예시](docs/examples/full-stack-chat.zh-CN.md) |
 | **모델과 도구** | [모델과 런타임](docs/capabilities/model-runtime.ko-KR.md) · [모델 어댑터와 Token 한도](docs/capabilities/model-adapters.ko-KR.md) · [로컬 JS 함수 호출](docs/capabilities/local-functions.ko-KR.md) · [외부 통합](docs/capabilities/integrations.ko-KR.md) |
-| **Agent 핵심 기능** | [Session](docs/capabilities/session.zh-CN.md) · [이벤트와 SSE](docs/capabilities/events.zh-CN.md) · [컨텍스트와 기록](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP 수명 주기](docs/capabilities/mcp.zh-CN.md) |
+| **Agent 핵심 기능** | [Session](docs/capabilities/session.zh-CN.md) · [이벤트, SSE 및 작업 진행 상황](docs/capabilities/events.ko-KR.md) · [컨텍스트와 기록](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP 수명 주기](docs/capabilities/mcp.zh-CN.md) |
 | **확장과 웹 액세스** | [Plugin 통합 가이드](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 기능 레퍼런스(영문)](docs/capabilities/plugins.md) · [선택형 웹 검색(영문)](QUICKSTART.md#optional-web-access) |
 | **UI와 인터랙션** | [UI 인터랙션 프로토콜](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 상태와 안정성](docs/ui/states.zh-CN.md) · [스타일과 테마](docs/ui/theming.zh-CN.md) |
 | **패키지와 API 레퍼런스** | [모듈 API 색인](docs/modules/README.zh-CN.md) · [Core](docs/modules/nexum-core.zh-CN.md) · [Application](docs/modules/nexum-application.zh-CN.md) · [Chat Surface](docs/modules/nexum-chat-surface.zh-CN.md) · [Runtime API 안내](apis/README.ko-KR.md)（[전체 명세](apis/nexum.md)） |
 | **아키텍처** | [모듈 경계](docs/architecture/module-boundaries.zh-CN.md) · [런타임 흐름](docs/architecture/runtime-flow.zh-CN.md) |
 
 기능 문서는 중국어(간체) 또는 영어 미러를 제공합니다. 각 페이지 상단의 언어 링크로 전환할 수 있습니다.
+
+### 이벤트 구독, 재연결 및 작업 진행 패널
+
+이벤트 관련 내용은 하나의 문서 [이벤트, SSE 및 작업 진행 상황](docs/capabilities/events.ko-KR.md)에 통합되어 있습니다:
+
+- **구독 및 재연결**: [빠른 구독과 커서](docs/capabilities/events.ko-KR.md#2-quick-subscription)(Client `session.events()` 및 `curl -N`)와 `state.lastSequence`, `Last-Event-ID`, `onGap`, `410` 복구 규칙.
+- **진행 이벤트와 필드**: 전체 카탈로그(4절)와 주요 필드(5절). `session.started`, `run.started`, `tool.started` / `tool.completed`, `session.recovery.pending` 등을 포함합니다.
+- **Goal / Orchestration / task 스냅샷 조합**: `orchestration.plan.accepted` / `worker_done` / `plan.completed`는 SSE가 아니라 **Execution Journal**(HTTP 조회, 6절) 레코드입니다. 집계 진행률은 `state.orchestrations.verifiedTasks / totalTasks`, 하위 작업 상세는 `subagent.list`로 조회합니다(7절).
+- **실행 가능한 전체 예시**: [작업 진행 패널 전체 예시](docs/capabilities/events.ko-KR.md#9-complete-task-progress-panel-example)를 참고하세요.
 
 ## 장시간 작업 안정성 검증(12시간 목표)
 

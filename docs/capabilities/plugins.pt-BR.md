@@ -123,6 +123,7 @@ Manifest 中的 Hook 导出应声明：
 
 ## 7. 相关入口
 
+- [事件、SSE 与任务进度](events.zh-CN.md)（外部客户端 SSE 订阅、事件全目录、断线恢复与进度面板；与本文进程内 Hook 互补）
 - [Plugin Runtime OpenSpec](../../openspec/changes/archive/2026-11-25-plugin-runtime)
 - [Plugin Application Fixture](../../packages/nexum-application/test/crm-plugin.test.ts)
 - [Plugin Server API 测试](../../packages/nexum-server/test/plugin-api.test.ts)

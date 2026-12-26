@@ -285,7 +285,7 @@ Jump directly to the guide or reference you need, or start at the
 | --- | --- |
 | **Getting started** | [Quick Start](QUICKSTART.md) · [Composition examples](docs/examples/README.md) · [Full-stack chat tutorial](docs/examples/full-stack-chat.md) |
 | **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters & token limits](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) |
-| **Agent capabilities** | [Session](docs/capabilities/session.md) · [Events & SSE](docs/capabilities/events.md) · [Context & history](docs/capabilities/context-and-history.md) · [Skills](docs/capabilities/skills.md) · [MCP lifecycle](docs/capabilities/mcp.md) |
+| **Agent capabilities** | [Session](docs/capabilities/session.md) · [Events, SSE & task progress](docs/capabilities/events.md) · [Context & history](docs/capabilities/context-and-history.md) · [Skills](docs/capabilities/skills.md) · [MCP lifecycle](docs/capabilities/mcp.md) |
 | **Extensibility** | [Plugin integration guide](docs/capabilities/plugin-integration.md) · [Plugin capabilities](docs/capabilities/plugins.md) · [Web access](QUICKSTART.md#optional-web-access) |
 | **UI & interaction** | [Interaction protocol](docs/ui/interaction-protocol.md) · [Permission](docs/ui/permission.md) · [Question](docs/ui/question.md) · [UI states](docs/ui/states.md) · [Styling & theming](docs/ui/theming.md) |
 | **Packages & reference** | [Module API index](docs/modules/README.md) · [Core](docs/modules/nexum-core.md) · [Application](docs/modules/nexum-application.md) · [Chat Surface](docs/modules/nexum-chat-surface.md) · [Runtime API](apis/nexum.md) |
@@ -293,6 +293,15 @@ Jump directly to the guide or reference you need, or start at the
 
 Every public usage page has a Chinese mirror. Use the language link at the top
 of a page to switch languages.
+
+### Event subscription, recovery, and task progress panels
+
+All event-related guidance lives in one consolidated page: [Events, SSE, and Task Progress](docs/capabilities/events.md):
+
+- **Subscribe and reconnect**: [Quick subscription and cursors](docs/capabilities/events.md#2-quick-subscription) (Client `session.events()` and `curl -N`), plus `state.lastSequence`, `Last-Event-ID`, `onGap`, and `410` recovery rules.
+- **Progress events and payloads**: full catalog (section 4) and progress-critical fields (section 5), including `session.started`, `run.started`, `tool.started` / `tool.completed`, and `session.recovery.pending`.
+- **Combining Goal / Orchestration / task snapshots**: note that `orchestration.plan.accepted` / `worker_done` / `plan.completed` are **Execution Journal** facts pulled over HTTP (section 6), not SSE events. Read aggregate progress from `state.orchestrations.verifiedTasks / totalTasks` and per-child detail from `subagent.list` (section 7).
+- **Runnable progress panel example**: see the [complete task progress panel example](docs/capabilities/events.md#9-complete-task-progress-panel-example) combining SSE, `state`, `subagent.list`, and Journal with cross-Run recovery.
 
 ## Long-task stability validation (12-hour target)
 

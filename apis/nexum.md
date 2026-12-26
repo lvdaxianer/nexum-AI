@@ -1779,6 +1779,8 @@ client secrets are stored on the backend and are not returned by these routes.
 
 ## Event semantics
 
+For the full event catalog, progress-critical payloads, the relationship between `orchestration.*` Journal entries and SSE, and a complete progress-panel example, see [Events, SSE, and Task Progress](../docs/capabilities/events.md). This section only summarizes common events and SSE wire details.
+
 The SSE request is:
 
 ```http
