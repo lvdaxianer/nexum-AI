@@ -11,7 +11,7 @@
 
 ## 3. Integration verification
 
-- [ ] 3.1 运行受影响 package 的 typecheck/test、OpenSpec strict validation 和根目录 `bun run check`；检查日志与失败提示仅使用现有 trace/request 关联和安全摘要，不泄露交互资源原文。
+- [x] 3.1 运行受影响 package 的 typecheck/test、OpenSpec strict validation 和根目录 `bun run check`；检查日志与失败提示仅使用现有 trace/request 关联和安全摘要，不泄露交互资源原文。
 
 ## Workflow follow-up
 
