@@ -6,6 +6,7 @@ import {
   NEXUM_PRODUCT_CONTEXT,
   createNexumPromptProfile,
   loadNexumDefaultRolePrompt,
+  NexumModelResolutionError,
   NexumSessionError,
   type NexumCodingLoopInput,
   type NexumSubagentEntry,
@@ -2763,7 +2764,7 @@ test("rejects image admission when no configured multimodal model can interpret 
   expect(response.status).toBe(422)
   expect(await response.json()).toMatchObject({
     errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
-    message: "当前未配置可用的多模态模型，无法解析图片附件",
+    message: "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。",
   })
   expect((await runtime.sessionService.get(session.data.id))?.status).toBe("idle")
 
@@ -2789,6 +2790,96 @@ test("rejects image admission when no configured multimodal model can interpret 
     { level: "WARN", failureCode: "NEXUM_MULTIMODAL_UNSUPPORTED" },
     { level: "WARN", failureCode: "NEXUM_MULTIMODAL_UNSUPPORTED" },
   ])
+})
+
+test("maps a synchronous multimodal admission failure to an actionable response", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-server-image-sync-failure-"))
+  temporaryDirectories.push(directory)
+  const sessionService = createNexumSessionService()
+  const session = await sessionService.create({ directory })
+  const logLines: string[] = []
+  const server = await startNexumServer({
+    port: 0,
+    sessionService,
+    logger: createNexumLogger({ write: (line) => logLines.push(line) }),
+    codingLoop: {
+      run: async (input) => (await sessionService.get(input.sessionID))!,
+      cancel: async (sessionID) => sessionService.setStatus(sessionID, "cancelled"),
+      start() {
+        throw new NexumModelResolutionError("multimodal_unsupported", "当前选中的模型不支持图片附件")
+      },
+    },
+  })
+  servers.push(server)
+
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-request-id": "image_sync_request", "x-trace-id": "image_sync_trace" },
+    body: JSON.stringify({ text: "请描述图片", attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }] }),
+  })
+  const body = (await response.json()) as { errorCode: string; message: string }
+
+  expect(response.status).toBe(422)
+  expect(body).toMatchObject({
+    errorCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
+    message: "当前模型不支持图片输入，请在模型设置中配置并选择支持图片输入的多模态模型后再重试。",
+    traceId: "image_sync_trace",
+    meta: { protocolVersion: "nexum.runtime.v1" },
+  })
+  expect((await sessionService.get(session.sessionID))?.status).toBe("idle")
+  const failureLog = logLines.map((line) => JSON.parse(line) as Record<string, unknown>)
+    .find((line) => line.event === "nexum.request_failed")
+  expect(failureLog).toMatchObject({
+    level: "WARN",
+    requestId: "image_sync_request",
+    traceId: "image_sync_trace",
+    failureCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
+  })
+})
+
+test("logs an asynchronous multimodal execution failure with traceable fields", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-server-image-async-failure-"))
+  temporaryDirectories.push(directory)
+  const sessionService = createNexumSessionService()
+  const session = await sessionService.create({ directory })
+  const logLines: string[] = []
+  const server = await startNexumServer({
+    port: 0,
+    sessionService,
+    logger: createNexumLogger({ write: (line) => logLines.push(line) }),
+    codingLoop: {
+      run: async (input) => (await sessionService.get(input.sessionID))!,
+      cancel: async (sessionID) => sessionService.setStatus(sessionID, "cancelled"),
+      start() {
+        return {
+          accepted: true,
+          admission: Promise.resolve(session),
+          promise: Promise.reject(new NexumModelResolutionError("multimodal_unsupported", "当前选中的模型不支持图片附件")),
+        }
+      },
+    },
+  })
+  servers.push(server)
+
+  const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/prompt`, server.url), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-request-id": "image_async_request", "x-trace-id": "image_async_trace" },
+    body: JSON.stringify({ text: "请描述图片", attachments: [{ name: "screen.png", mime: "image/png", base64: "AQIDBA==" }] }),
+  })
+  expect(response.status).toBe(200)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  const failureLog = logLines.map((line) => JSON.parse(line) as Record<string, unknown>)
+    .find((line) => line.event === "nexum.request_failed")
+  expect(failureLog).toMatchObject({
+    level: "WARN",
+    requestId: "image_async_request",
+    traceId: "image_async_trace",
+    sessionID: session.sessionID,
+    executionID: expect.any(String),
+    failureCode: "NEXUM_MULTIMODAL_UNSUPPORTED",
+  })
+  expect(JSON.stringify(failureLog)).not.toContain("AQIDBA==")
 })
 
 test("configures and selects a multimodal model through the experimental registry API", async () => {
