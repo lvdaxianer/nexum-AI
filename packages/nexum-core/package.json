@@ -6,7 +6,9 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tools": "./src/tools.ts",
+    "./tool-resolver": "./src/tool-resolver.ts"
   },
   "scripts": {
     "test": "bun test",

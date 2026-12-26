@@ -11,12 +11,31 @@ Import the protocol-first registry or a prebuilt group from stable subpaths:
 ```ts
 import { createNexumToolRegistry } from "nexum-ai/function-calling"
 import { createCsvTools } from "nexum-ai/function-calling/csv"
+import { createCsvToolResolver } from "nexum-ai/function-calling/csv"
+import { createPdfToolResolver } from "nexum-ai/function-calling/document"
+import { createSpreadsheetToolResolver } from "nexum-ai/function-calling/spreadsheet"
 import { createFilesystemTools } from "nexum-ai/function-calling/filesystem"
 
 const registry = createNexumToolRegistry({ sessionID: "session-1", capabilities: ["csv.read"] })
 registry.registerGroup(createCsvTools(csvDataSource))
 registry.registerGroup(createFilesystemTools(filesystemDataSource))
 ```
+
+For attachment-aware lazy loading, use the Resolver subpaths. Registering a
+Resolver does not immediately inject tools into the model. Before each model
+request, Runtime passes the current Session's attachment extension, MIME, size,
+and status to the Resolver and only matching tools enter the current catalog:
+
+```ts
+runtime.registerToolResolver(createCsvToolResolver({ dataSource: csvDataSource }))
+runtime.registerToolResolver(createPdfToolResolver({ dataSource: documentDataSource }))
+runtime.registerToolResolver(createSpreadsheetToolResolver({ dataSource: spreadsheetDataSource }))
+```
+
+Core also exposes `createNexumToolResolverChain`, `NexumToolResolver`, and
+`NexumToolResolveContext` from `nexum-ai/core/tools` for custom resolvers. The
+consumer owns the matching rules; importing a Function Calling subpath never
+mutates the Runtime catalog.
 
 The package is exported by default at build time, but tools are never injected into an Agent automatically. Register one Tool or one Group explicitly for the target Session. Tool definitions and results are protocol-serializable, and implementations receive abstract capability Ports rather than concrete filesystems, databases, HTTP clients, or model SDKs.
 

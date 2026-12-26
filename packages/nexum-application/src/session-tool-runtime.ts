@@ -1,5 +1,6 @@
 /** Skill 驱动的 Session Tool binding、懒加载和 catalog 解析。 */
 
+import { createNexumToolResolverChain } from "@nexum/core"
 import type {
   EventSink,
   ModelToolDefinition,
@@ -12,6 +13,8 @@ import type {
   NexumSessionToolBindingStore,
   NexumSessionSkillBindingStore,
   NexumToolBinding,
+  NexumToolResolveContext,
+  NexumToolResolver,
   ToolPort,
   ToolRequest,
   ToolResult,
@@ -29,6 +32,7 @@ export interface NexumSessionToolRuntimeOptions {
   readonly providers?: readonly NexumSkillToolProvider[]
   readonly globalTool: ToolPort
   readonly events?: EventSink
+  readonly toolResolvers?: readonly NexumToolResolver[]
 }
 
 export type NexumToolGroupVisibilityResolver = (input: {
@@ -56,11 +60,13 @@ export interface NexumSessionToolRuntime {
     readonly traceId?: string
     readonly workflowId?: string
     readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
+    readonly toolContext?: Omit<NexumToolResolveContext, "sessionID">
   }) => Promise<NexumSessionToolCatalog>
   readonly port: ToolPort
   readonly fork: (sourceSessionID: string, targetSessionID: string) => Promise<void>
   readonly registerTool: (sessionID: string, registration: NexumToolRegistration) => void
   readonly registerToolGroup: (sessionID: string, registration: NexumToolGroupRegistration) => void
+  readonly registerToolResolver: (resolver: NexumToolResolver) => void
   readonly setToolGroupVisibilityResolver: (resolver?: NexumToolGroupVisibilityResolver) => void
 }
 
@@ -70,6 +76,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
   const sessionContexts = new Map<string, { readonly requestId?: string; readonly traceId?: string; readonly workflowId?: string }>()
   const sequences = new Map<string, number>()
   const functionCallingRegistries = new Map<string, ReturnType<typeof createNexumToolRegistry>>()
+  const resolverChain = createNexumToolResolverChain(options.toolResolvers)
   let toolGroupVisibilityResolver: NexumToolGroupVisibilityResolver | undefined
 
   return {
@@ -78,6 +85,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     fork,
     registerTool,
     registerToolGroup,
+    registerToolResolver: resolverChain.register,
     setToolGroupVisibilityResolver,
   }
 
@@ -117,6 +125,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     readonly traceId?: string
     readonly workflowId?: string
     readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
+    readonly toolContext?: Omit<NexumToolResolveContext, "sessionID">
   }): Promise<NexumSessionToolCatalog> {
     const explicitCatalog = input.catalog && input.catalog.mode !== "default" ? input.catalog : undefined
     const functionCallingRegistry = functionCallingRegistries.get(input.sessionID)
@@ -226,6 +235,13 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     if (functionCallingRegistry) {
       visibleInjectedDefinitions.forEach((definition) => loaded.set(definition.id, createFunctionCallingBinding(functionCallingRegistry, definition)))
     }
+    const resolved = await resolverChain.resolve(createToolResolveContext(input, explicitCatalog))
+    const resolverExplicitToolNames = new Set(explicitCatalog?.definitions.map((definition) => definition.name) ?? [])
+    resolved.bindings
+      .filter((binding) => explicitCatalog?.mode === "dix-only" ? false : explicitCatalog ? resolverExplicitToolNames.has(binding.definition.name) : true)
+      .forEach((binding) => {
+        if (!loaded.has(binding.definition.name)) loaded.set(binding.definition.name, binding)
+      })
     await options.store.replace(input.sessionID, nextBindings)
     for (const key of [...sessionBindings.keys()]) {
       if (key.startsWith(`${input.sessionID}:`)) sessionBindings.delete(key)
@@ -316,6 +332,46 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
       data,
     })
   }
+}
+
+function createToolResolveContext(
+  input: {
+    readonly sessionID: string
+    readonly attachmentResources?: readonly NexumAttachmentResourceRef[]
+    readonly toolContext?: Omit<NexumToolResolveContext, "sessionID">
+  },
+  explicitCatalog: NexumToolCatalog | undefined,
+): NexumToolResolveContext {
+  const attachments = input.toolContext?.attachments ?? (input.attachmentResources ?? []).map((resource) => ({
+    attachmentID: resource.attachmentID,
+    name: resource.name,
+    extension: attachmentExtension(resource.name),
+    mime: resource.mime,
+    sizeBytes: resource.sizeBytes,
+    status: resource.status,
+    metadata: {
+      receivedBytes: resource.receivedBytes ?? null,
+      entryCount: resource.entryCount ?? null,
+      errorCode: resource.errorCode ?? null,
+    },
+  }))
+  return {
+    ...input.toolContext,
+    sessionID: input.sessionID,
+    attachments,
+    ...(input.toolContext?.explicitToolIDs
+      ? { explicitToolIDs: input.toolContext.explicitToolIDs }
+      : explicitCatalog
+        ? { explicitToolIDs: explicitCatalog.definitions.map((definition) => definition.name) }
+        : {}),
+  }
+}
+
+function attachmentExtension(name: string): string | undefined {
+  const normalized = name.toLowerCase()
+  if (normalized.endsWith(".tar.gz")) return ".tar.gz"
+  const index = normalized.lastIndexOf(".")
+  return index > 0 ? normalized.slice(index) : undefined
 }
 
 function createFunctionCallingBinding(

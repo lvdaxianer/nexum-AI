@@ -130,6 +130,11 @@ export type DocumentDataSourcePort = {
   readonly read: (input: { readonly sessionID: string; readonly attachmentID: string; readonly locator: string; readonly maxBytes: number }) => Promise<NexumJsonObject>
 }
 
+export type SpreadsheetDataSourcePort = {
+  readonly inspect: (input: { readonly sessionID: string; readonly attachmentID: string }) => Promise<NexumJsonObject>
+  readonly sample: (input: { readonly sessionID: string; readonly attachmentID: string; readonly sheet: string; readonly limit: number }) => Promise<NexumJsonObject>
+}
+
 export type FilesystemDataSourcePort = {
   readonly read: (input: { readonly sessionID: string; readonly path: string; readonly offset: number; readonly length: number }) => Promise<NexumJsonObject>
   readonly list: (input: { readonly sessionID: string; readonly path?: string; readonly limit: number }) => Promise<NexumJsonObject>

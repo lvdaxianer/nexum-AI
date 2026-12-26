@@ -2,6 +2,19 @@
 
 import type { ModelToolDefinition, NexumSessionService, ToolPort, ToolRequest } from "./index.js"
 import { normalizeNexumHostResource, type HostPort } from "./host.js"
+export {
+  createNexumToolResolverChain,
+  NexumToolResolverError,
+} from "./tool-resolver.ts"
+export type {
+  NexumToolAttachmentContext,
+  NexumToolResolveContext,
+  NexumToolResolver,
+  NexumToolResolverChain,
+  NexumToolResolverFailure,
+  NexumToolResolverResolution,
+  NexumToolResolverScalar,
+} from "./tool-resolver.ts"
 
 /** POC 首期内置工具名称。 */
 export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry"

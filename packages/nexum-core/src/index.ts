@@ -215,6 +215,19 @@ export { NexumOrchestrationStoreConflictError } from "./orchestration-store.js"
 export type { NexumOrchestrationExecutionRecord, NexumOrchestrationStore } from "./orchestration-store.js"
 import { NEXUM_PRODUCT_CONTEXT, NEXUM_PRODUCT_CONTEXT_SOURCE_ID } from "./product-context.js"
 import { limitNexumToolResults, type NexumToolResultBudget } from "./tool-result-budget.js"
+export {
+  createNexumToolResolverChain,
+  NexumToolResolverError,
+} from "./tool-resolver.ts"
+export type {
+  NexumToolAttachmentContext,
+  NexumToolResolveContext,
+  NexumToolResolver,
+  NexumToolResolverChain,
+  NexumToolResolverFailure,
+  NexumToolResolverResolution,
+  NexumToolResolverScalar,
+} from "./tool-resolver.ts"
 import { NEXUM_PROMPT_RESOURCE_FALLBACK, loadNexumPromptResource, renderNexumPromptTemplate } from "./prompt-resources.js"
 import { loadNexumDefaultRolePrompt } from "./role-prompt.js"
 export {

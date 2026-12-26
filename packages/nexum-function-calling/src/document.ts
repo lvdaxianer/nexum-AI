@@ -2,6 +2,8 @@ import { createNexumToolSuccess, type NexumToolDefinition } from "@nexum/protoco
 import { attachmentCitation, executeNexumToolInput, optionalInteger, requireSessionID, requireString, unavailableExecutor } from "./input.ts"
 import type { DocumentDataSourcePort } from "./ports.ts"
 import type { NexumToolGroupRegistration } from "./registry.ts"
+import type { NexumToolResolver } from "@nexum/core"
+import { createNexumFunctionCallingToolResolver, attachmentMatches } from "./resolver.ts"
 
 const GROUP_ID = "document.readonly"
 const definitions = [
@@ -27,6 +29,26 @@ export function createDocumentTools(port?: DocumentDataSourcePort): NexumToolGro
     },
   ]
   return { group: { id: GROUP_ID, version: "1", name: "Document read-only tools", description: "Inspect, search, and bounded-read document attachments.", safety: "readonly", tools: definitions }, tools }
+}
+
+export function createDocumentToolResolver(options: { readonly dataSource?: DocumentDataSourcePort } = {}): NexumToolResolver {
+  return createNexumFunctionCallingToolResolver({
+    resolverID: "function-calling.document",
+    registration: createDocumentTools(options.dataSource),
+    matches: (context) => attachmentMatches(
+      context,
+      [".pdf", ".doc", ".docx", ".txt", ".md"],
+      ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/markdown"],
+    ),
+  })
+}
+
+export function createPdfToolResolver(options: { readonly dataSource?: DocumentDataSourcePort } = {}): NexumToolResolver {
+  return createNexumFunctionCallingToolResolver({
+    resolverID: "function-calling.pdf",
+    registration: createDocumentTools(options.dataSource),
+    matches: (context) => attachmentMatches(context, [".pdf"], ["application/pdf"]),
+  })
 }
 
 function createDefinition(id: string, description: string): NexumToolDefinition {

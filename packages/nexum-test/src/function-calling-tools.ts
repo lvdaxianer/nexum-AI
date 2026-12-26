@@ -1,19 +1,25 @@
 import type { NexumSessionToolRuntime } from "@nexum/application"
 import {
   createAttachmentTools,
+  createAttachmentToolResolver,
   createBrowserReadonlyTools,
   createCsvTools,
+  createCsvToolResolver,
   createDocumentTools,
+  createDocumentToolResolver,
   createFilesystemTools,
   createJsonTools,
+  createJsonToolResolver,
   createOrchestrationTools,
   createShellTools,
+  createNexumFunctionCallingToolResolver,
   type NexumToolGroupRegistration,
   type AttachmentDataSourcePort,
   type CsvDataSourcePort,
   type DocumentDataSourcePort,
 } from "@nexum/function-calling"
-import type { NexumAttachmentResourceRef, NexumJsonObject } from "@nexum/protocol"
+import type { NexumToolResolveContext, NexumToolResolver } from "@nexum/core"
+import type { NexumJsonObject } from "@nexum/protocol"
 import { createCsvDataSource } from "../../nexum-server/src/csv-data-source.ts"
 import type { AttachmentResourceStore } from "../../nexum-server/src/attachment-resource.ts"
 
@@ -111,17 +117,29 @@ export function createNexumTestFunctionCallingToolGroups(sources: NexumTestFunct
   ]
 }
 
+export function createNexumTestFunctionCallingToolResolvers(sources: NexumTestFunctionCallingToolSources = {}): readonly NexumToolResolver[] {
+  return [
+    createAttachmentToolResolver({ dataSource: sources.attachment }),
+    createCsvToolResolver({ dataSource: sources.csv }),
+    createJsonToolResolver(),
+    createDocumentToolResolver({ dataSource: sources.document }),
+  ]
+}
+
 export const NEXUM_TEST_FUNCTION_CALLING_TOOL_GROUPS = createNexumTestFunctionCallingToolGroups()
 
 export function installNexumTestFunctionCallingTools(
   runtime: NexumSessionToolRuntime,
   groups: readonly NexumToolGroupRegistration[] = NEXUM_TEST_FUNCTION_CALLING_TOOL_GROUPS,
-  options: { readonly dynamicAttachments?: boolean } = {},
+  options: { readonly dynamicAttachments?: boolean; readonly resolvers?: readonly NexumToolResolver[] } = {},
 ): void {
   const initializedSessions = new Set<string>()
+  const dynamicGroupIDs = new Set(["attachment.readonly", "dataset.csv", "dataset.json", "document.readonly"])
   const ensureGroups = (sessionID: string): void => {
     if (initializedSessions.has(sessionID)) return
-    groups.forEach((registration) => runtime.registerToolGroup(sessionID, registration))
+    groups
+      .filter((registration) => !options.dynamicAttachments || !dynamicGroupIDs.has(registration.group.id))
+      .forEach((registration) => runtime.registerToolGroup(sessionID, registration))
     initializedSessions.add(sessionID)
   }
   const resolveCatalog = runtime.resolveCatalog
@@ -139,65 +157,33 @@ export function installNexumTestFunctionCallingTools(
       return execute(request)
     },
   })
-  runtime.setToolGroupVisibilityResolver(options.dynamicAttachments ? (input) => resolveVisibleAttachmentGroups(groups, input.attachmentResources) : undefined)
+  if (options.dynamicAttachments) {
+    const resolvers = options.resolvers ?? createResolversFromGroups(groups)
+    resolvers.forEach(runtime.registerToolResolver)
+  }
 }
 
-/**
- * 根据 ready 附件的 MIME 和文件名计算当前 Session 可见的专用 Group。
- *
- * @param groups - 已显式注册的 Tool Group
- * @param resources - 当前 Prompt 携带的附件资源引用
- * @returns 当前 Session 可见的 Group ID
- * @author lvdaxianer@yeah.net
- */
-function resolveVisibleAttachmentGroups(
-  groups: readonly NexumToolGroupRegistration[],
-  resources: readonly NexumAttachmentResourceRef[] | undefined,
-): readonly string[] {
-  const dynamicGroups = new Set(["attachment.readonly", "dataset.csv", "dataset.json", "document.readonly"])
-  const visible = new Set(groups.map((registration) => registration.group.id).filter((id) => !dynamicGroups.has(id)))
-  const available = resources?.filter((resource) => resource.status === "ready") ?? []
-  if (groups.some((registration) => registration.group.id === "attachment.readonly")) visible.add("attachment.readonly")
-  if (available.some(isCsvResource) && groups.some((registration) => registration.group.id === "dataset.csv")) visible.add("dataset.csv")
-  if (available.some(isJsonResource) && groups.some((registration) => registration.group.id === "dataset.json")) visible.add("dataset.json")
-  if (available.some(isDocumentResource) && groups.some((registration) => registration.group.id === "document.readonly")) visible.add("document.readonly")
-  return [...visible]
-}
-
-/**
- * 判断附件是否属于 CSV。
- *
- * @param resource - 附件资源引用
- * @returns 是否为 CSV
- * @author lvdaxianer@yeah.net
- */
-function isCsvResource(resource: NexumAttachmentResourceRef): boolean {
-  return resource.mime === "text/csv" || resource.name.toLowerCase().endsWith(".csv")
-}
-
-/**
- * 判断附件是否属于 JSON。
- *
- * @param resource - 附件资源引用
- * @returns 是否为 JSON
- * @author lvdaxianer@yeah.net
- */
-function isJsonResource(resource: NexumAttachmentResourceRef): boolean {
-  return resource.mime === "application/json" || resource.name.toLowerCase().endsWith(".json")
-}
-
-/**
- * 判断附件是否属于文档类解析器支持的格式。
- *
- * @param resource - 附件资源引用
- * @returns 是否为文档格式
- * @author lvdaxianer@yeah.net
- */
-function isDocumentResource(resource: NexumAttachmentResourceRef): boolean {
+function createResolversFromGroups(groups: readonly NexumToolGroupRegistration[]): readonly NexumToolResolver[] {
   return [
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "text/plain",
-    "text/markdown",
-  ].includes(resource.mime) || /\.(pdf|docx|txt|md)$/i.test(resource.name)
+    resolverForGroup(groups, "attachment.readonly", "attachment", (context) => context.attachments.some((attachment) => attachment.status === "ready")),
+    resolverForGroup(groups, "dataset.csv", "csv", (context) => matches(context, [".csv"], ["text/csv", "application/csv"])),
+    resolverForGroup(groups, "dataset.json", "json", (context) => matches(context, [".json"], ["application/json"])),
+    resolverForGroup(groups, "document.readonly", "document", (context) => matches(context, [".pdf", ".docx", ".txt", ".md"], ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/markdown"])),
+  ].filter((resolver): resolver is NexumToolResolver => resolver !== undefined)
+}
+
+function resolverForGroup(
+  groups: readonly NexumToolGroupRegistration[],
+  groupID: string,
+  resolverID: string,
+  matchesContext: (context: NexumToolResolveContext) => boolean,
+): NexumToolResolver | undefined {
+  const registration = groups.find((item) => item.group.id === groupID)
+  return registration === undefined ? undefined : createNexumFunctionCallingToolResolver({ resolverID: `test.${resolverID}`, registration, matches: matchesContext })
+}
+
+function matches(context: NexumToolResolveContext, extensions: readonly string[], mimes: readonly string[]): boolean {
+  return context.attachments.some((attachment) => attachment.status === "ready" && (
+    extensions.includes(attachment.extension?.toLowerCase() ?? "") || mimes.includes(attachment.mime?.toLowerCase() ?? "")
+  ))
 }

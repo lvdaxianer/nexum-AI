@@ -13,7 +13,7 @@ import { createTestWorkbenchUiEnvironment, resolveTestWorkbenchApiPort, resolveT
 import { createTestMcpStdioConfig, parseTestMcpScenario } from "./test-mcp"
 import { createNexumTestWebOptions } from "./web-config"
 import { createFileAttachmentResourceStore } from "../../nexum-server/src/attachment-resource.ts"
-import { createNexumTestAttachmentDataSource, createNexumTestCsvDataSource, createNexumTestDocumentDataSource, createNexumTestFunctionCallingToolGroups, installNexumTestFunctionCallingTools } from "./function-calling-tools"
+import { createNexumTestAttachmentDataSource, createNexumTestCsvDataSource, createNexumTestDocumentDataSource, createNexumTestFunctionCallingToolGroups, createNexumTestFunctionCallingToolResolvers, installNexumTestFunctionCallingTools } from "./function-calling-tools"
 
 const dataDirectory = process.env.NEXUM_TEST_DATA_DIR ?? resolve(import.meta.dir, "../.nexum-test")
 const attachmentResourceStore = createFileAttachmentResourceStore({ root: resolve(dataDirectory, "attachments") })
@@ -21,11 +21,12 @@ const attachmentResources = {
   search: (input: Parameters<typeof attachmentResourceStore.search>[0]) => attachmentResourceStore.search(input),
   read: (input: Parameters<typeof attachmentResourceStore.read>[0]) => attachmentResourceStore.read(input),
 }
-const functionCallingToolGroups = createNexumTestFunctionCallingToolGroups({
+const functionCallingToolSources = {
   attachment: createNexumTestAttachmentDataSource(attachmentResourceStore),
   csv: createNexumTestCsvDataSource(attachmentResourceStore),
   document: createNexumTestDocumentDataSource(attachmentResourceStore),
-})
+}
+const functionCallingToolGroups = createNexumTestFunctionCallingToolGroups(functionCallingToolSources)
 const workbenchDirectory = resolve(import.meta.dir, "..")
 const skillRoot = process.env.NEXUM_TEST_SKILL_ROOT ?? homedir()
 const API_PORT = resolveTestWorkbenchApiPort(process.env.NEXUM_TEST_API_PORT)
@@ -73,7 +74,10 @@ const contextCompaction: ContextCompactionPort | undefined = compactionThreshold
 const runtime = process.env.NEXUM_PERSISTENCE === "postgres" || process.env.NEXUM_POSTGRES_URL
   ? await createPostgresRuntime({ databaseUrl: process.env.NEXUM_POSTGRES_URL, attachmentResources, modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
   : await createSqliteRuntime({ databasePath: resolve(dataDirectory, "nexum.db"), attachmentResources, modelTimeoutMs, pluginModelMaxDurationMs, firstTokenTimeoutMs, cancelSettleTimeoutMs: 5_000, contextCompaction, requestContextBudget, toolResultTokenBudget, singleToolResultTokenLimit, compactionThreshold, compactionKeepRecent: 4, web, mcpServers: testMcpServers, skillRoot, pluginRegistry, automaticLoopPluginIDs, maxSubagentConcurrentChildren, subagentResponseWindowMs, subagentMaxMissedAttempts })
-installNexumTestFunctionCallingTools(runtime.sessionToolRuntime, functionCallingToolGroups, { dynamicAttachments: true })
+installNexumTestFunctionCallingTools(runtime.sessionToolRuntime, functionCallingToolGroups, {
+  dynamicAttachments: true,
+  resolvers: createNexumTestFunctionCallingToolResolvers(functionCallingToolSources),
+})
 const server = await startNexumServer({
   port: API_PORT,
   runtime,
