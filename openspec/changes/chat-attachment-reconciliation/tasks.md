@@ -10,7 +10,7 @@
 
 ## 3. 普通文本附件快速路径
 
-- [ ] 3.1 统一客户端和服务端的普通文本扩展名识别，覆盖 HTML、CSS、JavaScript、TypeScript、Vue、Java、Python 等；确保预算内文件直接走有界文本读取，超预算文件继续走附件资源引用；补充客户端附件上下文和服务端解析测试。任务边界：允许修改 `packages/nexum-chat-surface/src/attachment-context.ts`、`packages/nexum-server/src/attachment-parser.ts` 及其对应测试；不修改 CSV/XLSX/PDF resolver 的公共接口。分派：主代理直接执行，改动范围小且需要同时校验两端集合一致。验证：运行两个受影响 package 的定向测试，覆盖 HTML/Vue 快速路径与大文本资源路径。
+- [x] 3.1 统一客户端和服务端的普通文本扩展名识别，覆盖 HTML、CSS、JavaScript、TypeScript、Vue、Java、Python 等；确保预算内文件直接走有界文本读取，超预算文件继续走附件资源引用；补充客户端附件上下文和服务端解析测试。任务边界：允许修改 `packages/nexum-chat-surface/src/attachment-context.ts`、`packages/nexum-server/src/attachment-parser.ts` 及其对应测试；不修改 CSV/XLSX/PDF resolver 的公共接口。分派：主代理直接执行，改动范围小且需要同时校验两端集合一致。验证：运行两个受影响 package 的定向测试，覆盖 HTML/Vue 快速路径与大文本资源路径。
 
 ## 4. 集成验证
 

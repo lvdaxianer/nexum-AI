@@ -21,6 +21,17 @@ test("parses properties and Markdown into bounded chunks with source lines", asy
   expect(markdown.chunks.map((chunk) => chunk.content)).toEqual(["# Overview\nfirst", "## Config\nsecond"])
 })
 
+test("parses Vue source as text instead of leaving it as an opaque binary", async () => {
+  const result = await parseAttachmentSource({
+    name: "Component.vue",
+    mime: "application/octet-stream",
+    bytes: new TextEncoder().encode("<template><main>内容</main></template>"),
+  })
+
+  expect(result.chunks[0]).toMatchObject({ path: "Component.vue", startLine: 1, endLine: 1 })
+  expect(result.chunks[0]?.content).toContain("<template>")
+})
+
 test("parses DOCX and PDF text without OCR", async () => {
   const docx = buildStoredZip("word/document.xml", "<w:document><w:p><w:t>配置段落</w:t></w:p></w:document>")
   const docxResult = await parseAttachmentSource({ name: "guide.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes: docx })

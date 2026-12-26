@@ -96,6 +96,14 @@ test("parses Markdown into a text attachment context", async () => {
   expect(result).toEqual({ kind: "text", name: "notes.md", mime: "text/markdown", text: "# 标题\n\n正文" })
 })
 
+test("parses a small Vue source file as bounded text and keeps a large one as a resource", async () => {
+  const small = await parseAttachmentFile(new File(["<template><main>内容</main></template>"], "Component.vue", { type: "application/octet-stream" }))
+  const large = await parseAttachmentFile(new File(["a".repeat(ATTACHMENT_LIMITS.inlineBytes + 1)], "Large.vue", { type: "application/octet-stream" }))
+
+  expect(small).toEqual({ kind: "text", name: "Component.vue", mime: "application/octet-stream", text: "<template><main>内容</main></template>" })
+  expect(large).toMatchObject({ kind: "resource", name: "Large.vue", mime: "application/octet-stream" })
+})
+
 test("parses CSV quoting and line breaks into structured table text", async () => {
   const csv = '姓名,备注\n张三,"包含,逗号"\n李四,"第一行\n第二行"\n'
   const result = await parseAttachmentFile(new File([csv], "contacts.csv", { type: "text/csv" }))
