@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { CHAT_SURFACE_LOCALES, chatSurfaceCatalog, chatSurfaceText, normalizeChatSurfaceLocale } from "../src/i18n.ts"
+import { CHAT_SURFACE_LOCALES, COMPOSER_TIP_COPY_KEYS, chatSurfaceCatalog, chatSurfaceText, normalizeChatSurfaceLocale } from "../src/i18n.ts"
 
 test("ships Chinese, English, and Japanese UI catalogs with Chinese fallback", () => {
   expect(CHAT_SURFACE_LOCALES).toEqual(["zh-CN", "en-US", "ja-JP"])
@@ -14,4 +14,12 @@ test("supports safe named interpolation for counts and identifiers", () => {
   expect(chatSurfaceText("en-US", "contextSources", { count: 3 })).toBe("Context sources 3")
   expect(chatSurfaceText("ja-JP", "attachedFile", { name: "README.md" })).toBe("添付ファイル README.md")
   expect(chatSurfaceCatalog("en-US").permissionTitle).toBe("Permission required")
+})
+
+test("ships localized composer rotation tips for every supported locale", () => {
+  for (const locale of CHAT_SURFACE_LOCALES) {
+    const texts = COMPOSER_TIP_COPY_KEYS.map((key) => chatSurfaceText(locale, key))
+    expect(texts.every((text) => text.trim().length > 0)).toBe(true)
+    expect(new Set(texts).size).toBe(COMPOSER_TIP_COPY_KEYS.length)
+  }
 })

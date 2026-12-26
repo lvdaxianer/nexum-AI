@@ -81,6 +81,13 @@ const CHAT_SURFACE_CATALOG = {
     enterSend: "Enter 发送",
     shiftNewline: "Shift+Enter 换行",
     citeSkill: "@ 引用 Skill",
+    tipGoalMode: "开启「目标模式」，自动放行权限并持续推进直到目标达成",
+    tipFullAccess: "权限切到「完全访问」，免去逐次审批打扰",
+    tipAlwaysAllow: "权限弹窗里选「始终允许」，同类操作下次自动放行",
+    tipPlanBuild: "切到 Plan 模式先出方案，确认后再用 Build 执行",
+    tipSkill: "输入 @ 引用 Skill，让 Agent 按专项流程干活",
+    tipSteer: "运行中也能直接发消息，实时调整当前任务方向",
+    tipAttachment: "点「上传附件」，支持文档、表格和图片一起分析",
     confirmCancelRun: "确认取消运行？",
     confirm: "确认",
     back: "返回",
@@ -344,6 +351,13 @@ const CHAT_SURFACE_CATALOG = {
     enterSend: "Enter to send",
     shiftNewline: "Shift+Enter for a new line",
     citeSkill: "@ reference a Skill",
+    tipGoalMode: "Turn on Goal Mode to auto-approve permissions and keep going until done",
+    tipFullAccess: "Switch permission to Full Access to skip step-by-step approvals",
+    tipAlwaysAllow: 'Choose "Always allow" in permission prompts to auto-approve similar actions',
+    tipPlanBuild: "Use Plan mode to review a plan first, then Build to execute",
+    tipSkill: "Type @ to reference a Skill and run its dedicated workflow",
+    tipSteer: "Send messages while running to adjust the current task direction",
+    tipAttachment: "Upload documents, spreadsheets, and images together for analysis",
     confirmCancelRun: "Cancel this run?",
     confirm: "Confirm",
     back: "Back",
@@ -607,6 +621,13 @@ const CHAT_SURFACE_CATALOG = {
     enterSend: "Enter で送信",
     shiftNewline: "Shift+Enter で改行",
     citeSkill: "@ Skill を参照",
+    tipGoalMode: "「目標モード」をオンにすると権限を自動承認し、目標達成まで継続します",
+    tipFullAccess: "権限を「フルアクセス」に切り替えると個別の承認を省略できます",
+    tipAlwaysAllow: "権限確認で「常に許可」を選ぶと同様の操作を次回から自動許可します",
+    tipPlanBuild: "Plan モードで計画を確認し、Build モードで実行しましょう",
+    tipSkill: "@ で Skill を参照すると専門ワークフローで実行します",
+    tipSteer: "実行中もメッセージを送信してタスクの方向を調整できます",
+    tipAttachment: "「添付」から文書・表計算・画像をまとめて分析できます",
     confirmCancelRun: "実行をキャンセルしますか？",
     confirm: "確認",
     back: "戻る",
@@ -796,6 +817,16 @@ const CHAT_SURFACE_CATALOG = {
 } as const satisfies Record<NexumLocale, Record<string, string>>
 
 export type ChatSurfaceCopyKey = keyof (typeof CHAT_SURFACE_CATALOG)[typeof NEXUM_DEFAULT_LOCALE]
+
+export const COMPOSER_TIP_COPY_KEYS = [
+  "tipGoalMode",
+  "tipFullAccess",
+  "tipAlwaysAllow",
+  "tipPlanBuild",
+  "tipSkill",
+  "tipSteer",
+  "tipAttachment",
+] as const satisfies readonly ChatSurfaceCopyKey[]
 
 /** Normalize an extensible locale to the currently shipped UI catalog. */
 export function normalizeChatSurfaceLocale(locale: string | undefined): ChatSurfaceLocale {

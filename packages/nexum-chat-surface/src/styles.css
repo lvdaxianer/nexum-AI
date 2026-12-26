@@ -2818,6 +2818,71 @@
   color: var(--nexum-chat-warning);
 }
 
+.nexum-chat-hint-stage {
+  position: relative;
+  display: block;
+  max-width: 100%;
+}
+
+.nexum-chat-hint-rotate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: nexum-chat-hint-in 0.3s ease-out 0.12s backwards;
+}
+
+.nexum-chat-hint-shatter {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.nexum-chat-hint-slice {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  animation: nexum-chat-hint-shatter 0.38s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes nexum-chat-hint-shatter {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, 0)) rotate(var(--rot, 0deg));
+  }
+}
+
+@keyframes nexum-chat-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexum-chat-hint-rotate {
+    animation: none;
+  }
+
+  .nexum-chat-hint-slice {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* 当前生效模型的 chip，固定在输入栏左侧。 */
 .nexum-chat-model {
   flex: 0 0 auto;

@@ -30,7 +30,7 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_BATCH_MAX_BYTES, ATTACHMENT_LIMITS, creat
 import type { AttachmentContext } from "./attachment-context"
 import { createEventConnectionCoordinator } from "./chat-event-recovery"
 import { projectPendingInteractions, statusForPendingInteractions } from "./interaction-recovery"
-import { chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
+import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
@@ -362,6 +362,13 @@ export function resolveHistoryPageSize(value: number | undefined): number {
 export const CHAT_FILE_MAX_BYTES = ATTACHMENT_LIMITS.textBytes
 export const CHAT_TABLE_MAX_BYTES = ATTACHMENT_LIMITS.tableBytes
 const SESSION_STATE_RECONCILIATION_MS = 5_000
+
+const COMPOSER_TIP_SHATTER_SLICES = [
+  { clip: "polygon(-2% -2%, 28% -2%, 10% 102%, -2% 102%)", origin: "14% 50%", tx: "-26px", ty: "-6px", rot: "-14deg" },
+  { clip: "polygon(28% -2%, 56% -2%, 38% 102%, 10% 102%)", origin: "39% 50%", tx: "-8px", ty: "7px", rot: "9deg" },
+  { clip: "polygon(56% -2%, 84% -2%, 66% 102%, 38% 102%)", origin: "62% 50%", tx: "9px", ty: "-7px", rot: "-10deg" },
+  { clip: "polygon(84% -2%, 102% -2%, 102% 102%, 66% 102%)", origin: "88% 50%", tx: "28px", ty: "6px", rot: "13deg" },
+] as const
 
 type FrameCancellation = () => void
 type FrameScheduler = (callback: () => void) => FrameCancellation
@@ -757,6 +764,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
     description: copy(option.descriptionKey),
   }))
   const [prompt, setPrompt] = createSignal("")
+  const [composerTipIndex, setComposerTipIndex] = createSignal(0)
+  const [composerTipPaused, setComposerTipPaused] = createSignal(false)
+  const [shatterTip, setShatterTip] = createSignal<{ id: number; text: string }>()
+  let shatterTipSeq = 0
   const [status, setStatus] = createSignal<SurfaceStatus>("no session")
   const [chatItems, setChatItems] = createSignal<ChatItem[]>([])
   /** 已经渲染过的条目 id：只有首次出现的条目才播放入场动画，流式更新重挂载不重复播放。 */
@@ -957,6 +968,28 @@ export function ChatSurface(props: ChatSurfaceProps) {
     // 滚动事件在下一帧渲染前派发；帧末清除标记，避免残留吞掉用户的滚动。
     requestAnimationFrame(() => { programmaticScroll = false })
   }
+
+  const shortcutHint = () => `${copy("enterSend")} · ${copy("shiftNewline")} · ${copy("citeSkill")}`
+  const composerTips = () => [shortcutHint(), ...COMPOSER_TIP_COPY_KEYS.map((key) => copy(key))]
+  createEffect(() => {
+    if (composerTipPaused() || prompt().trim()) return
+    const timer = globalThis.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+      const tips = composerTips()
+      const current = composerTipIndex()
+      setShatterTip({ id: ++shatterTipSeq, text: tips[current] ?? shortcutHint() })
+      setComposerTipIndex((current + 1) % tips.length)
+    }, 2000)
+    onCleanup(() => globalThis.clearInterval(timer))
+  })
+  createEffect(() => {
+    const current = shatterTip()
+    if (!current) return
+    const timer = globalThis.setTimeout(() => {
+      setShatterTip((active) => active?.id === current.id ? undefined : active)
+    }, 420)
+    onCleanup(() => globalThis.clearTimeout(timer))
+  })
 
   const inputAdmission = createMemo(() => resolveChatPromptAdmission(status()))
   const inputLocked = createMemo(() => inputAdmission() === "blocked")
@@ -3067,8 +3100,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
                   <small class="nexum-chat-goal-error" role="alert">{goalModeError()}</small>
                 </Show>
               </Show>
-              <span class="nexum-chat-hint" classList={{ "is-blocked": Boolean(props.composerDisabledHint) }}>
-                {props.composerDisabledHint ?? (inputLocked() ? copy("agentReplying") : inputAdmission() === "steer" ? copy("steerHint") : (<><span class="hint-enter">{copy("enterSend")}<span class="hint-sep"> · </span></span><span class="hint-shift">{copy("shiftNewline")} · </span>{copy("citeSkill")}</>))}
+              <span class="nexum-chat-hint" classList={{ "is-blocked": Boolean(props.composerDisabledHint) }} title={!props.composerDisabledHint && !inputLocked() && inputAdmission() !== "steer" && !prompt().trim() ? composerTips()[composerTipIndex()] : undefined} onMouseEnter={() => setComposerTipPaused(true)} onMouseLeave={() => setComposerTipPaused(false)}>
+                {props.composerDisabledHint ?? (inputLocked() ? copy("agentReplying") : inputAdmission() === "steer" ? copy("steerHint") : prompt().trim() ? shortcutHint() : (
+                  <span class="nexum-chat-hint-stage">
+                    <Show when={shatterTip()}>
+                      {(item) => (
+                        <span class="nexum-chat-hint-shatter" aria-hidden="true">
+                          <For each={COMPOSER_TIP_SHATTER_SLICES}>{(slice) => (
+                            <span class="nexum-chat-hint-slice" style={{ "clip-path": slice.clip, "transform-origin": slice.origin, "--tx": slice.tx, "--ty": slice.ty, "--rot": slice.rot }}>{item().text}</span>
+                          )}</For>
+                        </span>
+                      )}
+                    </Show>
+                    <For each={[composerTipIndex()]}>{(tipIndex) => <span class="nexum-chat-hint-rotate">{composerTips()[tipIndex]}</span>}</For>
+                  </span>
+                ))}
               </span>
               <Show when={props.sessionID && canCancel()}>
                 <Show
