@@ -6,7 +6,7 @@
 
 ## 2. ChatSurface refresh recovery
 
-- [ ] 2.1 增加 pending interaction 合并与状态投影测试，覆盖浏览器刷新恢复 Permission/Question、排除 recovery_required、历史请求无 pending 时清除等待态，以及旧空响应不能覆盖新请求。
+- [x] 2.1 增加 pending interaction 合并与状态投影测试，覆盖浏览器刷新恢复 Permission/Question、排除 recovery_required、历史请求无 pending 时清除等待态，以及旧空响应不能覆盖新请求。
 - [ ] 2.2 实现 ChatSurface 初始化与 `refreshPending` 的 interactions 合并、generation guard、等待态一致性和失败保留行为；验证 `packages/nexum-chat-surface` focused tests 通过，且 request ID、敏感字段和已有回复流程不变。
 
 ## 3. Integration verification
