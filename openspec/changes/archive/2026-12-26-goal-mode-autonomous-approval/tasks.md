@@ -21,7 +21,7 @@
 
 - [x] 4.1 运行受影响包测试、包级 typecheck 和根 `bun run check`；验证：全部命令通过
 - [x] 4.2 运行 `openspec validate goal-mode-autonomous-approval --strict`、`git diff --check` 和代码审查；验证：OpenSpec、审查报告和工作树无未解释问题
-- [ ] 4.3 按任务分支提交、合并回 `develop`，归档 OpenSpec change 并验证归档后的规格完整；验证：集成分支包含全部提交且 worktree 清理完成
+- [x] 4.3 按任务分支提交、合并回 `develop`，归档 OpenSpec change 并验证归档后的规格完整；验证：集成分支包含全部提交且 worktree 清理完成
 
 ## Workflow follow-up
 
