@@ -21,7 +21,7 @@ ChatSurface SHALL require a Session ID and SHALL not create, select, rename or d
 
 ### Requirement: ChatSurface SHALL provide complete chat runtime interactions
 
-ChatSurface SHALL expose the existing Protocol operations needed to load paginated history, send Prompt, continue or cancel a run, subscribe to ordered events, recover after reconnect, and surface stable errors. A submitted user Prompt SHALL remain rendered while asynchronous state, history, or event responses are applied, including when a recovery page does not contain that Prompt. During streaming, ChatSurface SHALL preserve event order and SHALL coalesce multiple visual updates that occur within one browser frame without dropping or duplicating events. The host SHALL be able to configure the main Session history page size; when omitted, ChatSurface SHALL request 20 messages per page, and configured values SHALL be used consistently for initial loading, refresh, recovery, and loading earlier history. Historical messages SHALL be projected in ascending canonical `index` order regardless of the order in which a history page supplies them.
+ChatSurface SHALL expose the existing Protocol operations needed to load paginated history, send Prompt, continue or cancel a run, subscribe to ordered events, recover after reconnect, and surface stable errors. A submitted user Prompt SHALL remain rendered while asynchronous state, history, or event responses are applied, including when a recovery page does not contain that Prompt. During streaming, ChatSurface SHALL preserve event order and SHALL coalesce multiple visual updates that occur within one browser frame without dropping or duplicating events. Realtime projections and canonical history SHALL reconcile to one stable visible item per logical message, tool call, and run status. The host SHALL be able to configure the main Session history page size; when omitted, ChatSurface SHALL request 20 messages per page, and configured values SHALL be used consistently for initial loading, refresh, recovery, and loading earlier history. Historical messages SHALL be projected in ascending canonical `index` order regardless of the order in which a history page supplies them, and logical sequence SHALL take precedence over unrelated wall-clock timestamps.
 
 #### Scenario: Coalesce same-frame streamed events
 
@@ -57,6 +57,21 @@ ChatSurface SHALL expose the existing Protocol operations needed to load paginat
 
 - **WHEN** a streamed assistant message is updated repeatedly
 - **THEN** the current message content remains visible in order, unchanged message items remain mounted, and no event is duplicated or lost
+
+#### Scenario: Reconcile terminal history with live projection
+
+- **WHEN** a terminal event is followed by a history refresh containing the same assistant response or tool result that was already projected from live events
+- **THEN** ChatSurface replaces or updates the live projection with the canonical history item and renders only one visible copy
+
+#### Scenario: Repeat history refresh idempotently
+
+- **WHEN** the same history page is applied multiple times during terminal handling or reconnect
+- **THEN** the visible transcript, item identities, and order remain unchanged after the first successful application
+
+#### Scenario: Order mixed live and historical items logically
+
+- **WHEN** live events and historical messages have different wall-clock timestamps but represent one ordered run
+- **THEN** ChatSurface orders them by event sequence, canonical message index, and run-local order before using a timestamp fallback
 
 #### Scenario: Invalidate queued updates after Session change
 
@@ -236,6 +251,11 @@ ChatSurface MUST preserve full uploaded text for model context while rendering t
 
 - **WHEN** the user reloads or re-enters a Session after a file-context Prompt has been accepted
 - **THEN** the history view shows the original question and attachment filename without showing the full file body in the user bubble
+
+#### Scenario: Attachment response is not duplicated after terminal replay
+
+- **WHEN** an uploaded attachment Prompt is followed by a live assistant response and then canonical history replay
+- **THEN** the user attachment summary and assistant response each appear once in the visible transcript
 
 ### Requirement: ChatSurface SHALL support ordered mixed attachment batches
 
