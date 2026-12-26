@@ -6,7 +6,7 @@
 
 ## 2. 逻辑顺序与历史加载
 
-- [ ] 2.1 为 ChatItem 增加可比较的逻辑顺序信息，调整实时事件、历史消息、分页加载和恢复的排序与合并，确保用户消息、工具调用、工具结果和 Agent 回复按 sequence/index/run-local order 展示；补充乱序时间戳和分页边界测试。任务边界：只修改 `packages/nexum-chat-surface/src/chat-surface.tsx` 及 `test/chat-projection.test.ts`；不重做 UI 样式或改变公共 API。分派：主代理直接执行，依赖任务 1 的稳定身份收敛且与任务 1 共享核心投影文件。验证：运行同一 ChatSurface 定向测试，并验证不同 `occurredAt` 仍得到稳定逻辑顺序。
+- [x] 2.1 为 ChatItem 增加可比较的逻辑顺序信息，调整实时事件、历史消息、分页加载和恢复的排序与合并，确保用户消息、工具调用、工具结果和 Agent 回复按 sequence/index/run-local order 展示；补充乱序时间戳和分页边界测试。任务边界：只修改 `packages/nexum-chat-surface/src/chat-surface.tsx` 及 `test/chat-projection.test.ts`；不重做 UI 样式或改变公共 API。分派：主代理直接执行，依赖任务 1 的稳定身份收敛且与任务 1 共享核心投影文件。验证：运行同一 ChatSurface 定向测试，并验证不同 `occurredAt` 仍得到稳定逻辑顺序。
 
 ## 3. 普通文本附件快速路径
 
