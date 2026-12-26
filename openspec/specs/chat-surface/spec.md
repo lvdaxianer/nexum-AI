@@ -78,6 +78,11 @@ ChatSurface SHALL expose the existing Protocol operations needed to load paginat
 - **WHEN** live events and historical messages have different wall-clock timestamps but represent one ordered run
 - **THEN** ChatSurface orders them by event sequence, canonical message index, and run-local order before using a timestamp fallback
 
+#### Scenario: Keep uncovered live process items in turn position
+
+- **WHEN** canonical history covers the run's assistant and tool items while live-only items (model attempts, plugin reasoning, resolved permission cards) remain uncovered, including on repeated history refreshes
+- **THEN** ChatSurface places those uncovered live items in chronological order between their surrounding canonical user and history items rather than after the final assistant reply, and groups them with the adjacent turn instead of splitting turn headers
+
 #### Scenario: Invalidate queued updates after Session change
 
 - **WHEN** the host changes the Session ID while visual updates for the previous Session are queued

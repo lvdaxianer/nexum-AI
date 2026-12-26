@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readChatPluginModelEvent } from "../src/index.ts"
+import { chatPluginModelItemID, readChatPluginModelEvent } from "../src/index.ts"
 import type { NexumEvent } from "../src/index.ts"
 import type { ChatSubagentCatalogItem } from "../src/index.ts"
 import { composeChatPrompt, createFrameBatch, appendSubagentActivityLog, historyItemsFromMessages, mergeHistoryItems, mergePendingChatItems, mergeSubagentCatalog, orderChatItems, projectChatEvent, projectSubagentActivityEntry, projectSubagentEvent, rebaseSkillReferences, retainVisibleSubagents, turnStartIDs } from "../src/chat-surface.tsx"
@@ -304,6 +304,75 @@ test("ChatSurface reconciles live assistant and tool items with terminal history
     "history:tool-call:2:tool_001",
     "history:tool-result:3:tool_001",
   ])
+})
+
+test("ChatSurface keeps uncovered live process items between user prompt and final history reply", () => {
+  const base = Date.parse("2026-12-26T03:00:00.000Z")
+  const at = (seconds: number) => new Date(base + seconds * 1000).toISOString()
+  const prompt = "列出下载目录文件"
+  const liveEvents = [
+    event("model.attempt", { attempt: 1 }, 1, at(1)),
+    event("plugin.model.started", { pluginID: "requirement-orchestration", invocationID: "inv_1", purpose: "分析需求" }, 2, at(2)),
+    event("plugin.model.reasoning", { pluginID: "requirement-orchestration", invocationID: "inv_1", delta: "插件推理内容" }, 3, at(3)),
+    ...[4, 5, 6, 7].map((seq) => event("permission.requested", { requestID: `p${seq - 3}`, action: "external_directory", resource: "/Downloads", reason: "读取目录" }, seq, at(seq))),
+    event("tool.request", { toolCallID: "tool_001", toolName: "shell" }, 8, at(8)),
+    event("tool.result", { toolCallID: "tool_001", toolName: "shell", ok: true, output: "文件列表" }, 9, at(9)),
+    event("assistant.text", { content: "最终清单与备注" }, 10, at(50)),
+  ]
+  const live = liveEvents
+    .reduce<ChatItem[]>((items, current) => projectChatEvent(items, current), [{ id: "user:opt", kind: "user", title: "你", content: prompt, sourceContent: prompt, status: "completed", localTime: "12:00", at: base }])
+    .map((item) => item.id.startsWith("permission:") ? { ...item, status: "completed" as const, content: "已完成" } : item)
+  const history = historyItemsFromMessages([
+    { index: 11, message: { role: "user", content: prompt } },
+    { index: 12, message: { role: "assistant", toolCalls: [{ id: "tool_001", name: "shell", input: { command: "ls" } }] } },
+    { index: 13, message: { role: "tool", toolCallID: "tool_001", content: "文件列表" } },
+    { index: 14, message: { role: "assistant", content: "最终清单与备注" } },
+  ])
+
+  const merged = mergeHistoryItems(live, history)
+  const orderedIDs = orderChatItems(merged).map((item) => item.id)
+  expect(orderedIDs).toEqual([
+    "user:opt",
+    "model.attempt:run_001",
+    chatPluginModelItemID("inv_1"),
+    "permission:p1",
+    "permission:p2",
+    "permission:p3",
+    "permission:p4",
+    "history:tool-call:12:tool_001",
+    "history:tool-result:13:tool_001",
+    "history:assistant:14",
+  ])
+  expect([...turnStartIDs(orderChatItems(merged))]).toEqual(["model.attempt:run_001", "history:assistant:14"])
+
+  const mergedAgain = mergeHistoryItems(merged, history)
+  expect(orderChatItems(mergedAgain).map((item) => item.id)).toEqual(orderedIDs)
+  const withOlderPage = mergeHistoryItems(merged, historyItemsFromMessages([
+    { index: 9, message: { role: "user", content: "更早的问题" } },
+    { index: 10, message: { role: "assistant", content: "更早的回答" } },
+  ]))
+  expect(orderChatItems(withOlderPage).map((item) => item.id)).toEqual([
+    "history:user:9",
+    "history:assistant:10",
+    ...orderedIDs,
+  ])
+})
+
+test("ChatSurface anchors uncovered live items after canonical user message without optimistic prompt", () => {
+  const base = Date.parse("2026-12-26T03:00:00.000Z")
+  const at = (seconds: number) => new Date(base + seconds * 1000).toISOString()
+  const live = [
+    event("model.attempt", { attempt: 1 }, 1, at(1)),
+    event("permission.requested", { requestID: "p1", action: "external_directory", resource: "/Downloads" }, 2, at(2)),
+    event("assistant.text", { content: "最终回答" }, 3, at(10)),
+  ].reduce<ChatItem[]>((items, current) => projectChatEvent(items, current), [])
+  const history = historyItemsFromMessages([
+    { index: 11, message: { role: "user", content: "问题" } },
+    { index: 12, message: { role: "assistant", content: "最终回答" } },
+  ])
+
+  const merged = mergeHistoryItems(live, history)
+  expect(merged.map((item) => item.id)).toEqual(["history:user:11", "model.attempt:run_001", "permission:p1", "history:assistant:12"])
 })
 
 test("ChatSurface merges streaming assistant text and renders permission/question events", () => {

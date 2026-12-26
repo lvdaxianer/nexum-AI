@@ -182,6 +182,8 @@ export type ChatItem = {
   readonly at?: number
   /** 权威历史消息的 canonical index；同一历史页内优先于到达时间排序。 */
   readonly historyIndex?: number
+  /** 历史项对应的实时时间锚点（ms），供多次历史合并时持续锚定未覆盖的实时条目。 */
+  readonly historyAnchorAt?: number
   /** 事件在所属 run 内的单调 sequence；同一 run 内优先于到达时间排序。 */
   readonly eventSequence?: number
   /** 内容为 Markdown 的 status 条目（如子代理结算报告），按排版渲染而非纯文本。 */
@@ -4442,17 +4444,37 @@ export function mergeHistoryItems(current: readonly ChatItem[], incoming: readon
     return false
   })
   const coveredLiveIDs = new Set<string>()
+  const liveAtByHistoryID = new Map<string, number>()
   for (const historyItem of history) {
     const covered = current.find((currentItem) => !coveredLiveIDs.has(currentItem.id) && historyCoversLiveItem(historyItem, currentItem))
-    if (covered) coveredLiveIDs.add(covered.id)
+    if (!covered) continue
+    coveredLiveIDs.add(covered.id)
+    if (covered.at !== undefined) liveAtByHistoryID.set(historyItem.id, covered.at)
+  }
+  for (const [liveUserID, historyIndex] of matchedHistoryIndexes) {
+    const liveUser = current.find((item) => item.id === liveUserID)
+    const historyUser = history.find((item) => item.historyIndex === historyIndex && item.kind === "user")
+    if (liveUser?.at !== undefined && historyUser) liveAtByHistoryID.set(historyUser.id, liveUser.at)
   }
   const retainedCurrent = current
     .filter((item) => !coveredLiveIDs.has(item.id))
     .map((item) => {
       const historyIndex = matchedHistoryIndexes.get(item.id)
-      return historyIndex === undefined ? item : { ...item, historyIndex }
+      if (historyIndex !== undefined) return { ...item, historyIndex }
+      return item.id.startsWith("history:") && item.historyIndex !== undefined ? item : { ...item, historyIndex: undefined }
     })
-  return orderChatItems([...history, ...retainedCurrent])
+  for (const item of retainedCurrent) {
+    if (!item.id.startsWith("history:tool-") || item.historyIndex === undefined || liveAtByHistoryID.has(item.id)) continue
+    const liveTool = current.find((currentItem) => currentItem.id === `tool:${item.id.split(":").at(-1)}`)
+    if (liveTool?.at !== undefined) liveAtByHistoryID.set(item.id, liveTool.at)
+  }
+  const combined = [...history, ...retainedCurrent]
+  const anchored = combined.filter((item) => item.historyIndex !== undefined).map((item) => {
+    const anchorAt = liveAtByHistoryID.get(item.id) ?? item.historyAnchorAt
+    return anchorAt === undefined ? item : { ...item, historyAnchorAt: anchorAt }
+  })
+  const unplaced = combined.filter((item) => item.historyIndex === undefined)
+  return orderChatItems([...anchored, ...placeLiveItemsInHistory(anchored, unplaced)])
 }
 
 function historyCoversLiveItem(history: ChatItem, current: ChatItem): boolean {
@@ -4461,6 +4483,40 @@ function historyCoversLiveItem(history: ChatItem, current: ChatItem): boolean {
   if (history.kind !== "execution" || !history.id.startsWith("history:tool-")) return false
   const toolCallID = history.id.split(":").at(-1)
   return toolCallID !== undefined && current.id === `tool:${toolCallID}`
+}
+
+/**
+ * 未被历史覆盖的实时项（模型尝试、Plugin 推理、已处理的权限卡片）按自身时间戳插值到历史锚点之间，
+ * 避免历史项统一 at=0 导致这批实时项整组沉到最终回答之后。
+ */
+function placeLiveItemsInHistory(anchored: readonly ChatItem[], unplaced: readonly ChatItem[]): ChatItem[] {
+  const sorted = anchored.map((item, position) => ({ item, position, index: item.historyIndex ?? 0, liveAt: item.historyAnchorAt })).sort((a, b) => a.index - b.index || a.position - b.position)
+  const known = sorted.filter((entry) => entry.liveAt !== undefined)
+  if (known.length === 0) return unplaced.map((item) => ({ ...item, historyIndex: undefined }))
+
+  return unplaced.map((item) => {
+    if (item.at === undefined) return { ...item, historyIndex: undefined }
+    const prev = known.filter((entry) => entry.liveAt! <= item.at!).at(-1)
+    const next = known.find((entry) => entry.liveAt! > item.at!)
+    let historyIndex: number
+    if (prev && next) {
+      const span = next.index - prev.index
+      const timeSpan = next.liveAt! - prev.liveAt!
+      const ratio = timeSpan > 0 ? Math.min(0.999, Math.max(0.001, (item.at - prev.liveAt!) / timeSpan)) : 0.5
+      historyIndex = prev.index + span * ratio
+      if (historyIndex <= prev.index && next.index > prev.index) historyIndex = prev.index + 0.001
+    } else if (next) {
+      const low = sorted.map((entry) => entry.index).filter((index) => index < next.index).at(-1)
+      historyIndex = low !== undefined && next.index > low ? low + (next.index - low) / 2 : next.index - 0.5
+    } else if (prev) {
+      const high = sorted.map((entry) => entry.index).find((index) => index > prev.index)
+      historyIndex = high !== undefined && high > prev.index ? prev.index + (high - prev.index) / 2 : prev.index + 0.5
+    } else {
+      return { ...item, historyIndex: undefined }
+    }
+    const turnRunID = (AGENT_TURN_KINDS.has(item.kind) ? next?.item.runID ?? prev?.item.runID : undefined)
+    return { ...item, historyIndex, ...(turnRunID !== undefined ? { runID: turnRunID } : {}) }
+  })
 }
 
 /**
