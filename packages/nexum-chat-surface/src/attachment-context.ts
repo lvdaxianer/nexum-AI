@@ -1,7 +1,7 @@
 import { parseCsvTable, parseXlsxTable, TABLE_TEXT_MAX_CHARS } from "./table-attachment"
 import type { NexumAttachmentResourceRef } from "@nexum/surface-adapter"
 
-const TEXT_EXTENSIONS = new Set([".c", ".cc", ".conf", ".cpp", ".css", ".env", ".go", ".h", ".hpp", ".html", ".ini", ".java", ".js", ".json", ".jsx", ".kt", ".log", ".md", ".php", ".properties", ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".xml", ".yaml", ".yml"])
+const TEXT_EXTENSIONS = new Set([".c", ".cc", ".conf", ".cpp", ".css", ".env", ".go", ".h", ".hpp", ".html", ".ini", ".java", ".js", ".json", ".jsx", ".kt", ".log", ".md", ".php", ".properties", ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".vue", ".xml", ".yaml", ".yml"])
 const ARCHIVE_EXTENSIONS = new Set([".zip", ".tar", ".tgz", ".gz"])
 const IMAGE_MIME_PREFIX = "image/"
 const PASTED_IMAGE_BASENAME = "pasted-image"

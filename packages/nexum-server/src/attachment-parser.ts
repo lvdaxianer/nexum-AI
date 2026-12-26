@@ -7,7 +7,7 @@ const MAX_TEXT_CHUNK_LINES = 200
 
 const TEXT_EXTENSIONS = new Set([
   ".c", ".cc", ".cpp", ".css", ".csv", ".conf", ".env", ".go", ".h", ".hpp", ".html", ".ini", ".java", ".js", ".json", ".jsx",
-  ".kt", ".log", ".md", ".php", ".properties", ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".xml", ".yaml", ".yml",
+  ".kt", ".log", ".md", ".php", ".properties", ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".vue", ".xml", ".yaml", ".yml",
 ])
 
 const ARCHIVE_EXTENSIONS = new Set([".zip", ".tar", ".tgz", ".gz"])
