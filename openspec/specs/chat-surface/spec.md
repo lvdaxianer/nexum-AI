@@ -920,6 +920,20 @@ ChatSurface 断线重连后 SHALL 恢复 Prompt、Goal、Permission 和 Question
 - **THEN** 页面显示可操作的 Permission 状态
 - **AND** 不重复发送工具调用或 Prompt
 
+### Requirement: ChatSurface SHALL freeze terminal status against late activity
+
+当 Session 状态为 `completed`、`failed` 或 `cancelled` 时，ChatSurface MUST 忽略会改变活动状态的迟到 thinking、reasoning、text 和 tool 事件；run-level terminal 事件 MUST 能将对应状态设置为终态。
+
+#### Scenario: Thinking arrives after run completion
+- **WHEN** ChatSurface 先收到完成终态，再收到 `assistant.thinking`
+- **THEN** 会话状态仍为 `completed`
+- **AND** 页面不重新显示正在思考或可取消的 running 状态
+
+#### Scenario: Activity arrives after failure or cancellation
+- **WHEN** 终态为 `failed` 或 `cancelled` 后收到 reasoning、text 或 tool 活动事件
+- **THEN** 会话状态保持原终态
+- **AND** 终态提示和继续/取消能力不被迟到事件覆盖
+
 ### Requirement: ChatSurface SHALL upload large attachments outside Prompt submission
 
 ChatSurface SHALL upload files that exceed the inline context budget through a resumable attachment resource flow before submitting the Prompt；the composer SHALL display upload and parsing progress without blocking ordinary draft editing。
