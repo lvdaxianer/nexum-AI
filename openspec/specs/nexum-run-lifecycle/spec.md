@@ -35,6 +35,20 @@ Core SHALL 产生模型 Attempt、重试、取消、超时、断开、完成和�
 - **WHEN** 用户取消仍在等待模型流的 Session
 - **THEN** Runtime SHALL 结束上游请求、发布 `run.cancelled` 和 `run.settled`，并将执行记录标记为 cancelled
 
+### Requirement: Thinking heartbeat SHALL settle before run terminal events
+
+运行时 MUST 在发布运行终态事件前停止 thinking heartbeat；停止操作 MUST 清理 interval、阻止新的 heartbeat，并等待已开始的 publish 完成。Heartbeat publish 失败不得产生未处理 Promise rejection。
+
+#### Scenario: Heartbeat is stopped during normal completion
+- **WHEN** 模型步骤结束并进入运行终态
+- **THEN** 已开始的 thinking publish 完成后才发布终态事件
+- **AND** terminal 事件之后不得出现 `assistant.thinking`
+
+#### Scenario: Heartbeat publish fails while stopping
+- **WHEN** in-flight thinking publish 失败且运行同时进入终态
+- **THEN** stop 操作仍然完成且不产生未处理 Promise rejection
+- **AND** 运行仍按原有逻辑发布终态
+
 ### Requirement: Continue SHALL reuse the existing conversation context
 
 Protocol SHALL 提供从最后一个可继续上下文启动新 Attempt 的操作；该操作 SHALL 不隐式追加重复的用户 Prompt，并 SHALL 受 Session 并发占用和请求幂等约束保护。

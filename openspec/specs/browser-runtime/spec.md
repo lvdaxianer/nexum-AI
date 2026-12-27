@@ -46,6 +46,11 @@ Runtime MUST support navigation, click, fill, key press, scroll, wait and screen
 - **THEN** the Runtime returns a stable timeout result
 - **AND** it releases the wait without leaving an unbounded operation running
 
+#### Scenario: Wait deadline is already expired
+- **WHEN** the calculated deadline remainder is less than or equal to zero
+- **THEN** the Runtime returns the timeout result immediately
+- **AND** it never schedules `setTimeout` with a negative delay
+
 ### Requirement: Browser diagnostics SHALL be bounded and referential
 
 Runtime MUST collect supported Console, Network, DOM, Accessibility Tree, Screenshot and Trace diagnostics；大内容 MUST 通过 Artifact reference 传递，不得直接膨胀事件或模型消息。
