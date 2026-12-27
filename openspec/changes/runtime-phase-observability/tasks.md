@@ -21,4 +21,4 @@
 
 - [x] 4.1 Update the events capability documentation in all seven supported locales with the phase contract and recovery behavior.
 - [x] 4.2 Update related session/runtime module docs and run generated client code generation after public Protocol changes.
-- [ ] 4.3 Run focused package tests, `bun run check`, OpenSpec validation, implementation verification, and final task audit.
+- [x] 4.3 Run focused package tests, `bun run check`, OpenSpec validation, implementation verification, and final task audit.
