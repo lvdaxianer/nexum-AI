@@ -1507,6 +1507,90 @@ test("publishes a thinking heartbeat while the model is silent", async () => {
   expect(events.at(-1)?.type).toBe("run.settled")
 })
 
+test("waits for an in-flight heartbeat publish before publishing terminal events", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-heartbeat-stop-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const events: string[] = []
+  let markHeartbeatStarted!: () => void
+  const heartbeatStarted = new Promise<void>((resolve) => {
+    markHeartbeatStarted = resolve
+  })
+  let markModelCompleted!: () => void
+  const modelCompleted = new Promise<void>((resolve) => {
+    markModelCompleted = resolve
+  })
+  let releaseHeartbeat!: () => void
+  const heartbeatReleased = new Promise<void>((resolve) => {
+    releaseHeartbeat = resolve
+  })
+  const model: ModelPort = {
+    async *prompt() {
+      await Bun.sleep(20)
+      markModelCompleted()
+      yield { type: "completed" }
+    },
+  }
+  const run = createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "unused" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: {
+      async publish(event) {
+        events.push(event.type)
+        if (event.type !== "assistant.thinking" || event.data?.elapsedMs === 0) return
+        markHeartbeatStarted()
+        await heartbeatReleased
+      },
+    },
+    thinkingHeartbeatMs: 5,
+  }).run({ sessionID: session.sessionID, text: "等待心跳停止" })
+
+  await heartbeatStarted
+  await modelCompleted
+  await Bun.sleep(0)
+  expect(events).not.toContain("session.completed")
+  releaseHeartbeat()
+  await run
+
+  const terminalIndex = events.indexOf("session.completed")
+  expect(terminalIndex).toBeGreaterThanOrEqual(0)
+  expect(events.slice(terminalIndex + 1)).not.toContain("assistant.thinking")
+})
+
+test("contains heartbeat publish failures while still settling the run", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-heartbeat-error-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const events: string[] = []
+  const model: ModelPort = {
+    async *prompt() {
+      await Bun.sleep(10)
+      yield { type: "completed" }
+    },
+  }
+
+  const result = await createNexumCodingLoop({
+    model,
+    tool: { async execute() { return { ok: true, output: "unused" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: {
+      async publish(event) {
+        events.push(event.type)
+        if (event.type === "assistant.thinking" && event.data?.elapsedMs !== 0) throw new Error("heartbeat transport failed")
+      },
+    },
+    thinkingHeartbeatMs: 1,
+  }).run({ sessionID: session.sessionID, text: "心跳发布失败" })
+
+  expect(result.status).toBe("completed")
+  expect(events.at(-1)).toBe("run.settled")
+})
+
 test("keeps reasoning ordered across a tool boundary without mixing it into text events", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-reasoning-order-"))
   temporaryDirectories.push(directory)

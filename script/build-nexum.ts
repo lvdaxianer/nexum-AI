@@ -286,7 +286,7 @@ const manifest = {
     marked: "18.0.11",
     mammoth: "1.13.0",
     "pdfjs-dist": "6.5.438",
-    playwright: "1.60.0",
+    playwright: "1.65.2",
     postgres: "3.4.7",
     "solid-js": "1.9.17",
     xlsx: "0.18.5",

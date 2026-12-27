@@ -978,10 +978,10 @@ async function requestJson<T>(fetcher: NexumFetch, url: string, init?: RequestIn
     ...init,
     headers: { accept: "application/json", "content-type": "application/json", ...(init?.headers ?? {}) },
   })
-  const payload = (await response.json()) as unknown
-  if (!response.ok) throw readError(response.status, payload)
-  if (!isEnvelope(payload)) throw new NexumClientError(response.status, "NEXUM_INVALID_RESPONSE", "Nexum 响应格式无效")
-  return payload as NexumResponse<T>
+  const result = await readResponsePayload(response)
+  if (!response.ok) throw readError(response.status, result.payload, result.contentType)
+  if (!isEnvelope(result.payload)) throw new NexumClientError(response.status, "NEXUM_INVALID_RESPONSE", "Nexum 响应格式无效")
+  return result.payload as NexumResponse<T>
 }
 
 async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: NexumEventOptions, sessionID: string): AsyncIterable<NexumEvent> {
@@ -1012,7 +1012,10 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
       const attemptHeaders = new Headers(headers)
       if (lastEventId) attemptHeaders.set("last-event-id", lastEventId)
       const response = await fetcher(attemptURL, { headers: attemptHeaders, signal: options.signal })
-      if (!response.ok) throw readError(response.status, await response.json())
+      if (!response.ok) {
+        const result = await readResponsePayload(response)
+        throw readError(response.status, result.payload, result.contentType)
+      }
       if (!response.body) throw new Error("Nexum 事件流为空")
 
       let terminal = false
@@ -1119,6 +1122,23 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
 
 }
 
+async function readResponsePayload(response: Response): Promise<{
+  readonly payload: unknown
+  readonly rawText: string
+  readonly contentType: string
+}> {
+  const contentType = response.headers.get("content-type") ?? ""
+  const text = await response.text()
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return { payload: undefined, rawText: text.slice(0, 500), contentType }
+  }
+  try {
+    return { payload: JSON.parse(text), rawText: text, contentType }
+  } catch {
+    return { payload: undefined, rawText: text.slice(0, 500), contentType }
+  }
+}
+
 function normalizeEventRecovery(recovery: NexumEventRecovery | void): { readonly sequence: number; readonly terminal: boolean } | undefined {
   if (typeof recovery === "number") return { sequence: recovery, terminal: false }
   if (!recovery) return undefined
@@ -1138,8 +1158,9 @@ function isTerminalEvent(type: string): boolean {
   return type === "session.completed" || type === "session.failed" || type === "session.cancelled" || type === "run.settled" || type === "run.timeout"
 }
 
-function readError(status: number, payload: unknown): NexumClientError {
+function readError(status: number, payload: unknown, contentType = ""): NexumClientError {
   if (isErrorPayload(payload)) return new NexumClientError(status, payload.errorCode, payload.message, payload.traceId, payload.data)
+  if (contentType.toLowerCase().includes("text/html")) return new NexumClientError(status, "NEXUM_HTTP_ERROR", `Nexum 网关返回 HTML 错误页（HTTP ${status}）`)
   return new NexumClientError(status, "NEXUM_HTTP_ERROR", `Nexum 请求失败（${status}）`)
 }
 
