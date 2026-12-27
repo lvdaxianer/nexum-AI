@@ -93,7 +93,7 @@ test("compacts accumulated tool history before the next model step", async () =>
     },
     { role: "tool", toolCallID: "call_read_001", content: "README 内容" },
   ])
-  expect(events.map((event) => event.type)).toEqual([
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.type)).toEqual([
     "assistant.thinking",
     "model.attempt",
     "tool.request",
@@ -181,7 +181,7 @@ test("fails safely when context compaction cannot produce a summary", async () =
 
   expect(modelCalls).toBe(0)
   expect(toolCalls).toBe(0)
-  expect(events).toEqual(["context.compaction.started", "context.compaction.failed", "session.failed", "run.usage", "run.settled"])
+  expect(events.filter((type) => type !== "run.phase")).toEqual(["context.compaction.started", "context.compaction.failed", "session.failed", "run.usage", "run.settled"])
 })
 
 test("uses the complete local prompt estimate at the unknown-capacity threshold", async () => {

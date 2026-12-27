@@ -10,6 +10,40 @@ import type {
   NexumSessionCreateInput,
 } from "../src/index.ts"
 import type { NexumTaskTimingSummary } from "../src/index.ts"
+import type { NexumRunActivity, NexumRunPhaseEventData, NexumSessionState } from "../src/index.ts"
+
+test("advertises the recoverable runtime phase contract", () => {
+  expect(NEXUM_EVENT_TYPES).toContain("run.phase")
+  expect(NEXUM_RUN_PHASES).toEqual([
+    "preparing",
+    "compacting",
+    "waiting_model",
+    "streaming_reasoning",
+    "streaming_text",
+    "waiting_tool",
+    "running_tool",
+    "waiting_permission",
+    "waiting_question",
+    "retrying",
+    "settling",
+  ])
+
+  const activity: NexumRunActivity = {
+    executionID: "exec_001",
+    phase: "waiting_model",
+    updatedAt: "2026-12-27T00:00:00.000Z",
+    step: 2,
+  }
+  const event: NexumRunPhaseEventData = {
+    executionID: activity.executionID,
+    phase: activity.phase,
+    step: activity.step,
+  }
+  const state = { activity } as NexumSessionState
+
+  expect(event.phase).toBe("waiting_model")
+  expect(state.activity?.executionID).toBe("exec_001")
+})
 
 test("models the two selectable model roles without credentials", () => {
   const role: NexumModelRole = "multimodal"
@@ -118,6 +152,7 @@ import {
   NEXUM_API_PREFIX,
   NEXUM_DEFAULT_LOCALE,
   NEXUM_EVENT_TYPES,
+  NEXUM_RUN_PHASES,
   NEXUM_EXPERIMENTAL_API_PREFIX,
   NEXUM_INVALID_LOCALE,
   NEXUM_PROTOCOL_VERSION,
@@ -342,6 +377,7 @@ test("publishes typed reasoning events in the protocol contract", () => {
     "prompt.completed",
     "prompt.failed",
     "run.started",
+    "run.phase",
     "assistant.thinking",
     "assistant.reasoning",
     "assistant.text",

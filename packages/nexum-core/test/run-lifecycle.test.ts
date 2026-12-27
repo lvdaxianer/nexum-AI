@@ -141,7 +141,7 @@ test("publishes terminal events before allowing session deletion", async () => {
 
   releaseTerminal()
   await expect(run).resolves.toMatchObject({ status: "completed" })
-  expect(events).toEqual(["assistant.thinking", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
+  expect(events.filter((type) => type !== "run.phase")).toEqual(["assistant.thinking", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
   await sessions.delete(session.sessionID)
   expect(await sessions.get(session.sessionID)).toBeUndefined()
   await rm(directory, { recursive: true, force: true })
@@ -224,7 +224,7 @@ test("publishes one settled event after a model timeout", async () => {
   )
 
   await expect(loop.run({ sessionID: session.sessionID, text: "超时任务" })).rejects.toMatchObject({ code: "timeout" })
-  expect(events.map((event) => event.type)).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.type)).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
   expect(events.at(-1)?.data).toEqual({ result: "failed" })
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   await rm(directory, { recursive: true, force: true })
@@ -268,7 +268,7 @@ test("compacts once and retries after the first effective model chunk times out"
   await expect(loop.run({ sessionID: session.sessionID, text: "首增量超时恢复" })).resolves.toMatchObject({ status: "completed" })
   expect(modelCalls).toBe(2)
   expect(compactCalls).toBe(1)
-  expect(events).toEqual([
+  expect(events.filter((type) => type !== "run.phase")).toEqual([
     "assistant.thinking",
     "model.attempt",
     "model.first_token.timeout",
@@ -466,7 +466,7 @@ test("keeps the original error when forced compaction fails after a first-token 
 
   await expect(loop.run({ sessionID: session.sessionID, text: "压缩失败" })).rejects.toThrow("压缩服务不可用")
   expect(modelCalls).toBe(1)
-  expect(events).toEqual([
+  expect(events.filter((type) => type !== "run.phase")).toEqual([
     "assistant.thinking",
     "model.attempt",
     "model.first_token.timeout",
@@ -570,7 +570,7 @@ test("settles a run when its model snapshot is unavailable before the model call
 
   expect(result).toMatchObject({ code: "model_unavailable" })
   expect(modelCalls).toBe(0)
-  expect(events).toEqual(["session.started", "run.started", "run.failed", "session.failed", "run.usage", "run.settled"])
+  expect(events.filter((type) => type !== "run.phase")).toEqual(["session.started", "run.started", "run.failed", "session.failed", "run.usage", "run.settled"])
   expect(failedData).toMatchObject({
     message: "Session 固定的模型配置当前不可用",
     failureCode: "NEXUM_MODEL_UNAVAILABLE",
@@ -707,7 +707,7 @@ test("treats the run deadline as a failed timeout instead of cancellation", asyn
   const result = await loop.run({ sessionID: session.sessionID, text: "运行截止" }).catch((error) => error)
 
   expect(result).toMatchObject({ code: "timeout" })
-  expect(events).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
+  expect(events.filter((type) => type !== "run.phase")).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   await rm(directory, { recursive: true, force: true })
 })
@@ -747,7 +747,7 @@ test("recovers from a hanging tool timeout without accepting its late result", a
 
   await expect(loop.run({ sessionID: session.sessionID, text: "工具超时" })).resolves.toMatchObject({ status: "completed" })
   expect(executed).toBe(1)
-  expect(events).toEqual(["assistant.thinking", "model.attempt", "tool.request", "tool.result", "assistant.thinking", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
+  expect(events.filter((type) => type !== "run.phase")).toEqual(["assistant.thinking", "model.attempt", "tool.request", "tool.result", "assistant.thinking", "model.attempt", "assistant.text", "session.completed", "run.usage", "run.settled"])
   expect((await sessions.get(session.sessionID))?.status).toBe("completed")
   await rm(directory, { recursive: true, force: true })
 })

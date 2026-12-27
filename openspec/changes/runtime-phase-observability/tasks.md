@@ -2,13 +2,13 @@
 
 ## 1. Protocol and event contract
 
-- [ ] 1.1 Add the stable run-phase enum, event data, and Session activity snapshot types; advertise `run.phase` in the public event list.
-- [ ] 1.2 Add protocol contract tests for phase values, event advertisement, and optional state activity compatibility.
+- [x] 1.1 Add the stable run-phase enum, event data, and Session activity snapshot types; advertise `run.phase` in the public event list.
+- [x] 1.2 Add protocol contract tests for phase values, event advertisement, and optional state activity compatibility.
 
 ## 2. Core and Server runtime observability
 
-- [ ] 2.1 Add a Core phase publisher and emit phases around model requests, streamed reasoning/text, tool execution, interaction waits, retries, compaction, and settlement.
-- [ ] 2.2 Add Core tests asserting phase ordering and safe event data.
+- [x] 2.1 Add a Core phase publisher and emit phases around model requests, streamed reasoning/text, tool execution, interaction waits, retries, compaction, and settlement.
+- [x] 2.2 Add Core tests asserting phase ordering and safe event data.
 - [ ] 2.3 Derive the latest active phase in Server Session state and add Server tests for running, idle, and terminal Sessions.
 
 ## 3. ChatSurface recovery feedback
