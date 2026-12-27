@@ -1056,3 +1056,74 @@ test("surfaces permission policy conflicts as NexumClientError with the stable c
   expect((failure as NexumClientError).code).toBe("NEXUM_PERMISSION_POLICY_CONFLICT")
   expect((failure as NexumClientError).traceId).toBe("trace_conflict")
 })
+
+test("maps an HTML 502 JSON response to NexumClientError instead of SyntaxError", async () => {
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async () => new Response("<html><body>Bad Gateway</body></html>", {
+      status: 502,
+      headers: { "content-type": "text/html" },
+    }),
+  })
+
+  const failure = await client.experimental.nexum.permissionPolicy
+    .create({ action: "shell", resource: "git *", effect: "allow" })
+    .catch((error: unknown) => error)
+
+  expect(failure).toBeInstanceOf(NexumClientError)
+  expect(failure).not.toBeInstanceOf(SyntaxError)
+  expect(failure).toMatchObject({ status: 502, code: "NEXUM_HTTP_ERROR" })
+  expect((failure as NexumClientError).message).toContain("HTML")
+})
+
+test("maps an HTML 504 event response to NexumClientError instead of SyntaxError", async () => {
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async () => new Response("<html><body>Gateway Timeout</body></html>", {
+      status: 504,
+      headers: { "content-type": "text/html" },
+    }),
+  })
+
+  const consume = async () => {
+    for await (const _event of client.experimental.nexum.session.events({ sessionID: "session_001" })) {}
+  }
+
+  await expect(consume()).rejects.toMatchObject({ status: 504, code: "NEXUM_HTTP_ERROR" } satisfies Partial<NexumClientError>)
+})
+
+test("maps malformed JSON errors to NexumClientError instead of SyntaxError", async () => {
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async () => new Response("{broken", {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    }),
+  })
+
+  const failure = await client.experimental.nexum.permissionPolicy
+    .create({ action: "shell", resource: "git *", effect: "allow" })
+    .catch((error: unknown) => error)
+
+  expect(failure).toBeInstanceOf(NexumClientError)
+  expect(failure).not.toBeInstanceOf(SyntaxError)
+  expect(failure).toMatchObject({ status: 502, code: "NEXUM_HTTP_ERROR" })
+})
+
+test("preserves structured JSON error fields from a non-2xx response", async () => {
+  const client = Nexum.make({
+    baseUrl: "http://nexum.test",
+    fetch: async () => Response.json({
+      errorCode: "NEXUM_GATEWAY_OVERLOADED",
+      message: "网关暂时繁忙",
+      traceId: "trace_gateway",
+    }, { status: 503 }),
+  })
+
+  const failure = await client.experimental.nexum.permissionPolicy
+    .create({ action: "shell", resource: "git *", effect: "allow" })
+    .catch((error: unknown) => error)
+
+  expect(failure).toBeInstanceOf(NexumClientError)
+  expect(failure).toMatchObject({ status: 503, code: "NEXUM_GATEWAY_OVERLOADED", message: "网关暂时繁忙", traceId: "trace_gateway" })
+})

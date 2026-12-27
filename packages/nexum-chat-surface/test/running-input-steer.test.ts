@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { canOfferContinue, resolveChatPromptAdmission, shouldApplyChatStatusEvent } from "../src/chat-surface.tsx"
+import { canOfferContinue, resolveChatPromptAdmission } from "../src/chat-surface.tsx"
+import { shouldApplyChatStatusEvent } from "../src/chat-status.ts"
 
 test("routes active runs to steer unless the user asks for a read-only status", () => {
   expect(resolveChatPromptAdmission("running")).toBe("steer")
@@ -16,10 +17,16 @@ test("routes active runs to steer unless the user asks for a read-only status", 
 })
 
 test("does not let late non-terminal events resurrect a terminal session", () => {
+  expect(shouldApplyChatStatusEvent("completed", "assistant.thinking")).toBe(false)
+  expect(shouldApplyChatStatusEvent("completed", "assistant.reasoning")).toBe(false)
+  expect(shouldApplyChatStatusEvent("completed", "assistant.text")).toBe(false)
+  expect(shouldApplyChatStatusEvent("completed", "tool.request")).toBe(false)
+  expect(shouldApplyChatStatusEvent("completed", "tool.result")).toBe(false)
   expect(shouldApplyChatStatusEvent("cancelled", "tool.result")).toBe(false)
   expect(shouldApplyChatStatusEvent("failed", "assistant.thinking")).toBe(false)
-  expect(shouldApplyChatStatusEvent("completed", "model.attempt")).toBe(true)
-  expect(shouldApplyChatStatusEvent("completed", "run.started")).toBe(true)
+  expect(shouldApplyChatStatusEvent("running", "run.completed")).toBe(true)
+  expect(shouldApplyChatStatusEvent("completed", "model.attempt")).toBe(false)
+  expect(shouldApplyChatStatusEvent("completed", "run.started")).toBe(false)
   expect(shouldApplyChatStatusEvent("cancelled", "session.cancelled")).toBe(true)
   expect(shouldApplyChatStatusEvent("running", "tool.result")).toBe(true)
 })

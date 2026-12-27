@@ -34,7 +34,9 @@ import { projectPendingInteractions, statusForPendingInteractions } from "./inte
 import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
+import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
+export { shouldApplyChatStatusEvent } from "./chat-status"
 
 type ChatStatus = "streaming" | "running" | "waiting" | "completed" | "failed" | "cancelled"
 type PendingAttachment = { readonly id: string; readonly file: File; readonly context?: AttachmentContext; readonly error?: string; readonly busy: boolean; readonly controller: AbortController }
@@ -2142,6 +2144,16 @@ export function ChatSurface(props: ChatSurfaceProps) {
         setNotice(result === "failed" ? copy("runFailedContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
         props.onSessionStatusChange?.(id, result)
       }
+    }
+    const terminalStatus = terminalStatusFromEvent(event.type)
+    if (terminalStatus) {
+      const result = terminalStatus
+      setStatus(result)
+      setCanCancel(false)
+      setContinueAvailable(result === "failed")
+      setContinueBusy(false)
+      setNotice(result === "failed" ? copy("runFailedContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
+      props.onSessionStatusChange?.(id, result)
     }
     if (event.type === "session.completed") {
       setStatus("completed")
@@ -4919,23 +4931,6 @@ function statusLabel(value: SurfaceStatus | ChatStatus, locale?: string): string
  * @author lvdaxianer@yeah.net
  * @date 2026-12-20
  */
-export function shouldApplyChatStatusEvent(currentStatus: SurfaceStatus, eventType: string): boolean {
-  if (!isTerminalSessionStatus(currentStatus)) return true
-  return isTerminalEventForSurface(eventType) || isActiveEventForSurface(eventType)
-}
-
-function isTerminalSessionStatus(value: string): boolean {
-  return value === "completed" || value === "failed" || value === "cancelled"
-}
-
-function isTerminalEventForSurface(type: string): boolean {
-  return type === "run.settled" || type === "run.timeout" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
-}
-
-function isActiveEventForSurface(type: string): boolean {
-  return type === "model.attempt" || type === "model.retry" || type === "run.started" || type === "context.compaction.started"
-}
-
 function isEventGapError(error: unknown): error is ChatProtocolError {
   return error instanceof ChatProtocolError && error.code === NEXUM_EVENT_GAP_CODE
 }

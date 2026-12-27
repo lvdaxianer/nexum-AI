@@ -2065,6 +2065,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 step += 1
                 await appendJournal("execution.step.completed", { step, finishReason: "completed" })
                 if (await beforeTerminal("completed")) return deferCompletedTerminal()
+                await stopThinkingHeartbeat()
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -2077,6 +2078,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 step += 1
                 await appendJournal("execution.step.completed", { step, finishReason: "completed" })
                 if (await beforeTerminal("completed")) return deferCompletedTerminal()
+                await stopThinkingHeartbeat()
                 await publishTerminalEvents("session.completed", undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
@@ -2374,7 +2376,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
             assistantText = ""
             assistantReasoning = undefined
           } finally {
-            stopThinkingHeartbeat()
+            await stopThinkingHeartbeat()
           }
         }
 
@@ -3130,26 +3132,36 @@ const RETRYABLE_MODEL_ERROR_CODES = new Set([
 async function startThinkingHeartbeat(
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
   intervalMs = 5000,
-): Promise<() => void> {
+): Promise<() => Promise<void>> {
   const normalizedInterval = Math.max(0, intervalMs)
-  if (normalizedInterval === 0) return () => {}
+  if (normalizedInterval === 0) return async () => {}
   const startedAt = Date.now()
   await publish("assistant.thinking", {
     message: "模型正在思考",
     elapsedMs: 0,
   })
-  let publishing = false
-  const timer = setInterval(() => {
-    if (publishing) return
-    publishing = true
-    void publish("assistant.thinking", {
-      message: "模型正在思考",
-      elapsedMs: Date.now() - startedAt,
-    }).finally(() => {
-      publishing = false
+  let stopped = false
+  let inFlight: Promise<void> | undefined
+  const publishHeartbeat = () => {
+    if (stopped || inFlight) return
+    inFlight = (async () => {
+      try {
+        await publish("assistant.thinking", {
+          message: "模型正在思考",
+          elapsedMs: Date.now() - startedAt,
+        })
+      } catch {}
+    })().finally(() => {
+      inFlight = undefined
     })
-  }, normalizedInterval)
-  return () => clearInterval(timer)
+  }
+  const timer = setInterval(publishHeartbeat, normalizedInterval)
+  return async () => {
+    stopped = true
+    clearInterval(timer)
+    const current = inFlight
+    if (current) await current
+  }
 }
 
 /**
