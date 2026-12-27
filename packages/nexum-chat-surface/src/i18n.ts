@@ -6,6 +6,8 @@ export type ChatSurfaceLocale = NexumLocale
 const CHAT_SURFACE_CATALOG = {
   "zh-CN": {
     loadingChat: "正在加载聊天…",
+    loadEarlierHistory: "加载更多历史消息",
+    historyLoading: "正在加载更早消息…",
     retry: "重试",
     sessionReady: "Session 已就绪",
     waitingSession: "等待 Session",
@@ -279,6 +281,8 @@ const CHAT_SURFACE_CATALOG = {
   },
   "en-US": {
     loadingChat: "Loading chat…",
+    loadEarlierHistory: "Load earlier messages",
+    historyLoading: "Loading earlier messages…",
     retry: "Retry",
     sessionReady: "Session ready",
     waitingSession: "Waiting for a Session",
@@ -552,6 +556,8 @@ const CHAT_SURFACE_CATALOG = {
   },
   "ja-JP": {
     loadingChat: "チャットを読み込んでいます…",
+    loadEarlierHistory: "過去のメッセージをさらに読み込む",
+    historyLoading: "過去のメッセージを読み込んでいます…",
     retry: "再試行",
     sessionReady: "Session の準備ができました",
     waitingSession: "Session を待っています",

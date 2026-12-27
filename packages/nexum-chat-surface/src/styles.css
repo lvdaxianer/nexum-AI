@@ -1387,6 +1387,16 @@
   margin: 0 auto;
 }
 
+.nexum-chat-history-actions {
+  display: flex;
+  justify-content: center;
+  padding: 0 0 12px;
+}
+
+.nexum-chat-history-load-more {
+  min-width: 160px;
+}
+
 .is-hidden {
   display: none;
 }
