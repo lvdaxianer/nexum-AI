@@ -56,7 +56,7 @@ import { CHAT_PLUGIN_MODEL_EVENT_TYPES, readChatPluginModelEvent } from "nexum-a
 
 `plugin.model.started` 创建临时的 Plugin 状态行；连续的 `plugin.model.reasoning` 按 `invocationID` 原样追加；`plugin.model.completed` 或 `plugin.model.failed` 只结束对应的调用。`ChatItem.pluginID` 和 `ChatItem.pluginInvocationID` 用于标识来源，插件推理直接显示在现有消息时间线中，不新增抽屉或改动页面布局。
 
-`historyPageSize`（Solid `ChatSurface` 属性）用于配置主 Session 历史消息的分页大小，默认值为 `20`，支持 `1`～`100` 的整数。该值会同时用于首次回显、历史刷新、事件恢复和滚动到顶部加载更早消息；当历史超过当前页时，组件会按同样的大小继续分页加载。需要保持旧的 50 条行为时，可传入 `historyPageSize={50}`。子代理 transcript 的回放上限独立保持为每次 `5` 条。
+`historyPageSize`（Solid `ChatSurface` 属性）用于配置主 Session 历史消息的分页大小，默认值为 `30`，支持 `1`～`100` 的整数。该值会同时用于首次回显、历史刷新、事件恢复和加载更早消息；当历史超过当前页时，组件会在消息顶部显示“加载更多历史消息”按钮，也支持滚动到顶部自动加载，并按同样的大小继续分页。需要使用其他页大小时，可传入例如 `historyPageSize={50}`。子代理 transcript 的回放上限独立保持为每次 `5` 条。
 
 首条 Prompt 的后台名称生成完成后，组件会通过 `onSessionNameChange`
 通知宿主更新会话列表；Web Component 会派发

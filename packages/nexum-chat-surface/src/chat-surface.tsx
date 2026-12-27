@@ -202,7 +202,7 @@ export type ChatSurfaceProps = {
   readonly showSessionSkills?: boolean
   /** 强制组件使用指定主题，不设置则使用默认亮色。 */
   readonly theme?: ChatSurfaceTheme
-  /** 主 Session 历史每页加载条数，默认 20，允许范围为 1～100。 */
+  /** 主 Session 历史每页加载条数，默认 30，允许范围为 1～100。 */
   readonly historyPageSize?: number
   /** 当前 UI locale；不改变 Session 已保存的 Prompt Profile。 */
   readonly locale?: string
@@ -270,7 +270,7 @@ export function rebuildChatSnapshot(input: {
   }
 }
 
-const DEFAULT_HISTORY_PAGE_SIZE = 20
+const DEFAULT_HISTORY_PAGE_SIZE = 30
 const MIN_HISTORY_PAGE_SIZE = 1
 const MAX_HISTORY_PAGE_SIZE = 100
 const subagentTranscriptPageSize = 5
@@ -2303,6 +2303,19 @@ export function ChatSurface(props: ChatSurfaceProps) {
           onKeyDown={(event) => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markUserScrollIntent() }}
         >
           <div class="nexum-chat-stream" role="log" aria-live="polite" ref={observeStream}>
+            <Show when={historyHasMore()}>
+              <div class="nexum-chat-history-actions">
+                <button
+                  type="button"
+                  class="nexum-chat-button nexum-chat-history-load-more"
+                  aria-label={copy("loadEarlierHistory")}
+                  disabled={historyLoading()}
+                  onClick={() => { if (conversationBody) void loadEarlierHistory(conversationBody) }}
+                >
+                  {historyLoading() ? copy("historyLoading") : copy("loadEarlierHistory")}
+                </button>
+              </div>
+            </Show>
             <Show when={historyLoading()}><div class="nexum-chat-load-status" role="status">{copy("loadingChat")}</div></Show>
             <Show when={historyError()}>
               <div class="nexum-chat-error" role="alert"><span>{historyError()}</span><button type="button" onClick={() => void initialize(props.sessionID, lifecycle)}>{copy("retry")}</button></div>
