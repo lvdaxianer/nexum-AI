@@ -2261,6 +2261,7 @@ test("publishes safe runtime phases around a model response", async () => {
   const sessions = createNexumSessionService()
   const session = await sessions.create({ directory })
   const phases: Array<Record<string, unknown>> = []
+  const eventTypes: string[] = []
   const loop = createNexumCodingLoop({
     model: {
       async *prompt() {
@@ -2271,7 +2272,7 @@ test("publishes safe runtime phases around a model response", async () => {
     tool: { async execute() { return { ok: true, output: "unused" } } },
     permission: { async evaluate() { return "allow" } },
     sessions,
-    events: { async publish(event) { if (event.type === "run.phase") phases.push(event.data ?? {}) } },
+    events: { async publish(event) { eventTypes.push(event.type); if (event.type === "run.phase") phases.push(event.data ?? {}) } },
   })
 
   await loop.run({ sessionID: session.sessionID, text: "展示执行阶段" })
@@ -2279,6 +2280,7 @@ test("publishes safe runtime phases around a model response", async () => {
   expect(phases.map((data) => data.phase)).toEqual(["preparing", "waiting_model", "streaming_text", "settling"])
   phases.forEach((data) => expect(data.executionID).toEqual(expect.any(String)))
   expect(phases.some((data) => "input" in data || "content" in data)).toBe(false)
+  expect(eventTypes.indexOf("run.phase")).toBeLessThan(eventTypes.indexOf("session.completed"))
 })
 
 test("compacts the current prompt before retrying a transport failure", async () => {

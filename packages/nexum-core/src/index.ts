@@ -1610,6 +1610,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       data: Record<string, unknown> | undefined,
       result: "completed" | "failed" | "cancelled" | "timeout",
     ) => {
+      await publishPhase("settling", currentPhaseStep)
       await appendJournal(result === "completed" ? "execution.completed" : result === "cancelled" ? "execution.cancelled" : "execution.failed", result === "timeout" ? { errorCode: "timeout" } : undefined)
       if (contextualLifecycle) {
         const timeoutMs = normalizeTimeout(options.runTimeoutMs)
