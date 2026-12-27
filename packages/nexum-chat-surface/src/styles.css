@@ -2200,6 +2200,17 @@
   animation: nexum-chat-spin 2.4s linear infinite;
 }
 
+.nexum-chat-loading-spinner {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--nexum-chat-border);
+  border-top-color: var(--nexum-chat-accent);
+  border-radius: 50%;
+  animation: nexum-chat-spin 0.8s linear infinite;
+}
+
 .thinking-dots i {
   display: inline-block;
   font-style: normal;

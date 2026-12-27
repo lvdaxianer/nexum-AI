@@ -20,6 +20,10 @@ test("ships localized runtime phase labels", () => {
   expect(chatSurfaceText("zh-CN", "runtimePhase", { value: chatSurfaceText("zh-CN", "runtimePhaseWaitingModel") })).toContain("等待模型响应")
   expect(chatSurfaceText("en-US", "runtimePhase", { value: chatSurfaceText("en-US", "runtimePhaseWaitingModel") })).toContain("Waiting for model")
   expect(chatSurfaceText("ja-JP", "runtimePhase", { value: chatSurfaceText("ja-JP", "runtimePhaseWaitingModel") })).toContain("モデルの応答待ち")
+  const keys = ["runtimePhasePreparing", "runtimePhaseCompacting", "runtimePhaseWaitingModel", "runtimePhaseStreamingReasoning", "runtimePhaseStreamingText", "runtimePhaseWaitingTool", "runtimePhaseRunningTool", "runtimePhaseWaitingPermission", "runtimePhaseWaitingQuestion", "runtimePhaseRetrying", "runtimePhaseSettling"] as const
+  for (const locale of CHAT_SURFACE_LOCALES) {
+    expect(new Set(keys.map((key) => chatSurfaceText(locale, key))).size).toBe(keys.length)
+  }
 })
 
 test("ships localized composer rotation tips for every supported locale", () => {

@@ -35,7 +35,7 @@ import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, ty
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
 import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
-import { chatStatusAfterSessionSwitch, parseChatRuntimeActivity } from "./runtime-phase"
+import { chatStatusAfterSessionSwitch, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "./runtime-phase"
 import type { ChatRuntimeActivity, ChatRuntimePhase } from "./runtime-phase"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
@@ -1097,6 +1097,21 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const items = orderedChatItems()
     if (items.at(-1)?.id !== item.id) return true
     return !followTail() || !tailItemSelfVisible(item)
+  })
+  // 运行未结束且尾部尚无流式正文/思考时，在消息流内兜底展示当前阶段（切回会话、快照恢复后同样生效）。
+  const currentRuntimeStatusText = createMemo(() => {
+    const current = activity()
+    if (current) return runtimePhaseLabel(current.phase, locale())
+    if (status() === "running") return runtimePhaseLabel("preparing", locale())
+    return statusLabel(status(), locale())
+  })
+  const showInlineRuntimePhase = createMemo(() => {
+    const tail = orderedChatItems().at(-1)
+    return shouldShowInlineRuntimePhase({
+      status: status(),
+      liveTailVisible: showLiveTail(),
+      ...(tail ? { tail: { kind: tail.kind, status: tail.status, ...(tail.thinking !== undefined ? { thinking: tail.thinking } : {}), contentLength: (tail.content ?? "").trim().length } } : {}),
+    })
   })
   /**
    * 消息流的稳定行：每个条目 id 对应身份固定的行对象，内容更新经行内信号下发。
@@ -2885,19 +2900,22 @@ export function ChatSurface(props: ChatSurfaceProps) {
             <Show when={historyError()}>
               <div class="nexum-chat-error" role="alert"><span>{historyError()}</span><button type="button" onClick={() => void initialize(props.sessionID, lifecycle)}>{copy("retry")}</button></div>
             </Show>
-            <Show when={chatItems().length > 0} fallback={<div class="nexum-chat-empty"><strong>{props.sessionID ? copy("sessionReady") : copy("waitingSession")}</strong><p>{props.sessionID ? copy("sessionReadyHint") : copy("waitingSessionHint")}</p></div>}>
-              <For each={streamRows()}>{(row) => {
+            <Show when={chatItems().length > 0} fallback={<Show when={!showInlineRuntimePhase()}><div class="nexum-chat-empty"><strong>{props.sessionID ? copy("sessionReady") : copy("waitingSession")}</strong><p>{props.sessionID ? copy("sessionReadyHint") : copy("waitingSessionHint")}</p></div></Show>}>
+              <For each={streamRows()}>{(row, index) => {
                 const streakHead = () => reasoningStreaks().heads.get(row.id)
                 const streakFollowerHead = () => reasoningStreaks().followers.get(row.id)
                 const reasoningHidden = () => {
                   const head = streakFollowerHead()
                   return head !== undefined && !expandedStreakIDs().has(head)
                 }
-                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} isLiveTail={liveAssistantTailID() === row.id} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
+                return <ChatItemView item={row.item()} sessionID={props.sessionID} loadMessageAttachment={adapter.loadMessageAttachment} isNew={markItemNew(row.id)} isLiveTail={liveAssistantTailID() === row.id} phaseLabel={index() === streamRows().length - 1 ? currentRuntimeStatusText() : undefined} locale={locale()} turnStart={agentTurnStarts().has(row.id)} turnStats={visibleTurnStats().get(row.id)} subagentActivity={row.item().subagentID ? subagentActivity()[row.item().subagentID ?? ""] : undefined} subagentPermissions={row.item().subagentID ? subagentPermissions()[row.item().subagentID ?? ""] ?? [] : []} reasoningStreakCount={streakHead()} reasoningHidden={reasoningHidden()} onToggleStreak={() => toggleReasoningStreak(row.id)} onSubagentPermission={(childSessionID, requestID, decision) => void replySubagentPermission(childSessionID, requestID, decision)} onOpenSubagent={(childSessionID) => void openSubagent(childSessionID)} onPreviewImage={setPreviewImage} />
               }}</For>
               <Show when={showLiveTail()}>
                 <LiveTailIndicator item={liveTailItem()} locale={locale()} />
               </Show>
+            </Show>
+            <Show when={showInlineRuntimePhase()}>
+              <RuntimePhaseStatusView label={currentRuntimeStatusText()} />
             </Show>
           </div>
         </div>
@@ -3436,7 +3454,7 @@ function hasActiveChatItem(items: readonly ChatItem[]): boolean {
 }
 
 /** 思考状态行：✻ 动画、实时秒数、呼吸点与推理摘要。 */
-function ThinkingStatusView(props: { readonly item: ChatItem; readonly locale?: string }) {
+function ThinkingStatusView(props: { readonly item: ChatItem; readonly locale?: string; readonly phaseLabel?: string }) {
   const running = () => props.item.status === "streaming" || props.item.status === "running"
   const [elapsed, setElapsed] = createSignal(0)
   createEffect(() => {
@@ -3446,8 +3464,10 @@ function ThinkingStatusView(props: { readonly item: ChatItem; readonly locale?: 
   })
   return <div class="thinking-card">
     <div class="nexum-chat-status-item thinking-status">
-      <span class="thinking-stars" aria-hidden="true">✻</span>
-      <span>{props.item.content || (running() ? "Thinking" : props.item.title)}</span>
+      <Show when={running()} fallback={<span class="thinking-stars" aria-hidden="true">✻</span>}>
+        <span class="nexum-chat-loading-spinner" aria-hidden="true" />
+      </Show>
+      <span>{props.item.eventType === undefined && running() && props.phaseLabel ? props.phaseLabel : (props.item.content || (running() ? chatSurfaceText(props.locale, "thinkingNow") : props.item.title))}</span>
       <Show when={running()}>
         <span class="thinking-elapsed">{elapsed().toFixed(1)}s</span>
         <span class="thinking-dots" aria-hidden="true"><i>·</i><i>·</i><i>·</i></span>
@@ -3498,6 +3518,19 @@ function LiveTailIndicator(props: { readonly item: ChatItem | undefined; readonl
   </Show>
 }
 
+/** 消息流内的运行阶段兜底行：只要本轮未结束且没有可见流式输出，就持续给出当前阶段反馈。 */
+function RuntimePhaseStatusView(props: { readonly label: string }) {
+  const [elapsed, setElapsed] = createSignal(0)
+  const startedAt = Date.now()
+  onCleanup(createVisibilityInterval(() => setElapsed((Date.now() - startedAt) / 1000), LIVE_ELAPSED_INTERVAL_MS))
+  return <div class="nexum-chat-live-tail" data-testid="runtime-phase-status" role="status" aria-live="polite">
+    <span class="nexum-chat-loading-spinner" aria-hidden="true" />
+    <span>{props.label}</span>
+    <span class="thinking-elapsed">{elapsed().toFixed(1)}s</span>
+    <span class="thinking-dots" aria-hidden="true"><i>·</i><i>·</i><i>·</i></span>
+  </div>
+}
+
 function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; readonly messageIndex: number; readonly attachmentIndex?: number; readonly name: string; readonly locale?: string; readonly load: NonNullable<ChatProtocolAdapter["loadMessageAttachment"]>; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
   const [src, setSrc] = createSignal<string>()
   let requestedKey = ""
@@ -3530,7 +3563,7 @@ function HistoryAttachmentImage(props: { readonly sessionID: ChatSessionID; read
   )
 }
 
-function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly isLiveTail?: boolean; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
+function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: ChatSessionID; readonly loadMessageAttachment?: ChatProtocolAdapter["loadMessageAttachment"]; readonly isNew?: boolean; readonly isLiveTail?: boolean; readonly phaseLabel?: string; readonly locale?: string; readonly turnStart?: boolean; readonly turnStats?: { tools: number; failed: number; waiting: number }; readonly transcript?: boolean; readonly subagentActivity?: string; readonly subagentPermissions?: readonly ChatSubagentPermission[]; readonly reasoningStreakCount?: number; readonly reasoningHidden?: boolean; readonly onToggleStreak?: () => void; readonly onSubagentPermission?: (childSessionID: string, requestID: string, decision: "allow_once" | "allow_always" | "deny") => void; readonly onOpenSubagent?: (childSessionID: string) => void; readonly onPreviewImage?: (image: { readonly src: string; readonly name: string }) => void }) {
   /** 过长的用户问题默认限高折叠，点击展开（回答不折）。 */
   const [userExpanded, setUserExpanded] = createSignal(false)
   /** 短内容不折叠：测量气泡实际高度，未超出限高时移除折叠态与按钮。 */
@@ -3647,7 +3680,7 @@ function ChatItemView(props: { readonly item: ChatItem; readonly sessionID?: Cha
           <MarkdownView class="nexum-chat-settlement nexum-chat-copy" content={props.item.content ?? ""} />
         </Show>}
       >
-        <ThinkingStatusView item={props.item} locale={props.locale} />
+        <ThinkingStatusView item={props.item} locale={props.locale} phaseLabel={props.phaseLabel} />
       </Show>
     </Match>
   </Switch>

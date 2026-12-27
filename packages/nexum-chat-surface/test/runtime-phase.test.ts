@@ -1,9 +1,25 @@
 import { expect, test } from "bun:test"
-import { chatStatusAfterSessionSwitch, parseChatRuntimeActivity } from "../src/runtime-phase.ts"
+import { chatStatusAfterSessionSwitch, isActiveChatRuntimeStatus, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "../src/runtime-phase.ts"
 
 test("shows recovery immediately when a Session is selected", () => {
   expect(chatStatusAfterSessionSwitch("session_1")).toBe("recovering")
   expect(chatStatusAfterSessionSwitch("")).toBe("no session")
+})
+
+test("keeps an inline runtime status visible until the run finishes or live output takes over", () => {
+  expect(isActiveChatRuntimeStatus("recovering")).toBe(true)
+  expect(isActiveChatRuntimeStatus("completed")).toBe(false)
+  expect(isActiveChatRuntimeStatus("idle")).toBe(false)
+
+  expect(shouldShowInlineRuntimePhase({ status: "recovering", liveTailVisible: false })).toBe(true)
+  expect(shouldShowInlineRuntimePhase({ status: "running", liveTailVisible: false, tail: { kind: "user", status: "completed" } })).toBe(true)
+  expect(shouldShowInlineRuntimePhase({ status: "running", liveTailVisible: false, tail: { kind: "execution", status: "completed" } })).toBe(true)
+
+  expect(shouldShowInlineRuntimePhase({ status: "completed", liveTailVisible: false })).toBe(false)
+  expect(shouldShowInlineRuntimePhase({ status: "running", liveTailVisible: true })).toBe(false)
+  expect(shouldShowInlineRuntimePhase({ status: "running", liveTailVisible: false, tail: { kind: "assistant", status: "streaming" } })).toBe(false)
+  expect(shouldShowInlineRuntimePhase({ status: "running", liveTailVisible: false, tail: { kind: "reasoning", status: "streaming", contentLength: 20 } })).toBe(false)
+  expect(shouldShowInlineRuntimePhase({ status: "running", liveTailVisible: false, tail: { kind: "status", status: "running", thinking: true } })).toBe(false)
 })
 
 test("accepts safe runtime activity and ignores unknown phases", () => {
