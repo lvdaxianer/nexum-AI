@@ -16,6 +16,12 @@ test("supports safe named interpolation for counts and identifiers", () => {
   expect(chatSurfaceCatalog("en-US").permissionTitle).toBe("Permission required")
 })
 
+test("ships localized runtime phase labels", () => {
+  expect(chatSurfaceText("zh-CN", "runtimePhase", { value: chatSurfaceText("zh-CN", "runtimePhaseWaitingModel") })).toContain("等待模型响应")
+  expect(chatSurfaceText("en-US", "runtimePhase", { value: chatSurfaceText("en-US", "runtimePhaseWaitingModel") })).toContain("Waiting for model")
+  expect(chatSurfaceText("ja-JP", "runtimePhase", { value: chatSurfaceText("ja-JP", "runtimePhaseWaitingModel") })).toContain("モデルの応答待ち")
+})
+
 test("ships localized composer rotation tips for every supported locale", () => {
   for (const locale of CHAT_SURFACE_LOCALES) {
     const texts = COMPOSER_TIP_COPY_KEYS.map((key) => chatSurfaceText(locale, key))

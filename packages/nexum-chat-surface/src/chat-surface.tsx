@@ -35,7 +35,7 @@ import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, ty
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
 import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
-import { parseChatRuntimeActivity } from "./runtime-phase"
+import { chatStatusAfterSessionSwitch, parseChatRuntimeActivity } from "./runtime-phase"
 import type { ChatRuntimeActivity, ChatRuntimePhase } from "./runtime-phase"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
@@ -1975,7 +1975,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     gapRecoveryAttempted = false
     connectionCoordinator.cancel()
     setPrompt("")
-    setStatus(id ? "recovering" : "no session")
+    setStatus(chatStatusAfterSessionSwitch(id))
     setActivity(undefined)
     setChatItems([])
     renderedItemIDs.clear()
