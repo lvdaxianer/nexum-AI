@@ -3,6 +3,10 @@ export type ChatRuntimeActivity = { readonly executionID: string; readonly phase
 
 const chatRuntimePhases = new Set<ChatRuntimePhase>(["preparing", "compacting", "waiting_model", "streaming_reasoning", "streaming_text", "waiting_tool", "running_tool", "waiting_permission", "waiting_question", "retrying", "settling"])
 
+export function chatStatusAfterSessionSwitch(sessionID: string): "recovering" | "no session" {
+  return sessionID ? "recovering" : "no session"
+}
+
 export function parseChatRuntimeActivity(value: unknown): ChatRuntimeActivity | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
   const candidate = value as Record<string, unknown>
