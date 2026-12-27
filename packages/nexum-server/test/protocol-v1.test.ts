@@ -272,6 +272,48 @@ test("maps persisted task timing into Session state and recovery without changin
   await runtime.close()
 })
 
+test("returns the latest active runtime phase in Session state only while running", async () => {
+  const persistence = createMemoryPersistence()
+  const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-runtime-phase-state-"))
+  directories.push(directory)
+  const runtime = createEmbeddedRuntime({ persistence })
+  const session = await runtime.sessionService.create({ directory })
+  const server = await startNexumServer({ port: 0, runtime })
+  servers.push(server)
+  await persistence.executionStore.claim({
+    executionID: "exec_runtime_phase_state",
+    sessionID: session.sessionID,
+    mode: "prompt",
+    maxAttempts: 3,
+  })
+  await runtime.sessionService.setStatus(session.sessionID, "running")
+  await runtime.eventHub.publish({
+    type: "run.phase",
+    sessionID: session.sessionID,
+    runID: "exec_runtime_phase_state",
+    sequence: 1,
+    occurredAt: "2026-12-27T01:02:03.000Z",
+    data: { executionID: "exec_runtime_phase_state", phase: "waiting_model", step: 1 },
+  })
+
+  const active = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const activeBody = (await active.json()) as { data: { activity?: Record<string, unknown> } }
+  expect(activeBody.data.activity).toEqual({
+    executionID: "exec_runtime_phase_state",
+    phase: "waiting_model",
+    updatedAt: "2026-12-27T01:02:03.000Z",
+    step: 1,
+  })
+
+  await persistence.executionStore.settle("exec_runtime_phase_state", "completed")
+  await runtime.sessionService.setStatus(session.sessionID, "completed")
+  const terminal = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
+  const terminalBody = (await terminal.json()) as { data: { activity?: Record<string, unknown> } }
+  expect(terminalBody.data.activity).toBeUndefined()
+
+  await runtime.close()
+})
+
 test("projects a terminal Session task as final when an old recovery record is waiting", async () => {
   const persistence = createMemoryPersistence()
   const directory = await mkdtemp(join(tmpdir(), "nexum-protocol-v1-terminal-task-state-"))

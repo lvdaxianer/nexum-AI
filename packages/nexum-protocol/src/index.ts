@@ -1036,6 +1036,7 @@ export type NexumEventDataByType = {
   "model.attempt": NexumModelAttemptEventData
   "model.retry": NexumModelRetryEventData
   "run.started": NexumRunStartedEventData
+  "run.phase": NexumRunPhaseEventData
   "run.usage": NexumRunUsageEventData
   "run.settled": NexumRunSettledEventData
   "run.completed": NexumRunTerminalEventData

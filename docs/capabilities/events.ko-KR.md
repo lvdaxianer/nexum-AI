@@ -203,6 +203,7 @@ Correct handling of `410`: **rebuild from `state` + messages only, then resubscr
 | Session lifecycle and metadata | `session.started`, `session.name.updated`, `session.model.changed`, `session.completed`, `session.failed`, `session.cancelled` |
 | Prompt queue | `prompt.submitted`, `prompt.queued`, `prompt.steered`, `prompt.cancelled`, `prompt.delivered`, `prompt.completed`, `prompt.failed` |
 | Run lifecycle and settlement | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.timeout`, `run.usage`, `run.settled` |
+| Run phase observability | `run.phase` |
 | Assistant output | `assistant.thinking`, `assistant.reasoning`, `assistant.text` |
 | Tool calls | `tool.request`, `tool.result`, `tool.started`, `tool.completed` |
 | Permission and questions | `permission.requested`, `question.request`, `question.result`, `question.cancelled` |
@@ -249,6 +250,16 @@ Core's internal `publish(type: string, data?)` accepts any string, so the follow
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook failed; Core isolates the Hook error and continues the main loop, so treat as diagnostic info |
 
 Also, when `contextualLifecycle` is `false` (execution context has none of `requestId` / `traceId` / `workflowId` / `promptID`), Core skips `session.started`, `run.started`, `tool.started`, and some terminal summary frames. Normal Prompt submissions carry a `promptID` and get the full lifecycle event sequence.
+
+### 4.4 Recoverable runtime phases
+
+`run.phase`는 모델 텍스트가 잠시 도착하지 않을 때도 진행 상태를 알려 주는 저지연 신호입니다. `data`는 `{ executionID, phase, step? }`이며 `phase`는 `preparing`, `compacting`, `waiting_model`, `streaming_reasoning`, `streaming_text`, `waiting_tool`, `running_tool`, `waiting_permission`, `waiting_question`, `retrying`, `settling` 중 하나입니다. Prompt, 숨겨진 추론, 자격 증명, 원본 도구 입력은 포함하지 않습니다.
+
+Session이 실행 중이면 state에 `activity: { executionID, phase, updatedAt, step? }`가 포함될 수 있습니다. Session을 전환할 때 즉시 복구/재연결 상태를 표시하고, `state.activity`를 적용한 다음 순서가 보장된 `run.phase` SSE 이벤트를 적용하세요. 유휴 또는 종료 Session은 활성 activity를 생략하며, 알 수 없는 phase가 마지막으로 신뢰할 수 있는 상태를 지우면 안 됩니다.
+
+### 4.5 Phase-aware progress events
+
+진행 UI는 `assistant.text` 도착 여부로 상태를 추측하지 말고 `run.phase`를 우선 사용하세요. `waiting_model`은 첫 모델 청크 대기, `waiting_tool` / `running_tool`은 도구 경계, `settling`은 종료 라이프사이클 이벤트 직전을 의미합니다. 관측성 실패는 기존 Session 라이프사이클과 복구 동작을 변경하지 않습니다.
 
 ## 5. Fields and semantics of progress-critical events
 

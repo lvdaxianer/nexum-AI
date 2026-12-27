@@ -67,7 +67,7 @@ for await (const event of client.experimental.nexum.session.events({
 | `create(input)`          | `directory` 必填；`name`、`mode`、`goalMode` 可选       | `NexumSession`              | 创建一个绑定工作目录、Agent 模式和可选目标模式的会话 |
 | `list()`                 | 无                                                     | `NexumSession[]`            | 查询当前 Runtime 的顶级会话列表，子 Session 不重复展示 |
 | `fork(input)`            | `sessionID` 必填；`name`、`idempotencyKey` 可选       | `NexumSession`              | 复制元数据和 canonical 历史，创建新的 Session      |
-| `state(input)`           | `sessionID` 必填                                       | `NexumSessionState`         | 查询状态、待处理权限/反问和事件游标               |
+| `state(input)`           | `sessionID` 必填                                       | `NexumSessionState`         | 查询状态、运行中的 `activity` 阶段、待处理权限/反问和事件游标 |
 | `messages(input)`        | `sessionID` 必填；`before`、`limit`、`snapshotID` 可选 | `NexumSessionMessages`      | 分页读取消息历史                                  |
 | `update(input)`          | `sessionID`、`name` 必填                               | `NexumSession`              | 修改会话展示名称                                  |
 | `setMode(input)`         | `sessionID`、`mode` 必填                               | `NexumSession`              | 在空闲时切换 Plan / Build 模式                    |

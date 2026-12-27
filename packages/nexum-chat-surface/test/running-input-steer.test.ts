@@ -13,6 +13,7 @@ test("routes active runs to steer unless the user asks for a read-only status", 
   expect(resolveChatPromptAdmission("completed")).toBe("prompt")
   expect(resolveChatPromptAdmission("awaiting permission")).toBe("blocked")
   expect(resolveChatPromptAdmission("awaiting question")).toBe("blocked")
+  expect(resolveChatPromptAdmission("recovering")).toBe("blocked")
   expect(resolveChatPromptAdmission("no session")).toBe("blocked")
 })
 

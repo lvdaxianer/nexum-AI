@@ -35,6 +35,8 @@ import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, ty
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
 import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
+import { parseChatRuntimeActivity } from "./runtime-phase"
+import type { ChatRuntimeActivity, ChatRuntimePhase } from "./runtime-phase"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
@@ -81,7 +83,7 @@ const NEXUM_EVENT_GAP_CODE = "NEXUM_EVENT_GAP"
 export function resolveChatPromptAdmission(status: SurfaceStatus, text = ""): ChatPromptAdmission {
   if ((status === "running" || status === "retrying") && isChatStatusQuery(text)) return "status_query"
   if (status === "running" || status === "retrying") return "steer"
-  if (status === "awaiting permission" || status === "awaiting question" || status === "no session") return "blocked"
+  if (status === "awaiting permission" || status === "awaiting question" || status === "recovering" || status === "no session") return "blocked"
   return "prompt"
 }
 
@@ -772,6 +774,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [shatterTip, setShatterTip] = createSignal<{ id: number; text: string }>()
   let shatterTipSeq = 0
   const [status, setStatus] = createSignal<SurfaceStatus>("no session")
+  const [activity, setActivity] = createSignal<ChatRuntimeActivity | undefined>()
   const [chatItems, setChatItems] = createSignal<ChatItem[]>([])
   /** 已经渲染过的条目 id：只有首次出现的条目才播放入场动画，流式更新重挂载不重复播放。 */
   const renderedItemIDs = new Set<string>()
@@ -1567,6 +1570,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
         seen.add(event.eventID)
         seenEventIDs.set(id, seen)
         eventSequences.set(id, event.sequence)
+        if ((event.type as string) === "run.phase") {
+          applyEventState(event, id, currentLifecycle)
+          continue
+        }
         if (event.type === "subagent.permission.requested" || event.type === "subagent.permission.resolved") {
           const data = eventDataOf(event.data)
           const childSessionID = stringValue(data.childSessionID)
@@ -1697,6 +1704,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (!projection) return
     const nextSessionPrompt = state.session.sessionPrompt ?? ""
     const replaceDraft = !sessionPromptOpen() || !sessionPromptDirty()
+    setActivity(parseChatRuntimeActivity((state as ChatStateSnapshot & { readonly activity?: unknown }).activity))
     setStatus(statusForPendingInteractions(state.session.status, projection))
     setContinueAvailable(canOfferContinue(state.session.status, state.canContinue))
     setCanCancel(state.canCancel)
@@ -1967,7 +1975,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
     gapRecoveryAttempted = false
     connectionCoordinator.cancel()
     setPrompt("")
-    setStatus(id ? "idle" : "no session")
+    setStatus(id ? "recovering" : "no session")
+    setActivity(undefined)
     setChatItems([])
     renderedItemIDs.clear()
     streamRowMap.clear()
@@ -2110,6 +2119,16 @@ export function ChatSurface(props: ChatSurfaceProps) {
   function applyEventState(event: NexumEvent, id: string, currentLifecycle: number) {
     if (!shouldApplyChatStatusEvent(status(), event.type)) return
     const data = eventDataOf(event.data)
+    if ((event.type as string) === "run.phase") {
+      const next = parseChatRuntimeActivity({ ...data, updatedAt: event.occurredAt ?? new Date().toISOString() })
+      if (!next) return
+      setActivity(next)
+      setStatus(next.phase === "retrying" ? "retrying" : "running")
+      setContinueAvailable(false)
+      setCanCancel(true)
+      props.onSessionStatusChange?.(id, "running")
+      return
+    }
     applyTaskTimingEvent(event, data)
     if (event.type === "session.name.updated") {
       const name = stringValue(data.name)
@@ -2135,6 +2154,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       props.onSessionStatusChange?.(id, "running")
     }
     if (event.type === "run.settled") {
+      setActivity(undefined)
       const result = runResultFromEvent(data)
       if (result) {
         setStatus(result)
@@ -2147,6 +2167,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     const terminalStatus = terminalStatusFromEvent(event.type)
     if (terminalStatus) {
+      setActivity(undefined)
       const result = terminalStatus
       setStatus(result)
       setCanCancel(false)
@@ -3226,7 +3247,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
         </div>
       </div>
 
-      <div class="nexum-chat-footer"><span>{notice()}</span><Show when={contextSources().length > 0}><span>{copy("contextSources", { count: contextSources().length })}</span><For each={contextSources()}>{(source) => <span class="nexum-chat-context-source">{source.path}</span>}</For></Show><Show when={tokenUsage().calls > 0}><span class="nexum-chat-usage">Token {formatTokenCount(tokenUsage().prompt + tokenUsage().completion)} · {copy("inputTokens", { value: formatTokenCount(tokenUsage().prompt) })} · {copy("outputTokens", { value: formatTokenCount(tokenUsage().completion) })}{contextTokens() !== undefined ? ` · ${copy("contextTokens", { value: formatTokenCount(contextTokens() ?? 0) })}` : ""}</span></Show><div><Show when={props.footerExtras}><span class="nexum-chat-footer-extras">{props.footerExtras}</span></Show><span class={`nexum-chat-status-pill pill-${statusPillClass(status())}`}>{statusLabel(status(), locale())}</span><Show when={continueAvailable()}><button type="button" class="nexum-chat-button" disabled={continueBusy()} onClick={() => void continueRun()}>{copy("continueRun")}</button></Show></div></div>
+      <div class="nexum-chat-footer"><span>{notice()}</span><Show when={contextSources().length > 0}><span>{copy("contextSources", { count: contextSources().length })}</span><For each={contextSources()}>{(source) => <span class="nexum-chat-context-source">{source.path}</span>}</For></Show><Show when={tokenUsage().calls > 0}><span class="nexum-chat-usage">Token {formatTokenCount(tokenUsage().prompt + tokenUsage().completion)} · {copy("inputTokens", { value: formatTokenCount(tokenUsage().prompt) })} · {copy("outputTokens", { value: formatTokenCount(tokenUsage().completion) })}{contextTokens() !== undefined ? ` · ${copy("contextTokens", { value: formatTokenCount(contextTokens() ?? 0) })}` : ""}</span></Show><div><Show when={props.footerExtras}><span class="nexum-chat-footer-extras">{props.footerExtras}</span></Show><span class={`nexum-chat-status-pill pill-${statusPillClass(status())}`}>{activity() ? copy("runtimePhase", { value: runtimePhaseLabel(activity()!.phase, locale()) }) : statusLabel(status(), locale())}</span><Show when={continueAvailable()}><button type="button" class="nexum-chat-button" disabled={continueBusy()} onClick={() => void continueRun()}>{copy("continueRun")}</button></Show></div></div>
       </div>
       <SubagentRail
         items={subagents()}
@@ -4905,6 +4926,23 @@ function eventDataOf(data: unknown): Record<string, unknown> {
 
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value : ""
+}
+
+function runtimePhaseLabel(phase: ChatRuntimePhase, locale?: string): string {
+  const key: Record<ChatRuntimePhase, ChatSurfaceCopyKey> = {
+    preparing: "runtimePhasePreparing",
+    compacting: "runtimePhaseCompacting",
+    waiting_model: "runtimePhaseWaitingModel",
+    streaming_reasoning: "runtimePhaseStreamingReasoning",
+    streaming_text: "runtimePhaseStreamingText",
+    waiting_tool: "runtimePhaseWaitingTool",
+    running_tool: "runtimePhaseRunningTool",
+    waiting_permission: "runtimePhaseWaitingPermission",
+    waiting_question: "runtimePhaseWaitingQuestion",
+    retrying: "runtimePhaseRetrying",
+    settling: "runtimePhaseSettling",
+  }
+  return chatSurfaceText(locale, key[phase])
 }
 
 /** token 数展示：过万转 k 保留一位小数，其余千分位。 */

@@ -203,6 +203,7 @@ data: {"eventID":"event_001","runID":"run_001","type":"assistant.text","sessionI
 | Session 生命周期与元信息 | `session.started`、`session.name.updated`、`session.model.changed`、`session.completed`、`session.failed`、`session.cancelled` |
 | Prompt 队列 | `prompt.submitted`、`prompt.queued`、`prompt.steered`、`prompt.cancelled`、`prompt.delivered`、`prompt.completed`、`prompt.failed` |
 | Run 生命周期与结算 | `run.started`、`run.completed`、`run.failed`、`run.cancelled`、`run.timeout`、`run.usage`、`run.settled` |
+| 运行阶段可观测性 | `run.phase` |
 | Assistant 输出 | `assistant.thinking`、`assistant.reasoning`、`assistant.text` |
 | 工具调用 | `tool.request`、`tool.result`、`tool.started`、`tool.completed` |
 | 权限与反问 | `permission.requested`、`question.request`、`question.result`、`question.cancelled` |
@@ -249,6 +250,16 @@ Core 内部 `publish(type: string, data?)` 接受任意字符串，以下类型�
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook 执行失败；Core 吞掉 Hook 错误继续主 Loop，仅作诊断提示 |
 
 此外 `contextualLifecycle` 为 `false`（运行上下文完全没有 `requestId` / `traceId` / `workflowId` / `promptID`）时，Core 不发布 `session.started`、`run.started`、`tool.started` 及部分终态摘要帧。通过正常 Prompt 接口提交的请求都带有 `promptID`，会走完整生命周期事件路径。
+
+### 4.4 可恢复的运行阶段
+
+`run.phase` 是低延迟进度信号：即使模型暂时没有文本输出，客户端也能知道运行正在做什么。其 `data` 为 `{ executionID, phase, step? }`，`phase` 取值为 `preparing`、`compacting`、`waiting_model`、`streaming_reasoning`、`streaming_text`、`waiting_tool`、`running_tool`、`waiting_permission`、`waiting_question`、`retrying` 或 `settling`。该数据仅用于观测，不包含 Prompt、隐藏推理、凭据或未经脱敏的工具输入。
+
+Session 运行时，`GET /api/nexum/session/{sessionID}/state` 还可能返回 `activity: { executionID, phase, updatedAt, step? }`。切换 Session 时应立即显示本地“正在恢复/重新连接”状态；收到 state 后先应用 `state.activity`，再按顺序应用 `run.phase` SSE 事件。空闲或终态 Session 不返回活动中的 `activity`；遇到未知阶段时不要清除最后一个可信状态。
+
+### 4.5 按阶段展示进度
+
+进度 UI 应优先使用 `run.phase`，不要通过 `assistant.text` 是否到达来猜测状态。`waiting_model` 表示等待首个模型增量，`waiting_tool` / `running_tool` 表示工具边界，`settling` 会先于终态生命周期事件发布。如果阶段发布或解码失败，应保持既有 Session 生命周期和传输恢复行为。
 
 ## 5. 任务进度关键事件的字段与语义
 

@@ -38,7 +38,7 @@ under `/api/nexum`.
 | `create(input)` | `directory`; optional `name`, `mode`, `goalMode` | `NexumSession` | Create a Session with Plan/Build mode and optional Goal mode |
 | `list()` | none | `NexumSession[]` | Load the top-level Session picker; child Sessions are omitted |
 | `fork(input)` | `sessionID`; optional `name`, `idempotencyKey` | `NexumSession` | Clone metadata and canonical history into a new Session |
-| `state(input)` | `sessionID` | `NexumSessionState` | Restore status, pending interactions, and `lastSequence` |
+| `state(input)` | `sessionID` | `NexumSessionState` | Restore status, current `activity` phase when running, pending interactions, and `lastSequence` |
 | `messages(input)` | `sessionID`; optional `before`, `limit`, `snapshotID` | `NexumSessionMessages` | Page through history |
 | `update(input)` | `sessionID`, `name` | `NexumSession` | Rename a Session |
 | `setMode(input)` | `sessionID`, `mode` (`plan` or `build`) | `NexumSession` | Switch Agent mode when idle |
