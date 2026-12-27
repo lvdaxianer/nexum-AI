@@ -1025,7 +1025,7 @@ test("runs model text, tool request, tool result, continuation, and completion i
 
   expect(completed.status).toBe("completed")
   expect(prompts).toEqual(["请读取 README.md", "continuation"])
-  expect(events.map((event) => event.type)).toEqual([
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.type)).toEqual([
     "assistant.thinking",
     "model.attempt",
     "assistant.text",
@@ -1038,9 +1038,10 @@ test("runs model text, tool request, tool result, continuation, and completion i
     "run.usage",
     "run.settled",
   ])
-  expect(events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-  expect(events[3]?.data).toMatchObject({ toolName: "read", input: { path: "README.md" } })
-  expect(events[4]?.data).toMatchObject({ ok: true, output: "README 内容" })
+  expect(events.map((event) => event.sequence)).toEqual(Array.from({ length: events.length }, (_, index) => index + 1))
+  const visibleEvents = events.filter((event) => event.type !== "run.phase")
+  expect(visibleEvents[3]?.data).toMatchObject({ toolName: "read", input: { path: "README.md" } })
+  expect(visibleEvents[4]?.data).toMatchObject({ ok: true, output: "README 内容" })
   expect(permissionRequests[0]).toMatchObject({ action: "read", resource: "README.md" })
 })
 
@@ -1300,7 +1301,7 @@ test("publishes streamed reasoning without persisting it as visible assistant te
 
   await loop.run({ sessionID: session.sessionID, text: "部署项目" })
 
-  expect(events.map((event) => event.type)).toEqual([
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.type)).toEqual([
     "assistant.thinking",
     "model.attempt",
     "assistant.reasoning",
@@ -1310,7 +1311,7 @@ test("publishes streamed reasoning without persisting it as visible assistant te
     "run.usage",
     "run.settled",
   ])
-  expect(events[2]?.data).toEqual({ content: "先检查部署环境。" })
+  expect(events.filter((event) => event.type !== "run.phase")[2]?.data).toEqual({ content: "先检查部署环境。" })
   expect(await messageStore.load(session.sessionID)).toEqual([
     { role: "user", content: "部署项目" },
     { role: "assistant", content: "我会先检查环境。", reasoningContent: "先检查部署环境。再执行构建。" },
@@ -1634,7 +1635,7 @@ test("keeps reasoning ordered across a tool boundary without mixing it into text
     },
     { role: "tool", toolCallID: "call_reasoning_order", content: "README 内容" },
   ])
-  expect(events.map((event) => event.type)).toEqual([
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.type)).toEqual([
     "assistant.thinking",
     "model.attempt",
     "assistant.reasoning",
@@ -1648,15 +1649,16 @@ test("keeps reasoning ordered across a tool boundary without mixing it into text
     "run.usage",
     "run.settled",
   ])
-  expect(events[2]?.data).toEqual({ content: "先读取 README。" })
-  expect(events[3]?.data).toMatchObject({
+  expect(events.filter((event) => event.type !== "run.phase")[2]?.data).toEqual({ content: "先读取 README。" })
+  expect(events.filter((event) => event.type !== "run.phase")[3]?.data).toMatchObject({
     toolCallID: "call_reasoning_order",
     toolName: "read",
     input: { path: "README.md" },
   })
-  expect(events[4]?.data).toMatchObject({ toolCallID: "call_reasoning_order", ok: true, output: "README 内容" })
-  expect(events[7]?.data).toEqual({ content: "根据读取结果继续判断。" })
-  expect(events[8]?.data).toEqual({ content: "检查完成。" })
+  expect(events.filter((event) => event.type !== "run.phase")[4]?.data).toMatchObject({ toolCallID: "call_reasoning_order", ok: true, output: "README 内容" })
+  const visibleReasoningEvents = events.filter((event) => event.type !== "run.phase")
+  expect(visibleReasoningEvents[7]?.data).toEqual({ content: "根据读取结果继续判断。" })
+  expect(visibleReasoningEvents[8]?.data).toEqual({ content: "检查完成。" })
   expect(await messageStore.load(session.sessionID)).toEqual([
     { role: "user", content: "检查 README" },
     {
@@ -2253,6 +2255,34 @@ test("retries a temporarily unavailable model before failing the session", async
   expect(eventTypes).toContain("model.retry")
 })
 
+test("publishes safe runtime phases around a model response", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-loop-runtime-phase-"))
+  temporaryDirectories.push(directory)
+  const sessions = createNexumSessionService()
+  const session = await sessions.create({ directory })
+  const phases: Array<Record<string, unknown>> = []
+  const eventTypes: string[] = []
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt() {
+        yield { type: "text", content: "阶段可见" }
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "unused" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish(event) { eventTypes.push(event.type); if (event.type === "run.phase") phases.push(event.data ?? {}) } },
+  })
+
+  await loop.run({ sessionID: session.sessionID, text: "展示执行阶段" })
+
+  expect(phases.map((data) => data.phase)).toEqual(["preparing", "waiting_model", "streaming_text", "settling"])
+  phases.forEach((data) => expect(data.executionID).toEqual(expect.any(String)))
+  expect(phases.some((data) => "input" in data || "content" in data)).toBe(false)
+  expect(eventTypes.indexOf("run.phase")).toBeLessThan(eventTypes.indexOf("session.completed"))
+})
+
 test("compacts the current prompt before retrying a transport failure", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-loop-retry-compaction-"))
   temporaryDirectories.push(directory)
@@ -2300,7 +2330,7 @@ test("compacts the current prompt before retrying a transport failure", async ()
   const promptSize = (input: Parameters<ModelPort["prompt"]>[0] | undefined) =>
     input?.messages?.reduce((size, message) => size + (typeof message.content === "string" ? message.content.length : 0), 0) ?? 0
   expect(promptSize(prompts[1])).toBeLessThan(promptSize(prompts[0]))
-  expect(eventTypes).toEqual([
+  expect(eventTypes.filter((type) => type !== "run.phase")).toEqual([
     "assistant.thinking",
     "model.attempt",
     "context.compaction.started",
@@ -2527,7 +2557,7 @@ test("compacts and resumes when the model reports context overflow", async () =>
     { role: "system", content: "压缩期间保持不变的会话提示词", sourceID: "session:prompt" },
     { role: "system", content: "压缩期间保持不变的会话提示词", sourceID: "session:prompt" },
   ])
-  expect(eventTypes).toEqual([
+  expect(eventTypes.filter((type) => type !== "run.phase")).toEqual([
     "assistant.thinking",
     "model.attempt",
     "context.compaction.started",

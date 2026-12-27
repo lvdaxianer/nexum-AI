@@ -4,6 +4,20 @@ export const NEXUM_API_PREFIX = "/api/nexum" as const
 export const NEXUM_EXPERIMENTAL_API_PREFIX = "/api/experimental/nexum" as const
 export const NEXUM_DEFAULT_LOCALE = "zh-CN" as const
 export const NEXUM_SUPPORTED_LOCALES = ["zh-CN", "en-US", "ja-JP"] as const
+export const NEXUM_RUN_PHASES = [
+  "preparing",
+  "compacting",
+  "waiting_model",
+  "streaming_reasoning",
+  "streaming_text",
+  "waiting_tool",
+  "running_tool",
+  "waiting_permission",
+  "waiting_question",
+  "retrying",
+  "settling",
+] as const
+export type NexumRunPhase = (typeof NEXUM_RUN_PHASES)[number]
 export const NEXUM_MULTIMODAL_UNSUPPORTED = "NEXUM_MULTIMODAL_UNSUPPORTED" as const
 export const NEXUM_ATTACHMENT_INTERPRETATION_FAILED = "NEXUM_ATTACHMENT_INTERPRETATION_FAILED" as const
 export const NEXUM_ATTACHMENT_RESOURCE_INVALID = "NEXUM_ATTACHMENT_RESOURCE_INVALID" as const
@@ -331,6 +345,7 @@ export const NEXUM_EVENT_TYPES = [
   "prompt.completed",
   "prompt.failed",
   "run.started",
+  "run.phase",
   "assistant.thinking",
   "assistant.reasoning",
   "assistant.text",
@@ -414,6 +429,19 @@ export type NexumEventType = (typeof NEXUM_EVENT_TYPES)[number]
 export type NexumThinkingEventData = {
   readonly message?: string
   readonly elapsedMs?: number
+}
+
+export type NexumRunPhaseEventData = {
+  readonly executionID: string
+  readonly phase: NexumRunPhase
+  readonly step?: number
+}
+
+export type NexumRunActivity = {
+  readonly executionID: string
+  readonly phase: NexumRunPhase
+  readonly updatedAt: string
+  readonly step?: number
 }
 
 export type NexumReasoningEventData = {
@@ -1008,6 +1036,7 @@ export type NexumEventDataByType = {
   "model.attempt": NexumModelAttemptEventData
   "model.retry": NexumModelRetryEventData
   "run.started": NexumRunStartedEventData
+  "run.phase": NexumRunPhaseEventData
   "run.usage": NexumRunUsageEventData
   "run.settled": NexumRunSettledEventData
   "run.completed": NexumRunTerminalEventData
@@ -1879,6 +1908,8 @@ export type NexumSessionState = {
   readonly capabilityPins?: readonly NexumSessionCapabilityPin[]
   /** Older clients may omit this field; current Runtime always returns it. */
   readonly recoveryRequired?: readonly NexumInteractionRecovery[]
+  /** 当前活动执行阶段；旧服务或空闲 Session 可省略。 */
+  readonly activity?: NexumRunActivity
   readonly task?: NexumTaskTimingSummary
   /** 当前 Session 的持久化编排摘要；父回合结束但子任务未完成时仍会保留。 */
   readonly orchestrations?: readonly NexumOrchestrationState[]

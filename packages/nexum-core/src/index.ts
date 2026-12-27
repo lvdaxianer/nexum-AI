@@ -1520,6 +1520,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         sequence,
       })
     }
+    let currentPhase: NexumRunPhase | undefined
+    let currentPhaseStep: number | undefined
+    const publishPhase = async (phase: NexumRunPhase, step?: number): Promise<void> => {
+      if (currentPhase === phase && currentPhaseStep === step) return
+      currentPhase = phase
+      currentPhaseStep = step
+      await publish("run.phase", {
+        executionID,
+        phase,
+        ...(step !== undefined ? { step } : {}),
+      }).catch(() => undefined)
+    }
     const runLoopHook = async (hookInput: NexumLoopHookInput): Promise<NexumLoopHookResult | undefined> => {
       try {
         return await options.loopHooks?.run(hookInput)
@@ -1564,6 +1576,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     ) => {
       if (settled) return
       settled = true
+      await publishPhase("settling", currentPhaseStep)
       await publishRunUsage().catch(() => undefined)
       await publish("run.settled", {
         result,
@@ -1597,6 +1610,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       data: Record<string, unknown> | undefined,
       result: "completed" | "failed" | "cancelled" | "timeout",
     ) => {
+      await publishPhase("settling", currentPhaseStep)
       await appendJournal(result === "completed" ? "execution.completed" : result === "cancelled" ? "execution.cancelled" : "execution.failed", result === "timeout" ? { errorCode: "timeout" } : undefined)
       if (contextualLifecycle) {
         const timeoutMs = normalizeTimeout(options.runTimeoutMs)
@@ -1656,6 +1670,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         await publish("session.started")
         await publish("run.started", runModelBindings ? { modelBindings: runModelBindings } : undefined)
       }
+      await publishPhase("preparing", 1)
       if (runModelSnapshot && options.modelSnapshotPort) {
         const resolved = await options.modelSnapshotPort.resolve(runModelSnapshot)
         if (!resolved.available) {
@@ -1930,6 +1945,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         })
         prompt = createStepPrompt()
         await appendJournal("execution.step.started", { step: step + 1 })
+        await publishPhase("preparing", step + 1)
         const beforeCompaction = await runLoopHook({
           phase: "before.compaction",
           sessionID: input.sessionID,
@@ -1942,7 +1958,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         })
         await refreshLoopHookRuntime(beforeCompaction)
         if (beforeCompaction?.runtimeMessages?.length) prompt = createStepPrompt()
-        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel, appendJournal)
+        const compaction = await compactMessagesIfNeeded(prompt, options, publish, false, runModel, appendJournal, publishPhase)
         if (compaction.compacted) {
           // 压缩产生的 summary 属于需要保留的 canonical system 消息，临时注入的 skill/项目上下文不落盘。
           canonicalHistory = canonicalizeCompactedHistory(compaction.messages, temporarySourceIDs)
@@ -1985,10 +2001,11 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               runState,
               options,
               publish,
+              async (phase) => publishPhase(phase, step + 1),
               async (error) => {
                 const firstTokenTimeout = isFirstTokenTimeout(error)
                 if (retryCompacted || (!firstTokenTimeout && !shouldCompactBeforeRetry(error, prompt, options.compactionKeepRecent))) return
-                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
+                const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal, publishPhase)
                 if (!recovered.compacted) return
                 retryCompacted = true
                 canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
@@ -2005,12 +2022,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               if (chunk.type === "reasoning") {
                 const content = chunk.reasoningContent ?? ""
                 assistantReasoning = `${assistantReasoning ?? ""}${content}`
-                if (content) await publish("assistant.reasoning", { content })
+                if (content) {
+                  await publishPhase("streaming_reasoning", step + 1)
+                  await publish("assistant.reasoning", { content })
+                }
                 continue
               }
               if (chunk.reasoningContent !== undefined) assistantReasoning = chunk.reasoningContent
               if (chunk.type === "text") {
                 assistantText += chunk.content ?? ""
+                await publishPhase("streaming_text", step + 1)
                 await publish("assistant.text", { content: chunk.content ?? "" })
                 continue
               }
@@ -2088,6 +2109,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
               const questionChunk = toQuestionChunk(chunk)
               if (questionChunk) {
                 const request = createQuestionRequest(input.sessionID, questionChunk)
+                await publishPhase("waiting_question", step + 1)
                 await publish("question.request", {
                   requestID: request.id,
                   toolCallID: request.toolCallID,
@@ -2100,6 +2122,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   throw new Error(result.output)
                 }
                 await publish("question.result", { requestID: request.id, toolCallID: request.toolCallID })
+                await publishPhase("preparing", step + 1)
                 appendCanonical(appendQuestionResult([], request, result, assistantText, assistantReasoning))
                 await persist()
                 prompt = {
@@ -2153,6 +2176,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 applyLoopHookResult(beforeTool)
                 const request = await classifyToolRequest(options.resourceSpace, beforeTool?.toolRequest ?? originalRequest)
                 const toolCallID = toolCall.id
+                await publishPhase("waiting_tool", step + 1)
                 await publish("tool.request", {
                   toolCallID,
                   action: request.action,
@@ -2160,7 +2184,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   toolName: request.toolName,
                   input: redactNexumSensitiveValue(request.input) as Record<string, unknown>,
                 })
-                if (contextualLifecycle) await publish("tool.started", { toolCallID, toolName: request.toolName })
+                if (contextualLifecycle) {
+                  await publishPhase("running_tool", step + 1)
+                  await publish("tool.started", { toolCallID, toolName: request.toolName })
+                }
                 const planRestriction = agentMode === "plan" ? restrictPlanToolRequest(request) : undefined
                 if (planRestriction) {
                   const result = {
@@ -2189,11 +2216,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   continue
                 }
                 // pending 请求由权限端口主动通知，保证 permission.requested 先于阻塞等待发布。
-                const stopObserving = options.permission.observe?.((pending) => {
+                const stopObserving = options.permission.observe?.(async (pending) => {
                   // 工具执行期间可能触发嵌套权限，例如 Session Skill 的 skill_registry
                   // 调用会在外层 skill.manage 之后检查 skill.use；不能按外层 action 过滤掉它。
                   if (pending.sessionID !== request.sessionID) return
-                  return publish("permission.requested", {
+                  await publishPhase("waiting_permission", step + 1)
+                  await publish("permission.requested", {
                     requestID: pending.id,
                     action: pending.action,
                     resource: pending.resource,
@@ -2216,6 +2244,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                   if (contextualLifecycle) await publish("tool.completed", { toolCallID, ok: false, errorCode: "permission_denied", status: "failed" })
                   throw new Error(effect === "deny" ? "工具请求被拒绝" : "工具请求需要权限审批")
                 }
+                await publishPhase("running_tool", step + 1)
                 const toolController = new AbortController()
                 const abortTool = () => toolController.abort()
                 runState.controller.signal.addEventListener("abort", abortTool, { once: true })
@@ -2363,7 +2392,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           } catch (error) {
             if (!isContextOverflowError(error) || overflowCompacted || !options.contextCompaction) throw error
             overflowCompacted = true
-            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal)
+            const recovered = await compactMessagesIfNeeded(prompt, options, publish, true, runModel, appendJournal, publishPhase)
             if (!recovered.compacted) throw error
             canonicalHistory = canonicalizeCompactedHistory(recovered.messages, temporarySourceIDs)
             await persist()
@@ -3180,6 +3209,7 @@ async function* promptWithRetry(
   runState: ActiveRun,
   options: NexumCodingLoopOptions,
   publish: (type: string, data?: Record<string, unknown>) => Promise<void>,
+  onPhase?: (phase: NexumRunPhase) => Promise<void>,
   beforeRetry?: (error: NexumModelError) => Promise<void>,
 ): AsyncGenerator<ModelChunk, void> {
   const maxRetries = Math.max(0, options.maxModelRetries ?? 2)
@@ -3194,6 +3224,7 @@ async function* promptWithRetry(
     runState.controller.signal.addEventListener("abort", onRunAbort, { once: true })
     try {
       throwIfCancelled(runState)
+      await onPhase?.("waiting_model")
       await publish("model.attempt", { attempt: retryCount + 1, maxRetries })
       for await (const chunk of readModelWithTimeout(
         {
@@ -3218,6 +3249,7 @@ async function* promptWithRetry(
       if (isReasoningTimeout(error)) await publish("model.reasoning.timeout", { attempt: retryCount + 1 })
       if (yieldedVisible || (yielded && !isReasoningTimeout(error)) || !isRetryableModelError(error) || retryCount >= maxRetries) throw error
       retryCount += 1
+      await onPhase?.("retrying")
       if (error instanceof NexumModelError) await beforeRetry?.(error)
       throwIfCancelled(runState)
       const delayMs = calculateRetryDelay(baseDelay, retryCount, error, maxDelay)
@@ -3448,6 +3480,7 @@ async function compactMessagesIfNeeded(
   force = false,
   model = options.model,
   appendJournal?: (type: NexumExecutionJournalFactType, data?: Record<string, unknown>) => Promise<void>,
+  onPhase?: (phase: NexumRunPhase) => Promise<void>,
 ): Promise<{ messages: ModelMessage[]; compacted: boolean }> {
   const compaction = options.contextCompaction
   const threshold = normalizeCompactionThreshold(options, prompt.modelSnapshot, model)
@@ -3464,6 +3497,7 @@ async function compactMessagesIfNeeded(
   if (!force && threshold !== undefined && hasFreshCompactionSummary(compactableMessages, prompt, threshold, model.estimateContextTokens)) {
     return { messages: [...messages], compacted: false }
   }
+  await onPhase?.("compacting")
   await publish("context.compaction.started", {
     estimatedTokens: estimate.inputTokens,
     source: estimate.source,
@@ -3478,6 +3512,7 @@ async function compactMessagesIfNeeded(
   try {
     const compacted = await compactWithEvents(compaction, compactableMessages, options.compactionKeepRecent ?? 4, publish)
     await appendJournal?.("execution.compaction.completed", { messageCount: compacted.length })
+    await onPhase?.("preparing")
     return { messages: compacted, compacted: true }
   } catch (error) {
     await appendJournal?.("execution.compaction.failed", {
@@ -3748,6 +3783,23 @@ export interface RuntimeEvent {
   readonly occurredAt?: string
   readonly data?: Record<string, unknown>
 }
+
+/** Coding Loop 对外暴露的可恢复运行阶段。 */
+export const NEXUM_RUN_PHASES = [
+  "preparing",
+  "compacting",
+  "waiting_model",
+  "streaming_reasoning",
+  "streaming_text",
+  "waiting_tool",
+  "running_tool",
+  "waiting_permission",
+  "waiting_question",
+  "retrying",
+  "settling",
+] as const
+
+export type NexumRunPhase = (typeof NEXUM_RUN_PHASES)[number]
 
 /** 不包含序号的运行事件输入，由事件 Hub 在串行边界内补齐序号。 */
 export type RuntimeEventInput = Omit<RuntimeEvent, "sequence">

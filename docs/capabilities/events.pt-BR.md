@@ -203,6 +203,7 @@ Correct handling of `410`: **rebuild from `state` + messages only, then resubscr
 | Session lifecycle and metadata | `session.started`, `session.name.updated`, `session.model.changed`, `session.completed`, `session.failed`, `session.cancelled` |
 | Prompt queue | `prompt.submitted`, `prompt.queued`, `prompt.steered`, `prompt.cancelled`, `prompt.delivered`, `prompt.completed`, `prompt.failed` |
 | Run lifecycle and settlement | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.timeout`, `run.usage`, `run.settled` |
+| Run phase observability | `run.phase` |
 | Assistant output | `assistant.thinking`, `assistant.reasoning`, `assistant.text` |
 | Tool calls | `tool.request`, `tool.result`, `tool.started`, `tool.completed` |
 | Permission and questions | `permission.requested`, `question.request`, `question.result`, `question.cancelled` |
@@ -249,6 +250,16 @@ Core's internal `publish(type: string, data?)` accepts any string, so the follow
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook failed; Core isolates the Hook error and continues the main loop, so treat as diagnostic info |
 
 Also, when `contextualLifecycle` is `false` (execution context has none of `requestId` / `traceId` / `workflowId` / `promptID`), Core skips `session.started`, `run.started`, `tool.started`, and some terminal summary frames. Normal Prompt submissions carry a `promptID` and get the full lifecycle event sequence.
+
+### 4.4 Recoverable runtime phases
+
+`run.phase` é o sinal de progresso de baixa latência para trabalhos que podem ficar algum tempo sem texto do modelo. Seu `data` é `{ executionID, phase, step? }`; `phase` pode ser `preparing`, `compacting`, `waiting_model`, `streaming_reasoning`, `streaming_text`, `waiting_tool`, `running_tool`, `waiting_permission`, `waiting_question`, `retrying` ou `settling`. O payload é somente observacional e não contém prompt, raciocínio oculto, credenciais ou entrada bruta de ferramenta.
+
+Enquanto o Session estiver em execução, o estado também pode retornar `activity: { executionID, phase, updatedAt, step? }`. Ao trocar de Session, mostre imediatamente o feedback local de recuperação/reconexão; aplique `state.activity` assim que chegar e depois os eventos SSE ordenados `run.phase`. Sessions ociosos ou terminais omitem a atividade ativa; uma fase desconhecida não deve apagar o último estado confiável.
+
+### 4.5 Phase-aware progress events
+
+Em telas de progresso, prefira `run.phase` a inferir o estado pela chegada de `assistant.text`. `waiting_model` cobre a espera silenciosa pelo primeiro fragmento do modelo, `waiting_tool` / `running_tool` cobrem as fronteiras de ferramentas e `settling` precede os eventos terminais. Falhas de observabilidade preservam o ciclo de vida e a recuperação existentes.
 
 ## 5. Fields and semantics of progress-critical events
 

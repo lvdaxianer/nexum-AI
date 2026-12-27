@@ -5476,6 +5476,43 @@ async function latestTaskTiming(sessionID: string, executionStore: NexumExecutio
   return taskTimingFromExecution(latest, terminalAt)
 }
 
+const NEXUM_SERVER_RUN_PHASES = ["preparing", "compacting", "waiting_model", "streaming_reasoning", "streaming_text", "waiting_tool", "running_tool", "waiting_permission", "waiting_question", "retrying", "settling"] as const
+type NexumRunPhase = (typeof NEXUM_SERVER_RUN_PHASES)[number]
+const nexumRunPhaseSet = new Set<NexumRunPhase>(NEXUM_SERVER_RUN_PHASES)
+type NexumRunActivity = {
+  readonly executionID: string
+  readonly phase: NexumRunPhase
+  readonly updatedAt: string
+  readonly step?: number
+}
+
+function isNexumRunPhase(value: unknown): value is NexumRunPhase {
+  return typeof value === "string" && nexumRunPhaseSet.has(value as NexumRunPhase)
+}
+
+/** 从有序事件历史恢复当前运行阶段；仅对仍处于 running 的执行返回活动快照。 */
+async function latestRunActivity(
+  sessionID: string,
+  sessionStatus: SessionRecord["status"],
+  executionStore: NexumExecutionStore | undefined,
+  eventHub: NexumEventHub,
+): Promise<NexumRunActivity | undefined> {
+  if (sessionStatus !== "running" || !executionStore) return undefined
+  const active = (await executionStore.list())
+    .filter((record) => record.sessionID === sessionID && record.status === "running")
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.executionID.localeCompare(left.executionID))[0]
+  if (!active) return undefined
+  const event = (await eventHub.replay(sessionID)).findLast((candidate) => candidate.runID === active.executionID && candidate.type === "run.phase")
+  const phase = event?.data?.phase
+  if (!event || !isNexumRunPhase(phase) || event.data?.executionID !== active.executionID) return undefined
+  return {
+    executionID: active.executionID,
+    phase,
+    updatedAt: event.occurredAt ?? active.updatedAt,
+    ...(typeof event.data.step === "number" ? { step: event.data.step } : {}),
+  }
+}
+
 /** 在既有 lifecycle SSE 事件上附加任务摘要，不改变事件类型或旧 elapsedMs。 */
 async function decorateRuntimeEvent(
   event: RuntimeEvent,
@@ -5563,6 +5600,7 @@ async function getSessionState(
     }))
   const terminalAt = session.status === "completed" || session.status === "failed" || session.status === "cancelled" ? session.updatedAt : undefined
   const task = await latestTaskTiming(sessionID, executionStore, terminalAt)
+  const activity = await latestRunActivity(sessionID, session.status, executionStore, eventHub)
   const orchestrations = orchestrationExecutor
     ? (await orchestrationExecutor.list(sessionID)).map(toPublicOrchestrationState)
     : []
@@ -5581,6 +5619,7 @@ async function getSessionState(
         recoveryRequired,
         queuedPrompts: codingLoop?.listPrompts ? (await codingLoop.listPrompts(sessionID)).map(toPublicPromptQueueItem) : [],
         ...(task ? { task } : {}),
+        ...(activity ? { activity } : {}),
         ...(orchestrations.length > 0 ? { orchestrations } : {}),
         lastSequence: eventHub.lastSequence(sessionID),
       },
