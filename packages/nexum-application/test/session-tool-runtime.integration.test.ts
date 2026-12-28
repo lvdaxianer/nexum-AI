@@ -4,10 +4,54 @@ import type {
   NexumSkillInvocationPort,
   NexumSkillRegistry,
   NexumSkillToolProvider,
+  NexumLoopHookPort,
+  NexumToolResolver,
   ModelPort,
 } from "@nexum/core"
 import { createEmbeddedRuntime, createNexumSessionSkillRuntime } from "../src/index.ts"
 import { createMemoryPersistence } from "@nexum/persistence-memory"
+
+test("host prompt.received Hook enables the gated share Tool before catalog resolution", async () => {
+  const decisions = new Map<string, boolean>()
+  const articleShareIntentGate: { readonly isExplicitlyRequested: (sessionID: string) => boolean; readonly loopHooks: NexumLoopHookPort } = {
+    isExplicitlyRequested: (sessionID) => decisions.get(sessionID) === true,
+    loopHooks: {
+      run: async (input) => {
+        if (input.phase === "prompt.received" && input.text !== undefined) decisions.set(input.sessionID, input.text.includes("分享"))
+        return undefined
+      },
+    },
+  }
+  const shareResolver: NexumToolResolver = {
+    resolverID: "article-share",
+    resolve: (context) => articleShareIntentGate.isExplicitlyRequested(context.sessionID)
+      ? [{
+          definition: { name: "publish_workspace_file_preview", description: "分享文章", parameters: {} },
+          async execute() { return { ok: true, output: "published" } },
+        }]
+      : [],
+  }
+  const prompts: string[][] = []
+  const runtime = createEmbeddedRuntime({
+    loopHooks: articleShareIntentGate.loopHooks,
+    toolResolvers: [shareResolver],
+    model: {
+      async *prompt(input) {
+        prompts.push(input.tools?.map((tool) => tool.name) ?? [])
+        yield { type: "completed" }
+      },
+    },
+  })
+  const session = await runtime.sessionService.create({ directory: process.cwd() })
+
+  await runtime.codingLoop.run({ sessionID: session.sessionID, text: "请在本地预览文章" })
+  await runtime.codingLoop.run({ sessionID: session.sessionID, text: "请分享这篇文章" })
+
+  expect(prompts[0]).not.toContain("publish_workspace_file_preview")
+  expect(articleShareIntentGate.isExplicitlyRequested(session.sessionID)).toBe(true)
+  expect(prompts[1]).toContain("publish_workspace_file_preview")
+  await runtime.close()
+})
 
 test("embedded Runtime applies changed Skill Tools on the next model request", async () => {
   let names = ["A", "B", "C"]

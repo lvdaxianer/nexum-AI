@@ -11,7 +11,7 @@
 - 在 `NexumRuntimeOptions` 增加可选的宿主 `loopHooks` 端口。
 - 在 Application Runtime 内按宿主 Hook 后 Plugin Hook 的顺序组合两者和现有编排处理，并按 Plugin 消息在前、宿主消息在后的顺序合并 `runtimeMessages`。
 - 增加 Runtime 组合层回归测试，验证 `prompt.received` 到动态 Tool 目录的完整链路。
-- 将 `nexum-ai` 发布为 `1.3.4`，更新 Craft Runtime 的精确依赖和 lockfile，并完成构建、包验证和 Runtime 重启验证。
+- 完成本地类型检查、测试和构建验证，代码合并回 `develop`。
 
 ## Capabilities
 
@@ -27,5 +27,5 @@
 ## Impact
 
 - 受影响代码：`packages/nexum-application/src/index.ts` 及其 Runtime 测试。
-- 发布影响：`nexum-ai` 公共包的 Application 类型声明和运行时实现新增可选配置能力。
-- 消费方影响：`nexum-craft/nexum-runtime` 更新到 `nexum-ai@1.3.4`，无需永久注册文章分享 Tool。
+- 发布影响：`nexum-ai` 公共包的 Application 类型声明和运行时实现新增可选配置能力；本次不执行 npm 发布。
+- 消费方影响：Craft 现有调用路径将在后续安装包含该修复的发行包后生效；本次不改 Craft 依赖或重启 Runtime。

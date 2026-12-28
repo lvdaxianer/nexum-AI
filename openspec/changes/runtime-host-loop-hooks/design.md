@@ -12,7 +12,7 @@ See `proposal.md` for the motivation. Core already invokes one `NexumLoopHookPor
 - Preserve existing orchestration validation/submission and Plugin Hook behavior.
 - Combine Plugin and host runtime messages deterministically.
 - Prove the complete prompt-to-tool-catalog behavior with a real Application test.
-- Release the fix as `nexum-ai@1.3.4` and update the Craft Runtime consumer.
+- Produce locally verified source changes ready to merge; publishing is out of scope for this task.
 
 **Non-Goals:**
 
@@ -43,13 +43,10 @@ The regression test will use a real embedded Runtime and a resolver whose visibi
 
 - [Hook ordering] Host logic now runs before Plugin logic and can affect shared external state → document and test the deterministic order; keep message order explicit.
 - [Host Hook failure] A rejected host Hook is handled by Core's existing loop-hook isolation path → no new authorization bypass is introduced, and the share resolver remains fail-closed when its decision is absent.
-- [Release drift] Craft's lockfile may resolve a different version if installation is not exact → update the package manifest and lockfile together, then verify the installed package version.
+- [Release follow-up] The fix is not visible to an installed Craft package until a later release is published and installed → leave Craft dependency and process state unchanged in this task.
 
 ## Migration Plan
 
 1. Add the typed option and composition regression test in the task worktree.
-2. Run focused tests, package checks, full build, tarball verification, and release checks.
-3. Publish `nexum-ai@1.3.4` only after local verification passes.
-4. Update `nexum-craft/nexum-runtime/package.json` and its lockfile to `1.3.4`, reinstall dependencies, and run Runtime type/tests.
-5. Restart the Runtime using the existing project command and verify its startup/version health.
-6. If release or startup verification fails, restore the previous dependency and keep the old Runtime process running.
+2. Run focused tests, package checks, and the local package build.
+3. Merge the verified source change into `develop`.

@@ -504,6 +504,9 @@ test("automatically activates loop plugins before the main model call", async ()
     model,
     pluginRegistry: registry,
     automaticLoopPluginIDs: ["orchestrator"],
+    loopHooks: {
+      run: async () => ({ runtimeMessages: [{ role: "system", content: "host-context" }] }),
+    },
   })
   const session = await runtime.sessions.create({ directory: fixture.root })
 
@@ -512,6 +515,7 @@ test("automatically activates loop plugins before the main model call", async ()
   expect(prompts).toHaveLength(2)
   expect(prompts[0]?.tools).toEqual([])
   expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({ content: "analysis:decompose" }))
+  expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({ content: "host-context" }))
   await runtime.close()
 })
 
