@@ -380,6 +380,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly pluginRegistry?: NexumApplicationPluginRegistry
   readonly pluginRuntime?: NexumPluginRuntime
   readonly pluginInvocation?: NexumPluginInvocationPort
+  readonly loopHooks?: NexumLoopHookPort
   readonly automaticLoopPluginIDs?: readonly string[]
   readonly codingLoop?: NexumCodingLoop
   readonly subagentCoordinator?: NexumSubagentCoordinator
@@ -657,7 +658,18 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
         ? await readOrchestrationHookContext(orchestrationExecutor, input.sessionID)
         : undefined
       const hookInput = orchestration ? { ...input, orchestration } : input
-      const result = await pluginRuntime.loopHooks.run(hookInput)
+      const hostResult = await options.loopHooks?.run(input)
+      const pluginResult = await pluginRuntime.loopHooks.run(hookInput)
+      const result = hostResult || pluginResult
+        ? {
+            ...pluginResult,
+            ...hostResult,
+            runtimeMessages: [
+              ...(pluginResult?.runtimeMessages ?? []),
+              ...(hostResult?.runtimeMessages ?? []),
+            ],
+          }
+        : undefined
       if (!result?.orchestrationPlan) return result
       if (orchestration?.active && orchestration.planID !== result.orchestrationPlan.planID) {
         return { ...result, orchestrationPlan: undefined }
