@@ -1,0 +1,20 @@
+diff --git a/src/connection.js b/src/connection.js
+index bceefe862713d30cf878bed9444be3f971a102be..8a453ca6f4d4e3b03b0953be748fb2d231d06c8b 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -255,6 +255,15 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function nextWrite(fn) {
++    // A close event can clear the socket between scheduling and running the
++    // immediate writer. Treat that queued write as a closed connection so the
++    // normal query error/reconnect path can handle it instead of crashing the
++    // whole Bun process on `socket.write`.
++    if (!socket) {
++      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
++      chunk = nextWriteTimer = null
++      return false
++    }
+     const x = socket.write(chunk, fn)
+     nextWriteTimer !== null && clearImmediate(nextWriteTimer)
+     chunk = nextWriteTimer = null

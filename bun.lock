@@ -279,6 +279,9 @@
   "trustedDependencies": [
     "esbuild",
   ],
+  "patchedDependencies": {
+    "postgres@3.4.10": "patches/postgres@3.4.10.patch",
+  },
   "overrides": {
     "@types/bun": "catalog:",
     "bun-types": "1.4.4",
