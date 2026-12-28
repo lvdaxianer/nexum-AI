@@ -29,7 +29,7 @@ import { Marked } from "marked"
 import DOMPurify from "dompurify"
 import { ATTACHMENT_ACCEPT, ATTACHMENT_LIMITS, DEFAULT_ATTACHMENT_LIMITS, createClipboardFiles, parseAttachmentFile, validateAttachmentBatch } from "./attachment-context"
 import type { AttachmentContext } from "./attachment-context"
-import { createEventConnectionCoordinator } from "./chat-event-recovery"
+import { createEventConnectionCoordinator, createSurfaceLifecycleTokens } from "./chat-event-recovery"
 import { projectPendingInteractions, statusForPendingInteractions } from "./interaction-recovery"
 import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
@@ -940,7 +940,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   let sessionPromptTextarea: HTMLTextAreaElement | undefined
   let modelPickerElement: HTMLDivElement | undefined
   let modelPopoverBody: HTMLDivElement | undefined
-  let lifecycle = 0
+  const lifecycleTokens = createSurfaceLifecycleTokens()
   let promptSequence = 0
   let skillLoadSequence = 0
   let subagentLoadSequence = 0
@@ -1169,7 +1169,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   createEffect(() => {
     const id = props.sessionID
-    const currentLifecycle = ++lifecycle
+    const currentLifecycle = lifecycleTokens.next()
     streamController?.abort()
     subagentControllers.forEach((controller) => controller.abort())
     subagentControllers.clear()
@@ -1185,7 +1185,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   createEffect(() => {
     const id = props.sessionID
-    const currentLifecycle = lifecycle
+    const currentLifecycle = lifecycleTokens.current()
     const active = ["running", "retrying", "awaiting permission", "awaiting question", "recovering"].includes(status())
     if (!id || !active) return
     const timer = globalThis.setInterval(() => {
@@ -1196,6 +1196,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   })
 
   onCleanup(() => {
+    lifecycleTokens.invalidate()
     streamController?.abort()
     connectionCoordinator.finish()
     connectionCoordinator.cancel()
@@ -1208,7 +1209,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   })
 
   function isCurrent(id: string, currentLifecycle: number) {
-    return id === props.sessionID && currentLifecycle === lifecycle
+    return lifecycleTokens.isActive(currentLifecycle) && id === props.sessionID
   }
 
   function updateSubagentActivityState(childSessionID: string, activityState: ChatSubagentCatalogItem["activityState"] | undefined) {
@@ -1374,10 +1375,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
     stopSubagentEvents()
     subagentTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     setSubagentLiveTarget(childSessionID)
-    void loadSubagentTranscript(childSessionID, lifecycle).then(() => {
+    void loadSubagentTranscript(childSessionID, lifecycleTokens.current()).then(() => {
       if (subagentLiveTarget() !== childSessionID) return
-      void loadSubagentPermissions(childSessionID, lifecycle)
-      void connectSubagentEvents(childSessionID, lifecycle, replayActive)
+      void loadSubagentPermissions(childSessionID, lifecycleTokens.current())
+      void connectSubagentEvents(childSessionID, lifecycleTokens.current(), replayActive)
     })
   }
 
@@ -1508,7 +1509,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     try {
       if (enabled) await adapter.disableSessionSkill!({ sessionID, skillID })
       else await adapter.enableSessionSkill!({ sessionID, skillID })
-      await loadSessionSkills(sessionID, lifecycle)
+      await loadSessionSkills(sessionID, lifecycleTokens.current())
     } catch (error) {
       setNotice(messageFrom(error, copy("sessionSkillUpdateFailed")))
     } finally {
@@ -1516,7 +1517,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
   }
 
-  async function refreshPending(id: string, currentLifecycle = lifecycle) {
+  async function refreshPending(id: string, currentLifecycle = lifecycleTokens.current()) {
     const expectedGeneration = ++interactionRefreshGeneration
     try {
       const [state, interactions] = await Promise.all([
@@ -1547,7 +1548,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     })
   }
 
-  async function connectEvents(id: string, currentLifecycle = lifecycle, afterSequence?: number) {
+  async function connectEvents(id: string, currentLifecycle = lifecycleTokens.current(), afterSequence?: number) {
     streamController?.abort()
     connectionCoordinator.cancel()
     await connectionCoordinator.waitForIdle()
@@ -1671,7 +1672,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
   }
 
-  /** 断线后 3s 自动重连；Session 切换或组件卸载后 lifecycle 变化会自动失效。 */
+  /** 断线后 3s 自动重连；Session 切换或组件卸载后 lifecycle 令牌变化会自动失效。 */
   function scheduleReconnect(id: string, currentLifecycle: number) {
     connectionCoordinator.schedule(() => {
       if (isCurrent(id, currentLifecycle) && !streamController) void connectEvents(id, currentLifecycle)
@@ -1775,7 +1776,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   async function saveSessionPrompt(value = sessionPromptDraft()) {
     if (sessionPromptBusy() || !props.sessionID || !adapter.updateSessionPrompt) return
     const sessionID = props.sessionID
-    const currentLifecycle = lifecycle
+    const currentLifecycle = lifecycleTokens.current()
     const nextSessionPrompt = value.trim() ? value : ""
     setSessionPromptBusy(true)
     setSessionPromptError("")
@@ -1895,7 +1896,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
   async function handleGoalModeChange(enabled: boolean) {
     if (!adapter.setGoalMode || !props.sessionID || goalModeControlDisabled()) return
     const sessionID = props.sessionID
-    const currentLifecycle = lifecycle
+    const currentLifecycle = lifecycleTokens.current()
     setGoalMode(enabled)
     setGoalModeBusy(true)
     setGoalModeError("")
@@ -2277,7 +2278,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   async function sendPrompt() {
     const id = props.sessionID
-    const currentLifecycle = lifecycle
+    const currentLifecycle = lifecycleTokens.current()
     const rawText = prompt()
     const text = rawText.trim()
     const admission = resolveChatPromptAdmission(status(), text)
@@ -2898,7 +2899,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </Show>
             <Show when={historyLoading()}><div class="nexum-chat-load-status" role="status">{copy("loadingChat")}</div></Show>
             <Show when={historyError()}>
-              <div class="nexum-chat-error" role="alert"><span>{historyError()}</span><button type="button" onClick={() => void initialize(props.sessionID, lifecycle)}>{copy("retry")}</button></div>
+              <div class="nexum-chat-error" role="alert"><span>{historyError()}</span><button type="button" onClick={() => void initialize(props.sessionID, lifecycleTokens.current())}>{copy("retry")}</button></div>
             </Show>
             <Show when={chatItems().length > 0} fallback={<Show when={!showInlineRuntimePhase()}><div class="nexum-chat-empty"><strong>{props.sessionID ? copy("sessionReady") : copy("waitingSession")}</strong><p>{props.sessionID ? copy("sessionReadyHint") : copy("waitingSessionHint")}</p></div></Show>}>
               <For each={streamRows()}>{(row, index) => {

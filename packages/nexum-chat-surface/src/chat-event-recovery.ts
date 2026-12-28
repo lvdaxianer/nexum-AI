@@ -6,6 +6,29 @@
  * @author lvdaxianer@yeah.net
  * @date 2026-12-07
  */
+/**
+ * 管理 ChatSurface 单次挂载实例的生命周期令牌，组件卸载后永久拒绝迟到异步任务继续执行。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-28
+ */
+export function createSurfaceLifecycleTokens() {
+  let token = 0
+  let disposed = false
+  return {
+    current: () => token,
+    next() {
+      token += 1
+      return token
+    },
+    invalidate() {
+      disposed = true
+      token += 1
+    },
+    isActive: (candidate: number) => !disposed && candidate === token,
+  }
+}
+
 export function createEventConnectionCoordinator() {
   let active = false
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined

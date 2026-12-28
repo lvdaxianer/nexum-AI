@@ -24,6 +24,7 @@ export function defineChatSurfaceElement(registry: CustomElementRegistry = globa
     static observedAttributes = ["session-id", "api-base-url", "title", "theme", "show-header", "mode", "locale"]
     private adapterValue: ChatProtocolAdapter | undefined
     private dispose: (() => void) | undefined
+    private disconnectToken = 0
     private setSessionID: ((value: string) => void) | undefined
     private setTitle: ((value: string) => void) | undefined
     private setTheme: ((value: ChatSurfaceTheme | undefined) => void) | undefined
@@ -36,24 +37,26 @@ export function defineChatSurfaceElement(registry: CustomElementRegistry = globa
     }
 
     set adapter(value: ChatProtocolAdapter | undefined) {
+      if (value === this.adapterValue) return
       this.adapterValue = value
+      // 仅已连接文档时立即重建；未连接时由后续 connectedCallback 统一挂载一次
       if (this.isConnected) this.mount()
     }
 
     connectedCallback() {
+      // 同一任务内重新连接属于 DOM/Teleport 搬移：旧实例尚未销毁，直接保留复用
+      this.disconnectToken += 1
+      if (this.dispose) return
       this.mount()
     }
 
     disconnectedCallback() {
-      this.dispose?.()
-      this.dispose = undefined
-      this.setSessionID = undefined
-      this.setTitle = undefined
-      this.setTheme = undefined
-      this.setShowHeader = undefined
-      this.setMode = undefined
-      this.setLocale = undefined
-      this.replaceChildren()
+      // 延迟到微任务再判定真实卸载，避免 insertBefore 移动节点时销毁并重拉历史/SSE
+      const token = ++this.disconnectToken
+      queueMicrotask(() => {
+        if (this.disconnectToken !== token || this.isConnected) return
+        this.teardown()
+      })
     }
 
     attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null) {
@@ -71,7 +74,20 @@ export function defineChatSurfaceElement(registry: CustomElementRegistry = globa
       if (name === "api-base-url" && this.isConnected) this.mount()
     }
 
+    private teardown() {
+      this.dispose?.()
+      this.dispose = undefined
+      this.setSessionID = undefined
+      this.setTitle = undefined
+      this.setTheme = undefined
+      this.setShowHeader = undefined
+      this.setMode = undefined
+      this.setLocale = undefined
+      this.replaceChildren()
+    }
+
     private mount() {
+      this.disconnectToken += 1
       this.dispose?.()
       this.dispose = undefined
       // 收集宿主通过 [slot="composer-extras"] 注入的 light-DOM 节点，移入组件插槽位置。

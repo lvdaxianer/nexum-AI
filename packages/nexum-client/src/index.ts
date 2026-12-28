@@ -1080,26 +1080,32 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
     let buffer = ""
     let eventData: string[] = []
     let eventID: string | undefined
-    while (true) {
-      const chunk = await reader.read()
-      buffer += decoder.decode(chunk.value, { stream: !chunk.done })
-      const lines = buffer.split(/\r?\n/)
-      buffer = lines.pop() ?? ""
-      for (const line of lines) {
-        if (line === "") {
-          const data = eventData.join("\n")
-          eventData = []
-          if (data) {
-            const event = JSON.parse(data) as NexumEvent
-            yield { event, ...(eventID ? { eventID } : {}) }
+    try {
+      while (true) {
+        const chunk = await reader.read()
+        buffer += decoder.decode(chunk.value, { stream: !chunk.done })
+        const lines = buffer.split(/\r?\n/)
+        buffer = lines.pop() ?? ""
+        for (const line of lines) {
+          if (line === "") {
+            const data = eventData.join("\n")
+            eventData = []
+            if (data) {
+              const event = JSON.parse(data) as NexumEvent
+              yield { event, ...(eventID ? { eventID } : {}) }
+            }
+            eventID = undefined
+            continue
           }
-          eventID = undefined
-          continue
+          if (line.startsWith("id:")) eventID = line.slice(3).trim()
+          if (line.startsWith("data:")) eventData.push(line.slice(5).trimStart())
         }
-        if (line.startsWith("id:")) eventID = line.slice(3).trim()
-        if (line.startsWith("data:")) eventData.push(line.slice(5).trimStart())
+        if (chunk.done) return
       }
-      if (chunk.done) return
+    } finally {
+      // 消费者提前退出（如切会话后 break）时主动取消并释放 reader，不依赖外部 signal 才关闭底层流
+      await reader.cancel().catch(() => undefined)
+      reader.releaseLock()
     }
   }
 

@@ -26,7 +26,7 @@ test("打开子代理详情时刷新当前 child 的待审批权限", async () =
   const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
   const toggle = source.slice(source.indexOf("function toggleSubagentLive"), source.indexOf("function closeSubagentTranscript"))
 
-  expect(toggle).toContain("loadSubagentPermissions(childSessionID, lifecycle)")
+  expect(toggle).toContain("loadSubagentPermissions(childSessionID, lifecycleTokens.current())")
 })
 
 test("加载 child 状态时把 pending 权限同步到抽屉决定区", async () => {
@@ -68,5 +68,5 @@ test("打开子代理详情时只加载最近 5 条历史并继续订阅实时�
   expect(load).toContain("adapter.loadHistory({ sessionID: childSessionID, limit: subagentTranscriptPageSize })")
 
   const toggle = source.slice(source.indexOf("function toggleSubagentLive"), source.indexOf("function closeSubagentTranscript"))
-  expect(toggle).toContain("connectSubagentEvents(childSessionID, lifecycle, replayActive)")
+  expect(toggle).toContain("connectSubagentEvents(childSessionID, lifecycleTokens.current(), replayActive)")
 })

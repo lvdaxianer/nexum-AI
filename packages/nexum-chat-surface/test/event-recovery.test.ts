@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createEventConnectionCoordinator } from "../src/chat-event-recovery.ts"
+import { createEventConnectionCoordinator, createSurfaceLifecycleTokens } from "../src/chat-event-recovery.ts"
 import { rebuildChatSnapshot } from "../src/chat-surface.tsx"
 import type { ChatItem } from "../src/chat-surface.tsx"
 import type { ChatHistoryPage, ChatStateSnapshot } from "../src/index.ts"
@@ -180,4 +180,20 @@ test("keeps the business status when event-gap recovery fails", async () => {
   expect(source).toContain('setStatus("recovering")')
   expect(source).toContain('setNotice(copy("eventRecovering"))')
   expect(source).toContain("await loadSubagents(id, currentLifecycle, true)")
+})
+
+test("invalidates the active lifecycle token permanently once disposed", () => {
+  const tokens = createSurfaceLifecycleTokens()
+  const first = tokens.next()
+  expect(tokens.isActive(first)).toBe(true)
+
+  const second = tokens.next()
+  expect(tokens.isActive(first)).toBe(false)
+  expect(tokens.isActive(second)).toBe(true)
+
+  tokens.invalidate()
+  expect(tokens.isActive(tokens.current())).toBe(false)
+  expect(tokens.isActive(second)).toBe(false)
+  expect(tokens.next()).toBeGreaterThan(second)
+  expect(tokens.isActive(tokens.current())).toBe(false)
 })
