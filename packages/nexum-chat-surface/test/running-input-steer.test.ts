@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { canOfferContinue, resolveChatPromptAdmission } from "../src/chat-surface.tsx"
+import { canOfferContinue, resolveChatPromptAdmission, shouldSuppressThinkingHeartbeat } from "../src/chat-surface.tsx"
 import { shouldApplyChatStatusEvent } from "../src/chat-status.ts"
 
 test("routes active runs to steer unless the user asks for a read-only status", () => {
@@ -37,4 +37,10 @@ test("does not offer manual continue while a Session is still active", () => {
   expect(canOfferContinue("retrying", true)).toBe(false)
   expect(canOfferContinue("recovering", true)).toBe(false)
   expect(canOfferContinue("failed", true)).toBe(true)
+})
+
+test("does not reinsert a thinking placeholder after a runtime phase is visible", () => {
+  expect(shouldSuppressThinkingHeartbeat("assistant.thinking", true)).toBe(true)
+  expect(shouldSuppressThinkingHeartbeat("assistant.thinking", false)).toBe(false)
+  expect(shouldSuppressThinkingHeartbeat("assistant.text", true)).toBe(false)
 })

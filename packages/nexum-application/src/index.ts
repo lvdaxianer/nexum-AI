@@ -471,8 +471,12 @@ export interface NexumDefaultRuntime extends NexumRuntime {
 }
 
 const MCP_OAUTH_REDIRECT_URL = "http://127.0.0.1/oauth/callback"
+const DEFAULT_MODEL_IDLE_TIMEOUT_MS = 120_000
 
 export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumDefaultRuntime {
+  // 目标模式可以在超时后自动恢复，但不能把没有任何模型增量的请求无限显示为“思考中”。
+  // 工具执行仍由独立的 tool/run timeout 控制，因此不会限制 20 分钟或 2 小时的长工具任务。
+  const effectiveModelTimeoutMs = options.modelTimeoutMs ?? DEFAULT_MODEL_IDLE_TIMEOUT_MS
   const web = options.web
     ? isNexumWebBindingRegistry(options.web)
       ? options.web
@@ -568,7 +572,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
         sessionID,
         sessions,
         events: eventHub,
-        timeoutMs: options.modelTimeoutMs,
+        timeoutMs: effectiveModelTimeoutMs,
         maxDurationMs: options.pluginModelMaxDurationMs ?? 60_000,
       })
     },
@@ -797,7 +801,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(modelPools ? {} : { modelSnapshotPort }),
     ...(modelRuntime ? { modelRuntime } : {}),
     ...(options.attachmentInterpreter ? { attachmentInterpreter: options.attachmentInterpreter } : {}),
-    modelTimeoutMs: options.modelTimeoutMs,
+    modelTimeoutMs: effectiveModelTimeoutMs,
     firstTokenTimeoutMs: options.firstTokenTimeoutMs,
     cancelSettleTimeoutMs: options.cancelSettleTimeoutMs,
     runTimeoutMs: options.runTimeoutMs,
@@ -825,7 +829,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   }
   const model = options.model ?? createNexumConfiguredModelPort({ config: modelConfig, registry: modelProtocolRegistry, adapterRegistry: modelAdapterRegistry })
   runtimeModel = model
-  const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: options.modelTimeoutMs })
+  const sessionTitleGenerator = options.sessionTitleGenerator ?? createNexumSessionTitleGenerator({ model, timeoutMs: effectiveModelTimeoutMs })
   const attachmentInterpreter = options.attachmentInterpreter ?? (modelPools
     ? undefined
     : createNexumConfiguredAttachmentInterpreter(modelConfig, modelProtocolRegistry, modelAdapterRegistry, sessions))
@@ -1164,7 +1168,15 @@ export async function createSqliteRuntime(options: NexumRuntimeOptions = {}): Pr
 
 export async function createPostgresRuntime(options: NexumRuntimeOptions = {}): Promise<NexumDefaultRuntime> {
   if (options.persistence) return createEmbeddedRuntime(options)
-  const persistence = await createPostgresPersistence({ databaseUrl: options.databaseUrl, locale: options.locale, maxConnections: options.maxConnections })
+  const persistence = await createPostgresPersistence({
+    databaseUrl: options.databaseUrl,
+    locale: options.locale,
+    maxConnections: options.maxConnections,
+    connectTimeoutMs: options.connectTimeoutMs,
+    queryTimeoutMs: options.queryTimeoutMs,
+    transactionTimeoutMs: options.transactionTimeoutMs,
+    closeTimeoutMs: options.closeTimeoutMs,
+  })
   const runtime = createEmbeddedRuntime(withLocalMcpRuntime(options, persistence))
   const closeRuntime = runtime.close
   return Object.assign(runtime, {

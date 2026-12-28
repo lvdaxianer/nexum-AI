@@ -96,9 +96,27 @@ export function resolveChatPromptAdmission(status: SurfaceStatus, text = ""): Ch
  * @author lvdaxianer@yeah.net
  * @date 2026-12-22
  */
-export function canOfferContinue(status: SurfaceStatus, canContinue: boolean): boolean {
-  if (!canContinue) return false
+export function canOfferContinue(status: SurfaceStatus, canContinue: boolean, goalMode = false): boolean {
+  // 目标模式由 Runtime 自动推进；即使底层快照短暂暴露 canContinue，
+  // 也不能把用户引导到“再发一条继续”这条人工分支。
+  if (!canContinue || goalMode) return false
   return status !== "running" && status !== "retrying" && status !== "recovering" && status !== "awaiting permission" && status !== "awaiting question"
+}
+
+/**
+ * 运行阶段已经提供真实状态时，忽略重复的思考心跳占位。
+ *
+ * 心跳用于阶段事件尚未到达时给用户反馈；阶段事件到达后再把它投影成“正在思考”，
+ * 会覆盖“等待模型/执行工具/重试”等更准确的状态，并造成看起来像卡死。
+ *
+ * @param eventType - 事件类型
+ * @param hasRuntimeActivity - 当前是否存在持久化运行阶段
+ * @returns 是否应跳过思考心跳的消息投影
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-27
+ */
+export function shouldSuppressThinkingHeartbeat(eventType: string, hasRuntimeActivity: boolean): boolean {
+  return eventType === "assistant.thinking" && hasRuntimeActivity
 }
 
 /**
@@ -1634,6 +1652,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
           if (typeof data.contextTokens === "number") setContextTokens(data.contextTokens)
           continue
         }
+        if (shouldSuppressThinkingHeartbeat(event.type, Boolean(activity()))) continue
         eventBatch.push({ event, id, currentLifecycle })
         applyEventState(event, id, currentLifecycle)
         if (isTerminalEventForSurface(event.type) && !terminal) {
@@ -1722,7 +1741,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const replaceDraft = !sessionPromptOpen() || !sessionPromptDirty()
     setActivity(parseChatRuntimeActivity((state as ChatStateSnapshot & { readonly activity?: unknown }).activity))
     setStatus(statusForPendingInteractions(state.session.status, projection))
-    setContinueAvailable(canOfferContinue(state.session.status, state.canContinue))
+    setContinueAvailable(canOfferContinue(state.session.status, state.canContinue, state.session.goalMode === true))
     setCanCancel(state.canCancel)
     setPermissions([...projection.permissions])
     setQuestions([...projection.questions])
@@ -2138,6 +2157,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if ((event.type as string) === "run.phase") {
       const next = parseChatRuntimeActivity({ ...data, updatedAt: event.occurredAt ?? new Date().toISOString() })
       if (!next) return
+      // assistant.thinking 是首个事件到达前的临时占位。收到持久化的运行阶段后，
+      // 它已经不再代表当前阶段；若继续保留，长工具任务会永远显示“正在思考”，
+      // 用户既看不到“执行工具/等待模型”等真实状态，也无法判断任务是否仍在后台推进。
+      setChatItems((current) => removeTransientThinking(current))
       setActivity(next)
       setStatus(next.phase === "retrying" ? "retrying" : "running")
       setContinueAvailable(false)
@@ -2175,7 +2198,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       if (result) {
         setStatus(result)
         setCanCancel(false)
-        setContinueAvailable(result === "failed")
+        setContinueAvailable(canOfferContinue(result, result === "failed", goalMode()))
         setContinueBusy(false)
         setNotice(result === "failed" ? copy("runFailedContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
         props.onSessionStatusChange?.(id, result)
@@ -2187,7 +2210,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       const result = terminalStatus
       setStatus(result)
       setCanCancel(false)
-      setContinueAvailable(result === "failed")
+      setContinueAvailable(canOfferContinue(result, result === "failed", goalMode()))
       setContinueBusy(false)
       setNotice(result === "failed" ? copy("runFailedContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
       props.onSessionStatusChange?.(id, result)

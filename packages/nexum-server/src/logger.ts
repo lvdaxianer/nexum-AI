@@ -56,11 +56,17 @@ function writeLog(sink: NexumLogSink, level: "INFO" | "WARN" | "ERROR", event: s
 }
 
 function normalizeError(error: unknown): NexumLogFields {
+  return normalizeErrorWithCause(error, 0)
+}
+
+/** 保留有限深度的 cause 链，便于定位持久化/驱动失败，同时避免输出无限递归。 */
+function normalizeErrorWithCause(error: unknown, depth: number): NexumLogFields {
   if (error instanceof Error) {
     return {
       name: error.name,
       message: error.message,
       ...(error.stack ? { stack: error.stack } : {}),
+      ...(depth < 2 && error.cause !== undefined ? { cause: normalizeErrorWithCause(error.cause, depth + 1) } : {}),
     }
   }
   return { value: String(error) }
