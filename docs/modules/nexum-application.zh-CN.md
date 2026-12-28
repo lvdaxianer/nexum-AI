@@ -64,6 +64,7 @@ await runtime.close()
 | `builtins`       | `{ name, path }[]`      | 否   | 启动时复制到 `.nexum/skills` 的内置 Skill 源目录               |
 | `skillToolProviders` | `NexumSkillToolProvider[]` | 否 | 宿主注册的 local、MCP、HTTP 或其他 Skill Tool Provider |
 | `mcp`            | `McpPort`               | 否   | 注入 MCP 外部能力                                             |
+| `loopHooks`      | `NexumLoopHookPort`     | 否   | 宿主 Loop Hook（类型从 `nexum-ai/core` 导出），在 Plugin Hook 前执行并拼接 `runtimeMessages`（Plugin 在前、宿主在后），先于动态 Tool 目录解析 |
 | `persistence`    | `NexumPersistence`      | 否   | 完整替换默认存储组合                                          |
 
 Runtime 创建后最常用的成员是 `sessionService`、`codingLoop`、`sessionToolRuntime`、`rolePrompt`、`permissionBroker`、`questionPort`、`eventHub` 和 `messageStore`。普通用户通常只需要选择一个 Runtime 创建器，再调用 `sessionService.create()` 和 `codingLoop.run()`。

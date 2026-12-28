@@ -46,6 +46,7 @@ await runtime.close()
 | `builtins` | Builtin Skill `{ name, path }` entries installed into `<skillRoot>/.nexum/skills` |
 | `skillToolProviders` | Host-registered local, MCP, HTTP, or other Skill Tool Providers |
 | `mcp` | Inject an MCP port |
+| `loopHooks` | Optional host `NexumLoopHookPort` run before Plugin Loop Hooks (Plugin `runtimeMessages` first, host messages second), before dynamic Tool catalog resolution |
 | `persistence` | Replace the complete default storage composition |
 
 The most common members are `sessionService`, `codingLoop`, `sessionToolRuntime`, `rolePrompt`,
