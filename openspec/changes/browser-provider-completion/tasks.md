@@ -34,8 +34,8 @@
 
 ## 7. Cross-provider Conformance
 
-- [ ] 7.1 建立统一 Adapter fixture/conformance suite，覆盖 Playwright MCP、Chrome DevTools、browser-use 和 Browserbase。
-- [ ] 7.2 验证 capability/definitions 一致、stale observation、Session cleanup、Provider close、无隐式 fallback 和未知 MCP Passthrough。
+- [x] 7.1 建立统一 Adapter fixture/conformance suite，覆盖 Playwright MCP、Chrome DevTools、browser-use 和 Browserbase。
+- [x] 7.2 验证 capability/definitions 一致、stale observation、Session cleanup、Provider close、无隐式 fallback 和未知 MCP Passthrough。
 
 ## 8. Application Regression Cleanup
 
