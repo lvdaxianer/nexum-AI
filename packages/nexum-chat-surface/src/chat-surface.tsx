@@ -207,8 +207,10 @@ export type ChatItem = {
   readonly runID?: string
   /** 排序时间戳（ms）：历史项为 0，事件项取 occurredAt，本地乐观项取发送时刻。 */
   readonly at?: number
-  /** 权威历史消息的 canonical index；同一历史页内优先于到达时间排序。 */
+  /** 权威历史消息的 canonical index 或插值归位位置；优先于到达时间排序。 */
   readonly historyIndex?: number
+  /** 已由历史消息确认的 canonical index；分页未覆盖对应页时仍保留，避免退回按本地时间沉底。 */
+  readonly boundHistoryIndex?: number
   /** 历史项对应的实时时间锚点（ms），供多次历史合并时持续锚定未覆盖的实时条目。 */
   readonly historyAnchorAt?: number
   /** 事件在所属 run 内的单调 sequence；同一 run 内优先于到达时间排序。 */
@@ -4624,42 +4626,46 @@ export function mergeHistoryItems(current: readonly ChatItem[], incoming: readon
   const existingIDs = new Set(current.map((item) => item.id))
   const matchedLiveUserIDs = new Set<string>()
   const matchedHistoryIndexes = new Map<string, number>()
-  const currentUserContent = new Map<string, number>()
-  current.forEach((item) => {
-    if (item.kind !== "user" || !item.id.startsWith("user:") || item.sourceContent === undefined) return
-    currentUserContent.set(item.sourceContent, (currentUserContent.get(item.sourceContent) ?? 0) + 1)
-  })
+  const boundLiveUserIDsByIndex = new Map<number, string>()
+  for (const item of current) {
+    const boundIndex = canonicalLiveUserIndex(item)
+    if (boundIndex !== undefined && !boundLiveUserIDsByIndex.has(boundIndex)) boundLiveUserIDsByIndex.set(boundIndex, item.id)
+  }
   const history = incoming.filter((item) => {
     if (existingIDs.has(item.id)) return false
-    if (item.kind !== "user" || item.sourceContent === undefined) return true
-    const count = currentUserContent.get(item.sourceContent) ?? 0
-    if (count === 0) return true
-    const matchedLiveUser = current.find((currentItem) => currentItem.kind === "user" && currentItem.id.startsWith("user:") && !matchedLiveUserIDs.has(currentItem.id) && currentItem.sourceContent === item.sourceContent)
-    if (matchedLiveUser && item.historyIndex !== undefined) {
+    if (item.kind !== "user" || item.sourceContent === undefined || item.historyIndex === undefined) return true
+    const boundLiveUserID = boundLiveUserIDsByIndex.get(item.historyIndex)
+    if (boundLiveUserID !== undefined && !matchedLiveUserIDs.has(boundLiveUserID)) {
+      matchedLiveUserIDs.add(boundLiveUserID)
+      matchedHistoryIndexes.set(boundLiveUserID, item.historyIndex)
+      return false
+    }
+    const matchedLiveUser = current.find((currentItem) => currentItem.kind === "user" && currentItem.id.startsWith("user:") && canonicalLiveUserIndex(currentItem) === undefined && !matchedLiveUserIDs.has(currentItem.id) && currentItem.sourceContent === item.sourceContent)
+    if (matchedLiveUser) {
       matchedLiveUserIDs.add(matchedLiveUser.id)
       matchedHistoryIndexes.set(matchedLiveUser.id, item.historyIndex)
+      return false
     }
-    currentUserContent.set(item.sourceContent, count - 1)
-    return false
+    return true
   })
   const coveredLiveIDs = new Set<string>()
   const liveAtByHistoryID = new Map<string, number>()
+  const coveredIndexByCurrentID = new Map<string, number>()
   for (const historyItem of history) {
     const covered = current.find((currentItem) => !coveredLiveIDs.has(currentItem.id) && historyCoversLiveItem(historyItem, currentItem))
     if (!covered) continue
     coveredLiveIDs.add(covered.id)
+    if (historyItem.historyIndex !== undefined) coveredIndexByCurrentID.set(covered.id, historyItem.historyIndex)
     if (covered.at !== undefined) liveAtByHistoryID.set(historyItem.id, covered.at)
-  }
-  for (const [liveUserID, historyIndex] of matchedHistoryIndexes) {
-    const liveUser = current.find((item) => item.id === liveUserID)
-    const historyUser = history.find((item) => item.historyIndex === historyIndex && item.kind === "user")
-    if (liveUser?.at !== undefined && historyUser) liveAtByHistoryID.set(historyUser.id, liveUser.at)
   }
   const retainedCurrent = current
     .filter((item) => !coveredLiveIDs.has(item.id))
     .map((item) => {
-      const historyIndex = matchedHistoryIndexes.get(item.id)
-      if (historyIndex !== undefined) return { ...item, historyIndex }
+      const historyIndex = matchedHistoryIndexes.get(item.id) ?? canonicalLiveUserIndex(item)
+      if (historyIndex !== undefined) {
+        const anchorAt = item.historyAnchorAt ?? item.at
+        return { ...item, historyIndex, boundHistoryIndex: historyIndex, ...(anchorAt !== undefined ? { historyAnchorAt: anchorAt } : {}) }
+      }
       return item.id.startsWith("history:") && item.historyIndex !== undefined ? item : { ...item, historyIndex: undefined }
     })
   for (const item of retainedCurrent) {
@@ -4673,7 +4679,18 @@ export function mergeHistoryItems(current: readonly ChatItem[], incoming: readon
     return anchorAt === undefined ? item : { ...item, historyAnchorAt: anchorAt }
   })
   const unplaced = combined.filter((item) => item.historyIndex === undefined)
-  return orderChatItems([...anchored, ...placeLiveItemsInHistory(anchored, unplaced)])
+  const canonicalIndexByCurrentID = new Map<string, number>()
+  for (const item of current) {
+    const canonicalIndex = coveredIndexByCurrentID.get(item.id) ?? matchedHistoryIndexes.get(item.id) ?? (item.id.startsWith("history:") ? item.historyIndex : canonicalLiveUserIndex(item))
+    if (canonicalIndex !== undefined) canonicalIndexByCurrentID.set(item.id, canonicalIndex)
+  }
+  return orderChatItems([...anchored, ...placeLiveItemsInHistory(anchored, unplaced, current, canonicalIndexByCurrentID)])
+}
+
+function canonicalLiveUserIndex(item: ChatItem): number | undefined {
+  if (item.kind !== "user" || !item.id.startsWith("user:")) return undefined
+  if (item.boundHistoryIndex !== undefined) return item.boundHistoryIndex
+  return item.historyIndex !== undefined && Number.isInteger(item.historyIndex) ? item.historyIndex : undefined
 }
 
 function historyCoversLiveItem(history: ChatItem, current: ChatItem): boolean {
@@ -4685,33 +4702,55 @@ function historyCoversLiveItem(history: ChatItem, current: ChatItem): boolean {
 }
 
 /**
- * 未被历史覆盖的实时项（模型尝试、Plugin 推理、已处理的权限卡片）按自身时间戳插值到历史锚点之间，
- * 避免历史项统一 at=0 导致这批实时项整组沉到最终回答之后。
+ * 未被历史覆盖的实时项按自身时间戳与当前列表顺序插值到历史锚点之间。
+ * 未绑定 live user/assistant 落在当前历史窗口之前的间隙或窗口尾部，不直接与历史项的 at=0 比较而沉到尾部。
  */
-function placeLiveItemsInHistory(anchored: readonly ChatItem[], unplaced: readonly ChatItem[]): ChatItem[] {
+function placeLiveItemsInHistory(anchored: readonly ChatItem[], unplaced: readonly ChatItem[], current: readonly ChatItem[], canonicalIndexByCurrentID: ReadonlyMap<string, number>): ChatItem[] {
+  if (anchored.length === 0) return unplaced.map((item) => ({ ...item, historyIndex: undefined }))
   const sorted = anchored.map((item, position) => ({ item, position, index: item.historyIndex ?? 0, liveAt: item.historyAnchorAt })).sort((a, b) => a.index - b.index || a.position - b.position)
   const known = sorted.filter((entry) => entry.liveAt !== undefined)
-  if (known.length === 0) return unplaced.map((item) => ({ ...item, historyIndex: undefined }))
+  const minHistoryIndex = sorted.find((entry) => entry.item.id.startsWith("history:"))?.index ?? sorted[0]!.index
+  const positionByCurrentID = new Map(current.map((item, position) => [item.id, position]))
+  const currentCanonical = current.flatMap((item, position) => {
+    const index = canonicalIndexByCurrentID.get(item.id)
+    return index === undefined ? [] : [{ position, index }]
+  })
 
   return unplaced.map((item) => {
-    if (item.at === undefined) return { ...item, historyIndex: undefined }
-    const prev = known.filter((entry) => entry.liveAt! <= item.at!).at(-1)
-    const next = known.find((entry) => entry.liveAt! > item.at!)
+    if (item.id.startsWith("history:")) return { ...item, historyIndex: undefined }
+    const currentPosition = positionByCurrentID.get(item.id)
+    const before = currentPosition === undefined ? undefined : currentCanonical.filter((entry) => entry.position < currentPosition).at(-1)?.index
+    const after = currentPosition === undefined ? undefined : currentCanonical.find((entry) => entry.position > currentPosition)?.index
+    const prev = item.at === undefined ? undefined : known.filter((entry) => entry.liveAt! <= item.at!).at(-1)
+    const next = item.at === undefined ? undefined : known.find((entry) => entry.liveAt! > item.at!)
     let historyIndex: number
     if (prev && next) {
       const span = next.index - prev.index
       const timeSpan = next.liveAt! - prev.liveAt!
-      const ratio = timeSpan > 0 ? Math.min(0.999, Math.max(0.001, (item.at - prev.liveAt!) / timeSpan)) : 0.5
+      const ratio = timeSpan > 0 ? Math.min(0.999, Math.max(0.001, (item.at! - prev.liveAt!) / timeSpan)) : 0.5
       historyIndex = prev.index + span * ratio
-      if (historyIndex <= prev.index && next.index > prev.index) historyIndex = prev.index + 0.001
+      if (next.index > prev.index && (historyIndex <= prev.index || historyIndex >= next.index)) historyIndex = prev.index + (next.index - prev.index) / 2
+      if (span <= 0) historyIndex = prev.index + 0.001
     } else if (next) {
-      const low = sorted.map((entry) => entry.index).filter((index) => index < next.index).at(-1)
-      historyIndex = low !== undefined && next.index > low ? low + (next.index - low) / 2 : next.index - 0.5
+      if (item.kind !== "user" && item.kind !== "assistant") {
+        const low = sorted.map((entry) => entry.index).filter((index) => index < next.index).at(-1)
+        historyIndex = low !== undefined && next.index > low ? low + (next.index - low) / 2 : next.index - 0.5
+      } else {
+        const upper = Math.min(after !== undefined ? Math.min(after, next.index) : next.index, minHistoryIndex)
+        historyIndex = upper - 0.5
+      }
     } else if (prev) {
       const high = sorted.map((entry) => entry.index).find((index) => index > prev.index)
       historyIndex = high !== undefined && high > prev.index ? prev.index + (high - prev.index) / 2 : prev.index + 0.5
+    } else if (before !== undefined && after !== undefined && after > before) {
+      historyIndex = before + (after - before) / 2
+    } else if (before !== undefined) {
+      const high = sorted.map((entry) => entry.index).find((index) => index > before)
+      historyIndex = high !== undefined && high > before ? before + (high - before) / 2 : before + 0.5
+    } else if (after !== undefined) {
+      historyIndex = after - 0.5
     } else {
-      return { ...item, historyIndex: undefined }
+      historyIndex = minHistoryIndex - 0.5
     }
     const turnRunID = (AGENT_TURN_KINDS.has(item.kind) ? next?.item.runID ?? prev?.item.runID : undefined)
     return { ...item, historyIndex, ...(turnRunID !== undefined ? { runID: turnRunID } : {}) }
