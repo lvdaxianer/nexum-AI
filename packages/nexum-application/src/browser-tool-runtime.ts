@@ -6,9 +6,10 @@ import type {
   ToolRequest,
   ToolResult,
 } from "@nexum/core"
-import type { BrowserAction, BrowserBackend, BrowserCapability, BrowserPage, BrowserWaitCondition } from "@nexum/protocol"
+import type { BrowserAction, BrowserBackend, BrowserCapability, BrowserLoginInput, BrowserPage, BrowserRequestInput, BrowserWaitCondition } from "@nexum/protocol"
+import { NEXUM_BROWSER_REQUEST_METHODS, NEXUM_BROWSER_TOOL_NAMES } from "@nexum/protocol"
 
-const browserToolNames = ["browser_snapshot", "browser_navigate", "browser_click", "browser_fill", "browser_press", "browser_scroll", "browser_wait", "browser_screenshot"] as const
+const browserToolNames = NEXUM_BROWSER_TOOL_NAMES
 const browserToolCapabilities: Readonly<Record<typeof browserToolNames[number], BrowserCapability>> = {
   browser_snapshot: "browser.observe",
   browser_navigate: "browser.navigate",
@@ -18,6 +19,10 @@ const browserToolCapabilities: Readonly<Record<typeof browserToolNames[number], 
   browser_scroll: "browser.scroll",
   browser_wait: "browser.wait",
   browser_screenshot: "browser.screenshot",
+  browser_console_messages: "browser.console.read",
+  browser_network_requests: "browser.network.read",
+  browser_request: "browser.request",
+  browser_login: "browser.auth.login",
 }
 
 export interface NexumBrowserToolRuntime extends ToolPort {
@@ -46,7 +51,7 @@ export function createNexumBrowserToolRuntime(options: {
     if (!browserToolNames.includes(request.toolName as typeof browserToolNames[number])) return invalid("未知 Browser Tool")
     if (!capabilities.includes(browserToolCapabilities[request.toolName as typeof browserToolNames[number]])) return unsupported(request.toolName)
     try {
-      const page = await ensurePage(request.sessionID, request.input.pageID, request.input.url)
+      const page = await ensurePage(request.sessionID, request.input.pageID, request.toolName === "browser_request" || request.toolName === "browser_login" ? undefined : request.input.url)
       if (request.toolName === "browser_snapshot") {
         const observation = await options.controller.observe(page.id, {
           includeDOM: request.input.includeDOM === true,
@@ -54,6 +59,18 @@ export function createNexumBrowserToolRuntime(options: {
           includeScreenshot: request.input.includeScreenshot === true,
         }, { callerSessionID: request.sessionID })
         return ok(observation)
+      }
+      if (request.toolName === "browser_console_messages") return ok(await options.controller.consoleMessages(page.id, numberValue(request.input.limit), { callerSessionID: request.sessionID }))
+      if (request.toolName === "browser_network_requests") return ok(await options.controller.networkRequests(page.id, numberValue(request.input.limit), { callerSessionID: request.sessionID }))
+      if (request.toolName === "browser_request") {
+        const input = createRequestInput(request.input)
+        if (!input) return invalid("Browser Request 参数无效")
+        return ok(await options.controller.request(page.id, input, { callerSessionID: request.sessionID }))
+      }
+      if (request.toolName === "browser_login") {
+        const input = createLoginInput(request.input)
+        if (!input) return invalid("Browser Login 参数无效")
+        return ok(await options.controller.login(page.id, input, { callerSessionID: request.sessionID }))
       }
       const action = createAction(request, page.id)
       if (!action) return invalid("Browser Tool 参数无效")
@@ -90,6 +107,10 @@ function createDefinitions(capabilities: readonly BrowserCapability[]): readonly
     definition("browser_scroll", "滚动当前页面。", actionProperties({ direction: { type: "string", enum: ["up", "down"] }, amount: { type: "number" } }), ["pageID", "observationID", "revision", "direction"]),
     definition("browser_wait", "等待页面满足文本、selector、URL 或 load 条件。", actionProperties({ condition: { type: "object" } }), ["pageID", "observationID", "revision", "condition"]),
     definition("browser_screenshot", "创建当前页面截图 Artifact 引用。", { pageID: { type: "string" } }, ["pageID"]),
+    definition("browser_console_messages", "读取有界、脱敏的 Console 消息。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 500 } }),
+    definition("browser_network_requests", "读取有界、脱敏的 Network 请求摘要。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 500 } }),
+    definition("browser_request", "在 Browser 权限策略允许的范围内发起 HTTP 请求；不接受 raw headers。", { pageID: { type: "string" }, url: { type: "string" }, method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, body: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: 30000 } }, ["url", "method"]),
+    definition("browser_login", "使用宿主凭据边界中的 credentialRef 登录，不接受密码、Cookie 或 Token。", { pageID: { type: "string" }, credentialRef: { type: "string" }, loginURL: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: 30000 } }, ["credentialRef"]),
   ].filter((definition) => capabilities.includes(browserToolCapabilities[definition.name as typeof browserToolNames[number]]))
 }
 
@@ -120,6 +141,41 @@ function isWaitCondition(value: unknown): value is BrowserWaitCondition {
   if (typeof value !== "object" || value === null || typeof (value as { type?: unknown }).type !== "string") return false
   const type = (value as { type: string }).type
   return type === "load" || ((type === "text" || type === "selector" || type === "url") && typeof (value as { value?: unknown }).value === "string")
+}
+
+/**
+ * 将模型输入转换为不携带 raw headers 的 Browser Request。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function createRequestInput(input: Record<string, unknown>): BrowserRequestInput | undefined {
+  const url = stringValue(input.url)
+  const method = stringValue(input.method)
+  if (!url || !method || !NEXUM_BROWSER_REQUEST_METHODS.includes(method as BrowserRequestInput["method"])) return undefined
+  const timeoutMs = numberValue(input.timeoutMs)
+  return {
+    url,
+    method: method as BrowserRequestInput["method"],
+    ...(typeof input.body === "string" ? { body: input.body } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  }
+}
+
+/**
+ * 将模型输入转换为只包含 credentialRef 的 Browser Login。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function createLoginInput(input: Record<string, unknown>): BrowserLoginInput | undefined {
+  const credentialRef = stringValue(input.credentialRef)
+  if (!credentialRef) return undefined
+  const loginURL = stringValue(input.loginURL)
+  const timeoutMs = numberValue(input.timeoutMs)
+  return {
+    credentialRef,
+    ...(loginURL ? { loginURL } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  }
 }
 
 function stringValue(value: unknown): string | undefined { return typeof value === "string" && value.trim() ? value : undefined }

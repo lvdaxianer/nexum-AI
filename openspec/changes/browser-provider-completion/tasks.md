@@ -13,9 +13,9 @@
 
 ## 3. Application Browser Tools
 
-- [ ] 3.1 扩展 `packages/nexum-application/src/browser-tool-runtime.ts` 的 capability 过滤和四类新增工具执行映射。
-- [ ] 3.2 测试 unsupported capability、Normalized/Passthrough namespace、Permission failure、Artifact result 和 Session isolation。
-- [ ] 3.3 运行 Application Browser/MCP focused tests、`bun typecheck` 和 `bun run typecheck:tsc`。
+- [x] 3.1 扩展 `packages/nexum-application/src/browser-tool-runtime.ts` 的 capability 过滤和四类新增工具执行映射。
+- [x] 3.2 测试 unsupported capability、Normalized/Passthrough namespace、Permission failure、Artifact result 和 Session isolation。
+- [x] 3.3 运行 Application Browser/MCP focused tests、`bun typecheck` 和 `bun run typecheck:tsc`。
 
 ## 4. Chrome DevTools Adapter
 

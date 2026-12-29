@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createNexumBrowserController, type NexumBrowserBackend, type NexumSessionService } from "@nexum/core"
 import { createNexumBrowserToolRuntime } from "../src/browser-tool-runtime.ts"
-import type { BrowserActionResult, BrowserBackendDescriptor, BrowserObservation, BrowserPage, BrowserSession } from "@nexum/protocol"
+import type { BrowserActionResult, BrowserBackendDescriptor, BrowserConsoleMessage, BrowserLoginResult, BrowserNetworkRequest, BrowserObservation, BrowserPage, BrowserRequestResult, BrowserSession } from "@nexum/protocol"
 
 test("Browser Tool Runtime 注册完整工具集并隔离 Session", async () => {
   const sessions = createSessions()
@@ -20,6 +20,10 @@ test("Browser Tool Runtime 注册完整工具集并隔离 Session", async () => 
     "browser_scroll",
     "browser_wait",
     "browser_screenshot",
+    "browser_console_messages",
+    "browser_network_requests",
+    "browser_request",
+    "browser_login",
   ])
 
   const snapshot = await tools.execute(request(first.sessionID, "browser_snapshot", {}))
@@ -62,6 +66,50 @@ test("Browser Tool Runtime 只暴露 Adapter 支持的能力", async () => {
   const session = await sessions.create({ directory: process.cwd() })
   const unsupported = await tools.execute(request(session.sessionID, "browser_click", {}))
   expect(unsupported).toMatchObject({ ok: false, errorCode: "browser_unsupported_capability", status: "failed" })
+})
+
+test("Browser Tool Runtime 映射诊断、请求和 credentialRef 登录工具", async () => {
+  const sessions = createSessions()
+  const backend = createExtendedBackend()
+  const controller = createNexumBrowserController({
+    backend,
+    permission: {
+      authorize: () => true,
+      authorizeRequest: () => true,
+      authorizeLogin: () => true,
+    },
+  })
+  const tools = createNexumBrowserToolRuntime({
+    controller,
+    sessions,
+    backend: "headless-local",
+    capabilities: ["browser.console.read", "browser.network.read", "browser.request", "browser.auth.login"],
+  })
+  const session = await sessions.create({ directory: process.cwd() })
+
+  expect(tools.definitions.map((definition) => definition.name)).toEqual([
+    "browser_console_messages",
+    "browser_network_requests",
+    "browser_request",
+    "browser_login",
+  ])
+  await expect(tools.execute(request(session.sessionID, "browser_console_messages", { limit: 10 }))).resolves.toMatchObject({ ok: true })
+  await expect(tools.execute(request(session.sessionID, "browser_network_requests", { limit: 10 }))).resolves.toMatchObject({ ok: true })
+  const response = await tools.execute(request(session.sessionID, "browser_request", { url: "http://localhost:3000/api", method: "GET" }))
+  expect(response).toMatchObject({ ok: true })
+  expect(JSON.parse(response.output)).toMatchObject({ bodyRef: "browser://response-001" })
+  await expect(tools.execute(request(session.sessionID, "browser_login", { credentialRef: "credential:example" }))).resolves.toMatchObject({ ok: true })
+  const rawHeader = await tools.execute(request(session.sessionID, "browser_request", { url: "http://localhost:3000/api", method: "GET", headers: { authorization: "secret" } }))
+  expect(rawHeader).toMatchObject({ ok: true })
+  expect(JSON.parse(rawHeader.output)).not.toHaveProperty("headers.authorization")
+
+  const deniedController = createNexumBrowserController({
+    backend: createExtendedBackend(),
+    permission: { authorize: () => true, authorizeRequest: () => false },
+  })
+  const deniedTools = createNexumBrowserToolRuntime({ controller: deniedController, sessions, backend: "headless-local", capabilities: ["browser.request"] })
+  const denied = await deniedTools.execute(request(session.sessionID, "browser_request", { url: "http://localhost:3000/api", method: "GET" }))
+  expect(denied).toMatchObject({ ok: false, errorCode: "tool_failed", status: "failed" })
 })
 
 function request(sessionID: string, toolName: string, input: Record<string, unknown>) {
@@ -126,5 +174,20 @@ function createFakeBackend(): NexumBrowserBackend {
       occurredAt: new Date().toISOString(),
     }),
     act: async (): Promise<Omit<BrowserActionResult, "actionID" | "pageID">> => ({ status: "completed", completedAt: new Date().toISOString() }),
+  }
+}
+
+function createExtendedBackend(): NexumBrowserBackend {
+  const base = createFakeBackend()
+  const consoleMessage: BrowserConsoleMessage = { level: "info", text: "ready", timestamp: new Date().toISOString() }
+  const networkRequest: BrowserNetworkRequest = { requestID: "request-001", url: "http://localhost:3000/api", method: "GET", status: 200 }
+  const requestResult: BrowserRequestResult = { status: 200, headers: { "content-type": "application/json" }, bodyRef: "browser://response-001", truncated: false }
+  const loginResult: BrowserLoginResult = { status: "authenticated" }
+  return {
+    ...base,
+    consoleMessages: async () => [consoleMessage],
+    networkRequests: async () => [networkRequest],
+    request: async () => requestResult,
+    login: async () => loginResult,
   }
 }
