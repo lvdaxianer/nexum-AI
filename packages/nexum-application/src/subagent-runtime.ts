@@ -60,7 +60,7 @@ export function createNexumSubagentRuntime(options: NexumSubagentRuntimeOptions)
     }),
     runner: {
       sessions: options.sessions,
-      run: (input) => options.codingLoop().run(input),
+      run: (input) => options.codingLoop().run({ ...input, goalSupervisor: false }),
       cancel: (sessionID) => options.codingLoop().cancel(sessionID),
       close: (sessionID) => options.codingLoop().cancel(sessionID),
       canContinue: async (sessionID) => {
@@ -70,7 +70,7 @@ export function createNexumSubagentRuntime(options: NexumSubagentRuntimeOptions)
       continue: async (sessionID, context) => {
         const codingLoop = options.codingLoop()
         if (codingLoop.continueStart) {
-          const started = await codingLoop.continueStart(sessionID, context)
+          const started = await codingLoop.continueStart(sessionID, { ...context, goalSupervisor: false })
           if (started.accepted) return started.promise
           if (started.reason === "not_continuable") throw new NexumRunError("not_continuable", "子代理没有可继续的历史", sessionID)
           throw new NexumSessionError("session_busy", "Session 当前正在运行", sessionID)
