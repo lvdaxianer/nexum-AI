@@ -166,6 +166,14 @@ test("injects a temporary goal-mode execution contract without persisting it", a
     sourceID: "runtime:goal-mode",
     content: expect.stringContaining("子代理结算会自动唤醒父 Session"),
   }))
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    sourceID: "runtime:goal-mode",
+    content: expect.stringContaining("计划生成后必须直接执行第一个可执行步骤"),
+  }))
+  expect(prompts[0]?.messages).toContainEqual(expect.objectContaining({
+    sourceID: "runtime:goal-mode",
+    content: expect.stringContaining("不得输出“是否开始”或“是否继续”后停住"),
+  }))
   expect(prompts[1]?.messages).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:goal-mode" }))
   expect(await messageStore.load(goalSession.sessionID)).not.toContainEqual(expect.objectContaining({ sourceID: "runtime:goal-mode" }))
 })
