@@ -39,9 +39,9 @@
 
 ## 8. Application Regression Cleanup
 
-- [ ] 8.1 复现并修复 Web binding Permission/ToolPort timeout，不通过延长 timeout、skip 或全局 mock 绕过。
-- [ ] 8.2 复现并确认 `subagent.review.ready` 事件契约，修复重复事件或更新正式事件期望和文档。
-- [ ] 8.3 运行 `bun test --cwd packages/nexum-application`，达到 0 failures。
+- [x] 8.1 复现并修复 Web binding Permission/ToolPort timeout，不通过延长 timeout、skip 或全局 mock 绕过。
+- [x] 8.2 复现并确认 `subagent.review.ready` 事件契约，修复重复事件或更新正式事件期望和文档。
+- [x] 8.3 运行 `bun test --cwd packages/nexum-application`，达到 0 failures。
 
 ## 9. Documentation and Final Verification
 

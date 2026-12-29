@@ -53,11 +53,22 @@ test("Session Web binding participates in Permission and ToolPort execution", as
     web,
   })
   const session = await runtime.createSession({ directory: process.cwd(), web: { search: { providerID: "test-search" } } })
-  await persistence.permissionPolicyStore.add({ action: "web.search", resource: "*", effect: "allow", scope: "session", sessionID: session.sessionID })
-
-  await runtime.codingLoop.run({ sessionID: session.sessionID, text: "搜索 Nexum" })
+  let permissionAction: string | undefined
+  const observePermission = runtime.permissionBroker.observe
+  if (!observePermission) throw new Error("测试需要 Permission Broker observe 能力")
+  const stopObserving = observePermission(async (request) => {
+    if (request.action !== "external_directory") return
+    permissionAction = request.action
+    await runtime.permissionBroker.reply({ sessionID: session.sessionID, requestID: request.id, decision: "allow_once" })
+  })
+  try {
+    await runtime.codingLoop.run({ sessionID: session.sessionID, text: "搜索 Nexum" })
+  } finally {
+    stopObserving()
+  }
 
   expect(prompts[0]).toContain("web_search")
+  expect(permissionAction).toBe("external_directory")
   expect(calls).toEqual(["nexum"])
   await runtime.close()
 })
