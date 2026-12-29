@@ -7,8 +7,8 @@
 
 ## 2. User-controlled Adapter Selection
 
-- [ ] 2.1 在 Application 中增加可选 Browser Adapter 配置解析和选择逻辑，确保未启用 Browser 时不创建 Adapter、MCP 连接或 Browser Tool，并通过 composition tests 验证现有无 Browser Runtime 行为不变。
-- [ ] 2.2 将选中 Adapter 的 capabilities 投影到 Session Browser Tool Catalog，禁止未选中 Adapter 接收动作，并通过 Session Tool Runtime tests 验证 Normalized Mode、unsupported capability 和默认关闭 fallback。
+- [x] 2.1 在 Application 中增加可选 Browser Adapter 配置解析和选择逻辑，确保未启用 Browser 时不创建 Adapter、MCP 连接或 Browser Tool，并通过 composition tests 验证现有无 Browser Runtime 行为不变。
+- [x] 2.2 将选中 Adapter 的 capabilities 投影到 Session Browser Tool Catalog，禁止未选中 Adapter 接收动作，并通过 Session Tool Runtime tests 验证 Normalized Mode、unsupported capability 和默认关闭 fallback。
 
 ## 3. MCP Passthrough Mode
 

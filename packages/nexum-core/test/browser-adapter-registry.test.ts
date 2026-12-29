@@ -49,7 +49,7 @@ function createAdapter(): NexumBrowserAdapter & { readonly closed: number } {
       modes: ["normalized"],
       capabilities: ["browser.observe", "browser.navigate"],
     },
-    createBackend: async () => {
+    createBackend: () => {
       throw new Error("not needed")
     },
     close: async () => {

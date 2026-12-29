@@ -6,9 +6,19 @@ import type {
   ToolRequest,
   ToolResult,
 } from "@nexum/core"
-import type { BrowserAction, BrowserBackend, BrowserPage, BrowserWaitCondition } from "@nexum/protocol"
+import type { BrowserAction, BrowserBackend, BrowserCapability, BrowserPage, BrowserWaitCondition } from "@nexum/protocol"
 
 const browserToolNames = ["browser_snapshot", "browser_navigate", "browser_click", "browser_fill", "browser_press", "browser_scroll", "browser_wait", "browser_screenshot"] as const
+const browserToolCapabilities: Readonly<Record<typeof browserToolNames[number], BrowserCapability>> = {
+  browser_snapshot: "browser.observe",
+  browser_navigate: "browser.navigate",
+  browser_click: "browser.click",
+  browser_fill: "browser.fill",
+  browser_press: "browser.press",
+  browser_scroll: "browser.scroll",
+  browser_wait: "browser.wait",
+  browser_screenshot: "browser.screenshot",
+}
 
 export interface NexumBrowserToolRuntime extends ToolPort {
   readonly definitions: readonly ModelToolDefinition[]
@@ -19,9 +29,11 @@ export function createNexumBrowserToolRuntime(options: {
   readonly controller: NexumBrowserController
   readonly sessions: NexumSessionService
   readonly backend: BrowserBackend
+  readonly capabilities?: readonly BrowserCapability[]
 }): NexumBrowserToolRuntime {
   const browserPages = new Map<string, BrowserPage>()
-  const definitions = createDefinitions()
+  const capabilities = options.capabilities ?? browserToolNames.map((toolName) => browserToolCapabilities[toolName])
+  const definitions = createDefinitions(capabilities)
   return {
     definitions,
     execute,
@@ -32,6 +44,7 @@ export function createNexumBrowserToolRuntime(options: {
 
   async function execute(request: ToolRequest): Promise<ToolResult> {
     if (!browserToolNames.includes(request.toolName as typeof browserToolNames[number])) return invalid("未知 Browser Tool")
+    if (!capabilities.includes(browserToolCapabilities[request.toolName as typeof browserToolNames[number]])) return unsupported(request.toolName)
     try {
       const page = await ensurePage(request.sessionID, request.input.pageID, request.input.url)
       if (request.toolName === "browser_snapshot") {
@@ -67,7 +80,7 @@ export function createNexumBrowserToolRuntime(options: {
   }
 }
 
-function createDefinitions(): readonly ModelToolDefinition[] {
+function createDefinitions(capabilities: readonly BrowserCapability[]): readonly ModelToolDefinition[] {
   return [
     definition("browser_snapshot", "读取浏览器当前页面的结构化快照；动作前必须重新 snapshot。", { pageID: { type: "string" }, includeDOM: { type: "boolean" }, includeAccessibility: { type: "boolean" }, includeScreenshot: { type: "boolean" }, url: { type: "string" } }),
     definition("browser_navigate", "导航到 URL，并返回动作结果。", { pageID: { type: "string" }, url: { type: "string" } }, ["url"]),
@@ -77,7 +90,7 @@ function createDefinitions(): readonly ModelToolDefinition[] {
     definition("browser_scroll", "滚动当前页面。", actionProperties({ direction: { type: "string", enum: ["up", "down"] }, amount: { type: "number" } }), ["pageID", "observationID", "revision", "direction"]),
     definition("browser_wait", "等待页面满足文本、selector、URL 或 load 条件。", actionProperties({ condition: { type: "object" } }), ["pageID", "observationID", "revision", "condition"]),
     definition("browser_screenshot", "创建当前页面截图 Artifact 引用。", { pageID: { type: "string" } }, ["pageID"]),
-  ]
+  ].filter((definition) => capabilities.includes(browserToolCapabilities[definition.name as typeof browserToolNames[number]]))
 }
 
 function definition(name: string, description: string, properties: Record<string, unknown>, required: readonly string[] = []): ModelToolDefinition {
@@ -113,7 +126,18 @@ function stringValue(value: unknown): string | undefined { return typeof value =
 function numberValue(value: unknown): number | undefined { return typeof value === "number" && Number.isFinite(value) ? value : undefined }
 function ok(value: unknown): ToolResult { return { ok: true, output: JSON.stringify(value) } }
 function invalid(output: string): ToolResult { return { ok: false, output, errorCode: "invalid_input", status: "failed" } }
+
+/**
+ * 返回当前 Adapter 未声明的 Browser 能力错误。
+ *
+ * @param toolName 不受支持的 Browser Tool 名称
+ * @returns 稳定失败结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function unsupported(toolName: string): ToolResult { return { ok: false, output: `Browser Tool 不支持当前能力：${toolName}`, errorCode: "browser_unsupported_capability", status: "failed" } }
 function failure(error: unknown): ToolResult {
   const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "tool_failed"
-  return { ok: false, output: error instanceof Error ? error.message : "Browser Tool 执行失败", errorCode: code === "browser_observation_stale" ? "invalid_input" : "tool_failed", status: "failed" }
+  const errorCode = code === "browser_observation_stale" ? "invalid_input" : code === "browser_unsupported_capability" ? "browser_unsupported_capability" : "tool_failed"
+  return { ok: false, output: error instanceof Error ? error.message : "Browser Tool 执行失败", errorCode, status: "failed" }
 }

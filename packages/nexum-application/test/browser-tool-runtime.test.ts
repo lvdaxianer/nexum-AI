@@ -47,6 +47,23 @@ test("Browser Tool Runtime 注册完整工具集并隔离 Session", async () => 
   expect(denied.ok).toBe(false)
 })
 
+test("Browser Tool Runtime 只暴露 Adapter 支持的能力", async () => {
+  const sessions = createSessions()
+  const backend = createFakeBackend()
+  const controller = createNexumBrowserController({ backend })
+  const tools = createNexumBrowserToolRuntime({
+    controller,
+    sessions,
+    backend: "headless-local",
+    capabilities: ["browser.observe", "browser.navigate"],
+  })
+
+  expect(tools.definitions.map((definition) => definition.name)).toEqual(["browser_snapshot", "browser_navigate"])
+  const session = await sessions.create({ directory: process.cwd() })
+  const unsupported = await tools.execute(request(session.sessionID, "browser_click", {}))
+  expect(unsupported).toMatchObject({ ok: false, errorCode: "browser_unsupported_capability", status: "failed" })
+})
+
 function request(sessionID: string, toolName: string, input: Record<string, unknown>) {
   return { sessionID, toolName, action: toolName, resource: toolName, input }
 }
@@ -81,7 +98,20 @@ function createFakeBackend(): NexumBrowserBackend {
     backend: "headless-local",
     status: "available",
     headed: false,
-    capabilities: ["browser.observe", "browser.click", "browser.navigate"],
+    capabilities: [
+      "browser.session.create",
+      "browser.session.close",
+      "browser.page.create",
+      "browser.page.close",
+      "browser.observe",
+      "browser.navigate",
+      "browser.click",
+      "browser.fill",
+      "browser.press",
+      "browser.scroll",
+      "browser.wait",
+      "browser.screenshot",
+    ],
   }
   return {
     descriptor,
