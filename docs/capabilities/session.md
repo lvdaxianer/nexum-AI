@@ -108,6 +108,28 @@ execution or change a terminal Goal. A failed verification keeps the Goal
 blocked with a caller-safe summary; model text alone does not complete
 a Goal.
 
+### GoalRun supervision
+
+When Goal mode admits a Prompt, Core creates one durable GoalRun in the
+execution journal and reuses its identity across automatic continuation and
+restart recovery. The fields come from different boundaries:
+
+| Field | Source | Durable fact |
+| --- | --- | --- |
+| `objective` | Exact admitted `prompt.text`; never a model summary | `goal.started` |
+| `criteria[]` | Explicit Goal `successCriteria` and structured orchestration task/delegation acceptance criteria | `goal.criteria.frozen` |
+| `progress` | Derived from verifier observations, orchestration state, and Session activity; not a completion claim | Goal state plus runtime snapshots |
+| `evidence[]` | Verifier-returned evidence from tests, tools, workers, or other configured boundaries; model prose is excluded | `goal.evidence.recorded` |
+| `lastDecision` / `noProgressCount` | Deterministic Supervisor decision and stable observation fingerprint | `goal.decision` |
+
+The Supervisor returns `continue`, `recover`, `completed`, `blocked`,
+`cancelled`, or `needs_attention`. `completed` requires passed verification,
+non-empty evidence, and every frozen criterion passed. An incomplete or
+recoverable result schedules the same Session and GoalRun again. A repeated
+observation eventually becomes `needs_attention`; it is not silently treated
+as success. The UI may show checking/continuing/recovering while this happens,
+and only a verified terminal event should be rendered as target completion.
+
 ## Recovery and lifecycle
 
 Prompt input is admitted durably before execution. A restart can therefore

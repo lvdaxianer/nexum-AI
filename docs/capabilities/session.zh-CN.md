@@ -158,6 +158,25 @@ execution identity、生命周期状态和 verification evidence。状态包括 
 原结果，不会创建第二次 execution，也不会改变已终态 Goal。验证失败时 Goal 保持
 blocked，并返回 caller-safe 摘要；模型文本本身不能直接完成 Goal。
 
+### GoalRun 监督器字段来源
+
+目标模式受理一个 Prompt 时，Core 会在 execution journal 中创建一个持久化
+`GoalRun`，自动续跑和重启恢复都复用同一个身份。各字段来自不同边界：
+
+| 字段 | 来源 | 持久化事实 |
+| --- | --- | --- |
+| `objective` | 受理时的原始 `prompt.text`，不能被模型总结替换 | `goal.started` |
+| `criteria[]` | 显式 Goal 的 `successCriteria`，以及结构化编排任务/委派的验收条件 | `goal.criteria.frozen` |
+| `progress` | 由验收观察、编排状态和 Session 活动推导，不由模型一句“完成了”决定 | Goal 状态与运行快照 |
+| `evidence[]` | 验收器返回的测试、工具、子任务等结构化证据；模型 prose 不算证据 | `goal.evidence.recorded` |
+| `lastDecision` / `noProgressCount` | 确定性监督器决策和稳定观察指纹 | `goal.decision` |
+
+监督器只允许 `continue`、`recover`、`completed`、`blocked`、`cancelled` 或
+`needs_attention`。只有验收通过、证据非空且所有冻结条件通过，才允许发布
+`session.completed`。不完整或可恢复结果会继续复用同一个 Session/GoalRun；重复的
+无进展观察最终进入 `needs_attention`，不会无限空转。ChatSurface 会区分验收检查中、
+继续推进、恢复中、需要关注和目标已验收。
+
 ## 4. 生命周期
 
 Core 只允许以下状态转移：

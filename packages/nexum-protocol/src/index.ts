@@ -1959,6 +1959,10 @@ export type NexumExecutionJournalEntry = {
     | "orchestration.plan.completed"
     | "orchestration.plan.failed"
     | "orchestration.plan.cancelled"
+    | "goal.started"
+    | "goal.criteria.frozen"
+    | "goal.evidence.recorded"
+    | "goal.decision"
   readonly occurredAt: string
   readonly data?: JsonObject
 }

@@ -680,6 +680,28 @@ safe verification summary. Session state includes `data.goals` so ChatSurface
 can restore the same Goal identity, progress, start time, and execution linkage
 after reconnect or process recovery.
 
+#### GoalRun and Supervisor contract
+
+Goal mode also maintains an internal durable GoalRun in the execution journal;
+it is not a second public HTTP resource. Its source boundaries are explicit:
+
+| Field | Runtime source | Event/fact |
+| --- | --- | --- |
+| `objective` | Exact admitted `prompt.text` | `goal.started` |
+| `criteria[]` | Explicit Goal `successCriteria` and orchestration task/delegation acceptance criteria | `goal.criteria.frozen` |
+| `progress` | Derived from verifier observations, orchestration state, and Session activity | `state`, `goals`, and runtime events |
+| `evidence[]` | Structured evidence returned by the configured verifier; model text is never evidence | `goal.evidence.recorded` |
+| `lastDecision` / `noProgressCount` | Deterministic Supervisor result and stable observation fingerprint | `goal.decision` |
+
+The Supervisor returns `continue`, `recover`, `completed`, `blocked`,
+`cancelled`, or `needs_attention`. Only `completed` after passed verification,
+non-empty evidence, and all frozen criteria passing may emit
+`session.completed`. A recoverable incomplete result emits
+`session.recovery.pending` with `recovery: "goal_supervisor"` and resumes the
+same Session/GoalRun automatically. Clients must not offer a manual Continue
+for this Goal-mode recovery. `needs_attention`, cancellation, and unrecoverable
+failure stop automatic continuation and remain caller-visible.
+
 ### List, switch, and restore
 
 Call `GET /api/nexum/session` for the sidebar. This list contains only

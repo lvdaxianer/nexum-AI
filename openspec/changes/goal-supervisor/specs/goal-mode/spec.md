@@ -36,6 +36,27 @@ When Goal mode is enabled for an admitted user Prompt, Runtime SHALL create or a
 - **THEN** Runtime replays the durable GoalRun facts
 - **AND** resumes the original task without creating a new objective or user Prompt
 
+### Requirement: GoalRun fields SHALL have explicit source boundaries
+
+Runtime SHALL derive each GoalRun field from a named source boundary. The
+objective SHALL be the exact admitted `prompt.text`; criteria SHALL come from
+explicit Goal success criteria and structured orchestration acceptance criteria;
+evidence SHALL come from the configured verification boundary; and Supervisor
+decision state SHALL come from durable GoalRun facts. Model prose SHALL NOT
+replace the objective or become verification evidence.
+
+#### Scenario: Recover a GoalRun without changing its meaning
+- **WHEN** a continuation or restart reloads an active GoalRun
+- **THEN** Runtime replays the original `goal.started` and frozen criteria facts
+- **AND** Runtime keeps the original objective and GoalRun identity
+- **AND** newly observed verifier evidence is appended without rewriting prior facts
+
+#### Scenario: Expose a verified completion marker
+- **WHEN** the Supervisor returns `completed`
+- **THEN** Runtime publishes `session.completed` with `goalVerified=true`
+- **AND** a client may render verified Goal completion only from that marker
+- **AND** an ordinary Session completion without the marker is not Goal verification
+
 ## MODIFIED Requirements
 
 ### Requirement: Goal completion SHALL require verification evidence

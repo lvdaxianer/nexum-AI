@@ -205,6 +205,25 @@ const session = await client.experimental.nexum.session.create({
 })
 ```
 
+Goal mode is supervised execution, not a promise to trust the next model
+answer. At Prompt admission Runtime creates one durable `GoalRun` and reuses it
+for every automatic continuation:
+
+| GoalRun field | Source of truth |
+| --- | --- |
+| `objective` | The exact admitted `prompt.text`, recorded by `goal.started`; model summaries cannot replace it. |
+| `criteria[]` | Explicit Goal `successCriteria`, plus structured orchestration task/delegation acceptance criteria; the source is frozen in `goal.criteria.frozen`. Planner/system criterion sources are reserved for future adapters and are not treated as evidence. |
+| progress | Derived from verifier observations, orchestration state, and the running Session. It is not inferred from the model's “done” text. |
+| `evidence[]` | Only structured verifier/tool/test/worker facts returned through the verification boundary; recorded as `goal.evidence.recorded`. |
+| `lastDecision`, `noProgressCount` | The deterministic Supervisor's `goal.decision` facts and stable observation fingerprint. |
+
+The Supervisor allows `session.completed` only when verification passed, evidence
+is non-empty, and every frozen criterion is passed. Incomplete or recoverable
+work automatically resumes the same GoalRun; cancellation and unrecoverable
+failure stop continuation; repeated identical observations become
+`needs_attention` instead of looping forever. ChatSurface shows these states as
+checking, continuing, recovering, needs attention, and verified completion.
+
 ## What problem does Nexum solve?
 
 An Agent application normally contains several concerns that change at

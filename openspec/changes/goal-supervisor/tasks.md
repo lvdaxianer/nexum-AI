@@ -22,7 +22,7 @@
 
 ## 6. 文档与集成验证
 
-- [ ] 6.1 更新 goal-mode OpenSpec/main spec/README/API 文档，完成根 check、OpenSpec strict、plan consistency、domain review、project-hygiene 和 final audit，并在所有前置任务通过后归档 change。
+- [x] 6.1 更新 goal-mode OpenSpec/main spec/README/API 文档，完成根 check、OpenSpec strict、plan consistency、domain review、project-hygiene 和 final audit，并在所有前置任务通过后归档 change。
 
 ## Workflow follow-up
 

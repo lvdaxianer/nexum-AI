@@ -244,7 +244,7 @@ Core's internal `publish(type: string, data?)` accepts any string, so the follow
 
 | Event type | `data` fields | When emitted and how to handle |
 | --- | --- | --- |
-| `session.recovery.pending` | `{ recovery: "goal_verification" \| "orchestration_waiting", reason: "verification_incomplete" \| "required_children_active", summary?: string }` | The parent turn could finish, but Goal verification is incomplete or required orchestration children are still active. Session then returns to `idle` and `run.settled` follows. Means "turn ended, waiting to resume", **not task completion or failure** |
+| `session.recovery.pending` | `{ recovery: "goal_supervisor" \| "orchestration_waiting", reason: "verification_incomplete" \| "no_progress" \| "unrecoverable_failure" \| "required_children_active", summary?: string }` | The parent turn could finish, but the Goal Supervisor still requires verification/continuation, detected no progress, or required orchestration children are still active. Session then returns to `idle` and `run.settled` follows. Means "turn ended, waiting to resume" for recoverable cases, **not task completion** |
 | `model.first_token.timeout` | `{ attempt: number }` | First-token timeout; usually followed by `model.retry` or a failure terminal |
 | `model.reasoning.timeout` | `{ attempt: number }` | Reasoning phase timeout; handle similarly |
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook failed; Core isolates the Hook error and continues the main loop, so treat as diagnostic info |
@@ -331,10 +331,10 @@ On a normal terminal outcome, Core emits (subject to `contextualLifecycle`):
 
 Pay special attention to the `session.recovery.pending` → `run.settled(result: "recovery_waiting")` pair:
 
-1. The parent model turn ended, but Goal verification is incomplete (`recovery: "goal_verification"`) or orchestration children are still running (`recovery: "orchestration_waiting"`).
+1. The parent model turn ended, but Goal Supervisor verification is incomplete (`recovery: "goal_supervisor"`) or orchestration children are still running (`recovery: "orchestration_waiting"`).
 2. Session status becomes `idle`; `state.task.status` is typically `"waiting"`, while `state.orchestrations` persists with a state such as `waiting_children`.
 3. When children settle, the Runtime automatically wakes the parent Session via Outbox and starts a new Run.
-4. Therefore a progress panel **must not mark the whole task complete or stop listening on `run.settled`**. Check `data.result === "recovery_waiting"` or refresh `state` for active `orchestrations` / `goals`.
+4. Therefore a progress panel **must not mark the whole task complete or stop listening on `run.settled`**. Check `data.result === "recovery_waiting"` or refresh `state` for active `orchestrations` / `goals`; only `session.completed` with `data.goalVerified === true` is a verified Goal completion.
 
 ## 6. Execution Journal and `orchestration.*` facts
 
