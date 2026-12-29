@@ -10,7 +10,7 @@
 
 ## 3. Prompt admission 与验收条件冻结
 
-- [ ] 3.1 在 Goal mode admission 创建或复用 GoalRun，冻结原始 Prompt、criteria provenance 和 orchestration acceptance criteria，并通过 Core/Application/Builtin Plugin focused tests 验证普通模式不创建 GoalRun。
+- [x] 3.1 在 Goal mode admission 创建或复用 GoalRun，冻结原始 Prompt、criteria provenance 和 orchestration acceptance criteria，并通过 Core/Application/Builtin Plugin focused tests 验证普通模式不创建 GoalRun。
 
 ## 4. Terminal gate 与自动续跑
 

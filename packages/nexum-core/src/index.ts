@@ -24,6 +24,8 @@ import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } fr
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 import { verifyNexumGoalTerminal } from "./goal-verification.js"
 import type { NexumGoalStore, NexumGoalVerifier } from "./goal.js"
+import { createNexumGoalCriteria, replayNexumGoalRun } from "./goal-run.js"
+import type { NexumGoalCriterion, NexumGoalRun, NexumGoalRunJournalEntry } from "./goal-run.js"
 export {
   createNexumAgentPerformanceStore,
   createNexumAgentSelector,
@@ -1886,6 +1888,17 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         signal: runState.controller.signal,
       })
       applyLoopHookResult(received)
+      if (runState.goalRunID && !runState.goalCriteriaFrozen) {
+        const criteria = createNexumGoalCriteria({
+          explicit: runState.goalCriteria?.filter((criterion) => criterion.source === "explicit").map((criterion) => criterion.text),
+          ...(received?.orchestrationPlan ? { orchestration: received.orchestrationPlan } : {}),
+        })
+        await appendJournal("goal.criteria.frozen", {
+          goalRunID: runState.goalRunID,
+          criteria,
+        })
+        runState.goalCriteriaFrozen = true
+      }
       modelMessages = await injectRuntimeContext(canonicalHistory)
       const prepared = await runLoopHook({
         phase: "prompt.prepared",
@@ -2665,13 +2678,27 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     const sessionAdmission = options.sessions.setStatus(input.sessionID, "running")
     const admissionResult = (async () => {
       try {
-        const preparedInput: NexumPreparedPrompt | undefined = "mode" in input
-          ? undefined
-          : await prepareCodingLoopInput(input, options, runState.controller.signal)
+        const promptInput = "mode" in input ? undefined : { ...input, promptID, executionID }
+        const preparedInput = promptInput
+          ? await prepareCodingLoopInput(promptInput, options, runState.controller.signal)
+          : undefined
         const executionInput: NexumCodingLoopExecutionInput = "mode" in input
           ? input
           : mergePreparedCodingLoopInput(input, preparedInput, executionID)
         const session = await sessionAdmission
+        if (promptInput && session.goalMode === true) {
+          const admitted = await admitNexumGoalRun({
+            input: promptInput,
+            session,
+            executionJournal: options.executionJournal,
+            goalStore: options.goalStore,
+          })
+          if (admitted) {
+            runState.goalRunID = admitted.goalRun.goalRunID
+            runState.goalCriteria = admitted.criteria
+            runState.goalCriteriaFrozen = admitted.goalRun.criteriaFrozen
+          }
+        }
         const taskStartedAt = "mode" in input && input.mode === "recovery" ? undefined : new Date().toISOString()
         const modelBindings = executionInput.modelBindings ?? normalizeSessionModelBindings(session).modelBindings
         await options.executionStore?.claim({
@@ -2866,11 +2893,56 @@ function mergePreparedCodingLoopInput(
 interface ActiveRun {
   readonly executionID: string
   readonly controller: AbortController
+  goalRunID?: string
+  goalCriteria?: readonly NexumGoalCriterion[]
+  goalCriteriaFrozen?: boolean
   promise?: Promise<SessionRecord>
   cancelled: boolean
   timedOut: boolean
   timeoutTimer?: ReturnType<typeof setTimeout>
   refreshTimeout?: () => void
+}
+
+async function admitNexumGoalRun(input: {
+  readonly input: NexumCodingLoopInput
+  readonly session: SessionRecord
+  readonly executionJournal?: NexumExecutionJournalStore
+  readonly goalStore?: NexumGoalStore
+}): Promise<{ readonly goalRun: NexumGoalRun; readonly criteria: readonly NexumGoalCriterion[] } | undefined> {
+  if (!input.executionJournal) return undefined
+  const entries = (await input.executionJournal.list({ sessionID: input.session.sessionID }))
+    .filter((entry) => entry.type.startsWith("goal."))
+  const latestStart = entries.findLastIndex((entry) => entry.type === "goal.started")
+  if (latestStart >= 0) {
+    const current = replayNexumGoalRun(entries.slice(latestStart).map(toGoalRunJournalEntry))
+    if (current.state === "active" || current.state === "needs_attention") {
+      return { goalRun: current, criteria: current.criteria }
+    }
+  }
+  const explicitGoal = input.goalStore
+    ? (await input.goalStore.list(input.session.sessionID)).find((goal) => ["created", "active", "paused"].includes(goal.status))
+    : undefined
+  const criteria = createNexumGoalCriteria({ explicit: explicitGoal?.successCriteria })
+  const goalRunID = crypto.randomUUID()
+  const promptID = input.input.promptID ?? crypto.randomUUID()
+  const started = await input.executionJournal.append({
+    sessionID: input.session.sessionID,
+    executionID: input.input.executionID ?? crypto.randomUUID(),
+    journalID: `goal:${goalRunID}:started`,
+    type: "goal.started",
+    data: {
+      goalRunID,
+      sessionID: input.session.sessionID,
+      promptID,
+      objective: input.input.text,
+    },
+  })
+  const goalRun = replayNexumGoalRun([toGoalRunJournalEntry(started)])
+  return { goalRun, criteria }
+}
+
+function toGoalRunJournalEntry(entry: NexumExecutionJournalEntry): NexumGoalRunJournalEntry {
+  return { type: entry.type as NexumGoalRunJournalEntry["type"], data: entry.data ?? {} }
 }
 
 /**
@@ -4065,6 +4137,7 @@ export type {
   NexumGoalCriterion,
   NexumGoalCriterionSource,
   NexumGoalCriterionStatus,
+  NexumGoalCriteriaInput,
   NexumGoalRun,
   NexumGoalRunJournalEntry,
   NexumGoalRunJournalFactType,
@@ -4072,7 +4145,7 @@ export type {
   NexumGoalSupervisorInput,
   NexumGoalVerificationObservation,
 } from "./goal-run.js"
-export { NEXUM_GOAL_RUN_JOURNAL_FACT_TYPES, replayNexumGoalRun } from "./goal-run.js"
+export { NEXUM_GOAL_RUN_JOURNAL_FACT_TYPES, createNexumGoalCriteria, replayNexumGoalRun } from "./goal-run.js"
 export type { NexumCapabilityKind, NexumCapabilityManifest, NexumCapabilityManifestStore, NexumCapabilityManifestStatus, NexumCapabilityTrust, NexumSessionCapabilityPin } from "./capability-manifest.js"
 export {
   NEXUM_SUBAGENT_MODES,

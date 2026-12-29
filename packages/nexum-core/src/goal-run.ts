@@ -52,6 +52,14 @@ export interface NexumGoalRunJournalEntry {
   readonly data: Record<string, unknown>
 }
 
+export interface NexumGoalCriteriaInput {
+  readonly explicit?: readonly string[]
+  readonly orchestration?: {
+    readonly tasks: readonly { readonly id: string; readonly acceptanceCriteria: readonly string[] }[]
+    readonly delegations: readonly { readonly id: string; readonly acceptanceCriteria: readonly string[] }[]
+  }
+}
+
 export interface NexumGoalRun {
   readonly goalRunID: string
   readonly sessionID: string
@@ -64,6 +72,29 @@ export interface NexumGoalRun {
   readonly lastFingerprint?: string
   readonly noProgressCount: number
   readonly state: "active" | "completed" | "blocked" | "cancelled" | "needs_attention"
+}
+
+export function createNexumGoalCriteria(input: NexumGoalCriteriaInput): readonly NexumGoalCriterion[] {
+  const criteria: NexumGoalCriterion[] = []
+  const seen = new Set<string>()
+  for (const text of input.explicit ?? []) {
+    const normalized = text.trim()
+    if (!normalized || seen.has(normalized)) continue
+    seen.add(normalized)
+    criteria.push({ id: `explicit:${criteria.length}`, text: normalized, source: "explicit", status: "pending" })
+  }
+  for (const item of [
+    ...(input.orchestration?.tasks ?? []).map((task) => ({ id: `plan:task:${task.id}`, criteria: task.acceptanceCriteria })),
+    ...(input.orchestration?.delegations ?? []).map((delegation) => ({ id: `plan:delegation:${delegation.id}`, criteria: delegation.acceptanceCriteria })),
+  ]) {
+    for (const text of item.criteria) {
+      const normalized = text.trim()
+      if (!normalized || seen.has(normalized)) continue
+      seen.add(normalized)
+      criteria.push({ id: `${item.id}:${criteria.length}`, text: normalized, source: "plan", status: "pending" })
+    }
+  }
+  return criteria
 }
 
 export function replayNexumGoalRun(entries: readonly NexumGoalRunJournalEntry[]): NexumGoalRun {
