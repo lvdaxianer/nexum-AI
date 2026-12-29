@@ -15,6 +15,8 @@ export const NEXUM_BROWSER_PAGE_STATUSES = ["loading", "ready", "closed", "faile
 export const NEXUM_BROWSER_ACTION_TYPES = ["navigate", "click", "fill", "press", "scroll", "wait", "screenshot"] as const
 export const NEXUM_BROWSER_ACTION_STATUSES = ["completed", "failed", "cancelled", "timed_out"] as const
 export const NEXUM_BROWSER_DIAGNOSTIC_KINDS = ["console", "network", "dom", "accessibility", "screenshot", "trace", "metrics"] as const
+export const NEXUM_BROWSER_REQUEST_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
+export const NEXUM_BROWSER_LOGIN_STATUSES = ["authenticated", "needs_user_action", "failed"] as const
 export const NEXUM_BROWSER_TOOL_NAMES = [
   "browser_snapshot",
   "browser_navigate",
@@ -24,6 +26,10 @@ export const NEXUM_BROWSER_TOOL_NAMES = [
   "browser_scroll",
   "browser_wait",
   "browser_screenshot",
+  "browser_console_messages",
+  "browser_network_requests",
+  "browser_request",
+  "browser_login",
 ] as const
 export const NEXUM_BROWSER_CAPABILITIES = [
   "browser.session.create",
@@ -42,6 +48,12 @@ export const NEXUM_BROWSER_CAPABILITIES = [
   "browser.accessibility",
   "browser.console",
   "browser.network",
+  "browser.console.read",
+  "browser.network.read",
+  "browser.request",
+  "browser.auth.login",
+  "browser.profile.status",
+  "browser.profile.clear",
   "browser.trace",
   "browser.metrics",
 ] as const
@@ -65,6 +77,12 @@ export const NEXUM_BROWSER_ERROR_CODES = [
   "browser_closed",
   "browser_duplicate_action",
   "browser_upstream_failed",
+  "browser_request_denied",
+  "browser_sensitive_data_denied",
+  "browser_credential_not_configured",
+  "browser_auth_required",
+  "browser_profile_scope_denied",
+  "browser_response_limit_exceeded",
 ] as const
 export const NEXUM_BROWSER_EVENT_TYPES = [
   "browser.session.created",
@@ -95,6 +113,8 @@ export type BrowserPageStatus = (typeof NEXUM_BROWSER_PAGE_STATUSES)[number]
 export type BrowserActionType = (typeof NEXUM_BROWSER_ACTION_TYPES)[number]
 export type BrowserActionStatus = (typeof NEXUM_BROWSER_ACTION_STATUSES)[number]
 export type BrowserDiagnosticKind = (typeof NEXUM_BROWSER_DIAGNOSTIC_KINDS)[number]
+export type BrowserRequestMethod = (typeof NEXUM_BROWSER_REQUEST_METHODS)[number]
+export type BrowserLoginStatus = (typeof NEXUM_BROWSER_LOGIN_STATUSES)[number]
 export type BrowserToolName = (typeof NEXUM_BROWSER_TOOL_NAMES)[number]
 export type BrowserCapability = (typeof NEXUM_BROWSER_CAPABILITIES)[number]
 export type BrowserErrorCode = (typeof NEXUM_BROWSER_ERROR_CODES)[number]
@@ -225,6 +245,49 @@ export type BrowserDiagnostic = {
   readonly message?: string
   readonly artifact?: BrowserArtifact
   readonly metadata?: Readonly<Record<string, string | number | boolean | null>>
+}
+
+export type BrowserConsoleMessage = {
+  readonly level: "debug" | "info" | "warning" | "error"
+  readonly text: string
+  readonly timestamp: string
+  readonly source?: string
+}
+
+export type BrowserNetworkRequest = {
+  readonly requestID: string
+  readonly url: string
+  readonly method: string
+  readonly status?: number
+  readonly resourceType?: string
+  readonly durationMs?: number
+  readonly failed?: boolean
+  readonly failureReason?: string
+}
+
+export type BrowserRequestInput = {
+  readonly url: string
+  readonly method: BrowserRequestMethod
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: string
+  readonly timeoutMs?: number
+}
+
+export type BrowserRequestResult = {
+  readonly status: number
+  readonly headers: Readonly<Record<string, string>>
+  readonly bodyRef?: string
+  readonly truncated: boolean
+}
+
+export type BrowserLoginInput = {
+  readonly credentialRef: string
+  readonly loginURL?: string
+  readonly timeoutMs?: number
+}
+
+export type BrowserLoginResult = {
+  readonly status: BrowserLoginStatus
 }
 
 export type BrowserEventBase = {

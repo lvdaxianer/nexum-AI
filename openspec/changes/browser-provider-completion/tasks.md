@@ -2,8 +2,8 @@
 
 ## 1. Browser Protocol Contract
 
-- [ ] 1.1 在 `packages/nexum-protocol/src/browser-runtime.ts` 增加 Console、Network、request、login、profile 类型、tool 名、capability 和稳定错误码，并在 Protocol tests 验证敏感输入边界。
-- [ ] 1.2 运行 `bun test --cwd packages/nexum-protocol`，确认既有 Browser Runtime/Adapter 类型测试和新增测试通过。
+- [x] 1.1 在 `packages/nexum-protocol/src/browser-runtime.ts` 增加 Console、Network、request、login、profile 类型、tool 名、capability 和稳定错误码，并在 Protocol tests 验证敏感输入边界。
+- [x] 1.2 运行 `bun test --cwd packages/nexum-protocol`，确认既有 Browser Runtime/Adapter 类型测试和新增测试通过。
 
 ## 2. Core Browser Security Ports
 
