@@ -8,7 +8,7 @@
 
 权威来源：[`packages/nexum-core/src/index.ts`](../../packages/nexum-core/src/index.ts)、[`packages/nexum-core/README.md`](../../packages/nexum-core/README.md)
 
-最后核对：2026-11-24
+最后核对：2026-12-29
 
 ## 职责
 
@@ -48,9 +48,20 @@ Core 只定义厂商无关的 BrowserPort/Controller，不导入 Playwright。Br
 
 `@nexum/integrations` 提供 `createPlaywrightBrowserBackend({ headed })`：`headed: false` 是默认的 headless 调试模式，`headed: true` 打开可见 Chromium。两者都使用同一套 snapshot → action → snapshot 协议；Console、Network failure、DOM、Accessibility 和 Screenshot 只通过诊断事件或 `browser://...` Artifact 引用回传，不把大内容放进普通事件。
 
+Browser Contract 还统一定义了 `browser.console.read`、`browser.network.read`、
+`browser.request` 和 `browser.auth.login` 能力。Console/Network 结果有界并脱敏；受控
+Request 只允许 HTTP(S) 固定方法，body 上限 64 KiB、超时上限 30 秒且禁止敏感 Header；
+Login 只携带 `credentialRef`，不把密码、Cookie、Storage 或 Token 放入模型可见输入。
+这些能力仍由 Controller 的 ownership、Permission、stale observation、响应上限和
+Artifact 边界统一执行，Provider 不得绕过 Core。
+
 Application 可选注入 Browser Runtime，随后 Session Tool catalog 会出现 `browser_snapshot`、`browser_navigate`、`browser_click`、`browser_fill`、`browser_press`、`browser_scroll`、`browser_wait` 和 `browser_screenshot`。Codex/Claude 等外部 CLI 只需实现 JSON Tool contract，不需要依赖 Playwright 类型。
 
 Browser 默认关闭。需要多个 Provider 时由 Application 注册 `NexumBrowserAdapterRegistry`，通过 `adapterSelection` 显式选择 `normalized` Adapter；未配置 Adapter 时不创建 Browser 或 MCP 副作用。需要供应商专用能力时使用 Application 的 MCP Passthrough，而不是把专用语义塞进 Core。详见 [`Browser Runtime`](../capabilities/browser.zh-CN.md)。
+
+标准化 Provider 的具体实现位于 Integrations：`chrome-devtools`、
+`browser-use-mcp` 和 `browserbase` 都必须显式选择，不提供隐式 fallback。未知 MCP
+工具保持 Passthrough 身份，不能通过工具名或 schema 相似度自动推断为 Browser Contract。
 
 ```ts
 const backend = createPlaywrightBrowserBackend({ headed: false })
