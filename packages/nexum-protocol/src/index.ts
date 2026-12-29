@@ -2211,6 +2211,7 @@ export type {
 export {
   NEXUM_BROWSER_ACTION_STATUSES,
   NEXUM_BROWSER_ACTION_TYPES,
+  NEXUM_BROWSER_ADAPTER_MODES,
   NEXUM_BROWSER_BACKENDS,
   NEXUM_BROWSER_CAPABILITIES,
   NEXUM_BROWSER_DIAGNOSTIC_KINDS,
@@ -2224,6 +2225,10 @@ export {
 
 export type {
   BrowserAction,
+  BrowserAdapterDescriptor,
+  BrowserAdapterMode,
+  BrowserAdapterSelection,
+  BrowserAdapterStatus,
   BrowserActionError,
   BrowserActionResult,
   BrowserActionStatus,

@@ -4176,6 +4176,11 @@ export {
   createNexumBrowserController,
   NexumBrowserError,
 } from "./browser-controller.js"
+export { createNexumBrowserAdapterRegistry } from "./browser-adapter.js"
+export type {
+  NexumBrowserAdapter,
+  NexumBrowserAdapterRegistry,
+} from "./browser-adapter.js"
 export type {
   NexumBrowserBackend,
   NexumBrowserCallerContext,

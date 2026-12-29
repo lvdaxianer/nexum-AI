@@ -8,6 +8,7 @@ export const NEXUM_BROWSER_BACKENDS = [
   "cdp-attach",
   "headless-remote",
 ] as const
+export const NEXUM_BROWSER_ADAPTER_MODES = ["normalized", "passthrough"] as const
 
 export const NEXUM_BROWSER_SESSION_STATUSES = ["starting", "ready", "closed", "failed"] as const
 export const NEXUM_BROWSER_PAGE_STATUSES = ["loading", "ready", "closed", "failed"] as const
@@ -50,6 +51,10 @@ export const NEXUM_BROWSER_ERROR_CODES = [
   "browser_page_not_found",
   "browser_ownership_denied",
   "browser_backend_unavailable",
+  "browser_adapter_not_found",
+  "browser_adapter_conflict",
+  "browser_adapter_unavailable",
+  "browser_adapter_mode_unsupported",
   "browser_unsupported_capability",
   "browser_observation_stale",
   "browser_element_not_found",
@@ -83,6 +88,8 @@ export const NEXUM_BROWSER_EVENT_TYPES = [
 ] as const
 
 export type BrowserBackend = (typeof NEXUM_BROWSER_BACKENDS)[number]
+export type BrowserAdapterMode = (typeof NEXUM_BROWSER_ADAPTER_MODES)[number]
+export type BrowserAdapterStatus = "available" | "unavailable"
 export type BrowserSessionStatus = (typeof NEXUM_BROWSER_SESSION_STATUSES)[number]
 export type BrowserPageStatus = (typeof NEXUM_BROWSER_PAGE_STATUSES)[number]
 export type BrowserActionType = (typeof NEXUM_BROWSER_ACTION_TYPES)[number]
@@ -102,6 +109,20 @@ export type BrowserSession = {
   readonly capabilities?: readonly BrowserCapability[]
   readonly status: BrowserSessionStatus
   readonly createdAt: string
+}
+
+export type BrowserAdapterDescriptor = {
+  readonly adapterID: string
+  readonly name: string
+  readonly status: BrowserAdapterStatus
+  readonly modes: readonly BrowserAdapterMode[]
+  readonly capabilities: readonly BrowserCapability[]
+}
+
+export type BrowserAdapterSelection = {
+  readonly adapterID: string
+  readonly mode: BrowserAdapterMode
+  readonly allowAutoFallback?: boolean
 }
 
 export type BrowserPage = {
