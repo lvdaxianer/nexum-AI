@@ -4055,6 +4055,16 @@ export type { MemoryItem, MemoryPort, MemoryQuery } from "./memory.js"
 export { NEXUM_GOAL_STATUSES } from "./goal.js"
 export type { NexumGoal, NexumGoalCreateInput, NexumGoalStatus, NexumGoalStore, NexumGoalVerification, NexumGoalVerificationResult, NexumGoalVerifier } from "./goal.js"
 export { NexumGoalVerificationError } from "./goal.js"
+export { decideNexumGoalSupervisor } from "./goal-supervisor.js"
+export type { NexumGoalDecision } from "./goal-supervisor.js"
+export type {
+  NexumGoalCriterion,
+  NexumGoalCriterionSource,
+  NexumGoalCriterionStatus,
+  NexumGoalObservation,
+  NexumGoalSupervisorInput,
+  NexumGoalVerificationObservation,
+} from "./goal-run.js"
 export type { NexumCapabilityKind, NexumCapabilityManifest, NexumCapabilityManifestStore, NexumCapabilityManifestStatus, NexumCapabilityTrust, NexumSessionCapabilityPin } from "./capability-manifest.js"
 export {
   NEXUM_SUBAGENT_MODES,
