@@ -37,20 +37,13 @@ import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./
 import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
 import { chatStatusAfterSessionSwitch, chatTaskDisplayStatusFromEvent, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "./runtime-phase"
 import type { ChatRuntimeActivity, ChatRuntimePhase, ChatTaskDisplayStatus } from "./runtime-phase"
+import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingAsFinal, taskTimingAsFinalWithStatus, taskTimingFromSummary } from "./task-timing"
+import type { ChatTaskTiming, TaskTimingSummary } from "./task-timing"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
 type ChatStatus = "streaming" | "running" | "waiting" | "completed" | "failed" | "cancelled"
 type PendingAttachment = { readonly id: string; readonly file: File; readonly context?: AttachmentContext; readonly error?: string; readonly busy: boolean; readonly controller: AbortController }
-type TaskTimingStatus = "running" | "waiting" | "final"
-type TaskTimingSummary = {
-  readonly executionID: string
-  readonly status: TaskTimingStatus
-  readonly taskStartedAt?: string
-  readonly taskCompletedAt?: string
-  readonly taskElapsedMs?: number
-}
-export type ChatTaskTiming = TaskTimingSummary & { readonly displayStatus: ChatTaskDisplayStatus }
 type PermissionRequest = NexumPermission
 type QuestionRequest = NexumQuestion
 type ChatInteraction = NexumInteraction
@@ -483,21 +476,6 @@ function formatAttachmentBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** 将任务毫秒数格式化为稳定的时分秒显示。 */
-export function formatTaskElapsed(value: number): string {
-  const seconds = Math.max(0, Math.floor(value / 1000))
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const remainder = seconds % 60
-  return [hours, minutes, remainder].map((part) => String(part).padStart(2, "0")).join(":")
-}
-
-/** 将服务端摘要投影为 ChatSurface 可展示的任务状态。 */
-export function taskTimingFromSummary(summary: TaskTimingSummary | undefined, displayStatus: boolean | ChatTaskDisplayStatus = false): ChatTaskTiming | undefined {
-  if (!summary?.executionID || !summary.taskStartedAt) return undefined
-  return { ...summary, displayStatus: typeof displayStatus === "string" ? displayStatus : displayStatus ? "recovery" : summary.status }
-}
-
 function taskSummaryFromUnknown(value: unknown): TaskTimingSummary | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
   const candidate = value as Record<string, unknown>
@@ -512,65 +490,6 @@ function taskSummaryFromUnknown(value: unknown): TaskTimingSummary | undefined {
     taskStartedAt,
     ...(stringValue(candidate.taskCompletedAt) ? { taskCompletedAt: stringValue(candidate.taskCompletedAt) } : {}),
     ...(typeof candidate.taskElapsedMs === "number" ? { taskElapsedMs: candidate.taskElapsedMs } : {}),
-  }
-}
-
-function taskTimingAsFinal(current: ChatTaskTiming, occurredAt?: string): ChatTaskTiming {
-  return taskTimingAsFinalWithStatus(current, "final", occurredAt)
-}
-
-function taskTimingAsFinalWithStatus(current: ChatTaskTiming, displayStatus: Extract<ChatTaskDisplayStatus, "final" | "needs_attention" | "verified">, occurredAt?: string): ChatTaskTiming {
-  const taskCompletedAt = occurredAt ?? new Date().toISOString()
-  const startedAt = Date.parse(current.taskStartedAt ?? "")
-  const completedAt = Date.parse(taskCompletedAt)
-  const taskElapsedMs = current.taskElapsedMs ?? (Number.isFinite(startedAt) && Number.isFinite(completedAt) ? Math.max(0, completedAt - startedAt) : undefined)
-  return { ...current, status: "final", displayStatus, taskCompletedAt, ...(taskElapsedMs !== undefined ? { taskElapsedMs } : {}) }
-}
-
-/**
- * 在取消请求成功但终态事件尚未到达时冻结任务计时。
- *
- * @param current - 当前任务计时摘要
- * @param occurredAt - 取消确认时间
- * @returns 冻结后的任务摘要或空值
- * @author lvdaxianer@yeah.net
- * @date 2026-12-14
- */
-export function taskTimingAfterCancel(current: ChatTaskTiming | undefined, occurredAt?: string): ChatTaskTiming | undefined {
-  if (!current || current.displayStatus === "final") return current
-  return taskTimingAsFinal(current, occurredAt)
-}
-
-export function isTaskTerminalEvent(type: string, data: Record<string, unknown> = {}): boolean {
-  if (type === "run.settled") return runResultFromEvent(data) !== undefined
-  return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
-}
-
-/** 合并任务计时事件，拒绝旧序号和已冻结终态的回退。 */
-export function mergeChatTaskTiming(current: ChatTaskTiming | undefined, incoming: ChatTaskTiming | undefined, currentSequence: number, nextSequence: number): ChatTaskTiming | undefined {
-  if (!incoming || nextSequence < currentSequence) return current
-  if (!current || current.executionID !== incoming.executionID) return incoming
-  if (current.displayStatus === "final") return current
-  return incoming
-}
-
-/** 为实时任务计时提供唯一的 interval 生命周期，便于组件卸载和测试清理。 */
-export function createTaskTimerController<T = ReturnType<typeof setInterval>>(
-  onTick: () => void,
-  schedule: (callback: () => void) => T = ((callback) => globalThis.setInterval(callback, 1000) as unknown as T),
-  cancel: (handle: T) => void = ((handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>)),
-) {
-  let handle: T | undefined
-  return {
-    start() {
-      if (handle !== undefined) return
-      handle = schedule(onTick)
-    },
-    stop() {
-      if (handle === undefined) return
-      cancel(handle)
-      handle = undefined
-    },
   }
 }
 
