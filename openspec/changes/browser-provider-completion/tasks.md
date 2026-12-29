@@ -29,8 +29,8 @@
 
 ## 6. Browserbase Adapter
 
-- [ ] 6.1 新增 `BrowserbaseTransport` 和 `packages/nexum-integrations/src/browserbase-browser.ts`，只接受 credentialRef，映射远程 session 生命周期。
-- [ ] 6.2 增加 Fake Browserbase tests，覆盖 create/close、ownership、timeout、failure、幂等 cleanup 和 secret redaction。
+- [x] 6.1 新增 `BrowserbaseTransport` 和 `packages/nexum-integrations/src/browserbase-browser.ts`，只接受 credentialRef，映射远程 session 生命周期。
+- [x] 6.2 增加 Fake Browserbase tests，覆盖 create/close、ownership、timeout、failure、幂等 cleanup 和 secret redaction。
 
 ## 7. Cross-provider Conformance
 
