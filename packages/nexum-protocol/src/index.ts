@@ -547,6 +547,8 @@ export type NexumRunSettledEventData = {
   readonly result: "completed" | "failed" | "cancelled" | "timeout"
   readonly failureCode?: string
   readonly failureFingerprint?: string
+  /** 终态后是否存在可以安全重放的 user/tool 上下文。 */
+  readonly continuationAvailable?: boolean
   readonly timeoutMs?: number
   readonly elapsedMs?: number
   readonly eventCount?: number
@@ -915,6 +917,8 @@ export type NexumSessionModelChangedEventData = {
 export type NexumRunTerminalEventData = {
   readonly failureCode?: string
   readonly failureFingerprint?: string
+  /** 终态后是否存在可以安全重放的 user/tool 上下文。 */
+  readonly continuationAvailable?: boolean
   readonly message?: string
   readonly timeoutMs?: number
   readonly elapsedMs?: number

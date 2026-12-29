@@ -1675,6 +1675,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         ...(runModelBindings ? { modelBindings: runModelBindings } : {}),
         ...(contextualLifecycle && data?.failureCode ? { failureCode: data.failureCode } : {}),
         ...(contextualLifecycle && data?.failureFingerprint ? { failureFingerprint: data.failureFingerprint } : {}),
+        ...(contextualLifecycle && typeof data?.continuationAvailable === "boolean" ? { continuationAvailable: data.continuationAvailable } : {}),
       })
     }
     /** 结算前回报本轮模型用量与上下文估算体量；遥测失败不影响结算。 */
@@ -1733,9 +1734,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     }
 
     const deferCompletedTerminal = async (): Promise<SessionRecord> => {
+      const continuationAvailable = await canContinue(input.sessionID)
       const data = goalContinuation
-        ? { recovery: "goal_supervisor", reason: goalContinuation.terminal === "failed" ? "unrecoverable_failure" : goalContinuation.schedule ? "verification_incomplete" : "no_progress", summary: goalContinuation.summary }
-        : { recovery: "orchestration_waiting", reason: "required_children_active" }
+        ? { recovery: "goal_supervisor", reason: goalContinuation.terminal === "failed" ? "unrecoverable_failure" : goalContinuation.schedule ? "verification_incomplete" : "no_progress", summary: goalContinuation.summary, continuationAvailable }
+        : { recovery: "orchestration_waiting", reason: "required_children_active", continuationAvailable }
       if (goalContinuation?.terminal === "failed") {
         goalContinuation = undefined
         await publishTerminalEvents("session.failed", data, "failed")
@@ -2580,13 +2582,15 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       }
       if (timedOut) {
         const failureCode = "NEXUM_RUN_TIMEOUT"
+        const continuationAvailable = await canContinue(input.sessionID, input)
         const failureData = contextualLifecycle
           ? {
               message: safeErrorMessage(error),
               failureCode,
               failureFingerprint: createFailureFingerprint(failureCode, "timeout"),
+              continuationAvailable,
             }
-          : { message: safeErrorMessage(error) }
+          : { message: safeErrorMessage(error), continuationAvailable }
         await beforeTerminal("timeout")
         await publishTerminalEvents("session.failed", failureData, "timeout")
         await options.sessions.setStatus(input.sessionID, "failed")
@@ -2594,17 +2598,20 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         throw error
       }
       const failureCode = failureCodeFor(error)
+      const continuationAvailable = await canContinue(input.sessionID, input)
       const failureData = contextualLifecycle
         ? {
             message: safeErrorMessage(error),
             failureCode,
             failureFingerprint: createFailureFingerprint(failureCode, "failed"),
+            continuationAvailable,
             ...(error instanceof NexumModelError && modelErrorDiagnostics(error)
               ? { modelDiagnostics: modelErrorDiagnostics(error) }
               : {}),
           }
         : {
             message: safeErrorMessage(error),
+            continuationAvailable,
             ...(error instanceof NexumModelError && modelErrorDiagnostics(error)
               ? { modelDiagnostics: modelErrorDiagnostics(error) }
               : {}),

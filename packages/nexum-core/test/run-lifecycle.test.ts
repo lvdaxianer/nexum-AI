@@ -574,6 +574,7 @@ test("settles a run when its model snapshot is unavailable before the model call
   expect(failedData).toMatchObject({
     message: "Session 固定的模型配置当前不可用",
     failureCode: "NEXUM_MODEL_UNAVAILABLE",
+    continuationAvailable: false,
   })
   expect(events.filter((type) => type === "run.settled")).toHaveLength(1)
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
@@ -913,6 +914,7 @@ test("cancels retry backoff without starting another model attempt", async () =>
 test("continues a failed run from the existing user context without duplicating it", async () => {
   const { directory, session, sessions } = await createSession()
   const prompts: Array<readonly ModelMessage[]> = []
+  const events: Array<{ readonly type: string; readonly data?: Record<string, unknown> }> = []
   let calls = 0
   const model: ModelPort = {
     async *prompt(input) {
@@ -924,12 +926,13 @@ test("continues a failed run from the existing user context without duplicating 
     },
   }
   const loop = dependencies(
-    { async publish() {} },
+    { async publish(event) { events.push(event) } },
     model,
     { sessions },
   )
 
   await expect(loop.run({ sessionID: session.sessionID, text: "原始任务" })).rejects.toThrow("模型暂时失败")
+  expect(events.find((event) => event.type === "session.failed")?.data).toMatchObject({ continuationAvailable: true })
   await expect(loop.canContinue!(session.sessionID)).resolves.toBe(true)
   await expect(loop.continue!(session.sessionID)).resolves.toMatchObject({ status: "completed" })
 
