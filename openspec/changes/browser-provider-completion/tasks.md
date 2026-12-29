@@ -45,6 +45,6 @@
 
 ## 9. Documentation and Final Verification
 
-- [ ] 9.1 更新 Browser/MCP/Application/Core/Integration 文档，说明三个 Normalized Adapter、Passthrough、credentialRef、diagnostics、request 限制和无 fallback。
-- [ ] 9.2 运行四个受影响包的全量测试、`bun run verify:docs`、根 `bun run check`、`git diff --check` 和凭据扫描。
+- [x] 9.1 更新 Browser/MCP/Application/Core/Integration 文档，说明三个 Normalized Adapter、Passthrough、credentialRef、diagnostics、request 限制和无 fallback。
+- [x] 9.2 运行四个受影响包的全量测试、`bun run verify:docs`、根 `bun run check`、`git diff --check` 和凭据扫描。
 - [ ] 9.3 运行 OpenSpec strict validation、完成 consistency/security audit、归档 change，并确认 `browser-use` 工作树干净。

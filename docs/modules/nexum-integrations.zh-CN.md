@@ -8,7 +8,7 @@
 
 权威来源：[`packages/nexum-integrations/src/index.ts`](../../packages/nexum-integrations/src/index.ts)、[`packages/nexum-integrations/README.md`](../../packages/nexum-integrations/README.md)
 
-最后核对：2026-11-24
+最后核对：2026-12-29
 
 ## 职责
 
@@ -23,6 +23,9 @@
 - `createHttpMcpAdapter`、`createStdioMcpAdapter`、`createMcpAdapter`：连接 MCP Transport。
 - `createPlaywrightBrowserBackend`：提供本地 Playwright Browser Backend。
 - `createPlaywrightMcpBrowserAdapter`：将已连接的 Playwright MCP Server 映射为标准化 Browser Backend。
+- `createChromeDevToolsBrowserAdapter`：将宿主 CDP Transport 映射为 `chrome-devtools` 标准化 Browser Adapter。
+- `createBrowserUseMcpBrowserAdapter`：将 browser-use MCP 的显式 Tool mapping 映射为 `browser-use-mcp` 标准化 Browser Adapter。
+- `createBrowserbaseBrowserAdapter`：通过 `BrowserbaseTransport` 映射 Browserbase 远程 Session/Page 生命周期。
 - `createNexumProjectContextPort`、`createLocalSkillSource`：提供项目上下文和本地 Skill 文件来源。
 
 ```ts
@@ -43,6 +46,16 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 | `createStdioMcpAdapter(options)`           | 命令、参数和环境变量    | `McpPort`                 | 连接 stdio MCP Server           |
 | `createPlaywrightBrowserBackend(options?)` | `headed`、Artifact Store | `NexumBrowserBackend` | 本地 Playwright Browser          |
 | `createPlaywrightMcpBrowserAdapter(options)` | `McpPort`、Server ID、Artifact Store | `NexumBrowserAdapter` | Playwright MCP 标准化 Browser |
+| `createChromeDevToolsBrowserAdapter(options)` | CDP Transport | `NexumBrowserAdapter` | Chrome DevTools 标准化 Browser，不提供本地 fallback |
+| `createBrowserUseMcpBrowserAdapter(options)` | `McpPort`、Server ID、`credentialRef?` | `NexumBrowserAdapter` | browser-use MCP 的显式 mapping |
+| `createBrowserbaseBrowserAdapter(options)` | `BrowserbaseTransport`、`credentialRef`、超时 | `NexumBrowserAdapter` | Browserbase 远程 Session/Page |
+
+这三个新增 Adapter 都只支持 `normalized` 模式。Adapter 只保存
+`credentialRef`，不保存 API Key、密码、Cookie、Storage 或 Authorization header；真实
+凭据由宿主 Transport/Credential 边界解析。browser-use Adapter 只使用经过验证的
+`tools/list` mapping，Browserbase Adapter 把 `workspaceID`、可选 `profileID` 和超时传给
+Transport。任何未声明的能力都返回稳定的 `browser_unsupported_capability` 或
+`browser_upstream_failed`，不会静默切换 Provider。
 
 ## 模型适配器 subpath
 

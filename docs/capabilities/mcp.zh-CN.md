@@ -2,7 +2,7 @@
 
 [English](mcp.md) · 简体中文 · [日本語](mcp.ja-JP.md) · [한국어](mcp.ko-KR.md) · [Español](mcp.es.md) · [Português (Brasil)](mcp.pt-BR.md) · [繁體中文](mcp.zh-TW.md)
 
-状态：现状基线（2026-11-24）
+状态：现状基线（2026-12-29）
 
 权威来源：[`packages/nexum-core/src/mcp.ts`](../../packages/nexum-core/src/mcp.ts)、[`packages/nexum-server/src/index.ts`](../../packages/nexum-server/src/index.ts)、[`packages/nexum-integrations/src/oauth.ts`](../../packages/nexum-integrations/src/oauth.ts)
 
@@ -87,3 +87,16 @@ OAuth 优先启动 `127.0.0.1` loopback callback；无浏览器回调能力时�
 ## 工具桥接
 
 连接后的 MCP 工具会注册到 Application Tool Registry，名称为 `mcp__{server_namespace}__{tool_name}`，并保留 MCP `inputSchema`。执行前经过统一 Permission，调用携带 Session ID 与取消信号；目录变化通过事件触发去抖刷新。
+
+## Browser 标准化与 Passthrough
+
+Browser MCP 有两条明确路径：
+
+- `normalized`：Application 只把已注册 Adapter 的显式 mapping 暴露成统一 Browser Contract。当前新增的 `chrome-devtools`、`browser-use-mcp` 和 `browserbase` 都是独立 Adapter，分别复用 CDP Transport、browser-use MCP 或 BrowserbaseTransport。
+- `passthrough`：当 MCP 工具没有标准化 Adapter，或者用户需要供应商专用能力时，按 `serverID` 和 `scope` 透传原始 `mcp__{server_namespace}__{tool_name}` 工具。
+
+`tools/list` 中未知的 MCP Tool 不会按名称相似度自动转换成 Browser Tool；它必须显式增加 Adapter mapping，或者由用户选择 Passthrough。Normalized Adapter 失败时也不会自动 fallback 到另一个 Adapter 或本地浏览器。
+
+Browser Adapter 配置只接受 `credentialRef`，不接受 API Key、密码、Cookie、Storage 或
+Authorization header。真实凭据仍由宿主 Credential/OAuth/Transport 边界解析；Browser
+请求与登录还要经过 Browser Permission、URL/method/body/timeout 校验和响应脱敏。
