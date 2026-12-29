@@ -4189,6 +4189,7 @@ export type {
   NexumBrowserEventSink,
   NexumBrowserPermissionPolicy,
 } from "./browser-controller.js"
+export type { NexumBrowserLoginPermissionRequest, NexumBrowserRequestPermissionRequest } from "./browser-port.js"
 export { createNexumBrowserArtifactStore } from "./browser-artifact.js"
 export type {
   NexumBrowserArtifactContent,

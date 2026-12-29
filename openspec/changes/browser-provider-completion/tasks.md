@@ -7,9 +7,9 @@
 
 ## 2. Core Browser Security Ports
 
-- [ ] 2.1 扩展 `NexumBrowserBackend`、Controller、Permission 和 ArtifactStore，统一提供 Console/Network/request/login/profile 可选能力和 bounded output。
-- [ ] 2.2 增加 Core 测试，验证 owner/Workspace、Permission、URL/method/body/timeout、敏感字段脱敏、response limit 和 profile cleanup。
-- [ ] 2.3 运行 `bun test --cwd packages/nexum-core`、`bun typecheck --cwd packages/nexum-core` 和 `bun run typecheck:tsc --cwd packages/nexum-core`。
+- [x] 2.1 扩展 `NexumBrowserBackend`、Controller、Permission 和 ArtifactStore，统一提供 Console/Network/request/login/profile 可选能力和 bounded output。
+- [x] 2.2 增加 Core 测试，验证 owner/Workspace、Permission、URL/method/body/timeout、敏感字段脱敏、response limit 和 profile cleanup。
+- [x] 2.3 运行 `bun test --cwd packages/nexum-core`、`bun typecheck --cwd packages/nexum-core` 和 `bun run typecheck:tsc --cwd packages/nexum-core`。
 
 ## 3. Application Browser Tools
 
