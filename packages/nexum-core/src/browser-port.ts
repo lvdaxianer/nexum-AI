@@ -2,8 +2,12 @@ import type {
   BrowserAction,
   BrowserActionResult,
   BrowserBackendDescriptor,
-  BrowserDiagnosticInput,
   BrowserDiagnostic,
+  BrowserDiagnosticInput,
+  BrowserConsoleMessage,
+  BrowserLoginInput,
+  BrowserLoginResult,
+  BrowserNetworkRequest,
   BrowserObservation,
   BrowserObserveInput,
   BrowserPage,
@@ -12,6 +16,8 @@ import type {
   BrowserSessionCreateInput,
   BrowserErrorCode,
   BrowserEvent,
+  BrowserRequestInput,
+  BrowserRequestResult,
 } from "@nexum/protocol"
 
 export type NexumBrowserCallerContext = {
@@ -44,6 +50,12 @@ export type NexumBrowserBackend = {
     page: BrowserPage,
     input: BrowserDiagnosticInput,
   ) => Promise<readonly BrowserDiagnostic[]>
+  readonly consoleMessages?: (session: BrowserSession, page: BrowserPage, limit: number) => Promise<readonly BrowserConsoleMessage[]>
+  readonly networkRequests?: (session: BrowserSession, page: BrowserPage, limit: number) => Promise<readonly BrowserNetworkRequest[]>
+  readonly request?: (session: BrowserSession, page: BrowserPage, input: BrowserRequestInput) => Promise<BrowserRequestResult>
+  readonly login?: (session: BrowserSession, page: BrowserPage, input: BrowserLoginInput) => Promise<BrowserLoginResult>
+  readonly profileStatus?: (session: BrowserSession) => Promise<{ readonly authenticated: boolean; readonly profileID?: string }>
+  readonly clearProfile?: (session: BrowserSession) => Promise<void>
 }
 
 export type NexumBrowserPermissionRequest = {
@@ -52,8 +64,22 @@ export type NexumBrowserPermissionRequest = {
   readonly action: BrowserAction
 }
 
+export type NexumBrowserRequestPermissionRequest = {
+  readonly session: BrowserSession
+  readonly page: BrowserPage
+  readonly request: BrowserRequestInput
+}
+
+export type NexumBrowserLoginPermissionRequest = {
+  readonly session: BrowserSession
+  readonly page: BrowserPage
+  readonly credentialRef: string
+}
+
 export interface NexumBrowserPermissionPolicy {
   readonly authorize: (input: NexumBrowserPermissionRequest) => boolean | Promise<boolean>
+  readonly authorizeRequest?: (input: NexumBrowserRequestPermissionRequest) => boolean | Promise<boolean>
+  readonly authorizeLogin?: (input: NexumBrowserLoginPermissionRequest) => boolean | Promise<boolean>
 }
 
 export type NexumBrowserEventSink = {
