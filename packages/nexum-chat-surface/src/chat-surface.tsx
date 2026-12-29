@@ -39,6 +39,8 @@ import { chatStatusAfterSessionSwitch, chatTaskDisplayStatusFromEvent, parseChat
 import type { ChatRuntimeActivity, ChatRuntimePhase, ChatTaskDisplayStatus } from "./runtime-phase"
 import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingAsFinal, taskTimingAsFinalWithStatus, taskTimingFromSummary } from "./task-timing"
 import type { ChatTaskTiming, TaskTimingSummary } from "./task-timing"
+import { canOfferContinueForOutcome, chatRunOutcomeFromEvent, chatRunOutcomeFromState } from "./run-outcome"
+import type { ChatRunOutcome } from "./run-outcome"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
@@ -1671,9 +1673,15 @@ export function ChatSurface(props: ChatSurfaceProps) {
     if (!projection) return
     const nextSessionPrompt = state.session.sessionPrompt ?? ""
     const replaceDraft = !sessionPromptOpen() || !sessionPromptDirty()
+    const outcome = chatRunOutcomeFromState({
+      ...state,
+      pendingPermissions: projection.permissions,
+      pendingQuestions: projection.questions,
+      recoveryRequired: projection.recoveryRequired,
+    })
     setActivity(parseChatRuntimeActivity((state as ChatStateSnapshot & { readonly activity?: unknown }).activity))
-    setStatus(statusForPendingInteractions(state.session.status, projection))
-    setContinueAvailable(canOfferContinue(state.session.status, state.canContinue, state.session.goalMode === true))
+    setStatus(outcome === "recovering" ? "recovering" : statusForPendingInteractions(state.session.status, projection))
+    setContinueAvailable(canOfferContinueForOutcome(outcome, state.session.goalMode === true))
     setCanCancel(state.canCancel)
     setPermissions([...projection.permissions])
     setQuestions([...projection.questions])
@@ -2148,23 +2156,25 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setActivity(undefined)
       const result = runResultFromEvent(data)
       if (result) {
+        const outcome = chatRunOutcomeFromEvent(event.type, data, goalMode())
         setStatus(result)
         setCanCancel(false)
-        setContinueAvailable(canOfferContinue(result, result === "failed", goalMode()))
+        setContinueAvailable(outcome ? canOfferContinueForOutcome(outcome, goalMode()) : false)
         setContinueBusy(false)
-        setNotice(result === "failed" ? copy("runFailedContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
+        setNotice(outcome ? copy(runOutcomeNoticeKey(outcome)) : result === "failed" ? copy("runFailedNoContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
         props.onSessionStatusChange?.(id, result)
       }
     }
     const terminalStatus = terminalStatusFromEvent(event.type)
     if (terminalStatus) {
+      const outcome = chatRunOutcomeFromEvent(event.type, data, goalMode())
       setActivity(undefined)
       const result = terminalStatus
       setStatus(result)
       setCanCancel(false)
-      setContinueAvailable(canOfferContinue(result, result === "failed", goalMode()))
+      setContinueAvailable(outcome ? canOfferContinueForOutcome(outcome, goalMode()) : false)
       setContinueBusy(false)
-      setNotice(result === "failed" ? copy("runFailedContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
+      setNotice(outcome ? copy(runOutcomeNoticeKey(outcome)) : result === "failed" ? copy("runFailedNoContinue") : result === "completed" ? copy("runCompleted") : copy("runCancelled"))
       props.onSessionStatusChange?.(id, result)
     }
     if (event.type === "session.completed") {
@@ -2174,8 +2184,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
       props.onSessionStatusChange?.(id, "completed")
     }
     if (event.type === "session.failed") {
+      const outcome = chatRunOutcomeFromEvent(event.type, data, goalMode())
       setStatus("failed")
       setCanCancel(false)
+      setContinueAvailable(outcome ? canOfferContinueForOutcome(outcome, goalMode()) : false)
+      if (outcome) setNotice(copy(runOutcomeNoticeKey(outcome)))
       props.onSessionStatusChange?.(id, "failed")
     }
     if (event.type === "session.cancelled") {
@@ -4954,14 +4967,24 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   if (event.type === "context.project.loaded") return [...items, { id: `context-source:${event.sequence}`, kind: "execution", title: chatSurfaceText(locale, "projectContextLoaded"), content: chatSurfaceText(locale, "projectContextDescription"), detail, status: "completed", localTime: timestamp, eventType: event.type }]
   if (event.type === "skill.activated" || event.type === "skill.failed") return upsertChatItem(items, { id: `skill:${value("skillID")}`, kind: "execution", title: `${chatSurfaceText(locale, "skillLabel")} · ${value("name") || value("skillID") || chatSurfaceText(locale, "skillLabel")}`, content: event.type === "skill.activated" ? chatSurfaceText(locale, "skillAttached") : value("code") || chatSurfaceText(locale, "skillFailed"), detail, status: event.type === "skill.activated" ? "completed" : "failed", localTime: timestamp, eventType: event.type })
   if (event.type === "model.attempt" || event.type === "model.retry") return upsertChatItem(items, { id: `${event.type}:${event.runID}`, kind: "execution", title: event.type === "model.attempt" ? chatSurfaceText(locale, "modelAttempt") : chatSurfaceText(locale, "modelRetry"), content: event.type === "model.attempt" ? chatSurfaceText(locale, "modelCall", { value: String(data.attempt ?? "") }) : chatSurfaceText(locale, "retryAfter", { value: String(data.delayMs ?? 0) }), detail, status: "running", localTime: timestamp, eventType: event.type })
+  if ((event.type as string) === "session.recovery.pending") {
+    const outcome = chatRunOutcomeFromEvent(event.type, data)
+    if (!outcome) return items
+    const status = outcome === "needs_attention" || outcome === "blocked_failure" ? "failed" : "waiting"
+    return upsertChatItem(items, { id: `session:${event.runID}:recovery`, kind: "status", title: chatSurfaceText(locale, "runSettled"), content: chatSurfaceText(locale, runOutcomeNoticeKey(outcome)), status, localTime: timestamp, eventType: event.type })
+  }
   if (event.type === "run.settled") {
     const result = runResultFromEvent(data)
     if (!result) return items
-    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: `run:${event.runID}:settled`, kind: "status", title: chatSurfaceText(locale, "runSettled"), content: result === "failed" ? chatSurfaceText(locale, "runFailedContinue") : result === "completed" ? chatSurfaceText(locale, "runCompleted") : chatSurfaceText(locale, "runCancelled"), status: result, localTime: timestamp, eventType: event.type })
+    const outcome = chatRunOutcomeFromEvent(event.type, data)
+    const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : result === "failed" ? chatSurfaceText(locale, "runFailedNoContinue") : result === "completed" ? chatSurfaceText(locale, "runCompleted") : chatSurfaceText(locale, "runCancelled")
+    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: `run:${event.runID}:settled`, kind: "status", title: chatSurfaceText(locale, "runSettled"), content, status: result, localTime: timestamp, eventType: event.type })
   }
   if (event.type === "session.completed" || event.type === "session.failed" || event.type === "session.cancelled") {
     const result = event.type === "session.failed" ? "failed" : event.type === "session.cancelled" ? "cancelled" : "completed"
-    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: `session:${event.runID}:${result}`, kind: "status", title: result === "failed" ? chatSurfaceText(locale, "failed") : result === "cancelled" ? chatSurfaceText(locale, "runCancelled") : chatSurfaceText(locale, "runCompleted"), content: result === "failed" ? value("message") || chatSurfaceText(locale, "runFailedContinue") : result === "cancelled" ? chatSurfaceText(locale, "runStopped") : chatSurfaceText(locale, "taskCompleted"), status: result, localTime: timestamp, eventType: event.type })
+    const outcome = chatRunOutcomeFromEvent(event.type, data)
+    const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : result === "failed" ? value("message") || chatSurfaceText(locale, "runFailedNoContinue") : result === "cancelled" ? chatSurfaceText(locale, "runStopped") : chatSurfaceText(locale, "taskCompleted")
+    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: `session:${event.runID}:${result}`, kind: "status", title: result === "failed" ? chatSurfaceText(locale, "failed") : result === "cancelled" ? chatSurfaceText(locale, "runCancelled") : chatSurfaceText(locale, "runCompleted"), content, status: result, localTime: timestamp, eventType: event.type })
   }
   return items
 }
@@ -5017,6 +5040,31 @@ function statusLabel(value: SurfaceStatus | ChatStatus, locale?: string): string
     "awaiting question": "awaitingQuestion",
   }
   return chatSurfaceText(locale, key[value])
+}
+
+const runOutcomeNoticeKeys: Record<ChatRunOutcome, ChatSurfaceCopyKey> = {
+  running: "executing",
+  waiting_user_input: "awaitingQuestion",
+  waiting_permission: "awaitingPermission",
+  recovering: "eventRecovering",
+  retryable_failure: "runFailedContinue",
+  blocked_failure: "runFailedNoContinue",
+  checking_goal: "goalChecking",
+  continuing_goal: "goalContinuing",
+  needs_attention: "goalNeedsAttention",
+  completed: "runCompleted",
+  verified: "taskVerified",
+  cancelled: "runCancelled",
+}
+
+/**
+ * 将运行结果映射为统一的界面提示 key。
+ *
+ * @param outcome - Core 投影出的运行结果
+ * @returns 国际化文案 key
+ */
+function runOutcomeNoticeKey(outcome: ChatRunOutcome): ChatSurfaceCopyKey {
+  return runOutcomeNoticeKeys[outcome]
 }
 
 /**
