@@ -169,6 +169,36 @@ test("resolves MCP tools for the current Session and blocks cross-Session spoofi
   expect(calls).toEqual([{ serverID: "session-a", scope: { kind: "session", sessionID: sessionA.sessionID }, sessionID: sessionA.sessionID }])
 })
 
+test("Browser MCP Passthrough 只暴露用户选择的 Server Scope", async () => {
+  const sessions = createNexumSessionService()
+  const sessionA = await sessions.create({ directory: process.cwd() })
+  const sessionB = await sessions.create({ directory: process.cwd() })
+  const mcp: McpPort = {
+    async listServers() {
+      return [
+        { id: "global", name: "Global", scope: { kind: "global" as const }, status: "connected" as const },
+        { id: "browser-a", name: "Browser A", scope: { kind: "session" as const, sessionID: sessionA.sessionID }, status: "connected" as const },
+      ]
+    },
+    async listTools(serverID) { return [{ name: `${serverID}-tool` }] },
+    async listResources() { return [] },
+    async listPrompts() { return [] },
+    async callTool(input) { return { ok: true, output: input.serverID } },
+  }
+  const registry = createNexumToolRegistry({
+    sessions,
+    mcp,
+    mcpPassthrough: { serverID: "browser-a", scope: { kind: "session", sessionID: sessionA.sessionID } },
+  })
+  await registry.ready
+
+  const toolName = "mcp__browser_a__browser-a-tool"
+  expect((await registry.definitionsFor(sessionA.sessionID)).map((definition) => definition.name).filter((name) => name.startsWith("mcp__"))).toEqual([toolName])
+  expect((await registry.definitionsFor(sessionB.sessionID)).map((definition) => definition.name).filter((name) => name.startsWith("mcp__"))).toEqual([])
+  await expect(registry.port.execute(normalizeNexumToolRequest(sessionA.sessionID, toolName, {}))).resolves.toEqual({ ok: true, output: "browser-a" })
+  await expect(registry.port.execute(normalizeNexumToolRequest(sessionB.sessionID, toolName, {}))).resolves.toMatchObject({ ok: false })
+})
+
 test("keeps local Function sources separate from MCP server sources", async () => {
   const localFunctions = createNexumLocalFunctionRegistry([{
     providerID: "local-tools",

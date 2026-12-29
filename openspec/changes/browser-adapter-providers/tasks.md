@@ -12,8 +12,8 @@
 
 ## 3. MCP Passthrough Mode
 
-- [ ] 3.1 复用现有 MCP Registry 和 Tool Runtime，实现用户显式启用的 MCP Server 原始 Tool 注册与 Session scope 过滤，并通过 MCP fixture tests 验证 `tools/list`、`tools/call`、断开连接和跨 Session 拒绝。
-- [ ] 3.2 增加 Normalized/Passthrough Tool Catalog 冲突、权限、凭据脱敏和生命周期测试，验证原始 MCP Tool 不会改变 Browser Contract，也不会在 Browser 未配置时注入模型目录。
+- [x] 3.1 复用现有 MCP Registry 和 Tool Runtime，实现用户显式启用的 MCP Server 原始 Tool 注册与 Session scope 过滤，并通过 MCP fixture tests 验证 `tools/list`、`tools/call`、断开连接和跨 Session 拒绝。
+- [x] 3.2 增加 Normalized/Passthrough Tool Catalog 冲突、权限、凭据脱敏和生命周期测试，验证原始 MCP Tool 不会改变 Browser Contract，也不会在 Browser 未配置时注入模型目录。
 
 ## 4. Playwright MCP Adapter
 

@@ -16,6 +16,7 @@ import {
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NEXUM_DEFAULT_MODEL_PRESET_ID,
   McpError,
+  NexumBrowserError,
   NexumRunError,
   NexumSessionError,
   canonicalizeMcpServerIdentity,
@@ -124,7 +125,7 @@ import type { NexumApplicationModelCatalog, NexumApplicationModelCatalogInput } 
 import { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 import { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
 import { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
-import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions, NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 export type {
@@ -156,7 +157,7 @@ export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProvider
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions, NexumToolGroupVisibilityResolver } from "./session-tool-runtime.ts"
 export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
-export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions, NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
@@ -358,6 +359,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly sessionToolRuntime?: NexumSessionToolRuntime
   readonly toolResolvers?: readonly NexumToolResolver[]
   readonly browser?: NexumApplicationBrowserRuntimeOptions
+  readonly browserPassthrough?: NexumBrowserPassthroughOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
   /** 工作空间与会话文件存储空间的分类门禁；缺省使用 Application 实现。 */
@@ -609,7 +611,10 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return committed
     },
   }
-  const browserRuntime = options.browser
+  const browserPassthrough = options.browser?.passthrough ?? options.browserPassthrough
+  const browserPassthroughOnly = options.browser?.passthrough !== undefined || options.browser?.adapterSelection?.mode === "passthrough"
+  if (browserPassthroughOnly && !browserPassthrough) throw new NexumBrowserError("browser_invalid_request", "Browser Passthrough 需要指定 MCP Server")
+  const browserRuntime = options.browser && !browserPassthroughOnly
     ? createNexumApplicationBrowserRuntime({
         ...options.browser,
         events: options.browser.events ?? createNexumBrowserRuntimeEventSink(pluginEvents),
@@ -749,6 +754,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     subagent: subagentCoordinator,
     ...(options.mcp ? { mcp: options.mcp } : {}),
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
+    ...(browserPassthrough ? { mcpPassthrough: browserPassthrough } : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
     ...(browserTools ? { browser: browserTools } : {}),
