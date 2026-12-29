@@ -17,8 +17,8 @@
 
 ## 4. Playwright MCP Adapter
 
-- [ ] 4.1 在 `packages/nexum-integrations` 实现 Playwright MCP 到 `NexumBrowserBackend` 的语义映射，覆盖 session/page、snapshot、navigate、click、fill、press、scroll、wait 和 screenshot，并在 adapter 失败时返回统一 Browser error。
-- [ ] 4.2 使用 Fake MCP RPC transport 编写 Integration tests，覆盖 `tools/list` 能力发现、`tools/call` 参数映射、Observation/ActionResult 转换、stale reference 和 close 清理；验证 Core 不引入 Playwright/MCP 具体依赖。
+- [x] 4.1 在 `packages/nexum-integrations` 实现 Playwright MCP 到 `NexumBrowserBackend` 的语义映射，覆盖 session/page、snapshot、navigate、click、fill、press、scroll、wait 和 screenshot，并在 adapter 失败时返回统一 Browser error。
+- [x] 4.2 使用 Fake MCP RPC transport 编写 Integration tests，覆盖 `tools/list` 能力发现、`tools/call` 参数映射、Observation/ActionResult 转换、stale reference 和 close 清理；验证 Core 不引入 Playwright/MCP 具体依赖。
 
 ## 5. Runtime Integration and Documentation
 
