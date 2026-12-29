@@ -23,9 +23,11 @@ import type { NexumSessionSkillSourceInput } from "./skill-registry.js"
 import { resolveNexumCompactionThreshold, resolveNexumContextTokenEstimator } from "./context-tokens.js"
 import type { NexumContextTokenEstimate, NexumContextTokenEstimator } from "./context-tokens.js"
 import { verifyNexumGoalTerminal } from "./goal-verification.js"
+import type { NexumGoalTerminalDecision } from "./goal-verification.js"
 import type { NexumGoalStore, NexumGoalVerifier } from "./goal.js"
 import { createNexumGoalCriteria, replayNexumGoalRun } from "./goal-run.js"
-import type { NexumGoalCriterion, NexumGoalRun, NexumGoalRunJournalEntry } from "./goal-run.js"
+import type { NexumGoalCriterion, NexumGoalRun, NexumGoalRunJournalEntry, NexumGoalVerificationObservation } from "./goal-run.js"
+import { decideNexumGoalSupervisor } from "./goal-supervisor.js"
 export {
   createNexumAgentPerformanceStore,
   createNexumAgentSelector,
@@ -1418,7 +1420,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       void (async () => {
         const session = await options.sessions.get(sessionID)
         if (!session || session.goalMode !== true || session.status !== "idle") return
-        if (!(await canContinue(sessionID))) return
+        const canContinueGoal = await canContinue(sessionID)
+          || Boolean(options.executionJournal && (await readLatestNexumGoalRun(options.executionJournal, sessionID))?.state === "active")
+        if (!canContinueGoal) return
         if (executionID && options.executionStore) {
           const execution = await options.executionStore.get(executionID)
           if (execution && execution.attempt >= Math.min(execution.maxAttempts, maxRecoveryAttempts)) {
@@ -1487,7 +1491,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let latestContextEstimate: NexumContextTokenEstimate | undefined
     let modelMessages: ModelMessage[] = []
     let loopRuntimeMessages: ModelMessage[] = []
-    let goalContinuation: { readonly summary: string } | undefined
+    let goalContinuation: { readonly summary: string; readonly schedule: boolean; readonly terminal: "idle" | "failed" } | undefined
     let prompt: ModelPrompt = { sessionID: input.sessionID, text: "", messages: [] }
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
@@ -1562,6 +1566,82 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       applyLoopHookResult(result)
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason })
       if (reason !== "completed") return false
+      const currentSession = await options.sessions.get(input.sessionID)
+      const goalRun = runState.goalRunID && options.executionJournal
+        ? await readLatestNexumGoalRun(options.executionJournal, input.sessionID)
+        : undefined
+      if (goalRun && currentSession?.goalMode === true) {
+        const pendingOrchestration = Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
+        let verification: NexumGoalVerificationObservation = {
+          status: "incomplete",
+          summary: pendingOrchestration ? "编排子任务仍在执行" : "尚未收集到目标验收结果",
+          evidence: [],
+        }
+        let goalDecision: NexumGoalTerminalDecision = "none"
+        const goalBefore = options.goalStore
+          ? (await options.goalStore.list(input.sessionID)).find((item) => item.status === "created" || item.status === "active")
+          : undefined
+        try {
+          goalDecision = await verifyNexumGoalTerminal({
+            goalStore: options.goalStore,
+            verifier: options.goalVerifier,
+            sessionID: input.sessionID,
+            executionID,
+            messages: modelMessages,
+            signal: runState.controller.signal,
+          })
+          const goalAfter = goalBefore && options.goalStore ? await options.goalStore.get(goalBefore.goalID) : undefined
+          verification = goalDecision === "passed"
+            ? { status: "passed", summary: goalAfter?.verification?.summary ?? "目标验收通过", evidence: goalAfter?.verification?.evidence ?? [] }
+            : goalDecision === "none"
+              ? verification
+              : { status: "incomplete", summary: goalDecision.summary, evidence: goalAfter?.verification?.evidence ?? [], recoverable: true }
+        } catch (error) {
+          verification = {
+            status: "failed",
+            summary: error instanceof Error ? error.message : "目标验收失败",
+            evidence: [],
+            recoverable: false,
+          }
+        }
+        const criteria = goalRun.criteria.map((criterion) => ({
+          ...criterion,
+          status: verification.status === "passed" ? "passed" as const : verification.status === "failed" ? "failed" as const : "pending" as const,
+        }))
+        const observation = {
+          fingerprint: createGoalObservationFingerprint({ pendingOrchestration, verification, criteria }),
+          cancelled: false,
+          pendingOrchestration,
+          activeChildren: pendingOrchestration ? 1 : 0,
+          verification,
+        }
+        const decision = decideNexumGoalSupervisor({
+          goalRunID: goalRun.goalRunID,
+          criteria,
+          observation,
+          previousFingerprint: goalRun.lastFingerprint ?? "",
+          noProgressCount: goalRun.noProgressCount,
+        })
+        if (verification.evidence.length > 0) {
+          await appendJournal("goal.evidence.recorded", {
+            goalRunID: goalRun.goalRunID,
+            evidence: verification.evidence,
+          })
+        }
+        await appendJournal("goal.decision", {
+          goalRunID: goalRun.goalRunID,
+          decision: decision.type,
+          fingerprint: observation.fingerprint,
+          noProgressCount: "noProgressCount" in decision ? decision.noProgressCount : 0,
+        })
+        if (decision.type === "completed") return false
+        goalContinuation = {
+          summary: verification.summary,
+          schedule: decision.type === "continue" || decision.type === "recover",
+          terminal: decision.type === "blocked" ? "failed" : "idle",
+        }
+        return true
+      }
       const goalDecision = await verifyNexumGoalTerminal({
         goalStore: options.goalStore,
         verifier: options.goalVerifier,
@@ -1571,7 +1651,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         signal: runState.controller.signal,
       })
       if (goalDecision !== "none" && goalDecision !== "passed") {
-        goalContinuation = { summary: goalDecision.summary }
+        goalContinuation = { summary: goalDecision.summary, schedule: true, terminal: "idle" }
         return true
       }
       return Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
@@ -1648,15 +1728,22 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
 
     const deferCompletedTerminal = async (): Promise<SessionRecord> => {
       const data = goalContinuation
-        ? { recovery: "goal_verification", reason: "verification_incomplete", summary: goalContinuation.summary }
+        ? { recovery: "goal_supervisor", reason: goalContinuation.terminal === "failed" ? "unrecoverable_failure" : goalContinuation.schedule ? "verification_incomplete" : "no_progress", summary: goalContinuation.summary }
         : { recovery: "orchestration_waiting", reason: "required_children_active" }
+      if (goalContinuation?.terminal === "failed") {
+        goalContinuation = undefined
+        await publishTerminalEvents("session.failed", data, "failed")
+        await settleExecution(executionID, "failed")
+        return options.sessions.setStatus(input.sessionID, "failed")
+      }
       await publish("session.recovery.pending", data)
       await publishSettled("recovery_waiting", data)
       await settleExecution(executionID, "recovery_waiting")
-      if (goalContinuation) {
+      if (goalContinuation?.schedule) {
         goalContinuation = undefined
         scheduleGoalRecovery(input.sessionID, executionID)
       }
+      goalContinuation = undefined
       return options.sessions.setStatus(input.sessionID, "idle")
     }
 
@@ -2686,17 +2773,20 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           ? input
           : mergePreparedCodingLoopInput(input, preparedInput, executionID)
         const session = await sessionAdmission
-        if (promptInput && session.goalMode === true) {
-          const admitted = await admitNexumGoalRun({
-            input: promptInput,
-            session,
-            executionJournal: options.executionJournal,
-            goalStore: options.goalStore,
-          })
-          if (admitted) {
-            runState.goalRunID = admitted.goalRun.goalRunID
-            runState.goalCriteria = admitted.criteria
-            runState.goalCriteriaFrozen = admitted.goalRun.criteriaFrozen
+        if (session.goalMode === true && options.executionJournal) {
+          const admitted = promptInput
+            ? await admitNexumGoalRun({
+                input: promptInput,
+                session,
+                executionJournal: options.executionJournal,
+                goalStore: options.goalStore,
+              })
+            : undefined
+          const goalRun = admitted?.goalRun ?? await readLatestNexumGoalRun(options.executionJournal, input.sessionID)
+          if (goalRun) {
+            runState.goalRunID = goalRun.goalRunID
+            runState.goalCriteria = admitted?.criteria ?? goalRun.criteria
+            runState.goalCriteriaFrozen = goalRun.criteriaFrozen
           }
         }
         const taskStartedAt = "mode" in input && input.mode === "recovery" ? undefined : new Date().toISOString()
@@ -2943,6 +3033,24 @@ async function admitNexumGoalRun(input: {
 
 function toGoalRunJournalEntry(entry: NexumExecutionJournalEntry): NexumGoalRunJournalEntry {
   return { type: entry.type as NexumGoalRunJournalEntry["type"], data: entry.data ?? {} }
+}
+
+async function readLatestNexumGoalRun(journal: NexumExecutionJournalStore, sessionID: string): Promise<NexumGoalRun | undefined> {
+  const entries = (await journal.list({ sessionID })).filter((entry) => entry.type.startsWith("goal."))
+  const latestStart = entries.findLastIndex((entry) => entry.type === "goal.started")
+  return latestStart < 0 ? undefined : replayNexumGoalRun(entries.slice(latestStart).map(toGoalRunJournalEntry))
+}
+
+function createGoalObservationFingerprint(input: {
+  readonly pendingOrchestration: boolean
+  readonly verification: NexumGoalVerificationObservation
+  readonly criteria: readonly NexumGoalCriterion[]
+}): string {
+  return createHash("sha256").update(JSON.stringify({
+    pendingOrchestration: input.pendingOrchestration,
+    verification: input.verification,
+    criteria: input.criteria.map((criterion) => ({ id: criterion.id, status: criterion.status })),
+  })).digest("hex")
 }
 
 /**

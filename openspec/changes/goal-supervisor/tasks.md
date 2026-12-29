@@ -14,7 +14,7 @@
 
 ## 4. Terminal gate 与自动续跑
 
-- [ ] 4.1 在 Coding Loop terminal gate 接入 Supervisor，未完成时复用原 GoalRun 自动续跑，覆盖 verified completion、取消、不可恢复失败、重复唤醒、重启恢复和 no-progress，并通过 Core/Application runtime tests 验证每个终态只产生一次。
+- [x] 4.1 在 Coding Loop terminal gate 接入 Supervisor，未完成时复用原 GoalRun 自动续跑，覆盖 verified completion、取消、不可恢复失败、重复唤醒、重启恢复和 no-progress，并通过 Core/Application runtime tests 验证每个终态只产生一次。
 
 ## 5. ChatSurface 长任务状态
 
