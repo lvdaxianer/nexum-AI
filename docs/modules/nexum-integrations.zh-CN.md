@@ -21,6 +21,8 @@
 - `createOpenAICompatibleModelPort`：把 Chat Completions SSE/JSON 响应映射为 Core `ModelChunk`，并分类网络、认证、限流、超时和上下文错误。
 - `createLocalHostAdapter`、`createLocalDirectoryValidator`：提供工作目录内的文件/命令边界。
 - `createHttpMcpAdapter`、`createStdioMcpAdapter`、`createMcpAdapter`：连接 MCP Transport。
+- `createPlaywrightBrowserBackend`：提供本地 Playwright Browser Backend。
+- `createPlaywrightMcpBrowserAdapter`：将已连接的 Playwright MCP Server 映射为标准化 Browser Backend。
 - `createNexumProjectContextPort`、`createLocalSkillSource`：提供项目上下文和本地 Skill 文件来源。
 
 ```ts
@@ -39,6 +41,8 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 | `createLocalSkillSource(options)`          | 可选 `skillRoot`（默认用户家目录） | `NexumSkillSource`   | 管理受控 Global/Session Skill 目录 |
 | `createHttpMcpAdapter(options)`            | MCP URL、认证和请求配置 | `McpPort`                 | 连接 HTTP MCP Server            |
 | `createStdioMcpAdapter(options)`           | 命令、参数和环境变量    | `McpPort`                 | 连接 stdio MCP Server           |
+| `createPlaywrightBrowserBackend(options?)` | `headed`、Artifact Store | `NexumBrowserBackend` | 本地 Playwright Browser          |
+| `createPlaywrightMcpBrowserAdapter(options)` | `McpPort`、Server ID、Artifact Store | `NexumBrowserAdapter` | Playwright MCP 标准化 Browser |
 
 ## 模型适配器 subpath
 

@@ -24,6 +24,8 @@ export interface NexumBrowserPassthroughOptions {
 export interface NexumApplicationBrowserRuntimeOptions {
   readonly backend?: NexumBrowserBackend
   readonly adapterRegistry?: NexumBrowserAdapterRegistry
+  /** 仅在 Registry 由当前 Browser Runtime 创建或专属拥有时设为 owned。 */
+  readonly adapterRegistryOwnership?: "borrowed" | "owned"
   readonly adapterSelection?: BrowserAdapterSelection
   readonly passthrough?: NexumBrowserPassthroughOptions
   readonly artifactStore?: NexumBrowserArtifactStore
@@ -53,7 +55,7 @@ export function createNexumApplicationBrowserRuntime(options: NexumApplicationBr
     artifactStore,
     controller,
     closeOwnerSession: (ownerSessionID) => closeOwnerSession(controller, ownerSessionID),
-    close: () => closeRuntime(controller, provider.backend),
+    close: () => closeRuntime(controller, provider.backend, provider.registry, options.adapterRegistryOwnership === "owned"),
   }
 }
 
@@ -98,9 +100,10 @@ async function closeOwnerSession(controller: NexumBrowserController, ownerSessio
  * @author lvdaxianer@yeah.net
  * @date 2026-12-29
  */
-async function closeRuntime(controller: NexumBrowserController, backend: NexumBrowserBackend): Promise<void> {
+async function closeRuntime(controller: NexumBrowserController, backend: NexumBrowserBackend, registry: NexumBrowserAdapterRegistry | undefined, closeRegistry: boolean): Promise<void> {
   await Promise.all(controller.listSessions().filter((session) => session.status !== "closed").map((session) => controller.closeSession(session.id, { callerSessionID: session.ownerSessionID })))
   await backend.close?.()
+  if (closeRegistry) await registry?.close()
 }
 
 /**
@@ -115,6 +118,7 @@ async function closeRuntime(controller: NexumBrowserController, backend: NexumBr
 function resolveProvider(options: NexumApplicationBrowserRuntimeOptions): {
   readonly backend: NexumBrowserBackend
   readonly adapter?: BrowserAdapterDescriptor
+  readonly registry?: NexumBrowserAdapterRegistry
 } {
   if (options.backend && (options.adapterRegistry || options.adapterSelection)) {
     throw new NexumBrowserError("browser_invalid_request", "Browser Backend 与 Adapter 选择不能同时配置")
@@ -124,7 +128,7 @@ function resolveProvider(options: NexumApplicationBrowserRuntimeOptions): {
     throw new NexumBrowserError("browser_invalid_request", "Browser Runtime 需要 Backend 或完整 Adapter 选择")
   }
   const adapter = options.adapterRegistry.select(options.adapterSelection)
-  return { backend: adapter.createBackend(options.adapterSelection), adapter: adapter.descriptor }
+  return { backend: adapter.createBackend(options.adapterSelection), adapter: adapter.descriptor, registry: options.adapterRegistry }
 }
 
 export function createNexumBrowserRuntimeEventSink(events: { readonly publish: (event: {

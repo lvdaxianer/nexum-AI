@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createNexumBrowserAdapterRegistry, type NexumBrowserBackend } from "@nexum/core"
+import { createNexumBrowserAdapterRegistry, createNexumBrowserArtifactStore, type NexumBrowserBackend } from "@nexum/core"
 import type { BrowserAdapterSelection, BrowserBackendDescriptor, BrowserObservation, BrowserPage, BrowserSession } from "@nexum/protocol"
 import { createEmbeddedRuntime, createNexumApplicationBrowserRuntime } from "../src/index.ts"
 
@@ -28,6 +28,56 @@ test("Application 只初始化用户选择的 Browser Adapter", async () => {
 
 test("未配置 Browser 时 Embedded Runtime 不创建 Browser Runtime", () => {
   expect(createEmbeddedRuntime().browserRuntime).toBeUndefined()
+})
+
+test("Browser Runtime 关闭 owned Adapter Registry，并在删除 Session 时清理 Browser owner 资源", async () => {
+  const events: string[] = []
+  let adapterClosed = 0
+  const backend = createBackend()
+  const registry = createNexumBrowserAdapterRegistry({
+    adapters: [{
+      descriptor: {
+        adapterID: "owned",
+        name: "Owned Browser Adapter",
+        status: "available",
+        modes: ["normalized"],
+        capabilities: ["browser.observe", "browser.navigate"],
+      },
+      createBackend: () => backend,
+      close: async () => {
+        adapterClosed += 1
+      },
+    }],
+  })
+  const artifactStore = createNexumBrowserArtifactStore()
+  const runtime = createEmbeddedRuntime({
+    browser: {
+      adapterRegistry: registry,
+      adapterSelection: { adapterID: "owned", mode: "normalized" },
+      adapterRegistryOwnership: "owned",
+      artifactStore,
+      events: {
+        publish: async (event) => {
+          events.push(event.type)
+        },
+      },
+    },
+  })
+  const session = await runtime.sessionService.create({ directory: process.cwd(), name: "browser owner" })
+  const browserSession = await runtime.browserRuntime!.controller.createSession({
+    workspaceID: `workspace:${session.directory}`,
+    ownerSessionID: session.sessionID,
+    backend: "headless-local",
+  })
+  await runtime.browserRuntime!.controller.createPage(browserSession.id, { url: "about:blank" }, { callerSessionID: session.sessionID })
+
+  expect(runtime.browserRuntime!.artifactStore).toBe(artifactStore)
+  await runtime.sessionService.delete(session.sessionID)
+  expect(runtime.browserRuntime!.controller.listSessions().find((item) => item.id === browserSession.id)?.status).toBe("closed")
+  expect(events).toEqual(["browser.session.created", "browser.page.created", "browser.page.closed", "browser.session.closed"])
+
+  await runtime.close()
+  expect(adapterClosed).toBe(1)
 })
 
 function createBackend(): NexumBrowserBackend {

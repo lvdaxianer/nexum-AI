@@ -24,7 +24,7 @@ Core 不依赖 HTTP、具体 UI、文件格式或外部模型供应商。外层�
 - Tools/Permission：`ToolPort`、`ToolRequest`、`ToolResult`、`PermissionPort`、`PermissionEffect`。
 - Session：`SessionRecord`、`SessionStore`、`NexumSessionService` 及稳定错误类型。
 - Runtime：Runtime、Memory、Host、MCP、Context 和 EventSink 端口。
-- Browser Runtime：`NexumBrowserController`、`NexumBrowserBackend`、Observation revision、权限策略、Artifact 引用和 Browser Event 投影。
+- Browser Runtime：`NexumBrowserController`、`NexumBrowserBackend`、`NexumBrowserAdapterRegistry`、Observation revision、权限策略、Artifact 引用和 Browser Event 投影。
 - Skill/Role Prompt：Skill 注册、调用和角色提示存储契约。
 
 实现文件按能力拆分在 [`src/model.ts`](../../packages/nexum-core/src/model.ts)、[`src/tools.ts`](../../packages/nexum-core/src/tools.ts)、[`src/permission.ts`](../../packages/nexum-core/src/permission.ts)、[`src/context.ts`](../../packages/nexum-core/src/context.ts)、[`src/runtime.ts`](../../packages/nexum-core/src/runtime.ts) 和 [`src/skill-registry.ts`](../../packages/nexum-core/src/skill-registry.ts)。
@@ -49,6 +49,8 @@ Core 只定义厂商无关的 BrowserPort/Controller，不导入 Playwright。Br
 `@nexum/integrations` 提供 `createPlaywrightBrowserBackend({ headed })`：`headed: false` 是默认的 headless 调试模式，`headed: true` 打开可见 Chromium。两者都使用同一套 snapshot → action → snapshot 协议；Console、Network failure、DOM、Accessibility 和 Screenshot 只通过诊断事件或 `browser://...` Artifact 引用回传，不把大内容放进普通事件。
 
 Application 可选注入 Browser Runtime，随后 Session Tool catalog 会出现 `browser_snapshot`、`browser_navigate`、`browser_click`、`browser_fill`、`browser_press`、`browser_scroll`、`browser_wait` 和 `browser_screenshot`。Codex/Claude 等外部 CLI 只需实现 JSON Tool contract，不需要依赖 Playwright 类型。
+
+Browser 默认关闭。需要多个 Provider 时由 Application 注册 `NexumBrowserAdapterRegistry`，通过 `adapterSelection` 显式选择 `normalized` Adapter；未配置 Adapter 时不创建 Browser 或 MCP 副作用。需要供应商专用能力时使用 Application 的 MCP Passthrough，而不是把专用语义塞进 Core。详见 [`Browser Runtime`](../capabilities/browser.zh-CN.md)。
 
 ```ts
 const backend = createPlaywrightBrowserBackend({ headed: false })

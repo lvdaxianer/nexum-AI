@@ -24,6 +24,8 @@ await runtime.codingLoop.run({ sessionID: session.sessionID, text: "检查当前
 
 它把 Core、Persistence 和 Integrations 组合成可运行 Runtime。快速嵌入使用 `createEmbeddedRuntime`，本地文件运行使用 `createLocalRuntime`，SQLite/服务端恢复使用 `createSqliteRuntime`；也可以通过 `NexumRuntimeOptions` 注入自己的 Model、Host、Permission、Store、`defaultAgentMode` 或初始 `locale`。Runtime 的 `localeStore` 支持动态切换，但切换只作用于之后创建的 Session；已有 Session 使用创建时保存的 Prompt Profile。Runtime 默认模式同样只作用于未显式指定 mode 的新 Session，Session 创建参数优先级更高。
 
+Browser 是显式 opt-in 模块。未设置 `browser` 时，Runtime 不创建 Browser Session、Browser Tool 或额外 MCP 连接。需要标准化 Browser Tool 时，在 `browser.adapterRegistry` 注册适配器，并用 `adapterSelection` 选择唯一 Provider；`normalized` 模式只向模型暴露 Nexum Browser Contract。需要保留某个 MCP 的原始工具时，使用 `browser.passthrough`，它会按 `serverID` 和可选 `scope` 过滤工具。完整配置和生命周期说明见 [`Browser Runtime`](../../docs/capabilities/browser.zh-CN.md)。
+
 Skill 可以在 `SKILL.md` frontmatter 中声明 `tools`，宿主通过 `skillToolProviders` 注册对应的本地、MCP 或 HTTP Provider。Provider 只在当前 Session 的模型请求需要解析 Tool catalog 时懒加载；Persistence 只保存 binding 元数据，不保存执行函数、连接对象或凭据。完整示例见 [`Skill Session Tool`](../../docs/examples/session-tool-runtime.zh-CN.md)。
 
 Runtime 只使用一个受控 `skillRoot`：未传入时默认为当前运行用户的家目录，显式传入时必须是绝对路径；Global Skill 位于 `<skillRoot>/.nexum/skills`，Session Skill 位于 `<skillRoot>/.nexum/sessions/<sessionID>/skills`。注册参数中的 `path` 是调用方提供的源目录绝对路径，Runtime 只在注册或更新时读取并复制到受控目录，后续激活使用受控副本。内置 Skill 通过 `builtins: [{ name, path }]` 显式安装，不再自动扫描项目目录。
