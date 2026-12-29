@@ -89,6 +89,7 @@ test("admission freezes the exact prompt and criteria provenance only in goal mo
   expect(goalEntries.filter((entry) => entry.type.startsWith("goal.")).map((entry) => entry.type)).toEqual([
     "goal.started",
     "goal.criteria.frozen",
+    "goal.decision",
   ])
   expect(goalEntries.find((entry) => entry.type === "goal.started")?.data).toMatchObject({
     objective: "完成目标\n不要改写这段原始目标",
