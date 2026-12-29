@@ -22,13 +22,13 @@
 
 ## 5. Runtime Integration and Documentation
 
-- [ ] 5.1 将 Adapter Registry 接入 Application Runtime close、Session cleanup、EventSink 和 ArtifactStore，验证 Browser Session ownership、事件顺序和资源释放不回归。
-- [ ] 5.2 更新 Browser/MCP 使用文档和配置示例，说明 Browser opt-in、Adapter 选择、Normalized/Passthrough 模式和 unsupported capability 行为，并运行文档验证脚本。
+- [x] 5.1 将 Adapter Registry 接入 Application Runtime close、Session cleanup、EventSink 和 ArtifactStore，验证 Browser Session ownership、事件顺序和资源释放不回归。
+- [x] 5.2 更新 Browser/MCP 使用文档和配置示例，说明 Browser opt-in、Adapter 选择、Normalized/Passthrough 模式和 unsupported capability 行为，并运行文档验证脚本。
 
 ## 6. Broader Verification
 
-- [ ] 6.1 在受影响包目录运行 focused tests、`bun typecheck` 和必要的 `bun run typecheck:tsc`，确认所有任务的测试、类型和契约验证通过。
-- [ ] 6.2 在仓库根目录运行 `bun run check`，执行 OpenSpec validation、plan-implementation consistency audit 和最终安全/凭据泄漏检查，确认 Browser 未配置时现有 Agent 行为保持不变。
+- [x] 6.1 在受影响包目录运行 focused tests、`bun typecheck` 和必要的 `bun run typecheck:tsc`，确认所有任务的测试、类型和契约验证通过。
+- [x] 6.2 在仓库根目录运行 `bun run check`，执行 OpenSpec validation、plan-implementation consistency audit 和最终安全/凭据泄漏检查，确认 Browser 未配置时现有 Agent 行为保持不变。
 
 ## Workflow follow-up
 
