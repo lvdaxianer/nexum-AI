@@ -26,6 +26,7 @@ waiting_permission
 recovering
 retryable_failure
 blocked_failure
+goal_blocked
 checking_goal
 continuing_goal
 completed
@@ -47,7 +48,7 @@ ChatSurface 只在 `failed + continuationAvailable` 且非目标模式时显示�
 - `verification_incomplete`：`目标未验收，继续推进中`
 - `orchestration_waiting` / `required_children_active`：`子任务仍在执行，父任务将自动继续`
 - `no_progress`：`目标暂未取得进展，需要关注`
-- `unrecoverable_failure`：`目标无法自动恢复`
+- `unrecoverable_failure`：`目标无法自动恢复`（`goal_blocked`）
 - `session.completed + goalVerified`：`目标已验收`
 
 这些事件不再复用普通失败文案。
@@ -58,7 +59,7 @@ ChatSurface 只在 `failed + continuationAvailable` 且非目标模式时显示�
 
 - 普通模式：可以显示“等待确认执行计划”，由用户选择开始或修改计划。
 - 目标模式：用户已经提交了原始目标，目标模式本身就是持续执行授权；模型不得再询问“是否开始”“需要我继续吗”或“是否按计划执行”。计划生成后必须直接执行第一个可执行步骤。
-- 如果模型仍然输出这类确认问题，目标监督器在下一次自动推进时注入 continuation hint：`目标已获得执行授权，立即按计划继续，不要等待再次确认`，并将本次状态记录为 `continuing_goal`，不记录为失败。
+- 如果模型仍然输出这类确认问题，目标监督器在下一次自动推进时注入 continuation hint：`目标已获得执行授权，立即按计划继续，不要等待再次确认`；该恢复过程记录为 `checking_goal`/`continuing_goal`，不记录为普通失败。
 
 只有涉及不可逆外部影响、明确安全边界或无法推断的业务规则时，才允许进入 `waiting_user_input`。
 

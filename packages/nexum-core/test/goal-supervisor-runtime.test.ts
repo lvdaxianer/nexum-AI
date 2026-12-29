@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createNexumCodingLoop, createNexumSessionService } from "../src/index.ts"
+import { createNexumCodingLoop, createNexumSessionService, type ModelPort } from "../src/index.ts"
 import { createInMemoryExecutionJournalStore } from "../../nexum-persistence/src/execution-journal-store.ts"
 import { createInMemoryGoalStore } from "../../nexum-persistence/src/goal-store.ts"
 import { createInMemoryMessageStore } from "../../nexum-persistence/src/message-store.ts"
@@ -71,6 +71,48 @@ test("Supervisor 自动续跑直到验收通过，且只在 verified completion 
   const decisions = (await journal.list({ sessionID: session.sessionID })).filter((entry) => entry.type === "goal.decision")
   expect(decisions.map((entry) => entry.data?.decision)).toEqual(["continue", "completed"])
   expect(calls.value).toBe(2)
+})
+
+test("计划确认停在 assistant 末尾时，目标恢复会注入继续提示", async () => {
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: "/tmp/nexum-goal-supervisor-plan-confirmation", goalMode: true })
+  const goalStore = createInMemoryGoalStore()
+  const goal = await goalStore.create({ sessionID: session.sessionID, objective: "完成目标", successCriteria: ["测试通过"] })
+  await goalStore.update(goal.goalID, { ...goal, status: "active" })
+  const journal = createInMemoryExecutionJournalStore()
+  const prompts: Array<Parameters<ModelPort["prompt"]>[0]> = []
+  let verifications = 0
+  const loop = createNexumCodingLoop({
+    model: {
+      async *prompt(input) {
+        prompts.push(input)
+        if (prompts.length === 1) yield { type: "text", content: "计划如下，需要我开始执行吗？" }
+        yield { type: "completed" }
+      },
+    },
+    tool: { async execute() { return { ok: true, output: "" } } },
+    permission: { async evaluate() { return "allow" } },
+    sessions,
+    events: { async publish() {} },
+    messageStore: createInMemoryMessageStore(),
+    executionJournal: journal,
+    goalStore,
+    goalVerifier: {
+      async verify() {
+        verifications += 1
+        return verifications === 1 ? { status: "incomplete", summary: "计划尚未执行", recoverable: true } : { status: "passed", summary: "目标已完成" }
+      },
+    },
+  })
+
+  await expect(loop.run({ sessionID: session.sessionID, executionID: "execution-plan-confirmation", text: "完成目标" })).resolves.toMatchObject({ status: "idle" })
+  await new Promise((resolve) => setTimeout(resolve, 150))
+
+  expect(prompts.length).toBeGreaterThanOrEqual(2)
+  expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({
+    sourceID: "runtime:continuation-hint",
+    content: expect.stringContaining("不要等待再次确认"),
+  }))
 })
 
 test("重复无进展进入 needs_attention，不再无限自动续跑", async () => {

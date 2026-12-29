@@ -4970,7 +4970,7 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   if ((event.type as string) === "session.recovery.pending") {
     const outcome = chatRunOutcomeFromEvent(event.type, data)
     if (!outcome) return items
-    const status = outcome === "needs_attention" || outcome === "blocked_failure" ? "failed" : "waiting"
+    const status = outcome === "needs_attention" || outcome === "blocked_failure" || outcome === "goal_blocked" ? "failed" : "waiting"
     return upsertChatItem(items, { id: `session:${event.runID}:recovery`, kind: "status", title: chatSurfaceText(locale, "runSettled"), content: chatSurfaceText(locale, runOutcomeNoticeKey(outcome)), status, localTime: timestamp, eventType: event.type })
   }
   if (event.type === "run.settled") {
@@ -5049,6 +5049,7 @@ const runOutcomeNoticeKeys: Record<ChatRunOutcome, ChatSurfaceCopyKey> = {
   recovering: "eventRecovering",
   retryable_failure: "runFailedContinue",
   blocked_failure: "runFailedNoContinue",
+  goal_blocked: "goalBlocked",
   checking_goal: "goalChecking",
   continuing_goal: "goalContinuing",
   needs_attention: "goalNeedsAttention",

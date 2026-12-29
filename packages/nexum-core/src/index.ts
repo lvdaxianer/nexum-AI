@@ -1414,8 +1414,9 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const sessionSequences = new Map<string, number>()
   const sessionSequenceSeeds = new Map<string, Promise<void>>()
   let recoveryPromise: Promise<readonly NexumExecutionRecord[]> | undefined
+  const goalContinuationHint = "目标已获得执行授权，立即按计划继续，不要等待再次确认。"
 
-  const scheduleGoalRecovery = (sessionID: string, executionID?: string): void => {
+  const scheduleGoalRecovery = (sessionID: string, executionID?: string, continuationHint?: string): void => {
     if (goalRecoveryTimers.has(sessionID)) return
     const timer = setTimeout(() => {
       goalRecoveryTimers.delete(sessionID)
@@ -1437,13 +1438,14 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           sessionID,
           mode: executionID ? "recovery" : "continue",
           executionID: executionID ?? crypto.randomUUID(),
+          ...(continuationHint ? { continuationHint } : {}),
         })
         if (started.accepted) {
           void started.promise.catch(() => undefined)
           return
         }
-        scheduleGoalRecovery(sessionID, executionID)
-      })().catch(() => scheduleGoalRecovery(sessionID, executionID))
+        scheduleGoalRecovery(sessionID, executionID, continuationHint)
+      })().catch(() => scheduleGoalRecovery(sessionID, executionID, continuationHint))
     }, 50)
     goalRecoveryTimers.set(sessionID, timer)
   }
@@ -1749,7 +1751,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       await settleExecution(executionID, "recovery_waiting")
       if (goalContinuation?.schedule) {
         goalContinuation = undefined
-        scheduleGoalRecovery(input.sessionID, executionID)
+        scheduleGoalRecovery(input.sessionID, executionID, goalContinuationHint)
       }
       goalContinuation = undefined
       return options.sessions.setStatus(input.sessionID, "idle")
