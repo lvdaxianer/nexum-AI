@@ -105,3 +105,5 @@ export { createChromeDevToolsBrowserAdapter } from "./chrome-devtools-browser.ts
 export type { ChromeDevToolsBrowserAdapterOptions } from "./chrome-devtools-browser.ts"
 export { createBrowserUseMcpBrowserAdapter } from "./browser-use-mcp-browser.ts"
 export type { BrowserUseMcpBrowserAdapterOptions } from "./browser-use-mcp-browser.ts"
+export { createBrowserbaseBrowserAdapter } from "./browserbase-browser.ts"
+export type { BrowserbaseBrowserAdapterOptions, BrowserbaseSessionCreateInput, BrowserbaseTransport } from "./browserbase-browser.ts"
