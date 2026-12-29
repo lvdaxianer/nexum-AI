@@ -43,7 +43,7 @@ The Runtime SHALL expose a Session Tool only to the Session whose active Skill b
 
 ### Requirement: Model Tool catalogs SHALL be resolved per Session
 
-Before each model request, the Runtime SHALL resolve the current Session or workflow Tool catalog and SHALL pass only the resulting definitions to the model. The Runtime SHALL merge default filesystem Tools with explicitly registered Tools, resolve attachment-driven dynamic Groups before the model call, deduplicate conflicting names deterministically, and keep the resolved catalog isolated per Session/run。
+Before each model request, the Runtime SHALL resolve the current Session or workflow Tool catalog and SHALL pass only the resulting definitions to the model. The Runtime SHALL merge default filesystem Tools with explicitly registered Tools, resolve attachment-driven dynamic Groups before the model call, merge configured Browser Tools only when Browser is enabled for that Session, resolve Browser Adapter capabilities before registration, preserve explicit Passthrough scope, deduplicate conflicting names deterministically, and keep the resolved catalog isolated per Session/run。
 
 #### Scenario: Registry summary activates a workflow Provider
 
@@ -85,6 +85,21 @@ Before each model request, the Runtime SHALL resolve the current Session or work
 - **WHEN** Session A has a ready PDF and Session B has a ready CSV
 - **THEN** Session A receives only the document Group and Session B receives only the CSV Group
 - **AND** neither Session can execute the other Session's dynamic Tool
+
+#### Scenario: Browser is not configured
+- **WHEN** a Session has no enabled Browser Adapter
+- **THEN** its model catalog contains no Nexum Browser Tools
+- **AND** no Browser Adapter or Browser MCP connection is loaded for catalog resolution
+
+#### Scenario: Normalized Browser Tools use the selected Adapter
+- **WHEN** a Session enables Normalized Mode with one selected Browser Adapter
+- **THEN** its model catalog contains only the Nexum Browser Tools supported by that Adapter
+- **AND** execution routes through that Adapter without invoking another configured Adapter
+
+#### Scenario: Passthrough Browser Tools are explicitly scoped
+- **WHEN** a Session enables Passthrough Mode for one connected MCP Server
+- **THEN** its model catalog contains that Server's raw MCP Tools
+- **AND** another Session without that scope does not receive or execute those raw Tools
 
 ### Requirement: Session Tool bindings SHALL be durable through an abstract Port
 
