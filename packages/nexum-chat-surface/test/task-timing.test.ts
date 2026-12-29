@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingFromSummary } from "../src/chat-surface.tsx"
+import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingFromSummary } from "../src/task-timing.ts"
 
 test("does not treat orchestration recovery as a terminal task event", () => {
   expect(isTaskTerminalEvent("run.settled", { result: "recovery_waiting" })).toBe(false)
