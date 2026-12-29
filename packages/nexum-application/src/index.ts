@@ -616,7 +616,12 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       })
     : undefined
   const browserTools: NexumBrowserToolRuntime | undefined = browserRuntime
-    ? createNexumBrowserToolRuntime({ controller: browserRuntime.controller, sessions, backend: browserRuntime.backend.descriptor.backend })
+    ? createNexumBrowserToolRuntime({
+        controller: browserRuntime.controller,
+        sessions,
+        backend: browserRuntime.backend.descriptor.backend,
+        capabilities: browserRuntime.capabilities,
+      })
     : undefined
   let subagentLoop: NexumCodingLoop | undefined
   let forkSessionMetadata: ((sourceSessionID: string, targetSessionID: string) => Promise<void>) | undefined

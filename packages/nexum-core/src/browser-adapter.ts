@@ -14,7 +14,7 @@ import { NexumBrowserError, type NexumBrowserBackend } from "./browser-port.js"
  */
 export type NexumBrowserAdapter = {
   readonly descriptor: BrowserAdapterDescriptor
-  readonly createBackend: (selection: BrowserAdapterSelection) => Promise<NexumBrowserBackend>
+  readonly createBackend: (selection: BrowserAdapterSelection) => NexumBrowserBackend
   readonly close?: () => Promise<void>
 }
 
