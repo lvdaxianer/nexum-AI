@@ -5,14 +5,27 @@ import type {
   NexumBrowserController,
   NexumBrowserEventSink,
   NexumBrowserPermissionPolicy,
+  McpServerScope,
 } from "@nexum/core"
 import { createNexumBrowserArtifactStore, createNexumBrowserController, NexumBrowserError, projectNexumBrowserEvent } from "@nexum/core"
 import type { BrowserAdapterDescriptor, BrowserAdapterSelection, BrowserCapability, BrowserEvent } from "@nexum/protocol"
+
+/**
+ * Browser Passthrough 允许暴露的 MCP Server 与作用域。
+ *
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+export interface NexumBrowserPassthroughOptions {
+  readonly serverID: string
+  readonly scope?: McpServerScope
+}
 
 export interface NexumApplicationBrowserRuntimeOptions {
   readonly backend?: NexumBrowserBackend
   readonly adapterRegistry?: NexumBrowserAdapterRegistry
   readonly adapterSelection?: BrowserAdapterSelection
+  readonly passthrough?: NexumBrowserPassthroughOptions
   readonly artifactStore?: NexumBrowserArtifactStore
   readonly permission?: NexumBrowserPermissionPolicy
   readonly events?: NexumBrowserEventSink

@@ -29,6 +29,7 @@ import type { NexumLocalFunctionRegistry } from "./local-functions.ts"
 import type { NexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 import type { NexumPluginRuntime } from "./plugin-runtime.ts"
 import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
+import type { NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 import type { NexumMcpRuntime } from "./index.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 
@@ -59,6 +60,7 @@ export interface NexumToolRegistryOptions {
   readonly pluginRuntime?: NexumPluginRuntime
   readonly subagent?: NexumSubagentCoordinator
   readonly browser?: NexumBrowserToolRuntime
+  readonly mcpPassthrough?: NexumBrowserPassthroughOptions
   readonly attachmentResources?: NexumAttachmentResourcePort
 }
 
@@ -279,7 +281,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ready,
     refresh: refreshMcpTools,
     definitionsFor: async (sessionID) => {
-      const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID) : { definitions: [], bindings: new Map() }
+      const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : { definitions: [], bindings: new Map() }
       loaded.bindings.forEach((binding, name) => mcpBindings.set(`${sessionID}:${name}`, binding))
       const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
       return [...(await baseDefinitionsFor(sessionID)), ...loaded.definitions, ...pluginDefinitions]
@@ -287,7 +289,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   }
 
   async function sourcesFor(sessionID: string): Promise<ReadonlyMap<string, NexumToolSource>> {
-    const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID) : { definitions: [], bindings: new Map() }
+    const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : { definitions: [], bindings: new Map() }
     const sources = new Map<string, NexumToolSource>((await baseDefinitionsFor(sessionID)).map((definition) => [definition.name, { kind: "builtin" }]))
     options.localFunctions?.sources.forEach((source, name) => sources.set(name, source))
     loaded.bindings.forEach((binding, name) => {
@@ -319,7 +321,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   async function refreshMcpTools(): Promise<void> {
     if (!options.mcp) return
     if (refreshPromise) return refreshPromise
-    refreshPromise = loadMcpTools(options.mcp)
+    refreshPromise = loadMcpTools(options.mcp, undefined, options.mcpPassthrough)
       .then((loaded) => {
         definitions.splice(builtinDefinitions.length, definitions.length - builtinDefinitions.length, ...loaded.definitions)
         mcpDefinitions = loaded.definitions
@@ -340,13 +342,13 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   }
 }
 
-async function loadMcpTools(mcp: McpPort, sessionID?: string): Promise<{
+async function loadMcpTools(mcp: McpPort, sessionID: string | undefined, passthrough: NexumBrowserPassthroughOptions | undefined): Promise<{
   readonly definitions: readonly ModelToolDefinition[]
   readonly names: readonly string[]
   readonly bindings: ReadonlyMap<string, { serverID: string; toolName: string; scope?: McpServerScope; transport: "http" | "stdio" }>
 }> {
   const servers = (await mcp.listServers(sessionID ? { sessionID } : undefined))
-    .filter((server) => (server.status === "connected" || server.status === "available") && isMcpServerVisible(server.scope, sessionID))
+    .filter((server) => (server.status === "connected" || server.status === "available") && isMcpServerVisible(server.scope, sessionID) && matchesPassthrough(server.id, server.scope, sessionID, passthrough))
   const groups = await Promise.all(servers.map(async (server) => ({ server, tools: await mcp.listTools(server.id, server.scope) })))
   const bindings = new Map<string, { serverID: string; toolName: string; scope?: McpServerScope; transport: "http" | "stdio" }>()
   const definitions = groups.flatMap(({ server, tools }) =>
@@ -366,6 +368,25 @@ async function loadMcpTools(mcp: McpPort, sessionID?: string): Promise<{
     }),
   )
   return { definitions, names: definitions.map((definition) => definition.name), bindings }
+}
+
+/**
+ * 判断 MCP Server 是否匹配用户明确授权的 Browser Passthrough。
+ *
+ * @param serverID MCP Server 标识
+ * @param serverScope MCP Server 作用域
+ * @param sessionID 当前 Session 标识
+ * @param passthrough Browser Passthrough 配置
+ * @returns 是否允许加入当前工具目录
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function matchesPassthrough(serverID: string, serverScope: McpServerScope | undefined, sessionID: string | undefined, passthrough: NexumBrowserPassthroughOptions | undefined): boolean {
+  if (!passthrough) return true
+  if (serverID !== passthrough.serverID) return false
+  if (!passthrough.scope) return true
+  if (passthrough.scope.kind === "session" && (!sessionID || passthrough.scope.sessionID !== sessionID)) return false
+  return sameMcpScope(serverScope, passthrough.scope)
 }
 
 function isMcpServerVisible(scope: McpServerScope | undefined, sessionID: string | undefined): boolean {
