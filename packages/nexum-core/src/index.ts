@@ -1243,6 +1243,8 @@ export interface NexumExecutionContext {
   readonly traceId?: string
   readonly workflowId?: string
   readonly executionID?: string
+  /** Runtime 内部控制是否为当前用户目标创建/执行 GoalRun；子代理由自己的 completion gate 收敛。 */
+  readonly goalSupervisor?: boolean
   /** Continuation-only runtime state that is injected into the next model call without persistence. */
   readonly continuationHint?: string
   readonly promptID?: string
@@ -1571,7 +1573,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       const goalRun = runState.goalRunID && options.executionJournal
         ? await readLatestNexumGoalRun(options.executionJournal, input.sessionID)
         : undefined
-      if (goalRun && currentSession?.goalMode === true) {
+      if (goalRun && currentSession?.goalMode === true && input.goalSupervisor !== false) {
         const pendingOrchestration = Boolean(await options.shouldDeferTerminal?.(input.sessionID, executionID))
         let verification: NexumGoalVerificationObservation = {
           status: "incomplete",
@@ -2777,7 +2779,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           ? input
           : mergePreparedCodingLoopInput(input, preparedInput, executionID)
         const session = await sessionAdmission
-        if (session.goalMode === true && options.executionJournal) {
+        if (session.goalMode === true && options.executionJournal && !("goalSupervisor" in input && input.goalSupervisor === false)) {
           const admitted = promptInput
             ? await admitNexumGoalRun({
                 input: promptInput,
