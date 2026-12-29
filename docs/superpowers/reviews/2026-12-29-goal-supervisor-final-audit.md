@@ -32,4 +32,4 @@ Goal mode 现在以 GoalRun + deterministic Supervisor 为唯一目标终态裁�
 ## 已知限制
 
 - `packages/nexum-chat-surface/test/task-timing.test.ts` 仍受当前依赖解析环境阻塞：`solid-js/dist/solid.js` 未导出 `jsxDEV`。新增状态映射已用无 JSX projection tests 覆盖，根 typecheck 仍通过。
-- `packages/nexum-application/test/runtime.test.ts` 当前有 4 个既有编排断言失败，均表现为 child settlement 返回 `failureCode: "child_not_terminal"` 而旧断言期待 `status: "completed"`；目标监督 focused tests 和根级类型检查未受影响，未在本变更中改写该独立编排语义。
+- T7 修复后 `packages/nexum-application/test/runtime.test.ts`：49 pass，0 fail；继承 `goalMode` 的子代理使用独立 completion gate，不再误触发用户级 GoalRun terminal gate。
