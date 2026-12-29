@@ -20,10 +20,28 @@ describe("PostgreSQL persistence composition", () => {
       expect(await persistence.rolePrompt.get()).toMatchObject({ prompt: await loadNexumDefaultRolePrompt(), source: "default" })
       await persistence.rolePrompt.update("persistent role")
       await persistence.memory.upsert({ id: "memory", namespace: sessionID, content: "persistent memory" })
+      await persistence.executionJournal?.append({
+        sessionID,
+        executionID: `execution-${sessionID}`,
+        type: "goal.started",
+        journalID: `goal-started-${sessionID}`,
+        data: { goalRunID: `goal-${sessionID}`, promptID: "prompt-postgres", objective: "完成 PostgreSQL 恢复" },
+      })
+      await persistence.executionJournal?.append({
+        sessionID,
+        executionID: `execution-${sessionID}`,
+        type: "goal.decision",
+        journalID: `goal-decision-${sessionID}`,
+        data: { goalRunID: `goal-${sessionID}`, decision: "completed" },
+      })
       expect((await persistence.sessionStore.get(sessionID))?.name).toBe("composition")
       expect(await persistence.localeStore.get()).toBe("en-US")
       expect((await persistence.rolePrompt.get()).prompt).toBe("persistent role")
       expect((await persistence.memory.search({ namespace: sessionID }))[0]?.content).toBe("persistent memory")
+      expect(await persistence.executionJournal?.list({ sessionID })).toMatchObject([
+        { type: "goal.started", data: { goalRunID: `goal-${sessionID}` } },
+        { type: "goal.decision", data: { decision: "completed" } },
+      ])
       await persistence.atomicDelete?.(sessionID)
       expect(await persistence.sessionStore.get(sessionID)).toBeUndefined()
       expect(await persistence.memory.search({ namespace: sessionID })).toEqual([])
