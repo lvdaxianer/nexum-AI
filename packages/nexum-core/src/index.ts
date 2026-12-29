@@ -1492,6 +1492,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let modelMessages: ModelMessage[] = []
     let loopRuntimeMessages: ModelMessage[] = []
     let goalContinuation: { readonly summary: string; readonly schedule: boolean; readonly terminal: "idle" | "failed" } | undefined
+    let goalVerifiedCompletion = false
     let prompt: ModelPrompt = { sessionID: input.sessionID, text: "", messages: [] }
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
@@ -1634,7 +1635,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           fingerprint: observation.fingerprint,
           noProgressCount: "noProgressCount" in decision ? decision.noProgressCount : 0,
         })
-        if (decision.type === "completed") return false
+        if (decision.type === "completed") {
+          goalVerifiedCompletion = true
+          return false
+        }
         goalContinuation = {
           summary: verification.summary,
           schedule: decision.type === "continue" || decision.type === "recover",
@@ -2191,7 +2195,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 await appendJournal("execution.step.completed", { step, finishReason: "completed" })
                 if (await beforeTerminal("completed")) return deferCompletedTerminal()
                 await stopThinkingHeartbeat()
-                await publishTerminalEvents("session.completed", undefined, "completed")
+                await publishTerminalEvents("session.completed", goalVerifiedCompletion ? { goalVerified: true } : undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
                 return completed
@@ -2204,7 +2208,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
                 await appendJournal("execution.step.completed", { step, finishReason: "completed" })
                 if (await beforeTerminal("completed")) return deferCompletedTerminal()
                 await stopThinkingHeartbeat()
-                await publishTerminalEvents("session.completed", undefined, "completed")
+                await publishTerminalEvents("session.completed", goalVerifiedCompletion ? { goalVerified: true } : undefined, "completed")
                 const completed = await options.sessions.setStatus(input.sessionID, "completed")
                 await settleExecution(executionID, "completed")
                 return completed
@@ -2519,7 +2523,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         appendCanonical(appendAssistantMessage([], assistantText, assistantReasoning))
         await persist()
         if (await beforeTerminal("completed")) return deferCompletedTerminal()
-        await publishTerminalEvents("session.completed", undefined, "completed")
+        await publishTerminalEvents("session.completed", goalVerifiedCompletion ? { goalVerified: true } : undefined, "completed")
         const completed = await options.sessions.setStatus(input.sessionID, "completed")
         await settleExecution(executionID, "completed")
         return completed

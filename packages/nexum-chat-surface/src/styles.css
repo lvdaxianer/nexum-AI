@@ -2725,7 +2725,9 @@
 }
 
 .nexum-chat-task-timer[data-task-status="waiting"],
-.nexum-chat-task-timer[data-task-status="recovery"] {
+.nexum-chat-task-timer[data-task-status="recovery"],
+.nexum-chat-task-timer[data-task-status="checking"],
+.nexum-chat-task-timer[data-task-status="continuing"] {
   border-color: var(--nexum-chat-warning);
   background: var(--nexum-chat-warning-soft);
   color: var(--nexum-chat-warning);
@@ -2736,6 +2738,18 @@
 }
 
 .nexum-chat-task-timer[data-task-status="final"] {
+  border-color: var(--nexum-chat-success);
+  background: var(--nexum-chat-success-soft);
+  color: var(--nexum-chat-success);
+}
+
+.nexum-chat-task-timer[data-task-status="needs_attention"] {
+  border-color: var(--nexum-chat-danger);
+  background: var(--nexum-chat-danger-soft);
+  color: var(--nexum-chat-danger);
+}
+
+.nexum-chat-task-timer[data-task-status="verified"] {
   border-color: var(--nexum-chat-success);
   background: var(--nexum-chat-success-soft);
   color: var(--nexum-chat-success);
