@@ -18,7 +18,7 @@
 
 ## 5. ChatSurface 长任务状态
 
-- [ ] 5.1 更新 ChatSurface 投影、文案和计时，使 checking/continuing/recovering/needs_attention 与 verified completion 可区分，并通过 projection/timing tests 以及 ChatSurface typecheck 验证重连、慢网络和可访问反馈。
+- [x] 5.1 更新 ChatSurface 投影、文案和计时，使 checking/continuing/recovering/needs_attention 与 verified completion 可区分，并通过 projection/timing tests 以及 ChatSurface typecheck 验证重连、慢网络和可访问反馈。
 
 ## 6. 文档与集成验证
 

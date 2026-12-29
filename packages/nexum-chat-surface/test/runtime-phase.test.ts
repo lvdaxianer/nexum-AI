@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { chatStatusAfterSessionSwitch, isActiveChatRuntimeStatus, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "../src/runtime-phase.ts"
+import { chatStatusAfterSessionSwitch, chatTaskDisplayStatusFromEvent, isActiveChatRuntimeStatus, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "../src/runtime-phase.ts"
 
 test("shows recovery immediately when a Session is selected", () => {
   expect(chatStatusAfterSessionSwitch("session_1")).toBe("recovering")
@@ -31,4 +31,13 @@ test("accepts safe runtime activity and ignores unknown phases", () => {
   })
   expect(parseChatRuntimeActivity({ executionID: "exec_1", phase: "future_phase", updatedAt: "2026-12-27T00:00:00.000Z" })).toBeUndefined()
   expect(parseChatRuntimeActivity({ executionID: "exec_1", phase: "waiting_model", updatedAt: "2026-12-27T00:00:00.000Z", input: "secret" })).not.toHaveProperty("input")
+})
+
+test("projects goal supervisor events into distinct task display states", () => {
+  expect(chatTaskDisplayStatusFromEvent("run.settled", { recovery: "goal_supervisor", reason: "verification_incomplete" })).toBe("checking")
+  expect(chatTaskDisplayStatusFromEvent("session.recovery.pending", { recovery: "orchestration_waiting", reason: "required_children_active" })).toBe("continuing")
+  expect(chatTaskDisplayStatusFromEvent("session.recovery.pending", { recovery: "goal_supervisor", reason: "no_progress" })).toBe("needs_attention")
+  expect(chatTaskDisplayStatusFromEvent("session.completed", { goalVerified: true })).toBe("verified")
+  expect(chatTaskDisplayStatusFromEvent("session.completed", {})).toBeUndefined()
+  expect(chatTaskDisplayStatusFromEvent("run.completed", { goalVerified: true })).toBeUndefined()
 })

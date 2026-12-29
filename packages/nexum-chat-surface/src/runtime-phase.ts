@@ -1,5 +1,6 @@
 export type ChatRuntimePhase = "preparing" | "compacting" | "waiting_model" | "streaming_reasoning" | "streaming_text" | "waiting_tool" | "running_tool" | "waiting_permission" | "waiting_question" | "retrying" | "settling"
 export type ChatRuntimeActivity = { readonly executionID: string; readonly phase: ChatRuntimePhase; readonly updatedAt: string; readonly step?: number }
+export type ChatTaskDisplayStatus = "running" | "waiting" | "final" | "recovery" | "checking" | "continuing" | "needs_attention" | "verified"
 
 const chatRuntimePhases = new Set<ChatRuntimePhase>(["preparing", "compacting", "waiting_model", "streaming_reasoning", "streaming_text", "waiting_tool", "running_tool", "waiting_permission", "waiting_question", "retrying", "settling"])
 
@@ -9,6 +10,15 @@ export function chatStatusAfterSessionSwitch(sessionID: string): "recovering" | 
 
 export function isActiveChatRuntimeStatus(status: string): boolean {
   return status === "running" || status === "streaming" || status === "retrying" || status === "recovering" || status === "awaiting permission" || status === "awaiting question"
+}
+
+export function chatTaskDisplayStatusFromEvent(type: string, data: Record<string, unknown> = {}): ChatTaskDisplayStatus | undefined {
+  if (type === "session.completed" && data.goalVerified === true) return "verified"
+  if (type !== "session.recovery.pending" && type !== "run.settled") return undefined
+  if (data.recovery === "goal_supervisor" && data.reason === "no_progress") return "needs_attention"
+  if (data.recovery === "goal_supervisor" && data.reason === "verification_incomplete") return "checking"
+  if (data.recovery === "orchestration_waiting" || data.reason === "required_children_active") return "continuing"
+  return undefined
 }
 
 export function shouldShowInlineRuntimePhase(input: {

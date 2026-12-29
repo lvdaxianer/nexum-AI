@@ -35,15 +35,14 @@ import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, ty
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
 import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
-import { chatStatusAfterSessionSwitch, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "./runtime-phase"
-import type { ChatRuntimeActivity, ChatRuntimePhase } from "./runtime-phase"
+import { chatStatusAfterSessionSwitch, chatTaskDisplayStatusFromEvent, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "./runtime-phase"
+import type { ChatRuntimeActivity, ChatRuntimePhase, ChatTaskDisplayStatus } from "./runtime-phase"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
 type ChatStatus = "streaming" | "running" | "waiting" | "completed" | "failed" | "cancelled"
 type PendingAttachment = { readonly id: string; readonly file: File; readonly context?: AttachmentContext; readonly error?: string; readonly busy: boolean; readonly controller: AbortController }
 type TaskTimingStatus = "running" | "waiting" | "final"
-type ChatTaskDisplayStatus = TaskTimingStatus | "recovery"
 type TaskTimingSummary = {
   readonly executionID: string
   readonly status: TaskTimingStatus
@@ -494,9 +493,9 @@ export function formatTaskElapsed(value: number): string {
 }
 
 /** 将服务端摘要投影为 ChatSurface 可展示的任务状态。 */
-export function taskTimingFromSummary(summary: TaskTimingSummary | undefined, recovery = false): ChatTaskTiming | undefined {
+export function taskTimingFromSummary(summary: TaskTimingSummary | undefined, displayStatus: boolean | ChatTaskDisplayStatus = false): ChatTaskTiming | undefined {
   if (!summary?.executionID || !summary.taskStartedAt) return undefined
-  return { ...summary, displayStatus: recovery ? "recovery" : summary.status }
+  return { ...summary, displayStatus: typeof displayStatus === "string" ? displayStatus : displayStatus ? "recovery" : summary.status }
 }
 
 function taskSummaryFromUnknown(value: unknown): TaskTimingSummary | undefined {
@@ -517,11 +516,15 @@ function taskSummaryFromUnknown(value: unknown): TaskTimingSummary | undefined {
 }
 
 function taskTimingAsFinal(current: ChatTaskTiming, occurredAt?: string): ChatTaskTiming {
+  return taskTimingAsFinalWithStatus(current, "final", occurredAt)
+}
+
+function taskTimingAsFinalWithStatus(current: ChatTaskTiming, displayStatus: Extract<ChatTaskDisplayStatus, "final" | "needs_attention" | "verified">, occurredAt?: string): ChatTaskTiming {
   const taskCompletedAt = occurredAt ?? new Date().toISOString()
   const startedAt = Date.parse(current.taskStartedAt ?? "")
   const completedAt = Date.parse(taskCompletedAt)
   const taskElapsedMs = current.taskElapsedMs ?? (Number.isFinite(startedAt) && Number.isFinite(completedAt) ? Math.max(0, completedAt - startedAt) : undefined)
-  return { ...current, status: "final", displayStatus: "final", taskCompletedAt, ...(taskElapsedMs !== undefined ? { taskElapsedMs } : {}) }
+  return { ...current, status: "final", displayStatus, taskCompletedAt, ...(taskElapsedMs !== undefined ? { taskElapsedMs } : {}) }
 }
 
 /**
@@ -857,9 +860,17 @@ export function ChatSurface(props: ChatSurfaceProps) {
     ? copy("taskWaiting")
     : displayStatus === "recovery"
       ? copy("taskRecovery")
-      : displayStatus === "final"
-        ? copy("taskFinished")
-        : copy("taskRunning")
+      : displayStatus === "checking"
+        ? copy("taskChecking")
+        : displayStatus === "continuing"
+          ? copy("taskContinuing")
+          : displayStatus === "needs_attention"
+            ? copy("taskNeedsAttention")
+            : displayStatus === "verified"
+              ? copy("taskVerified")
+              : displayStatus === "final"
+                ? copy("taskFinished")
+                : copy("taskRunning")
 
   createEffect(() => {
     const task = taskTiming()
@@ -2122,8 +2133,20 @@ export function ChatSurface(props: ChatSurfaceProps) {
   }
 
   function applyTaskTimingEvent(event: NexumEvent, data: Record<string, unknown>) {
+    const supervisorStatus = chatTaskDisplayStatusFromEvent(event.type, data)
     const summary = taskSummaryFromUnknown(data.task)
     const current = taskTiming()
+    if (supervisorStatus && current) {
+      const next = supervisorStatus === "verified"
+        ? taskTimingAsFinalWithStatus(current, supervisorStatus, event.occurredAt)
+        : supervisorStatus === "needs_attention"
+          ? taskTimingAsFinalWithStatus(current, supervisorStatus, event.occurredAt)
+          : { ...current, displayStatus: supervisorStatus }
+      const merged = mergeChatTaskTiming(current, next, taskTimingSequence, event.sequence)
+      taskTimingSequence = Math.max(taskTimingSequence, event.sequence)
+      if (merged !== current) setTaskTiming(merged)
+      return
+    }
     const next = summary
       ? taskTimingFromSummary(summary)
       : isTaskTerminalEvent(event.type, data) && current && current.displayStatus !== "final"
@@ -2171,6 +2194,14 @@ export function ChatSurface(props: ChatSurfaceProps) {
       return
     }
     applyTaskTimingEvent(event, data)
+    if ((event.type as string) === "session.recovery.pending") {
+      const supervisorStatus = chatTaskDisplayStatusFromEvent(event.type, data)
+      setStatus(supervisorStatus === "needs_attention" ? "idle" : "recovering")
+      setContinueAvailable(false)
+      setCanCancel(false)
+      props.onSessionStatusChange?.(id, supervisorStatus === "needs_attention" ? "idle" : "running")
+      return
+    }
     if (event.type === "session.name.updated") {
       const name = stringValue(data.name)
       const updatedAt = stringValue(data.updatedAt)
