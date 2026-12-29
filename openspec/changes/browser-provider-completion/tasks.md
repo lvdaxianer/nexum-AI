@@ -19,8 +19,8 @@
 
 ## 4. Chrome DevTools Adapter
 
-- [ ] 4.1 新增 `packages/nexum-integrations/src/cdp-browser-adapter.ts`，用稳定 ID `chrome-devtools` 注册现有 CDP Remote Backend，不添加本地 fallback。
-- [ ] 4.2 增加 Fake CDP transport 测试，覆盖 session/page/action/diagnostics/close 和 upstream failure。
+- [x] 4.1 新增 `packages/nexum-integrations/src/chrome-devtools-browser.ts`，用稳定 ID `chrome-devtools` 注册现有 CDP Remote Backend，不添加本地 fallback。
+- [x] 4.2 增加 Fake CDP transport 测试，覆盖 session/page/action/diagnostics/close 和 upstream failure。
 
 ## 5. browser-use MCP Adapter
 
