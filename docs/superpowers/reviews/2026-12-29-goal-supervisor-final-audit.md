@@ -13,9 +13,10 @@ Goal mode 现在以 GoalRun + deterministic Supervisor 为唯一目标终态裁�
 ## 验证证据
 
 - `bun run check`：通过，18/18 packages typecheck 成功，lint 成功。
-- `openspec validate goal-supervisor --strict`：通过。
+- 归档前 `openspec validate goal-supervisor --strict`：通过；归档后 `openspec validate --all --strict` 中 `spec/goal-mode`：通过。
 - Core focused tests：74 pass，0 fail。
-- ChatSurface projection/i18n/status tests：10 pass，0 fail。
+- ChatSurface timing/projection/i18n/status tests：18 pass，0 fail。
+- Application runtime tests：49 pass，0 fail。
 - Builtin requirement-orchestration tests：31 pass，0 fail。
 - Persistence journal/Goal/memory tests：10 pass，0 fail；File persistence tests：2 pass，0 fail。
 - Protocol focused check：`packages/nexum-protocol` `bun check src/index.ts` 通过。
@@ -27,9 +28,9 @@ Goal mode 现在以 GoalRun + deterministic Supervisor 为唯一目标终态裁�
 - Core 的四类 `goal.*` journal facts 已同步到 Protocol `NexumExecutionJournalEntry`，消除 Server 类型边界不一致。
 - 本仓库没有 `packages/client` 目录或 `generate` script；本次只同步了现有 Protocol 类型，没有手工修改生成 Client 文件，也没有新增 HttpApi 路由。
 - 普通模式仍沿用原 terminal path；目标监督只在 GoalRun + Goal mode 条件同时成立时介入。
+- 继承 `goalMode` 的子代理使用独立 completion gate，不会误触发用户级 GoalRun terminal gate。
 - `needs_attention`、`blocked`、`cancelled` 都停止自动续跑，不会无限空转或把失败伪装成完成。
 
 ## 已知限制
 
-- `packages/nexum-chat-surface/test/task-timing.test.ts` 仍受当前依赖解析环境阻塞：`solid-js/dist/solid.js` 未导出 `jsxDEV`。新增状态映射已用无 JSX projection tests 覆盖，根 typecheck 仍通过。
-- T7 修复后 `packages/nexum-application/test/runtime.test.ts`：49 pass，0 fail；继承 `goalMode` 的子代理使用独立 completion gate，不再误触发用户级 GoalRun terminal gate。
+- `openspec validate --all --strict` 仍报告仓库中其他历史 change/spec 的 19 个既有 delta 一致性错误；本次归档的 `goal-mode` 主规格通过，目标监督 change 已成功归档。
