@@ -680,6 +680,10 @@ export type NexumExecutionJournalFactType =
   | "orchestration.plan.completed"
   | "orchestration.plan.failed"
   | "orchestration.plan.cancelled"
+  | "goal.started"
+  | "goal.criteria.frozen"
+  | "goal.evidence.recorded"
+  | "goal.decision"
 
 export interface NexumExecutionJournalEntry {
   readonly journalID: string
@@ -4061,10 +4065,14 @@ export type {
   NexumGoalCriterion,
   NexumGoalCriterionSource,
   NexumGoalCriterionStatus,
+  NexumGoalRun,
+  NexumGoalRunJournalEntry,
+  NexumGoalRunJournalFactType,
   NexumGoalObservation,
   NexumGoalSupervisorInput,
   NexumGoalVerificationObservation,
 } from "./goal-run.js"
+export { NEXUM_GOAL_RUN_JOURNAL_FACT_TYPES, replayNexumGoalRun } from "./goal-run.js"
 export type { NexumCapabilityKind, NexumCapabilityManifest, NexumCapabilityManifestStore, NexumCapabilityManifestStatus, NexumCapabilityTrust, NexumSessionCapabilityPin } from "./capability-manifest.js"
 export {
   NEXUM_SUBAGENT_MODES,

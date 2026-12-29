@@ -63,6 +63,43 @@ test("replays WorkerDone journal facts after reopening the file store", async ()
   ])
 })
 
+test("replays GoalRun journal facts after reopening the file store", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "nexum-goal-run-journal-"))
+  directories.push(directory)
+  const filePath = join(directory, "execution-journal.json")
+  const store = createFileExecutionJournalStore({ filePath })
+
+  await store.append({
+    sessionID: "session-goal",
+    executionID: "execution-goal",
+    type: "goal.started",
+    journalID: "goal-started",
+    data: { goalRunID: "goal-1", promptID: "prompt-1", objective: "完成目标" },
+  })
+  await expect(store.append({
+    sessionID: "session-goal",
+    executionID: "execution-goal",
+    type: "goal.started",
+    journalID: "goal-started",
+    data: { goalRunID: "goal-1", promptID: "prompt-1", objective: "不应覆盖" },
+  })).resolves.toMatchObject({ data: { objective: "完成目标" } })
+  await store.append({
+    sessionID: "session-goal",
+    executionID: "execution-goal",
+    type: "goal.decision",
+    journalID: "goal-decision",
+    data: { goalRunID: "goal-1", decision: "continue", fingerprint: "fp-1", noProgressCount: 0 },
+  })
+
+  const reopened = createFileExecutionJournalStore({ filePath })
+  await expect(reopened.list({ sessionID: "session-goal" })).resolves.toMatchObject([
+    { type: "goal.started", data: { goalRunID: "goal-1" } },
+    { type: "goal.decision", data: { decision: "continue" } },
+  ])
+  await reopened.deleteSession("session-goal")
+  await expect(reopened.list({ sessionID: "session-goal" })).resolves.toEqual([])
+})
+
 test("migrates an old-version journal and rejects corrupt journal data safely", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-execution-journal-migration-"))
   directories.push(directory)

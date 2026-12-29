@@ -6,7 +6,7 @@
 
 ## 2. Durable GoalRun 事实与恢复
 
-- [ ] 2.1 扩展 execution journal 的 goal facts，完成 GoalRun replay、幂等追加和 Session 删除清理，并通过 memory/file/SQLite/Postgres persistence tests 验证恢复一致性。
+- [x] 2.1 扩展 execution journal 的 goal facts，完成 GoalRun replay、幂等追加和 Session 删除清理，并通过 memory/file/SQLite/Postgres persistence tests 验证恢复一致性。
 
 ## 3. Prompt admission 与验收条件冻结
 

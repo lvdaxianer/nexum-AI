@@ -49,10 +49,28 @@ test("persists execution journal events in SQLite", async () => {
   directories.push(directory)
   const databasePath = join(directory, "runtime.db")
   const first = await createSqlitePersistence({ databasePath })
-  await first.executionJournal?.append({ sessionID: "session-journal", executionID: "execution-journal", type: "orchestration.plan.accepted" })
+  await first.executionJournal?.append({
+    sessionID: "session-journal",
+    executionID: "execution-journal",
+    type: "goal.started",
+    journalID: "goal-started",
+    data: { goalRunID: "goal-sqlite", promptID: "prompt-sqlite", objective: "完成 SQLite 恢复" },
+  })
+  await first.executionJournal?.append({
+    sessionID: "session-journal",
+    executionID: "execution-journal",
+    type: "goal.decision",
+    journalID: "goal-decision",
+    data: { goalRunID: "goal-sqlite", decision: "completed" },
+  })
   await first.close()
 
   const reopened = await createSqlitePersistence({ databasePath })
-  await expect(reopened.executionJournal?.list({ sessionID: "session-journal" })).resolves.toMatchObject([{ type: "orchestration.plan.accepted" }])
+  await expect(reopened.executionJournal?.list({ sessionID: "session-journal" })).resolves.toMatchObject([
+    { type: "goal.started", data: { goalRunID: "goal-sqlite" } },
+    { type: "goal.decision", data: { decision: "completed" } },
+  ])
+  await reopened.atomicDelete?.("session-journal")
+  await expect(reopened.executionJournal?.list({ sessionID: "session-journal" })).resolves.toEqual([])
   await reopened.close()
 })
