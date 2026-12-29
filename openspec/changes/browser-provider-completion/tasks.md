@@ -24,8 +24,8 @@
 
 ## 5. browser-use MCP Adapter
 
-- [ ] 5.1 新增 `packages/nexum-integrations/src/browser-use-mcp-browser.ts`，使用显式 tools/list mapping，覆盖基础 Browser action、Console/Network、Artifact 和 credentialRef login。
-- [ ] 5.2 增加 Fake MCP RPC tests，确认未知工具不自动转换、stale observation 和上游错误均返回稳定结果。
+- [x] 5.1 新增 `packages/nexum-integrations/src/browser-use-mcp-browser.ts`，使用显式 tools/list mapping，覆盖基础 Browser action、Console/Network、Artifact 和 credentialRef login。
+- [x] 5.2 增加 Fake MCP RPC tests，确认未知工具不自动转换、stale observation 和上游错误均返回稳定结果。
 
 ## 6. Browserbase Adapter
 

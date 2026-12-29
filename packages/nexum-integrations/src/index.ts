@@ -103,3 +103,5 @@ export { createCdpBrowserBackend, createHeadlessRemoteBrowserBackend, createRemo
 export type { NexumRemoteBrowserOptions, NexumRemoteBrowserTransport } from "./remote-browser.ts"
 export { createChromeDevToolsBrowserAdapter } from "./chrome-devtools-browser.ts"
 export type { ChromeDevToolsBrowserAdapterOptions } from "./chrome-devtools-browser.ts"
+export { createBrowserUseMcpBrowserAdapter } from "./browser-use-mcp-browser.ts"
+export type { BrowserUseMcpBrowserAdapterOptions } from "./browser-use-mcp-browser.ts"
