@@ -12,8 +12,8 @@
 
 ## 3. Reuse the Existing MCP Tool Catalog
 
-- [ ] 3.1 将 `packages/nexum-application/src/local-tools.ts` 的 MCP discovery/binding 逻辑抽取到 `packages/nexum-application/src/mcp-tool-catalog.ts`，保持 `mcp__<server>__<tool>` 命名、Global/Session Scope、Tool Changed refresh 和 `McpPort.callTool` 不变；验证既有 `packages/nexum-application/test/mcp-tools.test.ts` 全部通过。
-- [ ] 3.2 为 MCP Tool Catalog 增加显式 Server/Scope 过滤和 source metadata，确保 Passthrough 只选择已注册 Server、不生成 `browser_*` 别名、不调用未选中的 Server；先增加 `packages/nexum-application/test/browser-passthrough.test.ts` 失败测试，再验证 Passthrough catalog 和跨 Session 拒绝。
+- [x] 3.1 将 `packages/nexum-application/src/local-tools.ts` 的 MCP discovery/binding 逻辑抽取到 `packages/nexum-application/src/mcp-tool-catalog.ts`，保持 `mcp__<server>__<tool>` 命名、Global/Session Scope、Tool Changed refresh 和 `McpPort.callTool` 不变；验证既有 `packages/nexum-application/test/mcp-tools.test.ts` 全部通过。
+- [x] 3.2 为 MCP Tool Catalog 增加显式 Server/Scope 过滤和 source metadata，确保 Passthrough 只选择已注册 Server、不生成 `browser_*` 别名、不调用未选中的 Server；先增加 `packages/nexum-application/test/browser-passthrough.test.ts` 失败测试，再验证 Passthrough catalog 和跨 Session 拒绝。
 
 ## 4. Compose the Two Browser Modes
 
