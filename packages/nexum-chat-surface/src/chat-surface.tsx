@@ -2154,6 +2154,16 @@ export function ChatSurface(props: ChatSurfaceProps) {
     }
     if (event.type === "run.settled") {
       setActivity(undefined)
+      if (data.result === "recovery_waiting") {
+        const outcome = chatRunOutcomeFromEvent(event.type, data, goalMode())
+        setStatus("recovering")
+        setCanCancel(false)
+        setContinueAvailable(false)
+        setContinueBusy(false)
+        if (outcome) setNotice(copy(runOutcomeNoticeKey(outcome)))
+        props.onSessionStatusChange?.(id, "running")
+        return
+      }
       const result = runResultFromEvent(data)
       if (result) {
         const outcome = chatRunOutcomeFromEvent(event.type, data, goalMode())
@@ -4975,6 +4985,7 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
     return upsertChatItem(items, { id: `session:${event.runID}:recovery`, kind: "status", title: chatSurfaceText(locale, "runSettled"), content: chatSurfaceText(locale, runOutcomeNoticeKey(outcome)), status, localTime: timestamp, eventType: event.type })
   }
   if (event.type === "run.settled") {
+    if (data.result === "recovery_waiting") return settleRunItems(items, event.runID, "waiting", event.occurredAt)
     const result = runResultFromEvent(data)
     if (!result) return items
     const outcome = chatRunOutcomeFromEvent(event.type, data)
@@ -5222,7 +5233,7 @@ function removeTransientThinking(items: readonly ChatItem[]): ChatItem[] {
  * @author lvdaxianer@yeah.net
  * @date 2026-11-24
  */
-function settleRunItems(items: ChatItem[], runID: string, result: "completed" | "failed" | "cancelled", occurredAt?: string): ChatItem[] {
+function settleRunItems(items: ChatItem[], runID: string, result: "completed" | "failed" | "cancelled" | "waiting", occurredAt?: string): ChatItem[] {
   return removeTransientThinking(items)
     .filter((item) => item.kind !== "subagent")
     .map((item) => {
