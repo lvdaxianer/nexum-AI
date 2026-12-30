@@ -119,7 +119,7 @@ test("restores project context after compaction before the next model step", asy
     { role: "system", content: "Context summary:\n任务摘要", sourceID: "context:summary" },
     { role: "system", content: "Project context from AGENTS.md\n必须先读取项目规范", sourceID: "instruction:project" },
   ])
-  expect(eventTypes).toEqual([
+  expect(eventTypes.filter((event) => event !== "run.phase")).toEqual([
     "context.project.loaded",
     "assistant.thinking",
     "model.attempt",

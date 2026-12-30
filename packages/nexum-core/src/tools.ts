@@ -40,7 +40,8 @@ export function normalizeNexumToolRequest(
   signal?: AbortSignal,
 ): ToolRequest {
   const attachmentAction = attachmentPermissionAction(toolName, input.attachmentID)
-  const action = attachmentAction ?? (toolName === "read" || toolName === "list" || toolName === "search"
+  const mcpPermission = mcpToolPermission(toolName)
+  const action = attachmentAction ?? mcpPermission?.action ?? (toolName === "read" || toolName === "list" || toolName === "search"
     ? "read"
     : toolName === "write" || toolName === "edit" || toolName === "delete"
       ? "write"
@@ -76,9 +77,7 @@ export function normalizeNexumToolRequest(
           ? typeof input.url === "string"
             ? input.url
             : "web.fetch"
-      : typeof input.path === "string"
-        ? input.path
-        : toolName
+      : mcpPermission?.resource ?? (typeof input.path === "string" ? input.path : toolName)
   const descriptor = normalizeNexumHostResource(action, resource)
   return {
     sessionID,
@@ -96,6 +95,13 @@ function attachmentPermissionAction(toolName: string, attachmentID: unknown): st
   if (toolName === "attachment_search" || toolName.endsWith("_search")) return "attachment.search"
   if (toolName === "attachment_read" || toolName.endsWith("_read")) return "attachment.read"
   return "attachment.query"
+}
+
+function mcpToolPermission(toolName: string): { readonly action: "mcp.call"; readonly resource: string } | undefined {
+  if (!toolName.startsWith("mcp__")) return undefined
+  const separator = toolName.indexOf("__", "mcp__".length)
+  if (separator <= "mcp__".length || separator >= toolName.length - 2) return undefined
+  return { action: "mcp.call", resource: `mcp://${toolName.slice("mcp__".length, separator)}/${toolName.slice(separator + 2)}` }
 }
 
 function skillRegistryPermissionAction(operation: unknown): "skill.manage" | "skill.read" {

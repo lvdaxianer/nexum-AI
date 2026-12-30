@@ -6,9 +6,24 @@ import type {
   ToolRequest,
   ToolResult,
 } from "@nexum/core"
-import type { BrowserAction, BrowserBackend, BrowserPage, BrowserWaitCondition } from "@nexum/protocol"
+import type { BrowserAction, BrowserBackend, BrowserCapability, BrowserLoginInput, BrowserPage, BrowserRequestInput, BrowserWaitCondition } from "@nexum/protocol"
+import { NEXUM_BROWSER_LIMITS, NEXUM_BROWSER_REQUEST_METHODS, NEXUM_BROWSER_TOOL_NAMES } from "@nexum/protocol"
 
-const browserToolNames = ["browser_snapshot", "browser_navigate", "browser_click", "browser_fill", "browser_press", "browser_scroll", "browser_wait", "browser_screenshot"] as const
+const browserToolNames = NEXUM_BROWSER_TOOL_NAMES
+const browserToolCapabilities: Readonly<Record<typeof browserToolNames[number], BrowserCapability>> = {
+  browser_snapshot: "browser.observe",
+  browser_navigate: "browser.navigate",
+  browser_click: "browser.click",
+  browser_fill: "browser.fill",
+  browser_press: "browser.press",
+  browser_scroll: "browser.scroll",
+  browser_wait: "browser.wait",
+  browser_screenshot: "browser.screenshot",
+  browser_console_messages: "browser.console.read",
+  browser_network_requests: "browser.network.read",
+  browser_request: "browser.request",
+  browser_login: "browser.auth.login",
+}
 
 export interface NexumBrowserToolRuntime extends ToolPort {
   readonly definitions: readonly ModelToolDefinition[]
@@ -19,9 +34,11 @@ export function createNexumBrowserToolRuntime(options: {
   readonly controller: NexumBrowserController
   readonly sessions: NexumSessionService
   readonly backend: BrowserBackend
+  readonly capabilities?: readonly BrowserCapability[]
 }): NexumBrowserToolRuntime {
   const browserPages = new Map<string, BrowserPage>()
-  const definitions = createDefinitions()
+  const capabilities = options.capabilities ?? browserToolNames.map((toolName) => browserToolCapabilities[toolName])
+  const definitions = createDefinitions(capabilities)
   return {
     definitions,
     execute,
@@ -32,8 +49,9 @@ export function createNexumBrowserToolRuntime(options: {
 
   async function execute(request: ToolRequest): Promise<ToolResult> {
     if (!browserToolNames.includes(request.toolName as typeof browserToolNames[number])) return invalid("未知 Browser Tool")
+    if (!capabilities.includes(browserToolCapabilities[request.toolName as typeof browserToolNames[number]])) return unsupported(request.toolName)
     try {
-      const page = await ensurePage(request.sessionID, request.input.pageID, request.input.url)
+      const page = await ensurePage(request.sessionID, request.input.pageID, request.toolName === "browser_request" || request.toolName === "browser_login" ? undefined : request.input.url)
       if (request.toolName === "browser_snapshot") {
         const observation = await options.controller.observe(page.id, {
           includeDOM: request.input.includeDOM === true,
@@ -41,6 +59,18 @@ export function createNexumBrowserToolRuntime(options: {
           includeScreenshot: request.input.includeScreenshot === true,
         }, { callerSessionID: request.sessionID })
         return ok(observation)
+      }
+      if (request.toolName === "browser_console_messages") return ok(await options.controller.consoleMessages(page.id, numberValue(request.input.limit), { callerSessionID: request.sessionID }))
+      if (request.toolName === "browser_network_requests") return ok(await options.controller.networkRequests(page.id, numberValue(request.input.limit), { callerSessionID: request.sessionID }))
+      if (request.toolName === "browser_request") {
+        const input = createRequestInput(request.input)
+        if (!input) return invalid("Browser Request 参数无效")
+        return ok(await options.controller.request(page.id, input, { callerSessionID: request.sessionID }))
+      }
+      if (request.toolName === "browser_login") {
+        const input = createLoginInput(request.input)
+        if (!input) return invalid("Browser Login 参数无效")
+        return ok(await options.controller.login(page.id, input, { callerSessionID: request.sessionID }))
       }
       const action = createAction(request, page.id)
       if (!action) return invalid("Browser Tool 参数无效")
@@ -67,7 +97,7 @@ export function createNexumBrowserToolRuntime(options: {
   }
 }
 
-function createDefinitions(): readonly ModelToolDefinition[] {
+function createDefinitions(capabilities: readonly BrowserCapability[]): readonly ModelToolDefinition[] {
   return [
     definition("browser_snapshot", "读取浏览器当前页面的结构化快照；动作前必须重新 snapshot。", { pageID: { type: "string" }, includeDOM: { type: "boolean" }, includeAccessibility: { type: "boolean" }, includeScreenshot: { type: "boolean" }, url: { type: "string" } }),
     definition("browser_navigate", "导航到 URL，并返回动作结果。", { pageID: { type: "string" }, url: { type: "string" } }, ["url"]),
@@ -77,7 +107,11 @@ function createDefinitions(): readonly ModelToolDefinition[] {
     definition("browser_scroll", "滚动当前页面。", actionProperties({ direction: { type: "string", enum: ["up", "down"] }, amount: { type: "number" } }), ["pageID", "observationID", "revision", "direction"]),
     definition("browser_wait", "等待页面满足文本、selector、URL 或 load 条件。", actionProperties({ condition: { type: "object" } }), ["pageID", "observationID", "revision", "condition"]),
     definition("browser_screenshot", "创建当前页面截图 Artifact 引用。", { pageID: { type: "string" } }, ["pageID"]),
-  ]
+    definition("browser_console_messages", "读取有界、脱敏的 Console 消息。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.diagnosticItems } }),
+    definition("browser_network_requests", "读取有界、脱敏的 Network 请求摘要。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.diagnosticItems } }),
+    definition("browser_request", "在 Browser 权限策略允许的范围内发起 HTTP 请求；不接受 raw headers。", { pageID: { type: "string" }, url: { type: "string" }, method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, body: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.requestTimeoutMs } }, ["url", "method"]),
+    definition("browser_login", "使用宿主凭据边界中的 credentialRef 登录，不接受密码、Cookie 或 Token。", { pageID: { type: "string" }, credentialRef: { type: "string" }, loginURL: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.requestTimeoutMs } }, ["credentialRef"]),
+  ].filter((definition) => capabilities.includes(browserToolCapabilities[definition.name as typeof browserToolNames[number]]))
 }
 
 function definition(name: string, description: string, properties: Record<string, unknown>, required: readonly string[] = []): ModelToolDefinition {
@@ -109,11 +143,57 @@ function isWaitCondition(value: unknown): value is BrowserWaitCondition {
   return type === "load" || ((type === "text" || type === "selector" || type === "url") && typeof (value as { value?: unknown }).value === "string")
 }
 
+/**
+ * 将模型输入转换为不携带 raw headers 的 Browser Request。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function createRequestInput(input: Record<string, unknown>): BrowserRequestInput | undefined {
+  const url = stringValue(input.url)
+  const method = stringValue(input.method)
+  if (!url || !method || !NEXUM_BROWSER_REQUEST_METHODS.includes(method as BrowserRequestInput["method"])) return undefined
+  const timeoutMs = numberValue(input.timeoutMs)
+  return {
+    url,
+    method: method as BrowserRequestInput["method"],
+    ...(typeof input.body === "string" ? { body: input.body } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  }
+}
+
+/**
+ * 将模型输入转换为只包含 credentialRef 的 Browser Login。
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function createLoginInput(input: Record<string, unknown>): BrowserLoginInput | undefined {
+  const credentialRef = stringValue(input.credentialRef)
+  if (!credentialRef) return undefined
+  const loginURL = stringValue(input.loginURL)
+  const timeoutMs = numberValue(input.timeoutMs)
+  return {
+    credentialRef,
+    ...(loginURL ? { loginURL } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  }
+}
+
 function stringValue(value: unknown): string | undefined { return typeof value === "string" && value.trim() ? value : undefined }
 function numberValue(value: unknown): number | undefined { return typeof value === "number" && Number.isFinite(value) ? value : undefined }
 function ok(value: unknown): ToolResult { return { ok: true, output: JSON.stringify(value) } }
 function invalid(output: string): ToolResult { return { ok: false, output, errorCode: "invalid_input", status: "failed" } }
+
+/**
+ * 返回当前 Adapter 未声明的 Browser 能力错误。
+ *
+ * @param toolName 不受支持的 Browser Tool 名称
+ * @returns 稳定失败结果
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function unsupported(toolName: string): ToolResult { return { ok: false, output: `Browser Tool 不支持当前能力：${toolName}`, errorCode: "browser_unsupported_capability", status: "failed" } }
 function failure(error: unknown): ToolResult {
   const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "tool_failed"
-  return { ok: false, output: error instanceof Error ? error.message : "Browser Tool 执行失败", errorCode: code === "browser_observation_stale" ? "invalid_input" : "tool_failed", status: "failed" }
+  const errorCode = code === "browser_observation_stale" ? "invalid_input" : code === "browser_unsupported_capability" ? "browser_unsupported_capability" : "tool_failed"
+  return { ok: false, output: error instanceof Error ? error.message : "Browser Tool 执行失败", errorCode, status: "failed" }
 }

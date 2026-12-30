@@ -13,6 +13,7 @@ test("gives events a run identity and keeps sequence monotonic across prompts", 
     updatedAt: "2026-11-21T00:00:00.000Z",
   }
   const events: Array<{
+    type: string
     eventID: string
     runID: string
     sessionID: string
@@ -75,15 +76,16 @@ test("gives events a run identity and keeps sequence monotonic across prompts", 
   status = "idle"
   await loop.run({ sessionID: session.sessionID, text: "第二次" })
 
-  expect(events).toHaveLength(10)
-  expect(events[0]?.sessionID).toBe(session.sessionID)
-  expect(events[0]?.runID).toBeString()
-  expect(events[1]?.runID).toBe(events[0]?.runID)
-  expect(events[2]?.runID).toBe(events[0]?.runID)
-  expect(events[3]?.runID).toBe(events[0]?.runID)
-  expect(events[5]?.runID).toBeString()
-  expect(events[5]?.runID).not.toBe(events[0]?.runID)
-  expect(events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  const visibleEvents = events.filter((event) => event.type !== "run.phase")
+  expect(visibleEvents).toHaveLength(10)
+  expect(visibleEvents[0]?.sessionID).toBe(session.sessionID)
+  expect(visibleEvents[0]?.runID).toBeString()
+  expect(visibleEvents[1]?.runID).toBe(visibleEvents[0]?.runID)
+  expect(visibleEvents[2]?.runID).toBe(visibleEvents[0]?.runID)
+  expect(visibleEvents[3]?.runID).toBe(visibleEvents[0]?.runID)
+  expect(visibleEvents[5]?.runID).toBeString()
+  expect(visibleEvents[5]?.runID).not.toBe(visibleEvents[0]?.runID)
+  expect(events.map((event) => event.sequence)).toEqual(Array.from({ length: 16 }, (_, index) => index + 1))
   expect(events.every((event) => event.eventID.length > 0 && !Number.isNaN(Date.parse(event.occurredAt)))).toBe(true)
 })
 
@@ -151,7 +153,7 @@ test("continues event sequence after loading the persisted session cursor", asyn
 
   await loop.run({ sessionID: session.sessionID, text: "继续" })
 
-  expect(events.map((event) => event.sequence)).toEqual([8, 9, 10, 11, 12, 13])
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.sequence)).toEqual([9, 11, 13, 15, 16, 17])
 })
 
 test("uses the EventSink allocator when one is available", async () => {
@@ -163,7 +165,7 @@ test("uses the EventSink allocator when one is available", async () => {
     createdAt: "2026-11-22T00:00:00.000Z",
     updatedAt: "2026-11-22T00:00:00.000Z",
   }
-  const events: number[] = []
+  const events: Array<{ readonly type: string; readonly sequence: number }> = []
   let sequence = 40
   const sessions: NexumSessionService = {
     async create() {
@@ -212,12 +214,12 @@ test("uses the EventSink allocator when one is available", async () => {
         return sequence
       },
       async publish(event) {
-        events.push(event.sequence)
+        events.push({ type: event.type, sequence: event.sequence })
       },
     },
   })
 
   await loop.run({ sessionID: session.sessionID, text: "使用共享序号" })
 
-  expect(events).toEqual([41, 42, 43, 44, 45])
+  expect(events.filter((event) => event.type !== "run.phase").map((event) => event.sequence)).toEqual([42, 44, 46, 47, 48])
 })

@@ -462,7 +462,7 @@ export interface ToolResult {
   readonly ok: boolean
   readonly output: string
   readonly toolCallID?: string
-  readonly errorCode?: "timeout" | "cancelled" | "tool_failed" | "invalid_input" | "plan_mode_restricted"
+  readonly errorCode?: "timeout" | "cancelled" | "tool_failed" | "invalid_input" | "plan_mode_restricted" | "browser_unsupported_capability"
   readonly status?: "timeout" | "cancelled" | "failed"
 }
 
@@ -4429,6 +4429,11 @@ export {
   createNexumBrowserController,
   NexumBrowserError,
 } from "./browser-controller.js"
+export { createNexumBrowserAdapterRegistry } from "./browser-adapter.js"
+export type {
+  NexumBrowserAdapter,
+  NexumBrowserAdapterRegistry,
+} from "./browser-adapter.js"
 export type {
   NexumBrowserBackend,
   NexumBrowserCallerContext,
@@ -4437,6 +4442,7 @@ export type {
   NexumBrowserEventSink,
   NexumBrowserPermissionPolicy,
 } from "./browser-controller.js"
+export type { NexumBrowserLoginPermissionRequest, NexumBrowserRequestPermissionRequest } from "./browser-port.js"
 export { createNexumBrowserArtifactStore } from "./browser-artifact.js"
 export type {
   NexumBrowserArtifactContent,

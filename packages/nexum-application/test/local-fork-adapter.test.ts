@@ -39,7 +39,7 @@ test("LocalForkAdapter 保留子代理生命周期、父 Session 结果通知和
 
   expect(adapter.descriptor).toMatchObject({ id: "local-fork", adapterID: "local-fork", transport: "in_process" })
   expect(result.status).toBe("completed")
-  expect(events.map((event) => event.type)).toEqual(["subagent.started", "subagent.completed", "subagent.result.ready"])
+  expect(events.map((event) => event.type)).toEqual(["subagent.started", "subagent.completed", "subagent.review.ready", "subagent.result.ready"])
   expect(await messageStore.load(parent.sessionID)).toMatchObject([
     { role: "user", source: "runtime", sourceID: expect.stringContaining("runtime:subagent-settlement:") },
   ])

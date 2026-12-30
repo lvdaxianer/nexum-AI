@@ -49,6 +49,12 @@ test("normalizes local function calls into the local.call permission action", as
   })
 })
 
+test("normalizes MCP Passthrough calls into a stable MCP permission resource", async () => {
+  const request = normalizeNexumToolRequest("session-mcp", "mcp__browser_use__snapshot", {})
+
+  expect(request).toMatchObject({ action: "mcp.call", resource: "mcp://browser_use/snapshot" })
+})
+
 test("exposes Nexum-managed Skill registry operations without shell discovery", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nexum-skill-tool-"))
   temporaryDirectories.push(directory)

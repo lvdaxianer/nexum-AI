@@ -8,7 +8,7 @@
 
 权威来源：[`packages/nexum-application/src/index.ts`](../../packages/nexum-application/src/index.ts)、[`packages/nexum-application/README.md`](../../packages/nexum-application/README.md)
 
-最后核对：2026-11-24
+最后核对：2026-12-29
 
 ## 职责
 
@@ -64,10 +64,30 @@ await runtime.close()
 | `builtins`       | `{ name, path }[]`      | 否   | 启动时复制到 `.nexum/skills` 的内置 Skill 源目录               |
 | `skillToolProviders` | `NexumSkillToolProvider[]` | 否 | 宿主注册的 local、MCP、HTTP 或其他 Skill Tool Provider |
 | `mcp`            | `McpPort`               | 否   | 注入 MCP 外部能力                                             |
+| `browser`        | `NexumApplicationBrowserRuntimeOptions` | 否 | 按宿主选择的 Adapter 注入可选 Browser Runtime；未配置时没有 Browser 副作用 |
 | `loopHooks`      | `NexumLoopHookPort`     | 否   | 宿主 Loop Hook（类型从 `nexum-ai/core` 导出），在 Plugin Hook 前执行并拼接 `runtimeMessages`（Plugin 在前、宿主在后），先于动态 Tool 目录解析 |
 | `persistence`    | `NexumPersistence`      | 否   | 完整替换默认存储组合                                          |
 
 Runtime 创建后最常用的成员是 `sessionService`、`codingLoop`、`sessionToolRuntime`、`rolePrompt`、`permissionBroker`、`questionPort`、`eventHub` 和 `messageStore`。普通用户通常只需要选择一个 Runtime 创建器，再调用 `sessionService.create()` 和 `codingLoop.run()`。
+
+### Browser Runtime
+
+`browser` 是显式 opt-in 的 Application 能力。宿主把一个或多个
+`NexumBrowserAdapter` 放进 Registry，再用 `adapterSelection` 选择一个
+`normalized` Adapter；模型 Tool catalog 只包含该 Adapter 已声明的能力。标准工具
+包含基础导航/动作、`browser_console_messages`、`browser_network_requests`、受控的
+`browser_request` 和只接受 `credentialRef` 的 `browser_login`。
+
+Application 负责把 Browser Tool 接到当前 Session 的 ToolPort、Permission、取消和
+生命周期边界。删除 Session 或关闭 Runtime 会清理 owner Browser Session/Page；没有
+`browser` 配置时不会创建 Browser Backend 或 MCP 连接。未适配的 MCP 能力通过显式的
+`browser.passthrough` 进入原始 MCP Tool catalog，不会被 Application 自动猜测成统一
+Browser Tool，也不会在 Adapter 失败时自动切换 Provider。
+
+Passthrough 与 MCP-backed Normalized Adapter 共用 `NexumRuntimeOptions.mcp` 注入的同一个
+MCP Registry。Passthrough 直接复用原始 `mcp__<server>__<tool>` binding；Normalized
+Adapter 只在该 Registry 上做显式 Server/Tool mapping，不注册新的 MCP Server，也不
+接管 OAuth、Credential Store 或连接重试。
 
 ### Session Skill Runtime
 

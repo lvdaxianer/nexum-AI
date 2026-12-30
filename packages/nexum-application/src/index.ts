@@ -16,6 +16,7 @@ import {
   NEXUM_DEFAULT_MODEL_PROTOCOL,
   NEXUM_DEFAULT_MODEL_PRESET_ID,
   McpError,
+  NexumBrowserError,
   NexumRunError,
   NexumSessionError,
   canonicalizeMcpServerIdentity,
@@ -124,7 +125,7 @@ import type { NexumApplicationModelCatalog, NexumApplicationModelCatalogInput } 
 import { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 import { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
 import { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
-import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+import type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions, NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { createNexumLocalForkAdapter } from "./local-fork-adapter.ts"
 export type {
@@ -156,9 +157,11 @@ export type { NexumMcpProviderAdapter, NexumMcpProviderRequest, NexumMcpProvider
 export { createNexumSessionToolRuntime } from "./session-tool-runtime.ts"
 export type { NexumSessionToolCatalog, NexumSessionToolRuntime, NexumSessionToolRuntimeOptions, NexumToolGroupVisibilityResolver } from "./session-tool-runtime.ts"
 export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSink } from "./browser-runtime.ts"
-export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions } from "./browser-runtime.ts"
+export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions, NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export { loadNexumMcpToolCatalog } from "./mcp-tool-catalog.ts"
+export type { NexumMcpServerSelection, NexumMcpToolBinding, NexumMcpToolCatalog, NexumMcpToolCatalogOptions, NexumMcpToolSource } from "./mcp-tool-catalog.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"
@@ -358,6 +361,7 @@ export interface NexumRuntimeOptions extends NexumRuntimeStorageOptions {
   readonly sessionToolRuntime?: NexumSessionToolRuntime
   readonly toolResolvers?: readonly NexumToolResolver[]
   readonly browser?: NexumApplicationBrowserRuntimeOptions
+  readonly browserPassthrough?: NexumBrowserPassthroughOptions
   readonly sessionSkillRuntime?: NexumSessionSkillRuntime
   readonly host?: HostPort
   /** 工作空间与会话文件存储空间的分类门禁；缺省使用 Application 实现。 */
@@ -609,14 +613,30 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return committed
     },
   }
-  const browserRuntime = options.browser
+  const selectionPassthrough = options.browser?.selection?.mode === "passthrough"
+    ? { serverID: options.browser.selection.serverID, ...(options.browser.selection.scope ? { scope: options.browser.selection.scope } : {}) }
+    : undefined
+  const browserPassthrough = options.browser?.passthrough ?? options.browserPassthrough ?? selectionPassthrough
+  const browserPassthroughOnly = browserPassthrough !== undefined || options.browser?.adapterSelection?.mode === "passthrough"
+  const normalizedSelection = options.browser?.selection?.mode === "normalized"
+    ? options.browser.selection
+    : options.browser?.adapterSelection?.mode === "normalized"
+      ? options.browser.adapterSelection
+      : undefined
+  if (browserPassthroughOnly && !browserPassthrough) throw new NexumBrowserError("browser_invalid_request", "Browser Passthrough 需要指定 MCP Server")
+  const browserRuntime = options.browser && !browserPassthroughOnly
     ? createNexumApplicationBrowserRuntime({
         ...options.browser,
         events: options.browser.events ?? createNexumBrowserRuntimeEventSink(pluginEvents),
       })
     : undefined
   const browserTools: NexumBrowserToolRuntime | undefined = browserRuntime
-    ? createNexumBrowserToolRuntime({ controller: browserRuntime.controller, sessions, backend: browserRuntime.backend.descriptor.backend })
+    ? createNexumBrowserToolRuntime({
+        controller: browserRuntime.controller,
+        sessions,
+        backend: browserRuntime.backend.descriptor.backend,
+        capabilities: browserRuntime.capabilities,
+      })
     : undefined
   let subagentLoop: NexumCodingLoop | undefined
   let forkSessionMetadata: ((sourceSessionID: string, targetSessionID: string) => Promise<void>) | undefined
@@ -730,6 +750,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     cleanupTimeoutMs: options.shellCleanupTimeoutMs,
   })
   const resourceSpace = options.resourceSpace ?? createNexumResourceSpacePort({ sessions })
+  const mcp = options.browser?.mcp ?? options.mcp
   const tools = createNexumToolRegistry({
     sessions,
     host,
@@ -742,8 +763,12 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     sessionSkillRuntime,
     localFunctions,
     subagent: subagentCoordinator,
-    ...(options.mcp ? { mcp: options.mcp } : {}),
+    ...(mcp ? { mcp } : {}),
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
+    ...(browserPassthrough ? { mcpPassthrough: browserPassthrough } : {}),
+    ...(normalizedSelection?.serverID
+      ? { mcpExcluded: { serverID: normalizedSelection.serverID, ...(normalizedSelection.scope ? { scope: normalizedSelection.scope } : {}) } }
+      : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
     ...(browserTools ? { browser: browserTools } : {}),
@@ -857,7 +882,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
           modelAdapterRegistry,
           ...(attachmentInterpreter ? { attachmentInterpreter } : {}),
         }))
-  const mcpReady = options.mcp
+  const mcpReady = mcp
     ? options.mcpReady
       ? options.mcpReady.then(() => tools.refresh())
       : tools.ready
@@ -881,7 +906,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     host,
     memory,
     localeStore,
-    ...(options.mcp ? { mcp: options.mcp } : {}),
+    ...(mcp ? { mcp } : {}),
     ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),
     ...(options.capabilities ? { capabilities: options.capabilities } : {}),
   })

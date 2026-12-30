@@ -8,7 +8,7 @@
 
 权威来源：[`packages/nexum-integrations/src/index.ts`](../../packages/nexum-integrations/src/index.ts)、[`packages/nexum-integrations/README.md`](../../packages/nexum-integrations/README.md)
 
-最后核对：2026-11-24
+最后核对：2026-12-29
 
 ## 职责
 
@@ -21,6 +21,11 @@
 - `createOpenAICompatibleModelPort`：把 Chat Completions SSE/JSON 响应映射为 Core `ModelChunk`，并分类网络、认证、限流、超时和上下文错误。
 - `createLocalHostAdapter`、`createLocalDirectoryValidator`：提供工作目录内的文件/命令边界。
 - `createHttpMcpAdapter`、`createStdioMcpAdapter`、`createMcpAdapter`：连接 MCP Transport。
+- `createPlaywrightBrowserBackend`：提供本地 Playwright Browser Backend。
+- `createPlaywrightMcpBrowserAdapter`：将已连接的 Playwright MCP Server 映射为标准化 Browser Backend。
+- `createChromeDevToolsBrowserAdapter`：将宿主 CDP Transport 映射为 `chrome-devtools` 标准化 Browser Adapter。
+- `createBrowserUseMcpBrowserAdapter`：将 browser-use MCP 的显式 Tool mapping 映射为 `browser-use-mcp` 标准化 Browser Adapter。
+- `createBrowserbaseBrowserAdapter`：通过 `BrowserbaseTransport` 映射 Browserbase 远程 Session/Page 生命周期。
 - `createNexumProjectContextPort`、`createLocalSkillSource`：提供项目上下文和本地 Skill 文件来源。
 
 ```ts
@@ -39,6 +44,22 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 | `createLocalSkillSource(options)`          | 可选 `skillRoot`（默认用户家目录） | `NexumSkillSource`   | 管理受控 Global/Session Skill 目录 |
 | `createHttpMcpAdapter(options)`            | MCP URL、认证和请求配置 | `McpPort`                 | 连接 HTTP MCP Server            |
 | `createStdioMcpAdapter(options)`           | 命令、参数和环境变量    | `McpPort`                 | 连接 stdio MCP Server           |
+| `createPlaywrightBrowserBackend(options?)` | `headed`、Artifact Store | `NexumBrowserBackend` | 本地 Playwright Browser          |
+| `createPlaywrightMcpBrowserAdapter(options)` | `McpPort`、Server ID、Artifact Store | `NexumBrowserAdapter` | Playwright MCP 标准化 Browser |
+| `createChromeDevToolsBrowserAdapter(options)` | CDP Transport | `NexumBrowserAdapter` | Chrome DevTools 标准化 Browser，不提供本地 fallback |
+| `createBrowserUseMcpBrowserAdapter(options)` | `McpPort`、Server ID、`credentialRef?` | `NexumBrowserAdapter` | browser-use MCP 的显式 mapping |
+| `createBrowserbaseBrowserAdapter(options)` | `BrowserbaseTransport`、`credentialRef`、超时 | `NexumBrowserAdapter` | Browserbase 远程 Session/Page |
+
+这三个新增 Adapter 都只支持 `normalized` 模式。Adapter 只保存
+`credentialRef`，不保存 API Key、密码、Cookie、Storage 或 Authorization header；真实
+凭据由宿主 Transport/Credential 边界解析。browser-use Adapter 只使用经过验证的
+`tools/list` mapping，Browserbase Adapter 把 `workspaceID`、可选 `profileID` 和超时传给
+Transport。任何未声明的能力都返回稳定的 `browser_unsupported_capability` 或
+`browser_upstream_failed`，不会静默切换 Provider。
+
+Playwright MCP 和 browser-use MCP Adapter 都是对现有 `McpPort` 的映射层：它们不注册
+第二个 MCP Registry、不复制 OAuth/凭据状态，也不改变 Passthrough 的原始 Tool 名称。
+只有显式选择 `normalized` 时，mapping 后的能力才以 `browser_*` 出现在 Tool catalog。
 
 ## 模型适配器 subpath
 
