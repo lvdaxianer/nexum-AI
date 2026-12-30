@@ -15,6 +15,7 @@ export function isActiveChatRuntimeStatus(status: string): boolean {
 export function chatTaskDisplayStatusFromEvent(type: string, data: Record<string, unknown> = {}): ChatTaskDisplayStatus | undefined {
   if (type === "session.completed" && data.goalVerified === true) return "verified"
   if (type !== "session.recovery.pending" && type !== "run.settled") return undefined
+  if (data.continuationAvailable === false) return "needs_attention"
   if (data.recovery === "goal_supervisor" && data.reason === "no_progress") return "needs_attention"
   if (data.recovery === "goal_supervisor" && data.reason === "verification_incomplete") return "checking"
   if (data.recovery === "orchestration_waiting" || data.reason === "required_children_active") return "continuing"

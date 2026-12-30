@@ -1586,6 +1586,10 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         const goalBefore = options.goalStore
           ? (await options.goalStore.list(input.sessionID)).find((item) => item.status === "created" || item.status === "active")
           : undefined
+        // Goal mode alone is an execution policy. Without a persistent Goal,
+        // frozen criteria, or pending orchestration there is no acceptance
+        // boundary to supervise, so a plain answer may complete normally.
+        if (!goalBefore && goalRun.criteria.length === 0 && !pendingOrchestration) return false
         try {
           goalDecision = await verifyNexumGoalTerminal({
             goalStore: options.goalStore,
@@ -1985,6 +1989,21 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         signal: runState.controller.signal,
       })
       applyLoopHookResult(received)
+      if (session.goalMode === true && options.executionJournal && !runState.goalRunID && received?.orchestrationPlan) {
+        const plannedCriteria = createNexumGoalCriteria({ orchestration: received.orchestrationPlan })
+        if (plannedCriteria.length > 0) {
+          const admitted = await createNexumGoalRun({
+            session,
+            executionJournal: options.executionJournal,
+            executionID,
+            promptID: "promptID" in input ? input.promptID : undefined,
+            text: promptText,
+          })
+          runState.goalRunID = admitted.goalRun.goalRunID
+          runState.goalCriteria = plannedCriteria
+          runState.goalCriteriaFrozen = false
+        }
+      }
       if (runState.goalRunID && !runState.goalCriteriaFrozen) {
         const criteria = createNexumGoalCriteria({
           explicit: runState.goalCriteria?.filter((criterion) => criterion.source === "explicit").map((criterion) => criterion.text),
@@ -3027,19 +3046,39 @@ async function admitNexumGoalRun(input: {
   const explicitGoal = input.goalStore
     ? (await input.goalStore.list(input.session.sessionID)).find((goal) => ["created", "active", "paused"].includes(goal.status))
     : undefined
-  const criteria = createNexumGoalCriteria({ explicit: explicitGoal?.successCriteria })
+  if (!explicitGoal) return undefined
+  const criteria = createNexumGoalCriteria({ explicit: explicitGoal.successCriteria })
+  return createNexumGoalRun({
+    session: input.session,
+    executionJournal: input.executionJournal,
+    executionID: input.input.executionID ?? crypto.randomUUID(),
+    promptID: input.input.promptID,
+    text: input.input.text,
+    criteria,
+  })
+}
+
+async function createNexumGoalRun(input: {
+  readonly session: SessionRecord
+  readonly executionJournal: NexumExecutionJournalStore
+  readonly executionID: string
+  readonly promptID?: string
+  readonly text: string
+  readonly criteria?: readonly NexumGoalCriterion[]
+}): Promise<{ readonly goalRun: NexumGoalRun; readonly criteria: readonly NexumGoalCriterion[] }> {
+  const criteria = input.criteria ?? []
   const goalRunID = crypto.randomUUID()
-  const promptID = input.input.promptID ?? crypto.randomUUID()
+  const promptID = input.promptID ?? crypto.randomUUID()
   const started = await input.executionJournal.append({
     sessionID: input.session.sessionID,
-    executionID: input.input.executionID ?? crypto.randomUUID(),
+    executionID: input.executionID,
     journalID: `goal:${goalRunID}:started`,
     type: "goal.started",
     data: {
       goalRunID,
       sessionID: input.session.sessionID,
       promptID,
-      objective: input.input.text,
+      objective: input.text,
     },
   })
   const goalRun = replayNexumGoalRun([toGoalRunJournalEntry(started)])
