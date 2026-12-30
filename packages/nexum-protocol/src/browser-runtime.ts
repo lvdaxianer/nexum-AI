@@ -17,6 +17,12 @@ export const NEXUM_BROWSER_ACTION_STATUSES = ["completed", "failed", "cancelled"
 export const NEXUM_BROWSER_DIAGNOSTIC_KINDS = ["console", "network", "dom", "accessibility", "screenshot", "trace", "metrics"] as const
 export const NEXUM_BROWSER_REQUEST_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
 export const NEXUM_BROWSER_LOGIN_STATUSES = ["authenticated", "needs_user_action", "failed"] as const
+export const NEXUM_BROWSER_LIMITS = {
+  diagnosticItems: 500,
+  diagnosticTextBytes: 8 * 1024,
+  requestBodyBytes: 64 * 1024,
+  requestTimeoutMs: 30_000,
+} as const
 export const NEXUM_BROWSER_TOOL_NAMES = [
   "browser_snapshot",
   "browser_navigate",
