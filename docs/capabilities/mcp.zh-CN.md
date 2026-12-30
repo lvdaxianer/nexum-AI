@@ -100,3 +100,8 @@ Browser MCP 有两条明确路径：
 Browser Adapter 配置只接受 `credentialRef`，不接受 API Key、密码、Cookie、Storage 或
 Authorization header。真实凭据仍由宿主 Credential/OAuth/Transport 边界解析；Browser
 请求与登录还要经过 Browser Permission、URL/method/body/timeout 校验和响应脱敏。
+
+两条路径共享同一个 MCP Registry：Passthrough 直接把 Registry 中已注册 Server 的原始
+Tool 暴露给模型；MCP-backed Normalized Adapter 通过同一个 `McpPort` 做显式 mapping，
+只把符合 Browser Contract 的能力暴露为 `browser_*`。Adapter 不拥有 Server 注册和
+OAuth 生命周期，也不创建第二套 Registry。

@@ -62,6 +62,8 @@ Browser 默认关闭。需要多个 Provider 时由 Application 注册 `NexumBro
 标准化 Provider 的具体实现位于 Integrations：`chrome-devtools`、
 `browser-use-mcp` 和 `browserbase` 都必须显式选择，不提供隐式 fallback。未知 MCP
 工具保持 Passthrough 身份，不能通过工具名或 schema 相似度自动推断为 Browser Contract。
+MCP-backed Adapter 只依赖 Application 注入的 `McpPort`；Core 不创建 MCP Registry，
+也不把任意 MCP Tool 自动转换成 `browser_*`。
 
 ```ts
 const backend = createPlaywrightBrowserBackend({ headed: false })

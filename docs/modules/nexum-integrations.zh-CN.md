@@ -57,6 +57,10 @@ const model = createOpenAICompatibleModelPort({ config: modelConfig })
 Transport。任何未声明的能力都返回稳定的 `browser_unsupported_capability` 或
 `browser_upstream_failed`，不会静默切换 Provider。
 
+Playwright MCP 和 browser-use MCP Adapter 都是对现有 `McpPort` 的映射层：它们不注册
+第二个 MCP Registry、不复制 OAuth/凭据状态，也不改变 Passthrough 的原始 Tool 名称。
+只有显式选择 `normalized` 时，mapping 后的能力才以 `browser_*` 出现在 Tool catalog。
+
 ## 模型适配器 subpath
 
 完整的 Provider 矩阵和配置说明见[模型适配器能力文档](../capabilities/model-adapters.zh-CN.md)。
