@@ -34,7 +34,18 @@ test("Chrome DevTools Adapter 将上游失败转换为稳定错误", async () =>
   await expect(controller.createPage(session.id, { url: "https://example.test" })).rejects.toMatchObject({ code: "browser_upstream_failed" })
 })
 
-function createTransport(options: { readonly failCreatePage?: boolean } = {}): NexumRemoteBrowserTransport & { readonly calls: string[] } {
+test("Chrome DevTools Adapter 为 diagnostics 上游失败保持稳定错误", async () => {
+  const transport = createTransport({ failDiagnostics: true })
+  const adapter = createChromeDevToolsBrowserAdapter({ transport })
+  const backend = adapter.createBackend({ adapterID: "chrome-devtools", mode: "normalized" })
+  const controller = createNexumBrowserController({ backend, permission: { authorize: () => true } })
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "cdp-attach" })
+  const page = await controller.createPage(session.id, { url: "https://example.test" })
+
+  await expect(backend.diagnostics?.(session, page, { kinds: ["console"] })).rejects.toMatchObject({ code: "browser_upstream_failed" })
+})
+
+function createTransport(options: { readonly failCreatePage?: boolean; readonly failDiagnostics?: boolean } = {}): NexumRemoteBrowserTransport & { readonly calls: string[] } {
   const calls: string[] = []
   const descriptor: BrowserBackendDescriptor = {
     backend: "cdp-attach",
@@ -63,6 +74,7 @@ function createTransport(options: { readonly failCreatePage?: boolean } = {}): N
     },
     diagnostics: async (_session: BrowserSession, _page: BrowserPage, _input: BrowserDiagnosticInput): Promise<readonly BrowserDiagnostic[]> => {
       calls.push("diagnostics")
+      if (options.failDiagnostics) throw new Error("CDP diagnostics disconnected")
       return []
     },
     close: async () => { calls.push("close") },

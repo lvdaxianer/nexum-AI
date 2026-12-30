@@ -53,8 +53,11 @@ function createBackend(transport: NexumRemoteBrowserTransport): NexumBrowserBack
     createSession: (input) => upstream(() => backend.createSession(input)),
     closeSession: (sessionID) => upstream(() => backend.closeSession(sessionID)),
     createPage: (session, input) => upstream(() => backend.createPage(session, input)),
+    closePage: backend.closePage ? (session, page) => upstream(() => backend.closePage!(session, page)) : undefined,
     observe: (session, page, input) => upstream(() => backend.observe(session, page, input)),
     act: (session, page, action) => upstream(() => backend.act(session, page, action)),
+    diagnostics: backend.diagnostics ? (session, page, input) => upstream(() => backend.diagnostics!(session, page, input)) : undefined,
+    close: backend.close ? () => upstream(() => backend.close!()) : undefined,
   }
 }
 

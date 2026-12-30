@@ -40,7 +40,19 @@ test("Browserbase Adapter 不接受缺失 credentialRef，并归一化 Transport
   await expect(failingController.createSession({ workspaceID: "workspace_001", backend: "headless-remote" })).rejects.toMatchObject({ code: "browser_upstream_failed" })
 })
 
-function createTransport(options: { readonly fail?: boolean } = {}): BrowserbaseTransport & {
+test("Browserbase Adapter 的 close 只释放 Transport 一次", async () => {
+  let closeCalls = 0
+  const transport = createTransport({ close: async () => { closeCalls += 1 } })
+  const adapter = createBrowserbaseBrowserAdapter({ transport, credentialRef: "credential:browserbase" })
+  const backend = adapter.createBackend({ adapterID: "browserbase", mode: "normalized" })
+
+  await backend.close?.()
+  await backend.close?.()
+
+  expect(closeCalls).toBe(1)
+})
+
+function createTransport(options: { readonly fail?: boolean; readonly close?: () => Promise<void> } = {}): BrowserbaseTransport & {
   readonly sessions: Array<{ readonly credentialRef: string; readonly workspaceID: string; readonly profileID?: string; readonly timeoutMs?: number }>
   readonly closed: string[]
   readonly calls: string[]
@@ -70,5 +82,6 @@ function createTransport(options: { readonly fail?: boolean } = {}): Browserbase
       calls.push("act")
       return { status: "completed", completedAt: new Date().toISOString() }
     },
+    close: options.close,
   }
 }

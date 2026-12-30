@@ -81,6 +81,7 @@ function createDescriptor(): BrowserAdapterDescriptor {
  */
 function createBackend(options: BrowserbaseBrowserAdapterOptions, descriptor: BrowserAdapterDescriptor): NexumBrowserBackend {
   const remoteSessions = new Map<string, string>()
+  let closed = false
   return {
     descriptor: createBackendDescriptor(descriptor),
     createSession: async (input) => {
@@ -106,9 +107,11 @@ function createBackend(options: BrowserbaseBrowserAdapterOptions, descriptor: Br
     observe: async (session, page, input) => upstream(() => options.transport.observe(requireRemoteSession(remoteSessions, session.id), session, page, input)),
     act: async (session, page, action) => upstream(() => options.transport.act(requireRemoteSession(remoteSessions, session.id), session, page, action)),
     close: async () => {
+      if (closed) return
       await Promise.all([...remoteSessions.values()].map((remoteSessionID) => upstream(() => options.transport.closeSession(remoteSessionID))))
       remoteSessions.clear()
       if (options.transport.close) await upstream(() => options.transport.close!())
+      closed = true
     },
   }
 }
