@@ -9,6 +9,7 @@ import { NexumBrowserError } from "@nexum/core"
 import type {
   BrowserAction,
   BrowserAdapterDescriptor,
+  BrowserAdapterSelection,
   BrowserCapability,
   BrowserDiagnostic,
   BrowserPage,
@@ -35,7 +36,7 @@ export interface BrowserUseMcpBrowserAdapterOptions {
  */
 export function createBrowserUseMcpBrowserAdapter(options: BrowserUseMcpBrowserAdapterOptions): NexumBrowserAdapter {
   const descriptor = createDescriptor()
-  return { descriptor, createBackend: () => createBackend(options, descriptor) }
+  return { descriptor, createBackend: (selection) => createBackend(options, descriptor, selection) }
 }
 
 /**
@@ -72,7 +73,9 @@ function createDescriptor(): BrowserAdapterDescriptor {
  * @author lvdaxianer@yeah.net
  * @date 2026-12-29
  */
-function createBackend(options: BrowserUseMcpBrowserAdapterOptions, descriptor: BrowserAdapterDescriptor): NexumBrowserBackend {
+function createBackend(options: BrowserUseMcpBrowserAdapterOptions, descriptor: BrowserAdapterDescriptor, selection: BrowserAdapterSelection): NexumBrowserBackend {
+  const serverID = selection.serverID ?? options.serverID
+  const scope = selection.scope ?? options.scope
   let tools: ReadonlySet<string> | undefined
   let toolsReady: Promise<ReadonlySet<string>> | undefined
   const now = () => new Date().toISOString()
@@ -81,7 +84,7 @@ function createBackend(options: BrowserUseMcpBrowserAdapterOptions, descriptor: 
     createSession: async () => {
       const available = await discoverTools()
       REQUIRED_TOOLS.forEach((toolName) => {
-        if (!available.has(toolName)) throw new NexumBrowserError("browser_unsupported_capability", `browser-use MCP 缺少工具：${toolName}`, options.serverID)
+        if (!available.has(toolName)) throw new NexumBrowserError("browser_unsupported_capability", `browser-use MCP 缺少工具：${toolName}`, serverID)
       })
     },
     closeSession: async () => {},
@@ -102,7 +105,7 @@ function createBackend(options: BrowserUseMcpBrowserAdapterOptions, descriptor: 
     },
     diagnostics: async (session, page, input) => collectDiagnostics(session, page, input.kinds, invoke, now),
     login: async (_session, _page, input) => {
-      if (!options.credentialRef || options.credentialRef !== input.credentialRef) throw new NexumBrowserError("browser_credential_not_configured", "browser-use MCP credentialRef 未配置", options.serverID)
+      if (!options.credentialRef || options.credentialRef !== input.credentialRef) throw new NexumBrowserError("browser_credential_not_configured", "browser-use MCP credentialRef 未配置", serverID)
       await invoke("browser_login", { force: false }, _session.id)
       return { status: "authenticated" }
     },
@@ -111,9 +114,9 @@ function createBackend(options: BrowserUseMcpBrowserAdapterOptions, descriptor: 
   async function discoverTools(): Promise<ReadonlySet<string>> {
     if (tools) return tools
     if (!toolsReady) {
-      toolsReady = options.mcp.listTools(options.serverID, options.scope)
+      toolsReady = options.mcp.listTools(serverID, scope)
         .then((items) => new Set(items.map((item) => item.name)))
-        .catch(() => { throw new NexumBrowserError("browser_upstream_failed", "browser-use MCP Tool 发现失败", options.serverID) })
+        .catch(() => { throw new NexumBrowserError("browser_upstream_failed", "browser-use MCP Tool 发现失败", serverID) })
     }
     return toolsReady
   }
@@ -130,11 +133,11 @@ function createBackend(options: BrowserUseMcpBrowserAdapterOptions, descriptor: 
    */
   async function invoke(toolName: string, input: Record<string, unknown>, sessionID: string): Promise<string> {
     const available = await discoverTools()
-    if (!available.has(toolName)) throw new NexumBrowserError("browser_unsupported_capability", `browser-use MCP Tool 不可用：${toolName}`, options.serverID)
-    const result = await options.mcp.callTool({ serverID: options.serverID, ...(options.scope ? { scope: options.scope } : {}), toolName, input, sessionID }).catch(() => {
-      throw new NexumBrowserError("browser_upstream_failed", "browser-use MCP Tool 调用失败", options.serverID)
+    if (!available.has(toolName)) throw new NexumBrowserError("browser_unsupported_capability", `browser-use MCP Tool 不可用：${toolName}`, serverID)
+    const result = await options.mcp.callTool({ serverID, ...(scope ? { scope } : {}), toolName, input, sessionID }).catch(() => {
+      throw new NexumBrowserError("browser_upstream_failed", "browser-use MCP Tool 调用失败", serverID)
     })
-    if (!result.ok) throw new NexumBrowserError("browser_upstream_failed", "browser-use MCP Tool 返回失败", options.serverID)
+    if (!result.ok) throw new NexumBrowserError("browser_upstream_failed", "browser-use MCP Tool 返回失败", serverID)
     return result.output
   }
 }
