@@ -501,6 +501,18 @@ test("ChatSurface settles streamed items when a run completes", () => {
   expect(settled.some((item) => item.kind === "subagent")).toBe(false)
 })
 
+test("ChatSurface settles model items while a run waits for goal recovery", () => {
+  const attempted = projectChatEvent([], event("model.attempt", { attempt: 1, maxRetries: 2 }, 1))
+  const reasoning = projectChatEvent(attempted, event("assistant.reasoning", { content: "检查子任务" }, 2))
+  const streamed = projectChatEvent(reasoning, event("assistant.text", { content: "阶段性结果" }, 3))
+  const waiting = projectChatEvent(streamed, event("run.settled", { result: "recovery_waiting", recovery: "orchestration_waiting", reason: "required_children_active" }, 4))
+
+  expect(waiting.find((item) => item.id === "model.attempt:run_001")?.status).toBe("waiting")
+  expect(waiting.find((item) => item.kind === "reasoning")?.status).toBe("waiting")
+  expect(waiting.find((item) => item.kind === "assistant")?.status).toBe("waiting")
+  expect(waiting.some((item) => item.status === "running" || item.status === "streaming")).toBe(false)
+})
+
 test("ChatSurface does not duplicate a replayed Session terminal event", () => {
   const terminal = event("session.completed", {}, 4)
   const once = projectChatEvent([], terminal)
