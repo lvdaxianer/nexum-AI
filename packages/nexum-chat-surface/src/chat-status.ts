@@ -7,6 +7,10 @@ export function isTerminalSessionStatus(value: string): boolean {
   return value === "completed" || value === "failed" || value === "cancelled"
 }
 
+export function shouldReconcileTerminalState(localStatus: string, sessionStatus: string): boolean {
+  return isTerminalSessionStatus(sessionStatus) || localStatus === "recovering"
+}
+
 export function isTerminalEventForSurface(type: string): boolean {
   return type === "run.completed" || type === "run.failed" || type === "run.cancelled" || type === "run.timeout" || type === "run.settled" || type === "session.completed" || type === "session.failed" || type === "session.cancelled"
 }

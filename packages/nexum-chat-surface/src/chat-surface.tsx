@@ -34,7 +34,7 @@ import { projectPendingInteractions, statusForPendingInteractions } from "./inte
 import { COMPOSER_TIP_COPY_KEYS, chatSurfaceText, normalizeChatSurfaceLocale, type ChatSurfaceCopyKey } from "./i18n"
 import { chatPluginModelItemID, readChatPluginModelEvent } from "./plugin-model-protocol"
 import { CHAT_FILE_CONTEXT_START, buildChatMessageInput, imageDataUrl } from "./chat-message-input"
-import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, terminalStatusFromEvent } from "./chat-status"
+import { isTerminalEventForSurface, isTerminalSessionStatus, shouldApplyChatStatusEvent, shouldReconcileTerminalState, terminalStatusFromEvent } from "./chat-status"
 import { chatStatusAfterSessionSwitch, chatTaskDisplayStatusFromEvent, parseChatRuntimeActivity, shouldShowInlineRuntimePhase } from "./runtime-phase"
 import type { ChatRuntimeActivity, ChatRuntimePhase, ChatTaskDisplayStatus } from "./runtime-phase"
 import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingAsFinal, taskTimingAsFinalWithStatus, taskTimingFromSummary } from "./task-timing"
@@ -1201,7 +1201,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     stateReconciliationKey = key
     try {
       const state = await adapter.loadState(id)
-      if (!isCurrent(id, currentLifecycle) || !isTerminalSessionStatus(state.session.status)) return
+      if (!isCurrent(id, currentLifecycle) || !shouldReconcileTerminalState(status(), state.session.status)) return
       await recoverSessionSnapshot(id, currentLifecycle, recoveryGeneration)
     } catch {
       // SSE 重连和下一次对账会继续恢复；对账失败不覆盖当前可见的运行状态。
