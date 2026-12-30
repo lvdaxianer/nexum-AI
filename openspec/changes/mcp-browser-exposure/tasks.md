@@ -38,7 +38,7 @@
 
 ## 8. Documentation and Final Verification
 
-- [ ] 8.1 更新 `docs/capabilities/browser.zh-CN.md`、`docs/capabilities/mcp.zh-CN.md`、`docs/modules/nexum-application.zh-CN.md`、`docs/modules/nexum-core.zh-CN.md` 和 `docs/modules/nexum-integrations.zh-CN.md`，明确一个 MCP Registry、Passthrough 与 Normalized 的差异、配置示例、credentialRef 和 no-fallback；验证 `bun run verify:docs`。
+- [x] 8.1 更新 `docs/capabilities/browser.zh-CN.md`、`docs/capabilities/mcp.zh-CN.md`、`docs/modules/nexum-application.zh-CN.md`、`docs/modules/nexum-core.zh-CN.md` 和 `docs/modules/nexum-integrations.zh-CN.md`，明确一个 MCP Registry、Passthrough 与 Normalized 的差异、配置示例、credentialRef 和 no-fallback；验证 `bun run verify:docs`。
 - [ ] 8.2 完成 consistency/security audit，运行四包全量测试、根 `bun run check`、`git diff --check`、凭据扫描和 `openspec validate mcp-browser-exposure --strict`；确认 `browser-use` 集成分支干净后归档 OpenSpec change。
 
 ## Workflow follow-up

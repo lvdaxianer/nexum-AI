@@ -1,6 +1,6 @@
 # Browser Runtime
 
-Browser 是 Nexum 的可选能力模块。它由 Core 的 Browser Contract、Application 的 Runtime/Tool Catalog 和 Integrations 的具体 Adapter 组成；不配置时不会创建浏览器、MCP 连接或 Browser Tool。
+Browser 是 Nexum 的可选能力模块。它由 Core 的 Browser Contract、Application 的 Runtime/Tool Catalog 和 Integrations 的具体 Adapter 组成；不配置时不会创建浏览器、MCP 连接或 Browser Tool。所有 MCP-backed Browser Adapter 与 Passthrough 都复用 Application 注入的同一个 MCP Registry，不会为 Browser 另建连接注册表。
 
 ## Normalized Mode
 
@@ -77,6 +77,8 @@ const runtime = createEmbeddedRuntime({
 ```
 
 Passthrough 不把原始 MCP Tool 伪装成 Browser Contract，而是复用 MCP Registry 和 Session Tool Runtime。只有匹配 `serverID`、`scope` 和当前 Session 可见性的工具会进入目录；没有 `browser.passthrough` 配置时，普通 MCP 行为保持不变。
+
+Passthrough 只改变 Browser 工具的暴露范围，不改变 MCP Server 的注册、OAuth、Credential Store、连接重试或 Tool Changed refresh 生命周期；它仍然调用现有 Registry 的 `listTools`/`callTool`。
 
 ## 安全与能力边界
 

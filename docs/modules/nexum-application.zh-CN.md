@@ -84,6 +84,11 @@ Application 负责把 Browser Tool 接到当前 Session 的 ToolPort、Permissio
 `browser.passthrough` 进入原始 MCP Tool catalog，不会被 Application 自动猜测成统一
 Browser Tool，也不会在 Adapter 失败时自动切换 Provider。
 
+Passthrough 与 MCP-backed Normalized Adapter 共用 `NexumRuntimeOptions.mcp` 注入的同一个
+MCP Registry。Passthrough 直接复用原始 `mcp__<server>__<tool>` binding；Normalized
+Adapter 只在该 Registry 上做显式 Server/Tool mapping，不注册新的 MCP Server，也不
+接管 OAuth、Credential Store 或连接重试。
+
 ### Session Skill Runtime
 
 Runtime 还会使用 Core 的 `NexumSessionSkillBindingStore` Port、全局 Skill
