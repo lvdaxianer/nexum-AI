@@ -160,6 +160,8 @@ export { createNexumApplicationBrowserRuntime, createNexumBrowserRuntimeEventSin
 export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOptions, NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+export { loadNexumMcpToolCatalog } from "./mcp-tool-catalog.ts"
+export type { NexumMcpToolBinding, NexumMcpToolCatalog, NexumMcpToolCatalogOptions, NexumMcpToolSource } from "./mcp-tool-catalog.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"

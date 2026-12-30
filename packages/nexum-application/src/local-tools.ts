@@ -32,6 +32,7 @@ import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
 import type { NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 import type { NexumMcpRuntime } from "./index.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
+import { loadNexumMcpToolCatalog, type NexumMcpToolBinding, type NexumMcpToolSource } from "./mcp-tool-catalog.ts"
 
 /** POC 首期内置工具名称。 */
 export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot" | "browser_console_messages" | "browser_network_requests" | "browser_request" | "browser_login"
@@ -39,7 +40,7 @@ export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "searc
 export type NexumToolSource =
   | { readonly kind: "builtin" }
   | { readonly kind: "local_function"; readonly providerID: string }
-  | { readonly kind: "mcp"; readonly serverID: string; readonly scope?: McpServerScope; readonly transport: "http" | "stdio" }
+  | NexumMcpToolSource
   | { readonly kind: "plugin"; readonly pluginID: string }
 
 /** Nexum 工具注册配置。 */
@@ -203,7 +204,7 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ...(options.browser?.definitions ?? []),
   ]
   const definitions: ModelToolDefinition[] = [...builtinDefinitions]
-  const mcpBindings = new Map<string, { serverID: string; toolName: string; scope?: McpServerScope }>()
+  const mcpBindings = new Map<string, NexumMcpToolBinding>()
   let mcpDefinitions: readonly ModelToolDefinition[] = []
   const localFunctionDefinitions = options.localFunctions?.definitions ?? []
   let refreshPromise: Promise<void> | undefined
@@ -281,25 +282,18 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ready,
     refresh: refreshMcpTools,
     definitionsFor: async (sessionID) => {
-      const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : { definitions: [], bindings: new Map() }
-      loaded.bindings.forEach((binding, name) => mcpBindings.set(`${sessionID}:${name}`, binding))
+      const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : undefined
+      loaded?.bindings.forEach((binding, name) => mcpBindings.set(`${sessionID}:${name}`, binding))
       const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
-      return [...(await baseDefinitionsFor(sessionID)), ...loaded.definitions, ...pluginDefinitions]
+      return [...(await baseDefinitionsFor(sessionID)), ...(loaded?.definitions ?? []), ...pluginDefinitions]
     },
   }
 
   async function sourcesFor(sessionID: string): Promise<ReadonlyMap<string, NexumToolSource>> {
-    const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : { definitions: [], bindings: new Map() }
+    const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : undefined
     const sources = new Map<string, NexumToolSource>((await baseDefinitionsFor(sessionID)).map((definition) => [definition.name, { kind: "builtin" }]))
     options.localFunctions?.sources.forEach((source, name) => sources.set(name, source))
-    loaded.bindings.forEach((binding, name) => {
-      sources.set(name, {
-        kind: "mcp",
-        serverID: binding.serverID,
-        transport: binding.transport,
-        ...(binding.scope ? { scope: binding.scope } : {}),
-      })
-    })
+    loaded?.sources.forEach((source, name) => sources.set(name, source))
     const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
     pluginDefinitions.forEach((definition) => {
       const pluginID = pluginIDFromToolName(definition.name)
@@ -342,56 +336,21 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   }
 }
 
-async function loadMcpTools(mcp: McpPort, sessionID: string | undefined, passthrough: NexumBrowserPassthroughOptions | undefined): Promise<{
-  readonly definitions: readonly ModelToolDefinition[]
-  readonly names: readonly string[]
-  readonly bindings: ReadonlyMap<string, { serverID: string; toolName: string; scope?: McpServerScope; transport: "http" | "stdio" }>
-}> {
-  const servers = (await mcp.listServers(sessionID ? { sessionID } : undefined))
-    .filter((server) => (server.status === "connected" || server.status === "available") && isMcpServerVisible(server.scope, sessionID) && matchesPassthrough(server.id, server.scope, sessionID, passthrough))
-  const groups = await Promise.all(servers.map(async (server) => ({ server, tools: await mcp.listTools(server.id, server.scope) })))
-  const bindings = new Map<string, { serverID: string; toolName: string; scope?: McpServerScope; transport: "http" | "stdio" }>()
-  const definitions = groups.flatMap(({ server, tools }) =>
-    tools.map((tool) => {
-      const name = `mcp__${mcpNamespace(server.id, server.name)}__${mcpToolName(tool.name)}`
-      bindings.set(name, {
-        serverID: server.id,
-        toolName: tool.name,
-        transport: server.transport ?? "http",
-        ...(server.scope ? { scope: server.scope } : {}),
-      })
-      return {
-        name,
-        description: tool.description ?? `调用 ${server.name} 的 MCP 工具 ${tool.name}`,
-        parameters: tool.inputSchema ?? { type: "object" },
-      }
-    }),
-  )
-  return { definitions, names: definitions.map((definition) => definition.name), bindings }
-}
-
 /**
- * 判断 MCP Server 是否匹配用户明确授权的 Browser Passthrough。
+ * 使用统一 MCP Tool Catalog 加载 Local Tool Registry 的 MCP 工具。
  *
- * @param serverID MCP Server 标识
- * @param serverScope MCP Server 作用域
- * @param sessionID 当前 Session 标识
- * @param passthrough Browser Passthrough 配置
- * @returns 是否允许加入当前工具目录
+ * @param mcp MCP Registry 端口
+ * @param sessionID 当前 Session ID
+ * @param passthrough 可选的 Browser Passthrough Server/Scope 过滤条件
+ * @returns MCP 工具定义、绑定和来源元数据
  * @author lvdaxianer@yeah.net
  * @date 2026-12-29
  */
-function matchesPassthrough(serverID: string, serverScope: McpServerScope | undefined, sessionID: string | undefined, passthrough: NexumBrowserPassthroughOptions | undefined): boolean {
-  if (!passthrough) return true
-  if (serverID !== passthrough.serverID) return false
-  if (!passthrough.scope) return true
-  if (passthrough.scope.kind === "session" && (!sessionID || passthrough.scope.sessionID !== sessionID)) return false
-  return sameMcpScope(serverScope, passthrough.scope)
-}
-
-function isMcpServerVisible(scope: McpServerScope | undefined, sessionID: string | undefined): boolean {
-  if (!sessionID || !scope) return true
-  return scope.kind === "global" || scope.sessionID === sessionID
+async function loadMcpTools(mcp: McpPort, sessionID: string | undefined, passthrough: NexumBrowserPassthroughOptions | undefined) {
+  return loadNexumMcpToolCatalog(mcp, {
+    sessionID,
+    ...(passthrough ? { serverID: passthrough.serverID, scope: passthrough.scope } : {}),
+  })
 }
 
 function pluginIDFromToolName(name: string): string | undefined {
@@ -399,16 +358,6 @@ function pluginIDFromToolName(name: string): string | undefined {
   const separator = name.indexOf("__", "plugin__".length)
   const pluginID = separator === -1 ? name.slice("plugin__".length) : name.slice("plugin__".length, separator)
   return pluginID || undefined
-}
-
-function mcpNamespace(serverID: string, serverName: string): string {
-  const value = (serverName.trim() || serverID).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")
-  return value || serverID
-}
-
-function mcpToolName(toolName: string): string {
-  const value = toolName.trim().replace(/[^a-zA-Z0-9_-]+/g, "_")
-  return value || "tool"
 }
 
 const skillRegistryDefinition: ModelToolDefinition = {
