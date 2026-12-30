@@ -23,7 +23,7 @@
 ## 5. Complete the Normalized Browser Runtime
 
 - [x] 5.1 扩展 `packages/nexum-protocol/src/browser-runtime.ts`、`packages/nexum-core/src/browser-port.ts`、`packages/nexum-core/src/browser-controller.ts` 和 `packages/nexum-application/src/browser-tool-runtime.ts`，把 Console、Network、request、login、bounded response 和 credentialRef 纳入统一 Browser Contract；先写 Core/Application failed tests，再实现并验证权限拒绝时 Backend 不收到请求。
-- [ ] 5.2 验证 Browser Session/Page ownership、stale observation、Profile cleanup、request URL/method/body/timeout/response limits 和敏感字段过滤；运行 `packages/nexum-core` Browser focused tests 与 `packages/nexum-application` Browser focused tests。
+- [x] 5.2 验证 Browser Session/Page ownership、stale observation、Profile cleanup、request URL/method/body/timeout/response limits 和敏感字段过滤；运行 `packages/nexum-core` Browser focused tests 与 `packages/nexum-application` Browser focused tests。
 
 ## 6. Wire MCP-backed and Native Adapters
 
