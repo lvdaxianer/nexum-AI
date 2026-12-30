@@ -5,6 +5,7 @@ import type { ToolRequest } from "./index.js"
 const policyEffects = ["allow", "ask", "deny"] as const
 const policyScopes = ["global", "session"] as const
 const exactResourceBoost = 1_000
+const anyResourcePattern = "*"
 
 /** action-agnostic 规则使用的 action。 */
 export const nexumAnyToolAction = "*"
@@ -109,6 +110,9 @@ export function evaluateNexumPermissionPolicy(
   const matched = matchingRules(applicable, request)
   const denied = matched.find((rule) => rule.effect === "deny")
   if (denied) return decisionFor(denied)
+  // 明确拒绝优先于完全访问；没有拒绝时才识别完全访问标记。
+  const fullAccess = matched.find(isNexumFullAccessRule)
+  if (fullAccess) return decisionFor(fullAccess)
   const dangerous = isDangerousNexumToolRequest(request)
   const usable = matched.filter(
     (rule) => rule.effect === "ask" || !dangerous || isExactResourceRule(rule, request.resource),
@@ -163,6 +167,18 @@ function policySpecificity(rule: NexumPermissionPolicyRule): number {
 
 function isExactResourceRule(rule: NexumPermissionPolicyRule, resource: string): boolean {
   return !rule.resource.includes("*") && !rule.resource.includes("?") && rule.resource === resource.trim()
+}
+
+/**
+ * 判断规则是否是全局完全访问标记。
+ *
+ * @param rule - 待判断的权限策略规则
+ * @returns 规则是否代表完全访问模式
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+export function isNexumFullAccessRule(rule: NexumPermissionPolicyRule): boolean {
+  return rule.scope === "global" && rule.action === nexumAnyToolAction && rule.resource === anyResourcePattern && rule.effect === "allow"
 }
 
 function decisionFor(rule: NexumPermissionPolicyRule): NexumPermissionPolicyDecision {
