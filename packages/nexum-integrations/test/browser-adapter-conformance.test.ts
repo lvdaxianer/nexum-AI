@@ -29,10 +29,14 @@ async function runConformance(fixture: Fixture): Promise<void> {
   expect(backend.descriptor.backend).toBe(fixture.backend)
 
   const controller = createNexumBrowserController({ backend, permission: { authorize: () => true } })
-  const session = await controller.createSession({ workspaceID: `workspace:${fixture.name}`, backend: fixture.backend })
-  const page = await controller.createPage(session.id, { url: "about:blank" })
-  const first = await controller.observe(page.id)
-  await controller.observe(page.id)
+  const ownerSessionID = `session:${fixture.name}:owner`
+  const session = await controller.createSession({ workspaceID: `workspace:${fixture.name}`, ownerSessionID, backend: fixture.backend })
+  const page = await controller.createPage(session.id, { url: "about:blank" }, { callerSessionID: ownerSessionID })
+  const callsBeforeOwnershipCheck = fixture.calls.events.length
+  await expect(controller.observe(page.id, {}, { callerSessionID: `session:${fixture.name}:other` })).rejects.toMatchObject({ code: "browser_ownership_denied" })
+  expect(fixture.calls.events).toHaveLength(callsBeforeOwnershipCheck)
+  const first = await controller.observe(page.id, {}, { callerSessionID: ownerSessionID })
+  await controller.observe(page.id, {}, { callerSessionID: ownerSessionID })
   await expect(controller.act(page.id, {
     type: "click",
     actionID: "stale-action",
@@ -40,10 +44,10 @@ async function runConformance(fixture: Fixture): Promise<void> {
     observationID: first.observationID,
     revision: first.revision,
     elementRef: "@e1",
-  })).rejects.toMatchObject({ code: "browser_observation_stale" })
-  await controller.act(page.id, { type: "navigate", actionID: "navigate-action", pageID: page.id, url: "https://example.test/next" })
-  await controller.closeSession(session.id)
-  await controller.closeSession(session.id)
+  }, { callerSessionID: ownerSessionID })).rejects.toMatchObject({ code: "browser_observation_stale" })
+  await controller.act(page.id, { type: "navigate", actionID: "navigate-action", pageID: page.id, url: "https://example.test/next" }, { callerSessionID: ownerSessionID })
+  await controller.closeSession(session.id, { callerSessionID: ownerSessionID })
+  await controller.closeSession(session.id, { callerSessionID: ownerSessionID })
   await backend.close?.()
 
   expect(fixture.calls.events).not.toContain("browser_feedback")
