@@ -217,7 +217,7 @@ test("ChatSurface stamps snapshot-restored pending items so later events sort af
 
   const settleAt = (merged[0]?.at ?? 0) + 1000
   const settled = projectChatEvent(merged as ChatItem[], event("run.settled", { result: "completed" }, 9, new Date(settleAt).toISOString()))
-  expect(orderChatItems(settled).map((item) => item.id)).toEqual(["permission:permission_001", "run:run_001:settled"])
+  expect(orderChatItems(settled).map((item) => item.id)).toEqual(["permission:permission_001", "run:run_001:terminal"])
 
   // 重复合并保持首次排序时间戳稳定
   expect(mergePendingChatItems(merged, state)[0]?.at).toBe(merged[0]?.at)
@@ -508,7 +508,40 @@ test("ChatSurface does not duplicate a replayed Session terminal event", () => {
 
   expect(once).toHaveLength(1)
   expect(twice).toHaveLength(1)
-  expect(twice[0]).toMatchObject({ id: "session:run_001:completed", status: "completed" })
+  expect(twice[0]).toMatchObject({ id: "run:run_001:terminal", status: "completed" })
+})
+
+test("ChatSurface deduplicates run and Session terminal events in either order", () => {
+  const runSettled = projectChatEvent([], event("run.settled", { result: "completed" }, 1))
+  const completedAfterRun = projectChatEvent(runSettled, event("session.completed", {}, 2))
+  const sessionCompleted = projectChatEvent([], event("session.completed", {}, 3))
+  const settledAfterSession = projectChatEvent(sessionCompleted, event("run.settled", { result: "completed" }, 4))
+
+  expect(completedAfterRun.filter((item) => item.id === "run:run_001:terminal")).toHaveLength(1)
+  expect(settledAfterSession.filter((item) => item.id === "run:run_001:terminal")).toHaveLength(1)
+  expect(completedAfterRun.filter((item) => item.kind === "status")).toHaveLength(1)
+  expect(settledAfterSession.filter((item) => item.kind === "status")).toHaveLength(1)
+})
+
+test.each([
+  ["failed", "session.failed", "failed"],
+  ["cancelled", "session.cancelled", "cancelled"],
+] as const)("ChatSurface preserves the %s terminal result without duplication", (result, sessionEvent, status) => {
+  const settled = projectChatEvent([], event("run.settled", { result }, 1))
+  const terminal = projectChatEvent(settled, event(sessionEvent, {}, 2))
+
+  expect(terminal).toHaveLength(1)
+  expect(terminal[0]).toMatchObject({ id: "run:run_001:terminal", status })
+})
+
+test("ChatSurface keeps terminal items for different runs distinct", () => {
+  const first = projectChatEvent([], event("run.settled", { result: "completed" }, 1, undefined, "run_001"))
+  const second = projectChatEvent(first, event("session.completed", {}, 2, undefined, "run_002"))
+
+  expect(second.filter((item) => item.kind === "status").map((item) => item.id)).toEqual([
+    "run:run_001:terminal",
+    "run:run_002:terminal",
+  ])
 })
 
 test("ChatSurface removes the optimistic thinking placeholder when a run completes", () => {
@@ -624,7 +657,7 @@ test("ChatSurface keeps delayed compaction completion before the settled run", (
   const settled = projectChatEvent(started, event("run.settled", { result: "completed" }, 2, "2026-11-24T00:00:03.000Z"))
   const completed = projectChatEvent(settled, event("context.compaction.completed", {}, 3, "2026-11-24T00:00:04.000Z"))
 
-  expect(orderChatItems(completed).map((item) => item.id)).toEqual(["context:run_001", "run:run_001:settled"])
+  expect(orderChatItems(completed).map((item) => item.id)).toEqual(["context:run_001", "run:run_001:terminal"])
   expect(completed.find((item) => item.id === "context:run_001")).toMatchObject({ status: "completed", content: "完成" })
 })
 
