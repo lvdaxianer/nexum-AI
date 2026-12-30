@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createNexumBrowserAdapterRegistry, createNexumBrowserArtifactStore, type NexumBrowserBackend } from "@nexum/core"
-import type { BrowserAdapterSelection, BrowserBackendDescriptor, BrowserObservation, BrowserPage, BrowserSession } from "@nexum/protocol"
+import { createNexumBrowserAdapterRegistry, createNexumBrowserArtifactStore, type McpPort, type NexumBrowserBackend } from "@nexum/core"
+import type { BrowserAdapterSelection, BrowserBackendDescriptor, BrowserObservation, BrowserPage, BrowserSelection, BrowserSession } from "@nexum/protocol"
 import { createEmbeddedRuntime, createNexumApplicationBrowserRuntime } from "../src/index.ts"
 
 test("Application 只初始化用户选择的 Browser Adapter", async () => {
@@ -26,8 +26,53 @@ test("Application 只初始化用户选择的 Browser Adapter", async () => {
   await runtime.close()
 })
 
+test("Application 使用统一 Browser Selection 初始化 Normalized Adapter", async () => {
+  const backend = createBackend()
+  const selection: BrowserSelection = { mode: "normalized", adapterID: "selected", serverID: "browser-use", scope: { kind: "global" } }
+  const registry = createNexumBrowserAdapterRegistry({
+    adapters: [{
+      descriptor: {
+        adapterID: selection.adapterID,
+        name: "Selected Browser Adapter",
+        status: "available",
+        modes: [selection.mode],
+        capabilities: ["browser.observe"],
+      },
+      createBackend: () => backend,
+    }],
+  })
+
+  const runtime = createNexumApplicationBrowserRuntime({ selection, adapterRegistry: registry })
+
+  expect(runtime.backend).toBe(backend)
+  expect(runtime.adapter?.adapterID).toBe("selected")
+  await runtime.close()
+})
+
 test("未配置 Browser 时 Embedded Runtime 不创建 Browser Runtime", () => {
   expect(createEmbeddedRuntime().browserRuntime).toBeUndefined()
+})
+
+test("Browser Passthrough Selection 复用 browser.mcp 且不创建 Browser Runtime", async () => {
+  const listed: string[] = []
+  const selection: BrowserSelection = { mode: "passthrough", serverID: "browser-use" }
+  const mcp: McpPort = {
+    async listServers() { return [{ id: "browser-use", name: "Browser Use", status: "connected" as const }] },
+    async listTools(serverID) {
+      listed.push(serverID)
+      return [{ name: "snapshot" }]
+    },
+    async listResources() { return [] },
+    async listPrompts() { return [] },
+    async callTool() { return { ok: true, output: "ok" } },
+  }
+
+  const runtime = createEmbeddedRuntime({ browser: { selection, mcp } })
+  await runtime.mcpReady
+
+  expect(runtime.browserRuntime).toBeUndefined()
+  expect(listed).toContain("browser-use")
+  await runtime.close()
 })
 
 test("Browser Runtime 关闭 owned Adapter Registry，并在删除 Session 时清理 Browser owner 资源", async () => {

@@ -613,8 +613,11 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
       return committed
     },
   }
-  const browserPassthrough = options.browser?.passthrough ?? options.browserPassthrough
-  const browserPassthroughOnly = options.browser?.passthrough !== undefined || options.browser?.adapterSelection?.mode === "passthrough"
+  const selectionPassthrough = options.browser?.selection?.mode === "passthrough"
+    ? { serverID: options.browser.selection.serverID, ...(options.browser.selection.scope ? { scope: options.browser.selection.scope } : {}) }
+    : undefined
+  const browserPassthrough = options.browser?.passthrough ?? options.browserPassthrough ?? selectionPassthrough
+  const browserPassthroughOnly = browserPassthrough !== undefined || options.browser?.adapterSelection?.mode === "passthrough"
   if (browserPassthroughOnly && !browserPassthrough) throw new NexumBrowserError("browser_invalid_request", "Browser Passthrough 需要指定 MCP Server")
   const browserRuntime = options.browser && !browserPassthroughOnly
     ? createNexumApplicationBrowserRuntime({
@@ -742,6 +745,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     cleanupTimeoutMs: options.shellCleanupTimeoutMs,
   })
   const resourceSpace = options.resourceSpace ?? createNexumResourceSpacePort({ sessions })
+  const mcp = options.browser?.mcp ?? options.mcp
   const tools = createNexumToolRegistry({
     sessions,
     host,
@@ -754,7 +758,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     sessionSkillRuntime,
     localFunctions,
     subagent: subagentCoordinator,
-    ...(options.mcp ? { mcp: options.mcp } : {}),
+    ...(mcp ? { mcp } : {}),
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
     ...(browserPassthrough ? { mcpPassthrough: browserPassthrough } : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
@@ -870,7 +874,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
           modelAdapterRegistry,
           ...(attachmentInterpreter ? { attachmentInterpreter } : {}),
         }))
-  const mcpReady = options.mcp
+  const mcpReady = mcp
     ? options.mcpReady
       ? options.mcpReady.then(() => tools.refresh())
       : tools.ready
@@ -894,7 +898,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     host,
     memory,
     localeStore,
-    ...(options.mcp ? { mcp: options.mcp } : {}),
+    ...(mcp ? { mcp } : {}),
     ...(options.mcpOAuth ? { mcpOAuth: options.mcpOAuth } : {}),
     ...(options.capabilities ? { capabilities: options.capabilities } : {}),
   })

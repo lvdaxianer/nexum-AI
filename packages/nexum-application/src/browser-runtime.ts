@@ -6,9 +6,10 @@ import type {
   NexumBrowserEventSink,
   NexumBrowserPermissionPolicy,
   McpServerScope,
+  McpPort,
 } from "@nexum/core"
 import { createNexumBrowserArtifactStore, createNexumBrowserController, NexumBrowserError, projectNexumBrowserEvent } from "@nexum/core"
-import type { BrowserAdapterDescriptor, BrowserAdapterSelection, BrowserCapability, BrowserEvent } from "@nexum/protocol"
+import type { BrowserAdapterDescriptor, BrowserAdapterSelection, BrowserCapability, BrowserEvent, BrowserSelection } from "@nexum/protocol"
 
 /**
  * Browser Passthrough 允许暴露的 MCP Server 与作用域。
@@ -26,7 +27,9 @@ export interface NexumApplicationBrowserRuntimeOptions {
   readonly adapterRegistry?: NexumBrowserAdapterRegistry
   /** 仅在 Registry 由当前 Browser Runtime 创建或专属拥有时设为 owned。 */
   readonly adapterRegistryOwnership?: "borrowed" | "owned"
+  readonly selection?: BrowserSelection
   readonly adapterSelection?: BrowserAdapterSelection
+  readonly mcp?: McpPort
   readonly passthrough?: NexumBrowserPassthroughOptions
   readonly artifactStore?: NexumBrowserArtifactStore
   readonly permission?: NexumBrowserPermissionPolicy
@@ -120,15 +123,32 @@ function resolveProvider(options: NexumApplicationBrowserRuntimeOptions): {
   readonly adapter?: BrowserAdapterDescriptor
   readonly registry?: NexumBrowserAdapterRegistry
 } {
-  if (options.backend && (options.adapterRegistry || options.adapterSelection)) {
+  const selection = resolveAdapterSelection(options)
+  if (options.backend && (options.adapterRegistry || selection)) {
     throw new NexumBrowserError("browser_invalid_request", "Browser Backend 与 Adapter 选择不能同时配置")
   }
   if (options.backend) return { backend: options.backend }
-  if (!options.adapterRegistry || !options.adapterSelection) {
+  if (!options.adapterRegistry || !selection) {
     throw new NexumBrowserError("browser_invalid_request", "Browser Runtime 需要 Backend 或完整 Adapter 选择")
   }
-  const adapter = options.adapterRegistry.select(options.adapterSelection)
-  return { backend: adapter.createBackend(options.adapterSelection), adapter: adapter.descriptor, registry: options.adapterRegistry }
+  const adapter = options.adapterRegistry.select(selection)
+  return { backend: adapter.createBackend(selection), adapter: adapter.descriptor, registry: options.adapterRegistry }
+}
+
+/**
+ * 将统一 Browser Selection 解析为 Normalized Adapter 选择。
+ *
+ * @param options Browser Runtime 配置
+ * @returns Normalized Adapter 选择；Passthrough 不创建 Browser Backend
+ * @throws {NexumBrowserError} 同时配置旧新选择或直接请求 Passthrough Backend 时抛出
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function resolveAdapterSelection(options: NexumApplicationBrowserRuntimeOptions): BrowserAdapterSelection | undefined {
+  if (options.selection && options.adapterSelection) throw new NexumBrowserError("browser_invalid_request", "Browser Runtime 不能同时配置 selection 和 adapterSelection")
+  if (!options.selection) return options.adapterSelection
+  if (options.selection.mode === "passthrough") throw new NexumBrowserError("browser_adapter_mode_unsupported", "Passthrough 不创建 Browser Backend")
+  return options.selection
 }
 
 export function createNexumBrowserRuntimeEventSink(events: { readonly publish: (event: {
