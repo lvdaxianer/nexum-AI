@@ -2231,6 +2231,8 @@ export type {
   BrowserAdapterMode,
   BrowserAdapterSelection,
   BrowserAdapterStatus,
+  BrowserMcpScope,
+  BrowserSelection,
   BrowserActionError,
   BrowserActionResult,
   BrowserActionStatus,
