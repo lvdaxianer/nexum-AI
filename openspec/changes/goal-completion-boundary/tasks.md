@@ -16,4 +16,4 @@
 
 - [x] Validate the OpenSpec change.
 - [x] Run focused tests and repository checks.
-- [ ] Review, commit, merge to `develop`, and close the task worktree.
+- [x] Review, commit, merge to `develop`, and close the task worktree.
