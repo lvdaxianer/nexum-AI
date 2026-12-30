@@ -27,7 +27,7 @@
 
 ## 6. Wire MCP-backed and Native Adapters
 
-- [ ] 6.1 让 `browser-use-mcp` Adapter 只依赖现有 `McpPort`、`serverID` 和 `scope`，通过 `listTools`/`callTool` 做显式映射，并验证未知 MCP Tool 不自动转换、上游错误归一化和 credentialRef login；运行 `packages/nexum-integrations/test/browser-use-mcp-browser.test.ts`。
+- [x] 6.1 让 `browser-use-mcp` Adapter 只依赖现有 `McpPort`、`serverID` 和 `scope`，通过 `listTools`/`callTool` 做显式映射，并验证未知 MCP Tool 不自动转换、上游错误归一化和 credentialRef login；运行 `packages/nexum-integrations/test/browser-use-mcp-browser.test.ts`。
 - [ ] 6.2 让 Chrome DevTools 和 Browserbase 保持 Native Adapter 边界：Chrome 使用 CDP Transport，Browserbase 使用 `BrowserbaseTransport`，二者不注册为 MCP Server；验证生命周期、close 幂等、无本地 fallback、能力过滤和 secret redaction。
 - [ ] 6.3 建立 `packages/nexum-integrations/test/browser-adapter-conformance.test.ts`，让 Playwright MCP、browser-use MCP、Chrome DevTools 和 Browserbase 共享 lifecycle、stale observation、ownership、close 和 no-fallback conformance；验证所有适配器通过同一套契约。
 

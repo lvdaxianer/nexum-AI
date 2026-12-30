@@ -37,6 +37,36 @@ test("browser-use MCP Adapter 显式映射 exec、screenshot、diagnostics 和 c
   expect(calls[5]?.input).toEqual({ force: false })
 })
 
+test("browser-use MCP Adapter 使用 selection 覆盖默认 Server 和 Scope", async () => {
+  const calls: Array<{ readonly operation: string; readonly serverID?: string; readonly scope?: unknown }> = []
+  const mcp: McpPort = {
+    ...createFakeMcp([]),
+    listTools: async (serverID, scope) => {
+      calls.push({ operation: "listTools", serverID, scope })
+      return [{ name: "browser_exec" }, { name: "browser_screenshot" }]
+    },
+    callTool: async (input) => {
+      calls.push({ operation: "callTool", serverID: input.serverID, scope: input.scope })
+      return { ok: true, output: "page-info" }
+    },
+  }
+  const adapter = createBrowserUseMcpBrowserAdapter({ mcp, serverID: "default-server" })
+  const backend = adapter.createBackend({
+    adapterID: "browser-use-mcp",
+    mode: "normalized",
+    serverID: "selected-server",
+    scope: { kind: "session", sessionID: "session_a" },
+  })
+  const controller = createNexumBrowserController({ backend, permission: { authorize: () => true } })
+
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "headless-remote", ownerSessionID: "session_a" })
+  await controller.createPage(session.id, { url: "about:blank" }, { callerSessionID: "session_a" })
+
+  expect(calls).toEqual([
+    { operation: "listTools", serverID: "selected-server", scope: { kind: "session", sessionID: "session_a" } },
+  ])
+})
+
 test("browser-use MCP Adapter 不自动转换未知工具且保留 stale observation 约束", async () => {
   const calls: Array<{ readonly toolName: string; readonly input: Record<string, unknown> }> = []
   const adapter = createBrowserUseMcpBrowserAdapter({ mcp: createFakeMcp(calls), serverID: "browser-use" })
