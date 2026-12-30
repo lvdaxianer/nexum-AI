@@ -34,7 +34,7 @@
 ## 7. Security, Lifecycle and Regression Verification
 
 - [x] 7.1 在 Core/Application 测试中验证 Passthrough 使用 `mcp://<server>/<tool>` 权限资源，Normalized 使用 Browser action/resource 权限，Session A 的 MCP binding 不可被 Session B 调用，且关闭 Browser 不会误删共享 Global MCP。
-- [ ] 7.2 验证现有 MCP Registry、OAuth、Credential Store、Session cleanup 和 Tool Changed refresh 没有回归；运行 `bun test` 于 `packages/nexum-core`、`packages/nexum-application`、`packages/nexum-integrations` 和 `packages/nexum-protocol`。
+- [x] 7.2 验证现有 MCP Registry、OAuth、Credential Store、Session cleanup 和 Tool Changed refresh 没有回归；运行 `bun test` 于 `packages/nexum-core`、`packages/nexum-application`、`packages/nexum-integrations` 和 `packages/nexum-protocol`。
 
 ## 8. Documentation and Final Verification
 
