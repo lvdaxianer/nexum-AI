@@ -253,7 +253,7 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
       ? []
       : [...loaded.values()].map((binding) => binding.definition)
     const sessionNames = new Set(sessionDefinitions.map((definition) => definition.name))
-    const definitions = [...globalDefinitions.filter((definition) => !sessionNames.has(definition.name)), ...sessionDefinitions]
+    const definitions = uniqueDefinitions(globalDefinitions.filter((definition) => !sessionNames.has(definition.name)), sessionDefinitions)
     sessionCatalogs.set(input.sessionID, {
       sessionNames,
       allowedNames: new Set(definitions.map((definition) => definition.name)),
@@ -443,4 +443,21 @@ function sameNames(left: readonly string[], right: readonly string[]): boolean {
 function validateProviderBindings(bindings: readonly NexumToolBinding[], names: readonly string[]): boolean {
   const expected = new Set(names)
   return bindings.length === names.length && bindings.every((binding) => expected.has(binding.definition.name)) && new Set(bindings.map((binding) => binding.definition.name)).size === bindings.length
+}
+
+/**
+ * 按首次出现顺序去除 Session Tool Catalog 中的重复定义。
+ *
+ * @param groups 待合并的工具定义组
+ * @returns 唯一工具定义
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function uniqueDefinitions(...groups: readonly (readonly ModelToolDefinition[])[]): readonly ModelToolDefinition[] {
+  const names = new Set<string>()
+  return groups.flatMap((group) => group.filter((definition) => {
+    if (names.has(definition.name)) return false
+    names.add(definition.name)
+    return true
+  }))
 }

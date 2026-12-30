@@ -125,6 +125,39 @@ test("Browser Runtime 关闭 owned Adapter Registry，并在删除 Session 时�
   expect(adapterClosed).toBe(1)
 })
 
+test("Normalized Browser Selection 不加载选中 MCP Server 的 raw 工具", async () => {
+  const listed: string[] = []
+  const selection: BrowserSelection = { mode: "normalized", adapterID: "browser-use-mcp", serverID: "browser-use" }
+  const mcp: McpPort = {
+    async listServers() { return [{ id: "browser-use", name: "Browser Use", status: "connected" as const }] },
+    async listTools(serverID) {
+      listed.push(serverID)
+      return [{ name: "snapshot" }]
+    },
+    async listResources() { return [] },
+    async listPrompts() { return [] },
+    async callTool() { return { ok: true, output: "raw" } },
+  }
+  const registry = createNexumBrowserAdapterRegistry({
+    adapters: [{
+      descriptor: {
+        adapterID: "browser-use-mcp",
+        name: "Browser Use MCP",
+        status: "available",
+        modes: ["normalized"],
+        capabilities: ["browser.observe"],
+      },
+      createBackend: () => createBackend(),
+    }],
+  })
+
+  const runtime = createEmbeddedRuntime({ browser: { selection, adapterRegistry: registry, mcp } })
+  await runtime.mcpReady
+
+  expect(listed).toEqual([])
+  await runtime.close()
+})
+
 function createBackend(): NexumBrowserBackend {
   const descriptor: BrowserBackendDescriptor = {
     backend: "headless-local",

@@ -21,6 +21,11 @@ export type NexumMcpToolSource = {
   readonly transport: "http" | "stdio"
 }
 
+export interface NexumMcpServerSelection {
+  readonly serverID: string
+  readonly scope?: McpServerScope
+}
+
 export interface NexumMcpToolCatalog {
   readonly definitions: readonly ModelToolDefinition[]
   readonly names: readonly string[]
@@ -32,6 +37,7 @@ export interface NexumMcpToolCatalogOptions {
   readonly sessionID?: string
   readonly serverID?: string
   readonly scope?: McpServerScope
+  readonly excluded?: NexumMcpServerSelection
 }
 
 /**
@@ -45,7 +51,7 @@ export interface NexumMcpToolCatalogOptions {
  */
 export async function loadNexumMcpToolCatalog(mcp: McpPort, options: NexumMcpToolCatalogOptions = {}): Promise<NexumMcpToolCatalog> {
   const servers = (await mcp.listServers(options.sessionID ? { sessionID: options.sessionID } : undefined))
-    .filter((server) => isAvailable(server) && isVisible(server.scope, options.sessionID) && matchesSelection(server, options))
+    .filter((server) => isAvailable(server) && isVisible(server.scope, options.sessionID) && matchesSelection(server, options) && !isExcluded(server, options))
   const groups = await Promise.all(servers.map(async (server) => ({ server, tools: await mcp.listTools(server.id, server.scope) })))
   return createCatalog(groups)
 }
@@ -134,6 +140,21 @@ function matchesSelection(server: McpServer, options: NexumMcpToolCatalogOptions
   if (!options.scope) return true
   if (options.scope.kind === "session" && (!options.sessionID || options.scope.sessionID !== options.sessionID)) return false
   return sameScope(server.scope, options.scope)
+}
+
+/**
+ * 判断 MCP Server 是否属于 Normalized Browser 的排除范围。
+ *
+ * @param server MCP Server
+ * @param options 工具目录过滤条件
+ * @returns Server 是否应从目录排除
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function isExcluded(server: McpServer, options: NexumMcpToolCatalogOptions): boolean {
+  if (!options.excluded || server.id !== options.excluded.serverID) return false
+  if (!options.excluded.scope) return true
+  return sameScope(server.scope, options.excluded.scope)
 }
 
 /**

@@ -91,6 +91,24 @@ test("merges global and Session Tools with Session precedence and isolation", as
   expect(globalCalls).toEqual([])
 })
 
+test("Session Tool Catalog 对重复全局定义保持稳定的首次定义", async () => {
+  const runtime = createNexumSessionToolRuntime({
+    registry: registryFor("dip", []),
+    store: createInMemorySessionToolBindingStore(),
+    globalTool: { async execute() { return { ok: true, output: "global" } } },
+  })
+
+  const catalog = await runtime.resolveCatalog({
+    sessionID: "session-a",
+    globalDefinitions: [
+      { name: "browser_snapshot", description: "first", parameters: {} },
+      { name: "browser_snapshot", description: "duplicate", parameters: {} },
+    ],
+  })
+
+  expect(catalog.definitions).toEqual([{ name: "browser_snapshot", description: "first", parameters: {} }])
+})
+
 test("preserves built-in orchestration tools when a workflow catalog is explicit", async () => {
   const runtime = createNexumSessionToolRuntime({
     registry: registryFor("dip", []),
