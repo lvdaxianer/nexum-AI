@@ -18,7 +18,7 @@
 ## 4. Compose the Two Browser Modes
 
 - [x] 4.1 修改 `packages/nexum-application/src/browser-runtime.ts` 与 `src/index.ts`，让 Browser 配置支持 `selection`、现有 `McpPort` 和 Adapter Registry；Normalized 通过 Adapter 创建 Backend，Passthrough 复用 MCP Tool Catalog，未配置 Browser 时不创建 Browser 副作用。
-- [ ] 4.2 在 `packages/nexum-application/src/local-tools.ts`、`session-tool-runtime.ts` 和对应测试中实现 Normalized/Passthrough 工具目录边界：Normalized 只暴露支持的 `browser_*`，Passthrough 保留 `mcp__*`，Builtin/Browser/MCP/local Function 冲突稳定处理；验证 `browser-adapter-selection.test.ts`、`mcp-tools.test.ts` 和 `browser-passthrough.test.ts`。
+- [x] 4.2 在 `packages/nexum-application/src/local-tools.ts`、`session-tool-runtime.ts` 和对应测试中实现 Normalized/Passthrough 工具目录边界：Normalized 只暴露支持的 `browser_*`，Passthrough 保留 `mcp__*`，Builtin/Browser/MCP/local Function 冲突稳定处理；验证 `browser-adapter-selection.test.ts`、`mcp-tools.test.ts` 和 `browser-passthrough.test.ts`。
 
 ## 5. Complete the Normalized Browser Runtime
 

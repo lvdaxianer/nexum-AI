@@ -161,7 +161,7 @@ export type { NexumApplicationBrowserRuntime, NexumApplicationBrowserRuntimeOpti
 export { createNexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 export { loadNexumMcpToolCatalog } from "./mcp-tool-catalog.ts"
-export type { NexumMcpToolBinding, NexumMcpToolCatalog, NexumMcpToolCatalogOptions, NexumMcpToolSource } from "./mcp-tool-catalog.ts"
+export type { NexumMcpServerSelection, NexumMcpToolBinding, NexumMcpToolCatalog, NexumMcpToolCatalogOptions, NexumMcpToolSource } from "./mcp-tool-catalog.ts"
 export { createNexumSessionSkillRuntime } from "./session-skill-runtime.ts"
 export { createNexumSessionSkillInvocationPort } from "./session-skill-runtime.ts"
 export type { NexumSessionSkillRuntime, NexumSessionSkillRuntimeOptions, NexumSessionSkillState } from "./session-skill-runtime.ts"
@@ -618,6 +618,11 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     : undefined
   const browserPassthrough = options.browser?.passthrough ?? options.browserPassthrough ?? selectionPassthrough
   const browserPassthroughOnly = browserPassthrough !== undefined || options.browser?.adapterSelection?.mode === "passthrough"
+  const normalizedSelection = options.browser?.selection?.mode === "normalized"
+    ? options.browser.selection
+    : options.browser?.adapterSelection?.mode === "normalized"
+      ? options.browser.adapterSelection
+      : undefined
   if (browserPassthroughOnly && !browserPassthrough) throw new NexumBrowserError("browser_invalid_request", "Browser Passthrough 需要指定 MCP Server")
   const browserRuntime = options.browser && !browserPassthroughOnly
     ? createNexumApplicationBrowserRuntime({
@@ -761,6 +766,9 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
     ...(mcp ? { mcp } : {}),
     ...(options.mcpRuntime ? { mcpRuntime: options.mcpRuntime } : {}),
     ...(browserPassthrough ? { mcpPassthrough: browserPassthrough } : {}),
+    ...(normalizedSelection?.serverID
+      ? { mcpExcluded: { serverID: normalizedSelection.serverID, ...(normalizedSelection.scope ? { scope: normalizedSelection.scope } : {}) } }
+      : {}),
     mcpProviderResolver: options.mcpProviderResolver ?? createNexumMcpProviderResolver(),
     pluginRuntime,
     ...(browserTools ? { browser: browserTools } : {}),

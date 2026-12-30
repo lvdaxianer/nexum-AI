@@ -32,7 +32,7 @@ import type { NexumMcpProviderResolver } from "./mcp-provider.ts"
 import type { NexumBrowserPassthroughOptions } from "./browser-runtime.ts"
 import type { NexumMcpRuntime } from "./index.ts"
 import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
-import { loadNexumMcpToolCatalog, type NexumMcpToolBinding, type NexumMcpToolSource } from "./mcp-tool-catalog.ts"
+import { loadNexumMcpToolCatalog, type NexumMcpServerSelection, type NexumMcpToolBinding, type NexumMcpToolSource } from "./mcp-tool-catalog.ts"
 
 /** POC 首期内置工具名称。 */
 export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot" | "browser_console_messages" | "browser_network_requests" | "browser_request" | "browser_login"
@@ -62,6 +62,7 @@ export interface NexumToolRegistryOptions {
   readonly subagent?: NexumSubagentCoordinator
   readonly browser?: NexumBrowserToolRuntime
   readonly mcpPassthrough?: NexumBrowserPassthroughOptions
+  readonly mcpExcluded?: NexumMcpServerSelection
   readonly attachmentResources?: NexumAttachmentResourcePort
 }
 
@@ -120,19 +121,6 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     cleanupTimeoutMs: options.shellCleanupTimeoutMs,
   })
   const host = options.sandbox ? createSandboxHost(localHost, options.sandbox) : localHost
-  const names: string[] = [
-    "read",
-    "write",
-    "delete",
-    "list",
-    "search",
-    "shell",
-    ...(options.skillRegistry ? ["skill_registry" as const] : []),
-    ...(options.mcp && options.mcpRuntime && options.mcpProviderResolver ? ["mcp_registry" as const] : []),
-    ...(options.subagent ? ["subagent" as const, "subagent_fork" as const, "subagent_collect" as const] : []),
-    ...(options.attachmentResources ? ["attachment_search" as const, "attachment_read" as const] : []),
-    ...(options.browser ? options.browser.definitions.map((definition) => definition.name) : []),
-  ]
   const builtinDefinitions: readonly ModelToolDefinition[] = [
     {
       name: "read",
@@ -203,7 +191,9 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ...(options.attachmentResources ? [attachmentSearchDefinition, attachmentReadDefinition] : []),
     ...(options.browser?.definitions ?? []),
   ]
-  const definitions: ModelToolDefinition[] = [...builtinDefinitions]
+  const stableBuiltinDefinitions = uniqueDefinitions(builtinDefinitions)
+  const names: string[] = stableBuiltinDefinitions.map((definition) => definition.name)
+  const definitions: ModelToolDefinition[] = [...stableBuiltinDefinitions]
   const mcpBindings = new Map<string, NexumMcpToolBinding>()
   let mcpDefinitions: readonly ModelToolDefinition[] = []
   const localFunctionDefinitions = options.localFunctions?.definitions ?? []
@@ -282,28 +272,31 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
     ready,
     refresh: refreshMcpTools,
     definitionsFor: async (sessionID) => {
-      const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : undefined
+      const loaded = options.mcp ? await loadMcpTools(options.mcp, { sessionID, passthrough: options.mcpPassthrough, excluded: options.mcpExcluded }) : undefined
       loaded?.bindings.forEach((binding, name) => mcpBindings.set(`${sessionID}:${name}`, binding))
       const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
-      return [...(await baseDefinitionsFor(sessionID)), ...(loaded?.definitions ?? []), ...pluginDefinitions]
+      return uniqueDefinitions(await baseDefinitionsFor(sessionID), loaded?.definitions ?? [], pluginDefinitions)
     },
   }
 
   async function sourcesFor(sessionID: string): Promise<ReadonlyMap<string, NexumToolSource>> {
-    const loaded = options.mcp ? await loadMcpTools(options.mcp, sessionID, options.mcpPassthrough) : undefined
-    const sources = new Map<string, NexumToolSource>((await baseDefinitionsFor(sessionID)).map((definition) => [definition.name, { kind: "builtin" }]))
-    options.localFunctions?.sources.forEach((source, name) => sources.set(name, source))
-    loaded?.sources.forEach((source, name) => sources.set(name, source))
+    const loaded = options.mcp ? await loadMcpTools(options.mcp, { sessionID, passthrough: options.mcpPassthrough, excluded: options.mcpExcluded }) : undefined
+    const localFunctionNames = new Set(localFunctionDefinitions.map((definition) => definition.name))
+    const builtinNames = new Set(stableBuiltinDefinitions.map((definition) => definition.name))
+    const baseSources = (await baseDefinitionsFor(sessionID)).filter((definition) => !localFunctionNames.has(definition.name) || builtinNames.has(definition.name))
+    const sources = new Map<string, NexumToolSource>(baseSources.map((definition) => [definition.name, { kind: "builtin" }]))
+    options.localFunctions?.sources.forEach((source, name) => setSourceIfAbsent(sources, name, source))
+    loaded?.sources.forEach((source, name) => setSourceIfAbsent(sources, name, source))
     const pluginDefinitions = options.pluginRuntime ? await options.pluginRuntime.listTools(sessionID) : []
     pluginDefinitions.forEach((definition) => {
       const pluginID = pluginIDFromToolName(definition.name)
-      if (pluginID) sources.set(definition.name, { kind: "plugin", pluginID })
+      if (pluginID) setSourceIfAbsent(sources, definition.name, { kind: "plugin", pluginID })
     })
     return sources
   }
 
   function baseDefinitions(): readonly ModelToolDefinition[] {
-    return [...builtinDefinitions, ...localFunctionDefinitions]
+    return uniqueDefinitions(stableBuiltinDefinitions, localFunctionDefinitions)
   }
 
   async function baseDefinitionsFor(sessionID: string): Promise<readonly ModelToolDefinition[]> {
@@ -315,9 +308,9 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   async function refreshMcpTools(): Promise<void> {
     if (!options.mcp) return
     if (refreshPromise) return refreshPromise
-    refreshPromise = loadMcpTools(options.mcp, undefined, options.mcpPassthrough)
+    refreshPromise = loadMcpTools(options.mcp, { passthrough: options.mcpPassthrough, excluded: options.mcpExcluded })
       .then((loaded) => {
-        definitions.splice(builtinDefinitions.length, definitions.length - builtinDefinitions.length, ...loaded.definitions)
+        definitions.splice(stableBuiltinDefinitions.length, definitions.length - stableBuiltinDefinitions.length, ...loaded.definitions)
         mcpDefinitions = loaded.definitions
         mcpBindings.clear()
         loaded.bindings.forEach((binding, name) => mcpBindings.set(`*:${name}`, binding))
@@ -330,9 +323,9 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
   }
 
   function refreshCatalog(): void {
-    const additions = [...localFunctionDefinitions, ...mcpDefinitions]
-    definitions.splice(builtinDefinitions.length, definitions.length - builtinDefinitions.length, ...additions)
-    names.splice(builtinDefinitions.length, names.length - builtinDefinitions.length, ...additions.map((definition) => definition.name))
+    const additions = uniqueDefinitions(localFunctionDefinitions, mcpDefinitions).filter((definition) => !stableBuiltinDefinitions.some((builtin) => builtin.name === definition.name))
+    definitions.splice(stableBuiltinDefinitions.length, definitions.length - stableBuiltinDefinitions.length, ...additions)
+    names.splice(stableBuiltinDefinitions.length, names.length - stableBuiltinDefinitions.length, ...additions.map((definition) => definition.name))
   }
 }
 
@@ -346,11 +339,42 @@ export function createNexumToolRegistry(options: NexumToolRegistryOptions): Nexu
  * @author lvdaxianer@yeah.net
  * @date 2026-12-29
  */
-async function loadMcpTools(mcp: McpPort, sessionID: string | undefined, passthrough: NexumBrowserPassthroughOptions | undefined) {
+async function loadMcpTools(mcp: McpPort, input: { readonly sessionID?: string; readonly passthrough?: NexumBrowserPassthroughOptions; readonly excluded?: NexumMcpServerSelection }) {
   return loadNexumMcpToolCatalog(mcp, {
-    sessionID,
-    ...(passthrough ? { serverID: passthrough.serverID, scope: passthrough.scope } : {}),
+    sessionID: input.sessionID,
+    ...(input.passthrough ? { serverID: input.passthrough.serverID, scope: input.passthrough.scope } : {}),
+    ...(input.excluded ? { excluded: input.excluded } : {}),
   })
+}
+
+/**
+ * 按首次出现顺序去除模型工具定义冲突。
+ *
+ * @param groups 待合并的工具定义组
+ * @returns 保留最高优先级定义的唯一工具列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function uniqueDefinitions(...groups: readonly (readonly ModelToolDefinition[])[]): readonly ModelToolDefinition[] {
+  const names = new Set<string>()
+  return groups.flatMap((group) => group.filter((definition) => {
+    if (names.has(definition.name)) return false
+    names.add(definition.name)
+    return true
+  }))
+}
+
+/**
+ * 仅在没有更高优先级来源时写入工具来源。
+ *
+ * @param sources 工具来源目录
+ * @param name 工具名称
+ * @param source 工具来源
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function setSourceIfAbsent(sources: Map<string, NexumToolSource>, name: string, source: NexumToolSource): void {
+  if (!sources.has(name)) sources.set(name, source)
 }
 
 function pluginIDFromToolName(name: string): string | undefined {
