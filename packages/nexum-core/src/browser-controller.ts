@@ -97,6 +97,7 @@ export function createNexumBrowserController(options: NexumBrowserControllerOpti
     closeSession: async (sessionID, caller) => {
       const session = requireSession(sessions, sessionID)
       assertOwner(session, caller)
+      if (session.status === "closed") return
       const sessionPages = [...pages.values()].filter((page) => page.browserSessionID === sessionID)
       for (const page of sessionPages) await closePage(page.id, caller)
       await options.backend.closeSession(sessionID)

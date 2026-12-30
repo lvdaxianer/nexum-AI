@@ -20,6 +20,7 @@ import type {
   BrowserSession,
   BrowserSessionCreateInput,
 } from "@nexum/protocol"
+import { NEXUM_BROWSER_LIMITS } from "@nexum/protocol"
 
 const createdAt = "2026-12-20T00:00:00.000Z"
 
@@ -106,6 +107,25 @@ test("导航权限拒绝时不调用 backend，并返回稳定错误", async () 
   expect(backend.actions).toHaveLength(0)
 })
 
+test("重复关闭 Browser Session 只释放一次 Page 和 Backend 资源", async () => {
+  const closeSessionCalls: string[] = []
+  const closePageCalls: string[] = []
+  const backend: NexumBrowserBackend = {
+    ...createFakeBackend(),
+    closeSession: async (sessionID) => { closeSessionCalls.push(sessionID) },
+    closePage: async (_session, page) => { closePageCalls.push(page.id) },
+  }
+  const controller = createNexumBrowserController({ backend })
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "headless-local" })
+  await controller.createPage(session.id, { url: "http://localhost:3000" })
+
+  await controller.closeSession(session.id)
+  await controller.closeSession(session.id)
+
+  expect(closePageCalls).toHaveLength(1)
+  expect(closeSessionCalls).toEqual([session.id])
+})
+
 test("Controller 将通用 diagnostics 归一化为 Console 和 Network Contract", async () => {
   const diagnostics: readonly BrowserDiagnostic[] = [
     { kind: "console", level: "error", message: "console failed", metadata: { occurredAt: createdAt, source: "page" } },
@@ -174,6 +194,27 @@ test("request 和 login 权限拒绝时 Backend 不收到调用", async () => {
   await expect(controller.login(page.id, { credentialRef: "credential:example" })).rejects.toMatchObject({ code: "browser_profile_denied" })
   expect(requestCalls).toHaveLength(0)
   expect(loginCalls).toHaveLength(0)
+})
+
+test("request 在 URL、method、body、timeout 和敏感字段越界时不调用 Backend", async () => {
+  const requestCalls: number[] = []
+  const backend = createExtendedBackend({ requestCalls })
+  const controller = createNexumBrowserController({
+    backend,
+    permission: { authorize: () => true, authorizeRequest: () => true },
+  })
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "headless-local" })
+  const page = await controller.createPage(session.id, { url: "http://localhost:3000" })
+  const invalidRequests: BrowserRequestInput[] = [
+    { url: "file:///tmp/request", method: "GET" },
+    { url: "http://localhost:3000/api", method: "OPTIONS" as BrowserRequestInput["method"] },
+    { url: "http://localhost:3000/api", method: "POST", body: "a".repeat(NEXUM_BROWSER_LIMITS.requestBodyBytes + 1) },
+    { url: "http://localhost:3000/api", method: "GET", timeoutMs: NEXUM_BROWSER_LIMITS.requestTimeoutMs + 1 },
+    { url: "http://localhost:3000/api", method: "GET", headers: { "x-api-key": "sensitive" } },
+  ]
+
+  await Promise.all(invalidRequests.map((input) => expect(controller.request(page.id, input)).rejects.toMatchObject({ code: expect.stringMatching(/^browser_(invalid_request|sensitive_data_denied)$/) })))
+  expect(requestCalls).toHaveLength(0)
 })
 
 test("Controller 拒绝敏感请求输入并限制诊断输出", async () => {
