@@ -4820,6 +4820,7 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   const timestamp = formatLocalTime(event.occurredAt)
   const detail = JSON.stringify(data, null, 2)
   const value = (key: string) => stringValue(data[key])
+  const terminalItemID = `run:${event.runID}:terminal`
   const pluginModel = readChatPluginModelEvent(event)
   const browserItems = projectBrowserChatEvent(items, event, locale)
   if (browserItems !== items) return browserItems
@@ -4871,7 +4872,7 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
   }
   if (event.type === "assistant.thinking") {
     const hasActiveTool = items.some((item) => item.eventType === "tool.request" && (item.status === "running" || item.status === "waiting"))
-    const hasSettledRun = items.some((item) => item.id === `run:${event.runID}:settled` || item.id.startsWith(`session:${event.runID}:`))
+    const hasSettledRun = items.some((item) => item.id === `run:${event.runID}:terminal`)
     const hasActiveReasoning = items.some((item) => item.kind === "reasoning" && item.id.startsWith(`reasoning:${event.runID}:`) && (item.status === "running" || item.status === "streaming"))
     if (hasActiveTool || hasSettledRun || hasActiveReasoning) return items
     const message = value("message") || chatSurfaceText(locale, "thinkingNow")
@@ -4978,13 +4979,13 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
     if (!result) return items
     const outcome = chatRunOutcomeFromEvent(event.type, data)
     const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : result === "failed" ? chatSurfaceText(locale, "runFailedNoContinue") : result === "completed" ? chatSurfaceText(locale, "runCompleted") : chatSurfaceText(locale, "runCancelled")
-    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: `run:${event.runID}:settled`, kind: "status", title: chatSurfaceText(locale, "runSettled"), content, status: result, localTime: timestamp, eventType: event.type })
+    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: terminalItemID, kind: "status", title: chatSurfaceText(locale, "runSettled"), content, status: result, localTime: timestamp, eventType: event.type })
   }
   if (event.type === "session.completed" || event.type === "session.failed" || event.type === "session.cancelled") {
     const result = event.type === "session.failed" ? "failed" : event.type === "session.cancelled" ? "cancelled" : "completed"
     const outcome = chatRunOutcomeFromEvent(event.type, data)
     const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : result === "failed" ? value("message") || chatSurfaceText(locale, "runFailedNoContinue") : result === "cancelled" ? chatSurfaceText(locale, "runStopped") : chatSurfaceText(locale, "taskCompleted")
-    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: `session:${event.runID}:${result}`, kind: "status", title: result === "failed" ? chatSurfaceText(locale, "failed") : result === "cancelled" ? chatSurfaceText(locale, "runCancelled") : chatSurfaceText(locale, "runCompleted"), content, status: result, localTime: timestamp, eventType: event.type })
+    return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: terminalItemID, kind: "status", title: result === "failed" ? chatSurfaceText(locale, "failed") : result === "cancelled" ? chatSurfaceText(locale, "runCancelled") : chatSurfaceText(locale, "runCompleted"), content, status: result, localTime: timestamp, eventType: event.type })
   }
   return items
 }
