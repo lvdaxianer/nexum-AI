@@ -2,12 +2,11 @@ import {
   createLocalPluginSource,
   createNexumPluginRegistry,
 } from "@nexum/application"
-import { createRequirementOrchestrationPluginSource } from "@nexum/builtin-plugins/requirement-orchestration"
 
 /**
- * Workbench 默认自动执行的内置 Loop Plugin。
+ * Workbench 默认自动执行的内置 Loop Plugin ID 列表，默认不启用自动编排。
  */
-export const NEXUM_WORKBENCH_AUTOMATIC_LOOP_PLUGIN_IDS = ["requirement-orchestration"] as const
+export const NEXUM_WORKBENCH_AUTOMATIC_LOOP_PLUGIN_IDS = [] as const
 
 /**
  * 创建 Workbench 使用的 Plugin Registry。
@@ -21,7 +20,6 @@ export function createNexumWorkbenchPluginRegistry(pluginRoots: readonly string[
   return createNexumPluginRegistry({
     sources: [
       createLocalPluginSource(pluginRoots),
-      createRequirementOrchestrationPluginSource(),
     ],
   })
 }
