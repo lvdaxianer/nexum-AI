@@ -7,8 +7,8 @@
 
 ## 2. Browser Selection and Adapter Contract
 
-- [ ] 2.1 在 `packages/nexum-protocol/src/browser-runtime.ts` 增加 `BrowserSelection`、Passthrough/Normalized mode 和稳定选择错误码；先写 `packages/nexum-protocol/test/browser-runtime.test.ts` 的失败测试，再运行 Protocol focused test 观察 RED，最后实现并验证 GREEN。
-- [ ] 2.2 在 `packages/nexum-core/src/browser-port.ts`、`browser-adapter-registry.ts` 和 `index.ts` 增加 Adapter descriptor、capability 查询、显式选择、重复 ID 拒绝和 close 生命周期；先写 `packages/nexum-core/test/browser-adapter-registry.test.ts`，验证未知 Adapter、重复注册、能力查询和资源关闭。
+- [x] 2.1 在 `packages/nexum-protocol/src/browser-runtime.ts` 增加 `BrowserSelection`、Passthrough/Normalized mode 和稳定选择错误码；先写 `packages/nexum-protocol/test/browser-runtime.test.ts` 的失败测试，再运行 Protocol focused test 观察 RED，最后实现并验证 GREEN。
+- [x] 2.2 在 `packages/nexum-core/src/browser-port.ts`、`browser-adapter-registry.ts` 和 `index.ts` 增加 Adapter descriptor、capability 查询、显式选择、重复 ID 拒绝和 close 生命周期；先写 `packages/nexum-core/test/browser-adapter-registry.test.ts`，验证未知 Adapter、重复注册、能力查询和资源关闭。
 
 ## 3. Reuse the Existing MCP Tool Catalog
 

@@ -142,8 +142,18 @@ export type BrowserAdapterDescriptor = {
 export type BrowserAdapterSelection = {
   readonly adapterID: string
   readonly mode: BrowserAdapterMode
+  readonly serverID?: string
+  readonly scope?: BrowserMcpScope
   readonly allowAutoFallback?: boolean
 }
+
+export type BrowserMcpScope =
+  | { readonly kind: "global" }
+  | { readonly kind: "session"; readonly sessionID: string }
+
+export type BrowserSelection =
+  | { readonly mode: "passthrough"; readonly serverID: string; readonly scope?: BrowserMcpScope }
+  | (BrowserAdapterSelection & { readonly mode: "normalized" })
 
 export type BrowserPage = {
   readonly id: string

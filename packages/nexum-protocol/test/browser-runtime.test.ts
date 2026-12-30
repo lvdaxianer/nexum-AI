@@ -14,6 +14,7 @@ import {
   type BrowserRequestInput,
   type BrowserRequestResult,
   type BrowserSession,
+  type BrowserSelection,
 } from "../src/index.ts"
 
 test("Browser Protocol 暴露统一 backend、capability、tool 和 event 枚举", () => {
@@ -105,4 +106,22 @@ test("Browser observation 和 action 携带 revision 与安全关联字段", () 
   expect(session.ownerSessionID).toBe("session_001")
   expect(observation.elementRefs[0]).toMatchObject({ ref: "@e1", role: "button" })
   expect(action).toMatchObject({ type: "click", revision: 3, observationID: "observation_001" })
+})
+
+test("Browser Selection 区分 Passthrough 与 MCP-backed Normalized", () => {
+  const passthrough: BrowserSelection = {
+    mode: "passthrough",
+    serverID: "browser-use",
+    scope: { kind: "session", sessionID: "session_001" },
+  }
+  const normalized: BrowserSelection = {
+    mode: "normalized",
+    adapterID: "browser-use-mcp",
+    serverID: "browser-use",
+    scope: { kind: "global" },
+  }
+
+  expect(passthrough.mode).toBe("passthrough")
+  expect(normalized.adapterID).toBe("browser-use-mcp")
+  expect(normalized.serverID).toBe("browser-use")
 })
