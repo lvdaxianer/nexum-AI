@@ -515,6 +515,25 @@ When a terminal event for a run is projected, ChatSurface SHALL reconcile transi
 - **WHEN** `run.settled` reports `recovery_waiting` after the current model step has stopped
 - **THEN** the run-owned model attempt, retry, reasoning and assistant items render a waiting status, no run-owned item remains running or streaming, and the separate recovery notice remains visible
 
+### Requirement: ChatSurface SHALL reconcile recovery snapshots
+
+When ChatSurface is locally in `recovering`, it SHALL accept the latest Session snapshot even when the backend Session status is `idle` or `running`, then derive the visible status and controls from that snapshot. Ordinary non-recovering states SHALL retain the existing terminal-state protection.
+
+#### Scenario: Recovery settles to idle
+
+- **WHEN** a recovery notice has put ChatSurface into `recovering` and the next Session snapshot is `idle`
+- **THEN** ChatSurface leaves the recovery state and reflects the idle Session instead of remaining in `recovering`
+
+#### Scenario: Recovery resumes a run
+
+- **WHEN** a recovery notice has put ChatSurface into `recovering` and the next Session snapshot is `running`
+- **THEN** ChatSurface adopts the running snapshot and renders the active runtime state
+
+#### Scenario: Ordinary running state is protected
+
+- **WHEN** ChatSurface is `running` and a reconciliation snapshot reports `idle`
+- **THEN** the reconciliation does not overwrite the active local state unless an explicit terminal event or normal state application handles it
+
 ### Requirement: ChatSurface SHALL render bounded tool execution state
 
 ChatSurface SHALL 根据有序运行事件渲染工具执行、工具超时、工具失败和工具取消状态；assistant.thinking 心跳 SHALL 不能覆盖已知的工具活动状态。

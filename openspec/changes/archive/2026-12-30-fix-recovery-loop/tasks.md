@@ -12,4 +12,4 @@
 ## 3. Verification and delivery
 
 - [x] 3.1 Run the affected ChatSurface status/runtime/task tests and build the package
-- [ ] 3.2 Run OpenSpec validation, review the diff, commit, merge to `develop`, and archive the change
+- [x] 3.2 Run OpenSpec validation, review the diff, commit, merge to `develop`, and archive the change
