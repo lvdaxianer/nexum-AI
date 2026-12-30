@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { shouldApplyChatStatusEvent, terminalStatusFromEvent } from "../src/chat-status.ts"
+import { shouldApplyChatStatusEvent, shouldReconcileTerminalState, terminalStatusFromEvent } from "../src/chat-status.ts"
 
 test("keeps completed status after a late thinking event", () => {
   expect(terminalStatusFromEvent("run.completed")).toBe("completed")
@@ -16,4 +16,11 @@ test("keeps failed and cancelled statuses after late activity", () => {
     expect(shouldApplyChatStatusEvent(status, "assistant.thinking")).toBe(false)
     expect(shouldApplyChatStatusEvent(status, "tool.result")).toBe(false)
   }
+})
+
+test("allows recovery reconciliation to adopt a non-terminal backend snapshot", () => {
+  expect(shouldReconcileTerminalState("recovering", "idle")).toBe(true)
+  expect(shouldReconcileTerminalState("recovering", "running")).toBe(true)
+  expect(shouldReconcileTerminalState("running", "idle")).toBe(false)
+  expect(shouldReconcileTerminalState("running", "completed")).toBe(true)
 })
