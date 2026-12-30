@@ -3,6 +3,7 @@
  *
  * Goal 模式先按 Session 状态直接放行；普通模式再按持久化权限策略判定：命中 `allow`
  * 直接放行，命中 `deny` 直接拒绝，未命中策略时才创建 pending 请求阻塞等待 UI 决策。
+ * 完全访问规则可放行危险和工作区外请求，但明确 deny 仍由策略优先处理。
  * 单次批准仍然可用；「始终允许」
  * 会同时写入进程内的精确授权和 action-agnostic（只按资源匹配所有工具）的全局 allow
  * 策略，重启后策略依然生效。
@@ -15,6 +16,7 @@ import type { NexumResourceSpace, PermissionEffect, PermissionPort, PermissionRe
 import type { NexumInteractionStore } from "./interaction-store.js"
 import {
   evaluateNexumPermissionPolicy,
+  isNexumFullAccessRule,
   nexumAnyToolAction,
   type NexumPermissionPolicyStore,
 } from "./permission-policy.js"
@@ -103,7 +105,8 @@ export function createNexumPermissionBroker(options: NexumPermissionBrokerOption
       if (await options.isGoalMode?.(request.sessionID)) return "allow"
       const decision = evaluateNexumPermissionPolicy(request, await policy.list())
       if (decision.effect === "deny") return "deny"
-      if (decision.effect === "allow" && (!request.requiresExplicitConsent || await isExactAllowRule(policy, decision.ruleID, request.resource))) return "allow"
+      // 外部资源只接受精确授权或全局完全访问标记。
+      if (decision.effect === "allow" && (!request.requiresExplicitConsent || await isAllowRuleForRequest(policy, decision.ruleID, request.resource))) return "allow"
       // 进程内的「始终允许」授权只覆盖完全相同的 action 和 resource，且不能越过策略拒绝。
       if (allowAlways.has(`${request.action}:${request.resource}`)) return "allow"
 
@@ -226,10 +229,23 @@ function createPendingPermission(request: ToolRequest): PendingPermission {
   }
 }
 
-async function isExactAllowRule(policy: NexumPermissionPolicyStore, ruleID: string | undefined, resource: string): Promise<boolean> {
+/**
+ * 判断允许规则是否能满足当前工具请求。
+ *
+ * @param policy - 权限策略存储
+ * @param ruleID - 已命中的策略标识
+ * @param resource - 当前工具资源
+ * @returns 规则是否允许该资源请求
+ */
+async function isAllowRuleForRequest(policy: NexumPermissionPolicyStore, ruleID: string | undefined, resource: string): Promise<boolean> {
+  // 找不到命中规则时不能绕过外部资源审批。
   if (!ruleID) return false
   const rule = await policy.get(ruleID)
-  return rule?.effect === "allow" && !rule.resource.includes("*") && !rule.resource.includes("?") && rule.resource === resource
+  // 非 allow 结果不能作为外部资源放行依据。
+  if (rule?.effect !== "allow") return false
+  // 全局完全访问标记可以覆盖危险和工作区外资源。
+  if (isNexumFullAccessRule(rule)) return true
+  return !rule.resource.includes("*") && !rule.resource.includes("?") && rule.resource === resource
 }
 
 /** 校验外部传入的权限决策。 */

@@ -311,9 +311,9 @@ test("enabling goal mode settles existing permissions as allow-once", async () =
   expect(await interactionStore.list()).toEqual([])
 })
 
-test("external access does not accept a broad wildcard allow rule", async () => {
+test("external access does not accept an action-specific broad wildcard allow rule", async () => {
   const policy = createInMemoryPermissionPolicyStore()
-  await policy.add({ action: "*", resource: "*", effect: "allow", scope: "global" })
+  await policy.add({ action: "read", resource: "*", effect: "allow", scope: "global" })
   const permission = createNexumPermissionBroker({ policyStore: policy })
   const evaluation = permission.evaluate({
     sessionID: "session-external-wildcard",
@@ -330,6 +330,23 @@ test("external access does not accept a broad wildcard allow rule", async () => 
   expect(pending.action).toBe("external_directory")
   await permission.reply({ sessionID: "session-external-wildcard", requestID: pending.id, decision: "allow_once" })
   await expect(evaluation).resolves.toBe("allow")
+})
+
+test("full access allows external access without creating a pending permission", async () => {
+  const policy = createInMemoryPermissionPolicyStore()
+  await policy.add({ action: "*", resource: "*", effect: "allow", scope: "global" })
+  const permission = createNexumPermissionBroker({ policyStore: policy })
+
+  await expect(permission.evaluate({
+    sessionID: "session-full-access",
+    toolName: "read",
+    action: "read",
+    resource: "/tmp/outside.txt",
+    space: "external",
+    requiresExplicitConsent: true,
+    input: { path: "/tmp/outside.txt" },
+  })).resolves.toBe("allow")
+  expect(await permission.list("session-full-access")).toEqual([])
 })
 
 test("classifies a tool request before permission and rechecks it before execution", async () => {

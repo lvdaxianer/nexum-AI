@@ -111,31 +111,53 @@ test("a broad wildcard allow never approves a destructive shell command", async 
   })
 })
 
-test("a broad action-agnostic allow never auto-approves dangerous operations", async () => {
+test("the full-access marker auto-approves dangerous and external operations", async () => {
   const rules = await rulesFor([{ action: "*", resource: "*", effect: "allow", scope: "global" }])
 
-  expect(evaluateNexumPermissionPolicy(request("shell", "rm -rf /"), rules)).toEqual({
-    effect: "ask",
-    source: "default",
-    reason: "危险操作只能由精确匹配的允许规则放行",
+  expect(evaluateNexumPermissionPolicy(request("shell", "rm -rf /"), rules)).toMatchObject({
+    effect: "allow",
+    source: "global",
+    reason: expect.stringContaining("所有工具"),
   })
-  expect(evaluateNexumPermissionPolicy(request("shell", "sudo apt install curl"), rules)).toEqual({
-    effect: "ask",
-    source: "default",
-    reason: "危险操作只能由精确匹配的允许规则放行",
+  expect(evaluateNexumPermissionPolicy(request("shell", "sudo apt install curl"), rules)).toMatchObject({
+    effect: "allow",
+    source: "global",
+    reason: expect.stringContaining("所有工具"),
   })
-  expect(evaluateNexumPermissionPolicy(request("read", "/etc/passwd"), rules)).toEqual({
-    effect: "ask",
-    source: "default",
-    reason: "危险操作只能由精确匹配的允许规则放行",
+  expect(evaluateNexumPermissionPolicy(request("read", "/etc/passwd"), rules)).toMatchObject({
+    effect: "allow",
+    source: "global",
+    reason: expect.stringContaining("所有工具"),
   })
-  expect(evaluateNexumPermissionPolicy(request("write", "../../escape.txt"), rules)).toEqual({
-    effect: "ask",
-    source: "default",
-    reason: "危险操作只能由精确匹配的允许规则放行",
+  expect(evaluateNexumPermissionPolicy(request("write", "../../escape.txt"), rules)).toMatchObject({
+    effect: "allow",
+    source: "global",
+    reason: expect.stringContaining("所有工具"),
   })
   expect(evaluateNexumPermissionPolicy(request("write", "notes/todo.md"), rules)).toMatchObject({ effect: "allow" })
   expect(evaluateNexumPermissionPolicy(request("shell", "bun test"), rules)).toMatchObject({ effect: "allow" })
+})
+
+test("the full-access marker auto-approves a request requiring explicit external consent", async () => {
+  const rules = await rulesFor([{ action: "*", resource: "*", effect: "allow", scope: "global" }])
+
+  expect(evaluateNexumPermissionPolicy({
+    ...request("read", "/tmp/outside.txt"),
+    space: "external",
+    requiresExplicitConsent: true,
+  }, rules)).toMatchObject({ effect: "allow", source: "global" })
+})
+
+test("a full-access marker still loses to an explicit deny rule", async () => {
+  const rules = await rulesFor([
+    { action: "*", resource: "*", effect: "allow", scope: "global" },
+    { action: "shell", resource: "rm -rf /", effect: "deny", scope: "global" },
+  ])
+
+  expect(evaluateNexumPermissionPolicy(request("shell", "rm -rf /"), rules)).toMatchObject({
+    effect: "deny",
+    source: "global",
+  })
 })
 
 test("an exact action-agnostic rule approves only that exact dangerous operation", async () => {
