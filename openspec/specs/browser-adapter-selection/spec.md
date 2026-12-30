@@ -66,16 +66,39 @@ Runtime SHALL discover the selected Adapter capabilities and SHALL expose only B
 - **THEN** Network inspection Tools are absent or return `browser_unsupported_capability` according to the configured Tool policy
 - **AND** navigation and interaction Tools remain available when supported
 
-### Requirement: Automatic Adapter fallback SHALL be disabled by default
+### Requirement: Browser selection SHALL not fallback across providers
 
-Runtime SHALL require explicit policy permission before retrying a Browser action through another Adapter.
+Runtime SHALL return a stable unavailable or unsupported result when the explicitly selected Server or Adapter cannot satisfy a request, and SHALL not invoke another provider automatically.
 
 #### Scenario: Fallback is not allowed
 - **WHEN** a Browser action fails because the selected Adapter lacks the required capability
 - **THEN** Runtime returns `browser_unsupported_capability`
 - **AND** no other Adapter receives the action
 
-#### Scenario: Fallback is explicitly allowed
-- **WHEN** the user enables Adapter fallback and selects an eligible alternative
-- **THEN** Runtime may offer or execute the fallback according to that policy
-- **AND** the result identifies the Adapter that executed the action
+### Requirement: MCP Registry SHALL be the sole MCP registration source
+
+Browser Passthrough and MCP-backed Browser Adapter SHALL reference the existing MCP registration, connection, credential and scope lifecycle instead of creating a second MCP registry.
+
+#### Scenario: Passthrough references a registered Server
+- **WHEN** a Session selects Passthrough for a connected MCP Server
+- **THEN** Runtime resolves tools through the existing MCP Registry
+- **AND** execution uses the existing MCP Tool call path
+
+#### Scenario: Normalized MCP Adapter references a registered Server
+- **WHEN** a Session selects a Normalized Adapter backed by an MCP Server
+- **THEN** the Adapter receives the existing MCP capability and selected Server reference
+- **AND** Runtime does not create a duplicate MCP connection
+
+### Requirement: Browser selection SHALL distinguish Passthrough from Normalized
+
+Runtime SHALL require an explicit Browser selection mode and SHALL never infer a Normalized Browser mapping from an MCP tool name or input schema.
+
+#### Scenario: Passthrough exposes raw tools
+- **WHEN** the selected mode is `passthrough`
+- **THEN** the model receives the selected Server's `mcp__<server>__<tool>` definitions
+- **AND** the model does not receive generated `browser_*` definitions from that selection
+
+#### Scenario: Normalized exposes Browser Contract tools
+- **WHEN** the selected mode is `normalized` with an Adapter ID
+- **THEN** the model receives only Browser Contract tools supported by that Adapter
+- **AND** raw provider tool names remain behind the Adapter boundary
