@@ -54,7 +54,7 @@
 
 ### Requirement: Task timing SHALL expose safe terminal summaries
 
-服务端 SHALL 在任务状态和终态事件中提供开始时间、终态时间、耗时和任务状态；这些字段不得包含凭据、完整 Prompt、内部锁或原始异常详情。已进入 `completed`、`failed` 或 `cancelled` 的 Session SHALL 不得把旧执行记录投影为活动中的 `running` 或 `waiting` 任务。
+服务端 SHALL 在任务状态和终态事件中提供开始时间、终态时间、耗时和任务状态；这些字段不得包含凭据、完整 Prompt、内部锁或原始异常详情。已进入 `completed`、`failed` 或 `cancelled` 的 Session SHALL 不得把旧执行记录投影为活动中的 `running` 或 `waiting` 任务。ChatSurface SHALL 在执行完成、失败、取消、超时或不可自动继续的 recovery 结果到达时冻结任务耗时。
 
 #### Scenario: Complete a task
 
@@ -73,3 +73,15 @@
 - **WHEN** Session 已进入 `completed`、`failed` 或 `cancelled`，但持久化执行记录仍为 `recovery_waiting`
 - **THEN** Session 状态快照不得把该记录作为当前活动 waiting 任务返回
 - **AND** 页面不得继续增长该 Session 的活动任务计时
+
+#### Scenario: Failed run cannot continue
+
+- **WHEN** a run settles as failed with no continuation available
+- **THEN** the task timer displays the final elapsed duration
+- **AND** the timer does not continue ticking while the Session is idle
+
+#### Scenario: Recoverable waiting remains dynamic
+
+- **WHEN** a run is waiting for a child or recoverable recovery event and continuation is available
+- **THEN** the task timer may remain in waiting or recovery state
+- **AND** it freezes when a terminal success, failure, cancellation, or non-continuable outcome arrives

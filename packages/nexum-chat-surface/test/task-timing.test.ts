@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingFromSummary } from "../src/task-timing.ts"
+import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, mergeChatTaskTiming, taskTimingAfterCancel, taskTimingAsFinalWithStatus, taskTimingFromSummary } from "../src/task-timing.ts"
+import { chatTaskDisplayStatusFromEvent } from "../src/runtime-phase.ts"
 
 test("does not treat orchestration recovery as a terminal task event", () => {
   expect(isTaskTerminalEvent("run.settled", { result: "recovery_waiting" })).toBe(false)
@@ -27,6 +28,21 @@ test("ChatSurface keeps the task clock running through waiting and recovery", ()
     executionID: "execution_001",
     displayStatus: "recovery",
     taskStartedAt: startedAt,
+  })
+})
+
+test("ChatSurface freezes timing when recovery cannot continue", () => {
+  const status = chatTaskDisplayStatusFromEvent("run.settled", {
+    result: "recovery_waiting",
+    recovery: "goal_supervisor",
+    reason: "verification_incomplete",
+    continuationAvailable: false,
+  })
+  expect(status).toBe("needs_attention")
+  const current = taskTimingFromSummary({ executionID: "execution_001", status: "waiting", taskStartedAt: startedAt })
+  expect(current ? taskTimingAsFinalWithStatus(current, "needs_attention", "2026-12-10T00:00:12.345Z") : undefined).toMatchObject({
+    displayStatus: "needs_attention",
+    taskElapsedMs: 12_345,
   })
 })
 

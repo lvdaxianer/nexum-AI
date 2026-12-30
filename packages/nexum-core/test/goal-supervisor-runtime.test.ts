@@ -161,3 +161,26 @@ test("不可恢复验收失败进入 blocked，不会再自动续跑", async () 
   expect(decisions.at(-1)?.data?.decision).toBe("blocked")
   expect(calls.value).toBe(1)
 })
+
+test("目标模式下的普通问答回答后直接收尾，不创建监督续跑", async () => {
+  const sessions = createNexumSessionService({ store: createInMemorySessionStore() })
+  const session = await sessions.create({ directory: "/tmp/nexum-goal-supervisor-question", goalMode: true })
+  const goalStore = createInMemoryGoalStore()
+  const journal = createInMemoryExecutionJournalStore()
+  const calls = { value: 0 }
+  const loop = createGoalSupervisorLoop({
+    sessions,
+    journal,
+    goalStore,
+    calls,
+    verify: async () => ({ status: "incomplete", summary: "普通问答不需要业务验收", recoverable: false }),
+  })
+
+  await loop.run({ sessionID: session.sessionID, executionID: "execution-question", text: "服务启动了吗？前端访问地址是多少？" })
+  await waitForStatus(sessions, session.sessionID, "completed")
+  await new Promise((resolve) => setTimeout(resolve, 150))
+
+  expect(calls.value).toBe(1)
+  expect((await journal.list({ sessionID: session.sessionID })).some((entry) => entry.type.startsWith("goal."))).toBe(false)
+  await expect(sessions.get(session.sessionID)).resolves.toMatchObject({ status: "completed" })
+})
