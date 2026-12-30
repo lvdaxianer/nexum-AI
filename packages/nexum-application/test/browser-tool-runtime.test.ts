@@ -103,13 +103,20 @@ test("Browser Tool Runtime 映射诊断、请求和 credentialRef 登录工具",
   expect(rawHeader).toMatchObject({ ok: true })
   expect(JSON.parse(rawHeader.output)).not.toHaveProperty("headers.authorization")
 
+  const requestCalls: number[] = []
+  const loginCalls: number[] = []
   const deniedController = createNexumBrowserController({
-    backend: createExtendedBackend(),
-    permission: { authorize: () => true, authorizeRequest: () => false },
+    backend: createExtendedBackend({ requestCalls, loginCalls }),
+    permission: { authorize: () => true, authorizeRequest: () => false, authorizeLogin: () => false },
   })
   const deniedTools = createNexumBrowserToolRuntime({ controller: deniedController, sessions, backend: "headless-local", capabilities: ["browser.request"] })
   const denied = await deniedTools.execute(request(session.sessionID, "browser_request", { url: "http://localhost:3000/api", method: "GET" }))
   expect(denied).toMatchObject({ ok: false, errorCode: "tool_failed", status: "failed" })
+  const deniedLoginTools = createNexumBrowserToolRuntime({ controller: deniedController, sessions, backend: "headless-local", capabilities: ["browser.auth.login"] })
+  const deniedLogin = await deniedLoginTools.execute(request(session.sessionID, "browser_login", { credentialRef: "credential:example" }))
+  expect(deniedLogin).toMatchObject({ ok: false, errorCode: "tool_failed", status: "failed" })
+  expect(requestCalls).toHaveLength(0)
+  expect(loginCalls).toHaveLength(0)
 })
 
 function request(sessionID: string, toolName: string, input: Record<string, unknown>) {
@@ -177,7 +184,7 @@ function createFakeBackend(): NexumBrowserBackend {
   }
 }
 
-function createExtendedBackend(): NexumBrowserBackend {
+function createExtendedBackend(options: { readonly requestCalls?: number[]; readonly loginCalls?: number[] } = {}): NexumBrowserBackend {
   const base = createFakeBackend()
   const consoleMessage: BrowserConsoleMessage = { level: "info", text: "ready", timestamp: new Date().toISOString() }
   const networkRequest: BrowserNetworkRequest = { requestID: "request-001", url: "http://localhost:3000/api", method: "GET", status: 200 }
@@ -187,7 +194,13 @@ function createExtendedBackend(): NexumBrowserBackend {
     ...base,
     consoleMessages: async () => [consoleMessage],
     networkRequests: async () => [networkRequest],
-    request: async () => requestResult,
-    login: async () => loginResult,
+    request: async () => {
+      options.requestCalls?.push(1)
+      return requestResult
+    },
+    login: async () => {
+      options.loginCalls?.push(1)
+      return loginResult
+    },
   }
 }

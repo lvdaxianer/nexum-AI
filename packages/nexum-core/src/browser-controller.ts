@@ -2,6 +2,8 @@ import type {
   BrowserAction,
   BrowserActionResult,
   BrowserConsoleMessage,
+  BrowserDiagnostic,
+  BrowserDiagnosticInput,
   BrowserObservation,
   BrowserPage,
   BrowserPageCreateInput,
@@ -14,7 +16,7 @@ import type {
   BrowserRequestInput,
   BrowserRequestResult,
 } from "@nexum/protocol"
-import { NEXUM_BROWSER_REQUEST_METHODS } from "@nexum/protocol"
+import { NEXUM_BROWSER_LIMITS, NEXUM_BROWSER_REQUEST_METHODS } from "@nexum/protocol"
 import { createNexumBrowserEventPublisher } from "./browser-events.js"
 import { createNexumBrowserPermissionPolicy } from "./browser-permission.js"
 import { createNexumBrowserSessionState } from "./browser-session.js"
@@ -26,7 +28,6 @@ import {
   type NexumBrowserPermissionPolicy,
 } from "./browser-port.js"
 
-const MAX_DIAGNOSTIC_TEXT_BYTES = 8 * 1024
 const SENSITIVE_HEADER_PATTERN = /authorization|cookie|set-cookie|proxy-authorization|api[-_]?key|token/i
 
 export interface NexumBrowserControllerOptions {
@@ -159,9 +160,10 @@ export function createNexumBrowserController(options: NexumBrowserControllerOpti
     },
     consoleMessages: async (pageID, limit = 100, caller) => {
       const { session, page } = requireOwnedPage(pages, sessions, pageID, caller)
-      if (!options.backend.consoleMessages) throw unsupported("browser.console.read")
       const boundedLimit = normalizeLimit(limit)
-      const messages = await options.backend.consoleMessages(session, page, boundedLimit)
+      const messages = options.backend.consoleMessages
+        ? await options.backend.consoleMessages(session, page, boundedLimit)
+        : await diagnosticsToConsoleMessages(options.backend, session, page, boundedLimit, now)
       return messages.slice(0, boundedLimit).map((message) => ({
         ...message,
         text: boundText(message.text),
@@ -170,9 +172,10 @@ export function createNexumBrowserController(options: NexumBrowserControllerOpti
     },
     networkRequests: async (pageID, limit = 100, caller) => {
       const { session, page } = requireOwnedPage(pages, sessions, pageID, caller)
-      if (!options.backend.networkRequests) throw unsupported("browser.network.read")
       const boundedLimit = normalizeLimit(limit)
-      const requests = await options.backend.networkRequests(session, page, boundedLimit)
+      const requests = options.backend.networkRequests
+        ? await options.backend.networkRequests(session, page, boundedLimit)
+        : await diagnosticsToNetworkRequests(options.backend, session, page, boundedLimit)
       return requests.slice(0, boundedLimit).map((request) => ({
         ...request,
         url: sanitizeURL(request.url),
@@ -258,7 +261,71 @@ function requireOwnedPage(
  */
 function normalizeLimit(limit: number): number {
   if (!Number.isFinite(limit) || limit <= 0) return 100
-  return Math.min(500, Math.floor(limit))
+  return Math.min(NEXUM_BROWSER_LIMITS.diagnosticItems, Math.floor(limit))
+}
+
+async function diagnosticsToConsoleMessages(
+  backend: NexumBrowserBackend,
+  session: BrowserSession,
+  page: BrowserPage,
+  limit: number,
+  now: () => string,
+): Promise<readonly BrowserConsoleMessage[]> {
+  const diagnostics = await readDiagnostics(backend, session, page, "console", limit)
+  return diagnostics.map((diagnostic) => ({
+    level: diagnostic.level === "debug" || diagnostic.level === "warning" || diagnostic.level === "error" ? diagnostic.level : "info",
+    text: boundText(diagnostic.message ?? ""),
+    timestamp: metadataString(diagnostic, "occurredAt") ?? now(),
+    ...(metadataString(diagnostic, "source") ? { source: boundText(metadataString(diagnostic, "source")!) } : {}),
+  }))
+}
+
+async function diagnosticsToNetworkRequests(
+  backend: NexumBrowserBackend,
+  session: BrowserSession,
+  page: BrowserPage,
+  limit: number,
+): Promise<readonly BrowserNetworkRequest[]> {
+  const diagnostics = await readDiagnostics(backend, session, page, "network", limit)
+  return diagnostics.map((diagnostic, index) => ({
+    requestID: metadataString(diagnostic, "requestID") ?? `browser-diagnostic-${index + 1}`,
+    url: sanitizeURL(metadataString(diagnostic, "url") ?? "about:blank"),
+    method: metadataString(diagnostic, "method") ?? "UNKNOWN",
+    ...(metadataNumber(diagnostic, "status") !== undefined ? { status: metadataNumber(diagnostic, "status") } : {}),
+    ...(metadataString(diagnostic, "resourceType") ? { resourceType: metadataString(diagnostic, "resourceType") } : {}),
+    ...(metadataNumber(diagnostic, "durationMs") !== undefined ? { durationMs: metadataNumber(diagnostic, "durationMs") } : {}),
+    ...(metadataBoolean(diagnostic, "failed") !== undefined ? { failed: metadataBoolean(diagnostic, "failed") } : {}),
+    ...(diagnostic.message && (diagnostic.level === "error" || metadataBoolean(diagnostic, "failed") === true) ? { failureReason: boundText(diagnostic.message) } : {}),
+  }))
+}
+
+async function readDiagnostics(
+  backend: NexumBrowserBackend,
+  session: BrowserSession,
+  page: BrowserPage,
+  kind: BrowserDiagnosticInput["kinds"][number],
+  limit: number,
+): Promise<readonly BrowserDiagnostic[]> {
+  if (!backend.diagnostics) throw unsupported(`browser.${kind}.read`)
+  return (await backend.diagnostics(session, page, {
+    kinds: [kind],
+    maxBytes: NEXUM_BROWSER_LIMITS.diagnosticTextBytes,
+  })).filter((diagnostic) => diagnostic.kind === kind).slice(0, limit)
+}
+
+function metadataString(diagnostic: BrowserDiagnostic, key: string): string | undefined {
+  const value = diagnostic.metadata?.[key]
+  return typeof value === "string" && value.trim() ? value : undefined
+}
+
+function metadataNumber(diagnostic: BrowserDiagnostic, key: string): number | undefined {
+  const value = diagnostic.metadata?.[key]
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined
+}
+
+function metadataBoolean(diagnostic: BrowserDiagnostic, key: string): boolean | undefined {
+  const value = diagnostic.metadata?.[key]
+  return typeof value === "boolean" ? value : undefined
 }
 
 /**
@@ -271,9 +338,9 @@ function isValidRequest(input: BrowserRequestInput): boolean {
   const url = new URL(input.url)
   if (url.protocol !== "http:" && url.protocol !== "https:") return false
   if (!(NEXUM_BROWSER_REQUEST_METHODS as readonly string[]).includes(input.method)) return false
-  if (input.body !== undefined && new TextEncoder().encode(input.body).byteLength > 64 * 1024) return false
+  if (input.body !== undefined && new TextEncoder().encode(input.body).byteLength > NEXUM_BROWSER_LIMITS.requestBodyBytes) return false
   if (input.timeoutMs === undefined) return true
-  return Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 && input.timeoutMs <= 30_000
+  return Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 && input.timeoutMs <= NEXUM_BROWSER_LIMITS.requestTimeoutMs
 }
 
 /**
@@ -289,7 +356,7 @@ function isValidLogin(input: BrowserLoginInput): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false
   }
   if (input.timeoutMs === undefined) return true
-  return Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 && input.timeoutMs <= 30_000
+  return Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 && input.timeoutMs <= NEXUM_BROWSER_LIMITS.requestTimeoutMs
 }
 
 /**
@@ -319,8 +386,8 @@ function sanitizeRequestResult(result: BrowserRequestResult): BrowserRequestResu
  * @date 2026-12-29
  */
 function boundText(value: string): string {
-  if (Buffer.byteLength(value, "utf8") <= MAX_DIAGNOSTIC_TEXT_BYTES) return value
-  return new TextDecoder().decode(new TextEncoder().encode(value).slice(0, MAX_DIAGNOSTIC_TEXT_BYTES))
+  if (Buffer.byteLength(value, "utf8") <= NEXUM_BROWSER_LIMITS.diagnosticTextBytes) return value
+  return new TextDecoder().decode(new TextEncoder().encode(value).slice(0, NEXUM_BROWSER_LIMITS.diagnosticTextBytes))
 }
 
 /**

@@ -9,6 +9,7 @@ import type {
   BrowserActionResult,
   BrowserBackendDescriptor,
   BrowserConsoleMessage,
+  BrowserDiagnostic,
   BrowserLoginInput,
   BrowserLoginResult,
   BrowserNetworkRequest,
@@ -105,6 +106,23 @@ test("导航权限拒绝时不调用 backend，并返回稳定错误", async () 
   expect(backend.actions).toHaveLength(0)
 })
 
+test("Controller 将通用 diagnostics 归一化为 Console 和 Network Contract", async () => {
+  const diagnostics: readonly BrowserDiagnostic[] = [
+    { kind: "console", level: "error", message: "console failed", metadata: { occurredAt: createdAt, source: "page" } },
+    { kind: "network", level: "info", message: "request completed", metadata: { occurredAt: createdAt, url: "http://localhost:3000/api?token=secret", method: "GET", status: 200 } },
+  ]
+  const backend: NexumBrowserBackend = {
+    ...createFakeBackend(),
+    diagnostics: async (_session, _page, input) => diagnostics.filter((diagnostic) => input.kinds.includes(diagnostic.kind)),
+  }
+  const controller = createNexumBrowserController({ backend })
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "headless-local" })
+  const page = await controller.createPage(session.id, { url: "http://localhost:3000" })
+
+  await expect(controller.consoleMessages(page.id)).resolves.toEqual([{ level: "error", text: "console failed", timestamp: createdAt, source: "page" }])
+  await expect(controller.networkRequests(page.id)).resolves.toEqual([{ requestID: expect.any(String), url: "http://localhost:3000/api", method: "GET", status: 200 }])
+})
+
 test("Controller 统一执行 diagnostics、request、login 和 profile ownership", async () => {
   const backend = createExtendedBackend()
   const controller = createNexumBrowserController({
@@ -139,6 +157,23 @@ test("Controller 拒绝被 Backend 标记为超限的 response", async () => {
   const page = await controller.createPage(session.id, { url: "http://localhost:3000" })
 
   await expect(controller.request(page.id, { url: "http://localhost:3000/api", method: "GET" })).rejects.toMatchObject({ code: "browser_response_limit_exceeded" })
+})
+
+test("request 和 login 权限拒绝时 Backend 不收到调用", async () => {
+  const requestCalls: number[] = []
+  const loginCalls: number[] = []
+  const backend = createExtendedBackend({ requestCalls, loginCalls })
+  const controller = createNexumBrowserController({
+    backend,
+    permission: { authorize: () => true, authorizeRequest: () => false, authorizeLogin: () => false },
+  })
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "headless-local" })
+  const page = await controller.createPage(session.id, { url: "http://localhost:3000" })
+
+  await expect(controller.request(page.id, { url: "http://localhost:3000/api", method: "GET" })).rejects.toMatchObject({ code: "browser_request_denied" })
+  await expect(controller.login(page.id, { credentialRef: "credential:example" })).rejects.toMatchObject({ code: "browser_profile_denied" })
+  expect(requestCalls).toHaveLength(0)
+  expect(loginCalls).toHaveLength(0)
 })
 
 test("Controller 拒绝敏感请求输入并限制诊断输出", async () => {
@@ -204,7 +239,7 @@ function createFakeBackend(): NexumBrowserBackend & { readonly actions: BrowserA
   }
 }
 
-function createExtendedBackend(options: { readonly truncated?: boolean; readonly longDiagnostics?: boolean } = {}): NexumBrowserBackend & { readonly consoleLimits: number[]; readonly profileClears: string[] } {
+function createExtendedBackend(options: { readonly truncated?: boolean; readonly longDiagnostics?: boolean; readonly requestCalls?: number[]; readonly loginCalls?: number[] } = {}): NexumBrowserBackend & { readonly consoleLimits: number[]; readonly profileClears: string[] } {
   const base = createFakeBackend()
   const consoleLimits: number[] = []
   const profileClears: string[] = []
@@ -220,13 +255,19 @@ function createExtendedBackend(options: { readonly truncated?: boolean; readonly
       return [consoleMessage]
     },
     networkRequests: async () => [networkRequest],
-    request: async (_session, _page, _input: BrowserRequestInput): Promise<BrowserRequestResult> => ({
-      status: 200,
-      headers: { "content-type": "application/json", authorization: "Bearer secret", cookie: "session=secret" },
-      bodyRef: "browser://response-001",
-      truncated: options.truncated === true,
-    }),
-    login: async (_session, _page, _input: BrowserLoginInput) => loginResult,
+    request: async (_session, _page, _input: BrowserRequestInput): Promise<BrowserRequestResult> => {
+      options.requestCalls?.push(1)
+      return {
+        status: 200,
+        headers: { "content-type": "application/json", authorization: "Bearer secret", cookie: "session=secret" },
+        bodyRef: "browser://response-001",
+        truncated: options.truncated === true,
+      }
+    },
+    login: async (_session, _page, _input: BrowserLoginInput) => {
+      options.loginCalls?.push(1)
+      return loginResult
+    },
     profileStatus: async () => ({ authenticated: true }),
     clearProfile: async (session) => {
       profileClears.push(session.id)

@@ -7,7 +7,7 @@ import type {
   ToolResult,
 } from "@nexum/core"
 import type { BrowserAction, BrowserBackend, BrowserCapability, BrowserLoginInput, BrowserPage, BrowserRequestInput, BrowserWaitCondition } from "@nexum/protocol"
-import { NEXUM_BROWSER_REQUEST_METHODS, NEXUM_BROWSER_TOOL_NAMES } from "@nexum/protocol"
+import { NEXUM_BROWSER_LIMITS, NEXUM_BROWSER_REQUEST_METHODS, NEXUM_BROWSER_TOOL_NAMES } from "@nexum/protocol"
 
 const browserToolNames = NEXUM_BROWSER_TOOL_NAMES
 const browserToolCapabilities: Readonly<Record<typeof browserToolNames[number], BrowserCapability>> = {
@@ -107,10 +107,10 @@ function createDefinitions(capabilities: readonly BrowserCapability[]): readonly
     definition("browser_scroll", "滚动当前页面。", actionProperties({ direction: { type: "string", enum: ["up", "down"] }, amount: { type: "number" } }), ["pageID", "observationID", "revision", "direction"]),
     definition("browser_wait", "等待页面满足文本、selector、URL 或 load 条件。", actionProperties({ condition: { type: "object" } }), ["pageID", "observationID", "revision", "condition"]),
     definition("browser_screenshot", "创建当前页面截图 Artifact 引用。", { pageID: { type: "string" } }, ["pageID"]),
-    definition("browser_console_messages", "读取有界、脱敏的 Console 消息。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 500 } }),
-    definition("browser_network_requests", "读取有界、脱敏的 Network 请求摘要。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 500 } }),
-    definition("browser_request", "在 Browser 权限策略允许的范围内发起 HTTP 请求；不接受 raw headers。", { pageID: { type: "string" }, url: { type: "string" }, method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, body: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: 30000 } }, ["url", "method"]),
-    definition("browser_login", "使用宿主凭据边界中的 credentialRef 登录，不接受密码、Cookie 或 Token。", { pageID: { type: "string" }, credentialRef: { type: "string" }, loginURL: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: 30000 } }, ["credentialRef"]),
+    definition("browser_console_messages", "读取有界、脱敏的 Console 消息。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.diagnosticItems } }),
+    definition("browser_network_requests", "读取有界、脱敏的 Network 请求摘要。", { pageID: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.diagnosticItems } }),
+    definition("browser_request", "在 Browser 权限策略允许的范围内发起 HTTP 请求；不接受 raw headers。", { pageID: { type: "string" }, url: { type: "string" }, method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, body: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.requestTimeoutMs } }, ["url", "method"]),
+    definition("browser_login", "使用宿主凭据边界中的 credentialRef 登录，不接受密码、Cookie 或 Token。", { pageID: { type: "string" }, credentialRef: { type: "string" }, loginURL: { type: "string" }, timeoutMs: { type: "integer", minimum: 1, maximum: NEXUM_BROWSER_LIMITS.requestTimeoutMs } }, ["credentialRef"]),
   ].filter((definition) => capabilities.includes(browserToolCapabilities[definition.name as typeof browserToolNames[number]]))
 }
 

@@ -5,6 +5,7 @@ import {
   NEXUM_BROWSER_CAPABILITIES,
   NEXUM_BROWSER_ERROR_CODES,
   NEXUM_BROWSER_EVENT_TYPES,
+  NEXUM_BROWSER_LIMITS,
   NEXUM_BROWSER_TOOL_NAMES,
   type BrowserAction,
   type BrowserConsoleMessage,
@@ -34,6 +35,7 @@ test("Browser Protocol 暴露统一 backend、capability、tool 和 event 枚举
   expect(NEXUM_BROWSER_ERROR_CODES).toContain("browser_observation_stale")
   expect(NEXUM_BROWSER_ERROR_CODES).toContain("browser_request_denied")
   expect(NEXUM_BROWSER_ERROR_CODES).toContain("browser_sensitive_data_denied")
+  expect(NEXUM_BROWSER_LIMITS).toEqual({ diagnosticItems: 500, diagnosticTextBytes: 8 * 1024, requestBodyBytes: 64 * 1024, requestTimeoutMs: 30_000 })
 })
 
 test("Browser Protocol 定义 bounded diagnostics、request 和 credentialRef login 输入", () => {
