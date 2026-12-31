@@ -4464,6 +4464,16 @@ export { createNexumBrowserAnnotationQueue } from "./browser-annotation-inbox.js
 export type { NexumBrowserAnnotationQueue, NexumBrowserAnnotationQueueEntry } from "./browser-annotation-inbox.js"
 export { createNexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
 export type { NexumBrowserDiagnosticsCollector } from "./browser-diagnostics.js"
+export { createNexumBrowserBatchScheduler, NEXUM_BROWSER_BATCH_DEFAULTS } from "./browser-batch.js"
+export type {
+  NexumBrowserBatchExecutor,
+  NexumBrowserBatchItem,
+  NexumBrowserBatchItemResult,
+  NexumBrowserBatchItemStatus,
+  NexumBrowserBatchResult,
+  NexumBrowserBatchScheduler,
+  NexumBrowserBatchSchedulerOptions,
+} from "./browser-batch.js"
 export {
   normalizeNexumHostResource,
   type HostPort,
