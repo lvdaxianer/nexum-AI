@@ -756,6 +756,9 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [goals, setGoals] = createSignal<readonly NexumGoal[]>([])
   const [taskProgress, setTaskProgress] = createSignal<readonly NexumOrchestrationState[]>([])
   const [taskProgressOpen, setTaskProgressOpen] = createSignal(false)
+  const [subagents, setSubagents] = createSignal<ChatSubagentCatalogItem[]>([])
+  /** 每个 child Session 的观察流只更新卡片，不写入父 Session 消息流。 */
+  const [subagentActivity, setSubagentActivity] = createSignal<Record<string, string>>({})
   const [goalBusy, setGoalBusy] = createSignal("")
   const [goalError, setGoalError] = createSignal("")
   const [goalCancelConfirm, setGoalCancelConfirm] = createSignal("")
@@ -872,14 +875,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [sessionPromptBusy, setSessionPromptBusy] = createSignal(false)
   const [sessionPromptError, setSessionPromptError] = createSignal("")
   const [notice, setNotice] = createSignal("")
-  const [subagents, setSubagents] = createSignal<ChatSubagentCatalogItem[]>([])
   const [subagentPrompt, setSubagentPrompt] = createSignal("")
   const [subagentPromptTarget, setSubagentPromptTarget] = createSignal("")
   const [subagentBusy, setSubagentBusy] = createSignal("")
   const [subagentError, setSubagentError] = createSignal("")
   const [subagentPermissionError, setSubagentPermissionError] = createSignal("")
-  /** 每个 child Session 的观察流只更新卡片，不写入父 Session 消息流。 */
-  const [subagentActivity, setSubagentActivity] = createSignal<Record<string, string>>({})
   const [subagentResults, setSubagentResults] = createSignal<Record<string, ChatSubagentResult>>({})
   const [subagentPermissions, setSubagentPermissions] = createSignal<Record<string, readonly ChatSubagentPermission[]>>({})
   /** 每个 child 的事件摘要仅用于列表行；完整 transcript 使用独立的 child ChatItem 投影。 */
