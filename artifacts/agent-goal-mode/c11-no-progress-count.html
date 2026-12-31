@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>*{box-sizing:border-box;margin:0;padding:0}body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}#stage{width:1120px;padding:38px 44px 34px;background:#f7f9fc}.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}h1{font-size:35px;color:#111827;margin:18px 0 10px;letter-spacing:-0.5px}.sub{font-size:21px;color:#4b5563;margin-bottom:24px;line-height:1.4}.takeaway{margin-top:24px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.card{background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(15,23,42,.08);overflow:hidden}.ch{padding:15px 16px;color:#fff;font-weight:800;font-size:22px;text-align:center}.cb{padding:18px 18px 20px;font-size:20px;line-height:1.5;color:#374151}.arrbox{display:flex;align-items:center;justify-content:space-between;margin-top:22px;background:#1e293b;color:#f8fafc;border-radius:14px;padding:20px 26px;font-size:23px;font-weight:700}table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.08);font-size:23px}th{background:#1e293b;color:#fff;text-align:left;padding:17px 20px;font-size:21px}td{padding:19px 20px;border-bottom:1px solid #e5e7eb;color:#1f2937}tr:last-child td{border-bottom:none}tr.stop td{background:#fef2f2;color:#b91c1c;font-weight:700}</style></head><body><div id="stage">
+<span class="kicker">负反馈机制 · 无进展熔断计数</span><h1>为什么测试里恰好调用第 5 次模型就停手？</h1>
+<div class="sub">阈值检查发生在计数加 1 之前，所以“默认阈值 3”不等于第 3 次就停</div>
+<table>
+<tr><th>第几次观察</th><th>本次指纹与上次比</th><th>监督器裁决</th><th>记入日志的计数</th></tr>
+<tr><td>第 1 次</td><td>没有历史指纹</td><td>继续推进</td><td>0</td></tr>
+<tr><td>第 2 次</td><td>完全一样</td><td>继续推进</td><td>1</td></tr>
+<tr><td>第 3 次</td><td>完全一样</td><td>继续推进</td><td>2</td></tr>
+<tr><td>第 4 次</td><td>完全一样</td><td>继续推进</td><td>3</td></tr>
+<tr class="stop"><td>第 5 次</td><td>一样，且旧计数 3 ≥ 阈值 3</td><td>需要关注（停自动续跑）</td><td>3</td></tr>
+</table>
+<div class="takeaway">注意“需要关注”不是完成，也不是目标已死：会话回到空闲保护态、不自动空转，用户补新指令后认领原运行单继续。</div>
+</div></body></html>

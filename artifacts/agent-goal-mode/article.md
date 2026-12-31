@@ -1,332 +1,183 @@
-# Agent 说“做完了”，我一查 diff 是空的：目标模式到底在拦什么？
+# Agent 说“做完了”不算数：怎么从架构上做到不完成目标不罢休？
 
 ![封面](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/cover.png)  
-*Nexum 目标模式：把完成权从模型手里收回来。*
+*一句话先说透：让 Agent 坚持的不是狠话，而是一套不把完成权交给模型的架构。*
 
-> 说明：以下人物“小林”、对话与排查时间线为合成示意；文中所有源码、接口、测试断言、Git 提交记录与命令输出均来自 Nexum 仓库真实内容。
+> 说明：文中主角“小林”及对话场景为合成示意；所分析的架构机制、演进事件与测试/探针结果均来自开源项目 Nexum 的真实实现与本文实跑验证。
 
-小林是个接外包单的全栈开发，周五下午六点要给客户演示工单系统的 CSV 导出修复——演示不过，八千块尾款继续押在客户手里。他的老习惯是往 Prompt 末尾叠狠话：“不完成绝不停止”“不要用借口敷衍我”，看到模型语气笃定、总结工整就敢去泡咖啡。
+小林是个接外包单的全栈开发，周五下午六点要给客户演示工单系统的导出修复——演示不过，八千块尾款继续押在客户手里。他的老习惯是往提示词末尾叠狠话：“不完成绝不停止”“不要用借口敷衍我”；只要模型回复语气笃定、总结工整，他就敢去泡咖啡。
 
-他的盲区在于，把模型在语言上的完成承诺当成了运行系统里的完成状态。晚上九点半，他开着 `goalMode: true` 把活丢进 Nexum。半小时后模型回复：“导出功能已修复，测试已全部通过。”小林敲下 `git diff --stat`，终端一片空白；再追问，模型给了份计划，末尾认真补了一句：
+他的盲区在于，把模型在语言上的完成承诺，当成了运行系统里的完成状态。这天晚上九点半，他开了目标模式把任务丢进去。半小时后模型回复“导出功能已修复，测试已全部通过”，小林敲下查看改动的命令，终端一片空白。再追问，模型给了一份计划，末尾认真地问了一句：
 
-`计划如下，需要我开始执行吗？`
+**计划如下，需要我开始执行吗？**
 
 ![它又问我能不能开始](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/01-meme-start.png)  
-*小林盯着这句话看了十秒：我明明开了目标模式，它怎么还在问我能不能开始？*
+*小林盯着这行字看了十秒：我明明开了目标模式，它怎么还在等我发号施令？*
 
-离演示只剩不到一天，他放弃加狠话，决定把目标模式的源码拆开：让 Agent 不完成目标不罢休，到底靠什么？
+离演示不到一天，小林放弃改提示词：Agent 不完成不罢休，在架构上到底怎么搭？
 
-## 1. 狠话确实进了系统提示词，但它只是软约束
+## 1. 先撞破第一层幻觉：提示词契约只是“劝”，不是“闸”
 
-`packages/nexum-core/src/prompts/goal-mode.txt` 会在 `index.ts` 作为 `runtime:goal-mode` 系统消息注入。里面写得很硬：
+小林先去看目标模式往模型里注入了什么契约。规则写得确实硬：别把一次回复、计划或阶段总结当完成；计划出来直接干第一步，别问“是否开始”；能合理推断的选项直接选默认值；只有成功条件被证据验证、或确认不可恢复失败和明确取消时才结束。
 
-```text
-- 把用户的原始目标视为当前 Session 的持续执行目标，不要把一次模型回复、计划、阶段总结或部分结果当作目标完成。
-- 不要在完成一个阶段、输出计划、输出阶段总结或执行一次工具后停下来等待用户说“继续”；只要 Runtime 仍为可运行状态，就自行发起下一步模型调用和工具调用。
-- 目标模式已经获得执行授权；计划生成后必须直接执行第一个可执行步骤，不得输出“是否开始”或“是否继续”后停住。
-- 不要用普通文本向用户提出确认问题来结束本轮；需要输入时必须通过结构化 Question 表达，让 Runtime 按目标模式策略处理。
-```
+但站在架构视角看，这套契约有一个天生的软肋：**它运行在模型的上下文里，而模型既是执行者又是受益者**。上下文里写一万句“别停”，模型下一轮照样可以输出一段计划然后结束本轮——它甚至真诚地觉得自己已经把交接做好了。
 
-但提示词管的是模型倾向，不是运行时门禁。`goal-supervisor-runtime.test.ts:76` 就复现了上面那一幕：假模型第一轮只输出“计划如下，需要我开始执行吗？”然后直接 `yield { type: "completed" }`。测试断言系统后来自己又发起了第二轮调用，并注入了继续提示：
+小林查到项目自带的回归测试里就有这一幕：假模型第一轮只说“计划如下，需要我开始执行吗？”便结束本轮，系统随后又发起了第二轮调用，自动补了一句“目标已获授权，立即继续，不要等待再次确认”。模型并没有突然自觉，是模型外的系统在把它往回拉。
 
-```ts
-expect(prompts.length).toBeGreaterThanOrEqual(2)
-expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({
-  sourceID: "runtime:continuation-hint",
-  content: expect.stringContaining("不要等待再次确认"),
-}))
-```
+小林接着走向另一个极端：既然模型会停，写个永不退出的循环把所有输入强行续上呢？这个“硬核”想法差点带进沟里。
 
-![Prompt 自律与运行时钩子的区别](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/10-prompt-vs-gate.png)  
-*这张对比正好回答开头的疑问：计划后停下来不该由用户负责叫醒，而是运行时的职责。*
+## 2. 第一块架构基石：先设准入闸，再把三种东西拆开
 
-小林看到系统能把停下来的模型拽回来，马上冒出下一个猜想：那只要开着目标模式，随便一句问题岂不是都会死磕到底？他顺着准入代码一查，发现真相刚好相反。
+小林顺着仓库的演进记录查“永不停止”的后果，发现项目真踩过这个坑：早期目标模式给普通输入也会创建监督运行单，结果像“服务启动了吗？前端地址是多少？”这种普通问答，回答完了还不让收尾，被拖进自动追问的循环。后来团队专门做了一次修复，提交说明直译过来就是“阻止目标模式在普通回答上空转”。
 
-## 2. 开着 goalMode，不代表每句话都该死磕
+这次翻车留下的架构思想非常值钱：**续跑是一种昂贵的特权，必须先过准入闸；没有验收边界的任务，不配进入自动续跑。**
 
-在 `admitNexumGoalRun`（`nexum-core/src/index.ts`）里，创建 GoalRun 只看两类信号：`goalStore` 里有 `created`、`active` 或 `paused` 状态的持久化 Goal；或者 `prompt.received` Hook 返回了带非空验收条件的 `orchestrationPlan`（同在 `index.ts`）。后者可由内置需求编排插件提供，但需显式配置 `automaticLoopPluginIDs: ["requirement-orchestration"]`。
+为什么普通问答不该续跑？因为它的交付物就是那句回答，答案发出来合同就履行完了。反过来，“修好功能并交付可运行代码”的交付物是外部可检查的结果，才需要监督回路。
 
-`git log` 里还有一条真实修复：`53a54c98 fix(core): stop goal mode from looping on plain answers`。在这之前，哪怕没有显式 Goal，代码也会拿空 criteria 建 GoalRun。修复加上了早退，并在终态钩子里补了短路：
+![准入闸分流普通问答与目标任务](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c03-admission-filter.png)  
+*重点看两条路的终点：上面交付的是答案，下面交付的是被验证过的结果。*
 
-```ts
-// Goal mode alone is an execution policy. Without a persistent Goal,
-// frozen criteria, or pending orchestration there is no acceptance
-// boundary to supervise, so a plain answer may complete normally.
-if (!goalBefore && goalRun.criteria.length === 0 && !pendingOrchestration) return false
-```
+准入闸立起来之后，小林又发现一个更隐蔽的设计问题：很多人嘴里的“目标模式”，其实把三件不同的事揉在了一个开关里——会话是否自动批准操作、用户到底要什么结果、这次自动执行推进到哪一步。Nexum 在架构上把这三件事拆成了三个独立平面。
 
-所以现在测试里问“服务启动了吗？前端访问地址是多少？”，只调 1 次模型就正常 `completed`，journal 里没有任何 `goal.*` 记录。
+![执行策略、目标合同与监督运行单三平面解耦](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c02-three-planes.png)  
+*把这三层分开，就解释了为什么创建目标档案不会顺手改权限策略，也解释了为什么重试不会把目标改掉。*
 
-![普通问答与受监督目标的准入区别](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/02-scope-compare.png)  
-*分界线很清楚：有没有外部验收边界，决定了一轮回答是“正常交付答案”还是“被扣下的检查点”。*
+拆开后的收益非常具体。监督运行单锁定的“原始意图”，取自任务刚进来时的原文，不允许模型后面写总结时偷偷改写或缩水；验收标准在首轮冻结，后续轮次复用同一张运行单。就算活动中的运行单已经走到“需要关注”保护态，用户补一句新指令，认领的还是原来那张单子，而不是另起炉灶、丢掉上下文。
 
-小林顺手把三个容易混淆的概念分清了：
+## 3. 第二块架构基石：交互策略可以自动，安全边界必须外置
 
-| 概念 | 存放位置 | 作用 |
+跑通准入之后，一个新的现实问题来了：一个目标要连续跑十分钟，中途弹三次权限确认、弹两次技术选型反问，只要没人来点，连续性照样断。架构上怎么消灭“等人”？
+
+Nexum 的做法是把权限和提问都做成**策略端口**：普通模式用“逐次问人”策略，目标模式换成“自动策略”。开启目标模式的那一刻，系统还会顺手把已经挂起、正卡在等人状态的权限和提问一次性按规则结算掉，让堵住的执行流立刻解冻。
+
+权限自动策略很干脆：目标模式下一律放行，不生成待确认弹窗。提问自动策略则按选项推荐规则走：优先选文本里带“推荐”的选项；多选选全部推荐项，单选选第一个推荐项；一个都没标推荐，就退回到第一个选项。
+
+小林看到这里长舒一口气，觉得“自动”二字总算闭环了。可他多看了一眼提示词契约里那句“目标模式不绕过显式拒绝和安全限制”，再去核对权限组件的实际执行顺序，后背一凉：**在默认权限代理里，目标模式是在查询权限策略之前直接放行的**——也就是说，连你事先写进策略里的明确拒绝规则，都会被它盖过去。项目规格里甚至留着一个标题叫“显式拒绝仍有效”、断言内容却是“拒绝输入返回放行”的场景。
+
+这不是一句“代码有 bug”就能带过的八卦，而是一条通用的架构原则：**策略层是用来消除摩擦的，硬边界是用来挡住错误的，两者不能混为一层。**
+
+![从软契约到外部环境的四层安全防线](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c04-security-layers.png)  
+*图里第 3 层和第 2 层之间就是一条生死线：权限代理属于第 3 层策略层，别以为写了拒绝规则它就是安全底线。*
+
+在这个系统里，真正还拦得住的是谁？一是模式前置门禁：比如计划模式在调用权限策略端口之前就直接拦截业务写入和危险执行，所以开着目标模式也不会让计划模式获得写权限。二是代理外部的环境硬边界：操作系统的文件权限、沙箱隔离、工具网关的限额与网络策略——这些都不归内部权限代理管。反过来，如果你以为配一条内部拒绝策略就能在目标模式下高枕无忧，现实会给你上一课。
+
+## 4. 转折：把“完成权”从模型手里收走
+
+交互不再等人了，边界也分层了，可还有一个最根本的问题没解决：模型干到一半，依然可能输出一份漂亮的交付总结然后结束本轮。谁来对它说“不算”？
+
+小林这次不看提示词，也不看权限，他在白板上只画了一个箭头：找到整个系统里所有正常发出“会话已完成”事件的出口。画完他发现一件很有意思的事——所有这些出口在发布事件之前，都先经过同一个叫“终态闸门”的检查点，没有任何一条正常完成路径能绕开它直接对外宣布胜利。
+
+这个发现就是整篇文章最核心的一句架构论点：
+
+**让 Agent 不完成目标不罢休，靠的不是模型更有毅力，而是把“完成权”从模型手里收走，交给模型外部的终态闸门、独立验收端口和确定性规则裁决。模型输出结束，只代表提交了一个检查点。**
+
+![运动员兼裁判与提案裁决分离对比](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c01-propose-vs-decide.png)  
+*左边是大多数 Agent 默认的做法；右边则是把“完成”变成受控资源的架构做法。*
+
+外部裁决链由三个角色组成：
+
+1. **终态闸门**：守在“模型一轮结束”通往“发布任务完成”的唯一通道上；它不放行，就不发完成事件、不标完成。
+2. **独立验收端口**：由宿主实现，去真实世界取证据——跑测试看退出码、调健康检查、核对导出字段，模型写的总结不算证据。
+3. **确定性监督器**：纯规则不调用模型。证据通过且非空、所有冻结条件全过，才判完成；可恢复未完判继续或修复；不可恢复判受阻；无进展到阈值判需要关注。
+
+这里还有个硬气的架构选择——**失败关闭（Fail-Closed）**：开了持久化目标监督却没接业务验收器，系统绝不拿模型自述放行，而是直接把目标标成受阻并报验收缺失。宁可卡住，也不伪造完成。
+
+放行之后，协议和界面也配套分型：只有监督器判通过的完成事件才带“已验收”标记，普通自然结束不带；界面只凭这个标记显示“已验收”。目标模式下界面还藏起“人工继续”按钮，因为推进责任在系统。
+
+光看规则不够，小林跑了项目自带的监督器回归测试：假模型每轮只喊完成，第一次验收说“还有测试没过（可恢复）”，系统打回并自动续跑；第二次验收带证据通过，才发出带已验收标记的完成。这组测试在最新代码上实跑 22 项全过、0 失败，覆盖计划后反问被拉回、无进展停手、普通问答一次收尾等场景——模型嘴硬，闸门不认嘴硬。
+
+## 5. 第三块架构基石：回合可以释放，目标不能死；唤醒必须同口收口
+
+验收没过要续跑，直接写个死循环把线程占住行不行？
+
+真那么干，会话会一直占着运行槽位、新指令插不进来，子代理异步干活时父级干等烧超时，进程一重启内存里的循环现场就全没了。
+
+Nexum 的解法是**拆开单次执行回合与目标运行单的生命周期**：验收没过时，本轮结算为“恢复等待”、会话退回“空闲”，先释放模型调用和占用；调度器随后在几十毫秒后重拉一轮，注入原始目标与继续意图。对运行单来说只是换回合接着干，身份没变。
+
+![执行回合与目标运行单双层生命周期闭环](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c05-two-level-loop.png)  
+*盯住图里的回路方向：所有重拉都先回到准入处认领原运行单，最后又全部回到同一个终态闸门。*
+
+更完整地看，系统里其实有三条不同时间尺度的唤醒线，共同对付“中途断掉”这件事：
+
+![定时续跑、子任务唤醒与重启恢复三路拓扑](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c06-three-wakeups.png)  
+*三条线的触发源不同，但架构上的正确姿势是殊途同归，最后汇进同一个准入与终态裁决入口。*
+
+中间那条“子任务结算唤醒”是长任务能不能放开手脚的关键，值得单独展开。它的架构分工是这样的：
+
+- **子代理只继承交互策略，不继承用户级大循环**：子会话会复制父会话的目标模式，所以子代理也不被权限弹窗和反问卡住；但运行子代理时，实现会显式关掉它的用户级目标监督，避免每个子代理各自开一套总目标循环互相打架。
+- **子代理靠交付门禁收口**：子代理说完成还不算，必须满足会话已完成、至少有一条被接受的证据、验收结论通过且摘要非空。缺证据、没验收、结果没出来各有明确的打回原因；即使单子任务没过门禁，父目标侧后续项仍保持可推进状态，给父代理换方案补救的空间。
+- **父级不空等，结算靠持久化外发箱与排水器**：父级可以把本轮跑完释放出去；子任务结算后，编排执行器用可持久化、可重试的外发箱投递唤醒消息，子任务协调器把结果写进父会话的历史，再排队触发父会话继续。父会话正在跑时就排队等，不在忙时立即续上，普通模式下父级失败会被标记为阻断，而目标模式下则保留待处理状态交给目标模式继续协调。
+
+再说第三条重启恢复线。它背后是**事件溯源（Event Sourcing）式账本思想**：运行单不靠一个可被随时覆盖的大状态活着，而是只往日志里追加不可再推导的新事实。
+
+![四类追加事实回放运行单](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@8a7c8823a376e98f24946d3418ec5988bafcec8d/artifacts/agent-goal-mode/c10-ledger-replay.png)  
+*四件事分开记，才能把“发生过什么”与“现在是什么状态”分开——状态只是回放结果。*
+
+进程重启后按顺序重放这些事实，原运行单的身份、标准和计数都能回来，模型不用重新猜“刚才在干嘛”。
+
+不过小林验证“唤醒汇入同一入口”时，实测抓到一条**旁路接缝**：子任务结算唤醒父级的那一轮，实现里复用了子代理的续跑入口，也给父级这一轮传了“关闭目标监督”的标志——因此这一轮不会走主监督分支。
+
+小林写了个一次性探针脚本实测：预置一张活动态、带验收条件的运行单，但不放持久化目标档案，按结算路径的参数发起父级续跑。真实结果是：外部验收器一次没被调用（计数为 0），没新增监督裁决记录，系统就直接发出不带已验收标记的“会话已完成”，而日志里的运行单还停在活动态。（代码分支还显示：若有未完结持久化目标档案，这一轮会走简化兜底验收，没过再转自动恢复；缺档案时连兜底也碰不到。）
+
+这恰好用反例证明了一条架构铁律：**所有异步入口——定时器、回调、子任务结算、重启恢复——都必须收口到同一个终态裁决点。给任何回调开“跳过终态裁决”的旁路，自动推进链就可能在此悄悄断掉。** 好在它伪造不了已验收标记，客户端只认标记就不会误交付。
+
+## 6. 第四块架构基石：会主动停手，才配叫“不罢休”
+
+能把目标一轮轮推下去之后，最大的风险反转了：如果任务本身出了问题、模型在原地打转，谁来按下停止键？“永不停止”一旦去掉约束，就从坚持变成了烧钱的永动机。
+
+Nexum 把停止逻辑收进一个极小的**确定性规则函数**里：输入是当前观察（取消标记、未完结编排与子任务数、验收结论、无进展计数）和上一次指纹，输出严格只有六种裁决之一——继续（因验收未完或因子任务未完）、修复（验证失败但可恢复）、完成（已验证）、受阻（不可恢复）、取消、需要关注。因为不经过模型、纯函数无状态，它的行为完全可预测、可单测。
+
+![不罢休必须内置的四个主动停手出口](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c07-circuit-breakers.png)  
+*四个出口对应四种不同的下一步负责人：有的交给人，有的交给外部条件，有的彻底终结。*
+
+这套负反馈里有两个细节，自己搭架构时特别值得抄（也值得避坑）：
+
+第一，**无进展检测用“观察指纹”而不是让模型判断“我是不是卡住了”**。系统把是否还在等子任务、验收结论和条件状态拼成一个指纹做哈希。指纹没变，说明客观观察没推进；连续不变达到默认阈值 3，监督器就判“需要关注”，不再自动续跑。这里有个顺序讲究：无进展检查排在“还有子任务没干完”之前——哪怕子任务还挂着，只要每次拉起来看到的画面一模一样，也照样熔断，防止系统靠反复启动父级空转维持“还在跑”的假象。
+
+第二，**指纹的口径决定熔断的生死**。因为当前实现把整个验收结论都哈希了进去，连文字摘要和证据数组都算在内：如果你的验收器每次都在摘要或证据里拼上当前时间、随机追踪编号，或者每次返回顺序乱跳的报错列表，指纹就每次都不一样，无进展计数永远归零。正确的原则是：**未推进时的验收输出必须稳定，可变噪音不要混进用于比较进展的信号里。**
+
+无进展计数在真实测试里的表现最直观：当验收器每次返回完全相同的不完整结论时，测试断言模型恰好被调用第 5 次就停下。
+
+![无进展熔断五次计数推演](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@8a7c8823a376e98f24946d3418ec5988bafcec8d/artifacts/agent-goal-mode/c11-no-progress-count.png)  
+*为什么会停在第 5 次而不是第 3 次：先查阈值再加计数，第一次观察记 0，之后每次返回继续才加 1。*
+
+进入“需要关注”后，会话停在空闲保护态，界面显示需要关注而非假完成，也不显示“人工继续”按钮；用户补发新指令时，系统认领原运行单接着推进。
+
+而在定时器自动续跑这条路上，还有第二层恢复预算兜底：同一会话只保留一个恢复定时器去重，每次拉起前检查执行尝试次数是否达到上限（默认上限为 3），耗尽就把执行结算为“恢复耗尽”、会话标记为失败，彻底切断定时器再排队的可能。超时和网络抖动类错误（限流、上游不可用、连接拒绝、传输断连等）也走这套恢复通道，而不是一次报错就放弃目标。不过要注意，这种异常恢复时会把原始错误抛给当前那次调用的等待方——所以单次调用 Promise 拒绝了，不代表后台目标已经放弃，订阅事件流才能看到完整的恢复过程。
+
+## 7. 把整套架构拼起来：一张图与八条可迁移原则
+
+小林把这一路挖出来的模块拼在白板上，才看清目标模式全貌：它不是某一个循环的加强版，而是四个平面加外部验收端口的一次协作。
+
+![目标模式纯概念架构总图](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c08-concept-architecture.png)  
+*顺着图看主线：左边准入冻结进执行循环，模型说完成进右侧终态闸门；往下走独立验收与确定性监督，中间回路负责打回与释放重拉。*
+
+落地前还要查存储对称性：运行日志与执行状态在内存、文件、SQLite、PostgreSQL 默认组合里都有持久化适配器，目标档案库默认只有内存和 JSON 文件。用 SQLite 或 PostgreSQL 时不显式传目标存储，档案库就回退内存——**互相依赖的账本必须对齐持久化等级。**
+
+要把这套思想搬进自己的 Agent，抄下面八条架构原则就够：
+
+| 原则 | 架构做法 | 换来什么 / 代价 |
 | --- | --- | --- |
-| `goalMode` | Session 布尔字段，默认 `false` | 执行策略：自动放行权限、自动答 Question、注入提示契约 |
-| `Goal` | `goalStore`（内存或 `goals.json`） | 业务目标：objective、successCriteria、生命周期与验收摘要 |
-| `GoalRun` | Journal 中 `goal.*` 事实回放 | 一次受监督运行：冻结目标、criteria、证据、决策与无进展计数 |
+| 1. 完成权外移 | 设唯一终态闸门，模型结束只算检查点 | 治提前交差；要写外部裁决 |
+| 2. 准入先于续跑 | 无目标或无验收标准的直接收尾 | 防空转；要定义准入信号 |
+| 3. 三平面解耦 | 开关、合同、运行单分开存 | 重试不改目标；模型拆细 |
+| 4. 双层生命周期 | 挂起本轮回空闲，再重拉认领 | 释放槽位；双层状态成本 |
+| 5. 唤醒同口收口 | 定时/结算/重启都过同一闸门 | 防旁路；回调要收敛 |
+| 6. 策略与硬边界分层 | 自动交互用策略端口，底线放沙箱 | 消除等人；显式担风险 |
+| 7. 负反馈与预算 | 指纹熔断 + 次数上限 + 即停 | 防死循环；输出须稳定 |
+| 8. 证据状态分型 | 区分普通完成与已验收完成 | 不误判；协议与界面同改 |
 
-GoalRun 的 `objective` 原样取受理时的 `prompt.text`，不会被模型总结改写。`goal-admission.test.ts` 还验证了：原目标处于 `active` 或 `needs_attention` 时，后续再发“补充说明”会复用同一个 GoalRun，不另起炉灶。
+什么时候不该用？没有机器可重复验收的模糊探索，以及不可逆高风险写操作——删生产数据、改资金账、批量调付费接口。一旦自动策略盖过人工确认、验收器又把不可逆失败误判成可恢复，续跑就会加速放大错误。它最适合反馈快、可重复验证的活：编译、测试、类型检查、探活、产物核对与可回滚代码改动。高风险任务要用它，前提是在第 1 层沙箱与工具网关已把权限卡死，而不是指望权限代理。
 
-可即便该监督的目标被准确识别出来，跑十分钟任务只要弹一次权限框或反问框等人点，连续性还是断了。小林接着查交互层，结果吓了一跳。
+小林最后赶上了演示，但他做对的事不是多写狠话，而是把顺序倒过来：先写外部验收（测试退出码加真实导出字段核对），把目标与条件冻结进档案，再开目标模式跑。交付前看的最后一眼，也不是模型的慷慨总结，而是完成事件里的“已验收”标记和日志末条“已完成”裁决。
 
-## 3. 全局架构全景：四个平面、三本账与三条状态线
+![证据齐了才收工](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@a5558a656614234fb2e651e462fa241fef4c9659/artifacts/agent-goal-mode/c09-meme-smug.png)  
+*从“信模型的嘴”变成“信外部证据”，小林改掉的不只是流程，而是对 Agent 的基本信任模型。*
 
-把前面拆开的零件拼回去，目标模式其实横跨四个平面：接入传输、Application 组合、Core 运行裁决，以及底层持久化账本；业务验收器则站在边界外，由宿主注入实现。
+代价他也认账：每接一个任务，都得先把“什么叫做完”翻译成机器能跑的检查；为了无人值守省下的时间，安全底线必须下沉到沙箱和工具网关，不能再指望人工审批弹窗和模型的自我承诺。但这恰恰是架构的意义——**把信任问题从“祈祷模型人品好”，变成“设计一个坏人也没那么容易骗过去的系统”。**
 
-![Nexum 目标模式全局架构](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@1c9ffec95f75481d8e0641bb85a4bb8022c48eeb/artifacts/agent-goal-mode/goal-mode-architecture.png)  
-*全局先看四个平面：接入传输、Application 组合、Core 裁决与恢复、持久化账本；业务 goalVerifier 在边界外。*
+## 关于项目与源码延伸阅读
 
-很多同学容易把 Session、Goal、GoalRun 混成一个东西，实际上它们各走各的状态机，只在特定边界交汇：
+文中分析的架构来自开源项目 [Nexum](https://github.com/lvdaxianer/nexum-AI)，一个基于 Bun 的可组合 Agent Runtime。公众号读者如果点不开外链，可以在 GitHub 搜索 lvdaxianer/nexum-AI，或点击“阅读原文”。如果这篇文章对你有启发，欢迎点个 Star；对文里提到的权限策略口径或结算唤醒旁路有不同看法，也欢迎去提 Issue 或 PR 一起讨论。
 
-![三条状态线对照](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@107c69643d58ac60469ba549ae37d22271f35e68/artifacts/agent-goal-mode/14-three-states.png)  
-*三条状态线分别由 Coding Loop、Goal 控制面与 `GoalStore`、以及 journal 末条决策事实驱动，别串台了。*
-
-外部入口分两套、共享同一个 Session 容器，速览如下：
-
-```text
-开关   PUT  /api/nexum/session/:id/goal-mode（setGoalMode）→ 改 goalMode 并结算挂起权限/Question
-Goal   /api/experimental/nexum/session/:id/goals...         → CRUD、pause/resume/replace/cancel/verify
-执行   session.prompt / continue（mode: continue|recovery）→ 准入 Coding Loop、写 goal.started
-观察   /api/nexum/session/:id/state + SSE events + journal → 读 goals 快照、goalVerified 与 goal.decision
-```
-
-顺着这张全图还能看出两个纯看局部函数容易漏掉的架构接缝。小林为了验证其中一条，临时写了个探针脚本：在 journal 里种一个 `active` 的 GoalRun（带 criteria），但不往 `goalStore` 放显式 Goal，然后模拟子任务结算路径调用 `loop.continueStart(sessionID, { goalSupervisor: false, continuationHint })`——`subagent-runtime.ts` 给 `runner.continue` 正是这么传的。真实输出是：
-
-```json
-{
-  "accepted": true,
-  "resultStatus": "completed",
-  "verifyCalls": 0,
-  "goalDecisions": [],
-  "completedEvents": [null],
-  "finalSession": "completed"
-}
-```
-
-`verifyCalls: 0`、`goalDecisions: []`、不带 `goalVerified` 的 `session.completed`——这说明被结算唤醒的这一轮会绕过 Supervisor 分支：有持久化 Goal 时它会走 fallback `verifyNexumGoalTerminal` 再视结果 defer，但没有持久化 Goal（只有编排 criteria 的 GoalRun）且子任务已不 pending 时，这一跳可以直接结束 Session，而 journal 里的 GoalRun 仍停在 `active`。好消息是它不会伪造 `goalVerified: true`（UI 只会显示普通 `completed`），坏消息是自动推进链可能断在这里。
-
-![存储覆盖与唤醒接缝速查](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@b41f0bf86f6aed34a1c7236b595a2269b512882d/artifacts/agent-goal-mode/15-storage-wake-seams.png)  
-*左半边账本各存各的命，右半边唤醒可能抄近道——这两张表放在一起，就能解释为什么全局架构不能只看主干箭头。*
-
-另一个接缝在存储组合层：`createFilePersistence` 和内存组合都会提供 `goalStore`（文件模式落 `goals.json`），但 SQLite 和 PostgreSQL 的 persistence 组合只注入了 `executionJournal`，没注入 `goalStore`。`createEmbeddedRuntime` 里写的是 `options.goalStore ?? persistence.goalStore ?? createInMemoryGoalStore()`——也就是说，你用 SQLite/PG 持久化却不显式传 `goalStore` 时，`goal.*` 运行事实能跨重启保留，Goal 业务对象本身却留在内存里。要把这套架构接进生产，先检查这三本账是不是都落到了你想要的存储里。
-
-## 4. 不等人只是表面：自动放行的权限尺度比提示词大得多
-
-结构化 Question 在 `packages/nexum-application/src/context.ts:28` 处理：开着目标模式时不进 pending，直接调下面的函数自动回答：
-
-```ts
-function createGoalQuestionResult(request: NexumQuestionRequest): ToolResult {
-  return createQuestionResult(request.id, request.questions.map((question) => {
-    const recommended = question.options.filter((option) => option.description.includes("推荐") || option.label.includes("推荐"))
-    if (question.multiple) return (recommended.length > 0 ? recommended : question.options.slice(0, 1)).map((option) => option.label)
-    const selected = recommended[0] ?? question.options[0]
-    return selected ? [selected.label] : []
-  }))
-}
-```
-
-注意：它是在文本里找“推荐”子串，不是读布尔字段。单选选第一个推荐项、没有就选第一项；多选选所有推荐项、没有也只选第一项。半路开启目标模式时，`application/src/index.ts:537` 包装的 `setGoalMode` 还会调用 `activateGoalMode`，把已挂起的 Question 按此规则答掉，并把挂起的权限按 `allow_once` 结算。
-
-轮到权限时，小林以为 `deny` 总能兜住底线，结果 `packages/nexum-core/src/permission.ts:105` 排在策略求值之前：
-
-```ts
-async evaluate(request: ToolRequest): Promise<PermissionEffect> {
-  if (await options.isGoalMode?.(request.sessionID)) return "allow"
-  const decision = evaluateNexumPermissionPolicy(request, await policy.list())
-  if (decision.effect === "deny") return "deny"
-```
-
-![权限边界文档说法与代码现实](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/03-boundary-truth.png)  
-*真正拦得住的硬边界在 Broker 之外：Plan 模式在权限评估前执行 `restrictPlanToolRequest`（位于权限评估之前），命中就返回 `plan_mode_restricted`；操作系统、Host 或 Sandbox 的硬限制也不由内部 Broker 放行。*
-
-`isGoalMode` 为真就返回 `allow`，显式 `deny` 和 `requiresExplicitConsent` 都不看。`permission.test.ts:245` 的测试名就叫 `goal mode overrides an explicit deny policy`；主规格 `goal-mode` 里更有个魔幻场景：标题叫 `Explicit deny remains effective`，断言却是 `deny` 返回 `allow`。提示词第 13 条的说法跟这行代码对不上。
-
-小林不再看提示词，直接搜 `session.completed` 的发布点：到底谁有权对模型说“不算”？
-
-## 5. 破案点：模型喊 completed 的地方，发不出 session.completed
-
-`index.ts` 里三处正常完成发布点（行 2221、2234、2550）前都有同一行：
-
-```ts
-if (await beforeTerminal("completed")) return deferCompletedTerminal()
-await publishTerminalEvents("session.completed", goalVerifiedCompletion ? { goalVerified: true } : undefined, "completed")
-const completed = await options.sessions.setStatus(input.sessionID, "completed")
-```
-
-结论一句话：**让 Agent 不完成目标不罢休，靠的不是模型更有毅力，而是把完成权从模型手里收走，交给模型外的验收器、状态机和调度器。**
-
-`beforeTerminal` 主分支要求存在 `goalRunID`、`goalMode` 为真且 `goalSupervisor` 不为 `false`，然后调用 `verifyNexumGoalTerminal`：
-
-- 缺验收器：Goal 置 `blocked`（`goal_verifier_missing`），抛错“Goal 缺少业务验收器，无法确认目标完成”（`NexumGoalVerificationError`）。
-- 返回 `passed`：Goal 完成并写完成时间。`incomplete` 或可恢复失败：Goal 保持 `active` 并返回 defer；不可恢复失败：置 `blocked`（`goal_verification_failed`）并抛错。
-
-![验收器返回值与 Goal 落库状态](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/11-verifier-branches.png)  
-*看图最右两列：除了 passed，其它返回都不会直接把目标送进 completed。*
-
-验收输出会限长：`summary` 截到 1000 字符，`evidence` 最多 20 条、每条 500 字符。另外，Goal 处于 `active` 时存的 `verification.status` 可能显示 `failed`（非 `passed` 都记为 failed，原因看 `summary`）；criteria 状态也按整体验收统一刷新（`beforeTerminal` 内），逐项判断得放进 verifier。
-
-有证据时先写 `goal.evidence.recorded`，再把 Supervisor 裁决写进 `goal.decision`。只要不是 `completed` 裁决，`deferCompletedTerminal()` 就会扣下终态：发 `session.recovery.pending`（`recovery: "goal_supervisor"`）和 `run.settled`（`recovery_waiting`），execution 结算为 `recovery_waiting`，Session 置回 `idle`；属于 `continue` 或 `recover` 时才安排自动续跑。
-
-`scheduleGoalRecovery`同一 Session 只保留一个定时器，50ms 后复查 Session 处于目标模式且 `idle`，并要求 `canContinue` 或 GoalRun 仍为 `active`。若 `execution.attempt` 达到 `min(maxAttempts, maxRecoveryAttempts)`（默认上限 3），执行结算为 `recovery_exhausted`、Session 标 `failed`。未超预算就用 `mode: "recovery"` 重新 `start`，注入继续提示；启动被拒或抛错则重排定时器。
-
-![终态拦截与自动续跑时序](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/04-checkpoint-sequence.png)  
-*图里最容易误读的是 Session 的 `idle`：它不是目标完成，而是释放本轮模型调用和运行占用，50ms 后由定时器接着拉。*
-
-## 6. 监督器的六个出口：靠谱的不罢休，必须会主动停手
-
-小林担心自动续跑变成无限烧 Token，答案全在只有 43 行的 `packages/nexum-core/src/goal-supervisor.ts` 里：
-
-| 决策 | reason | 触发条件（按判断顺序） |
-| --- | --- | --- |
-| `cancelled` | `user_cancelled` | 观察标记取消 |
-| `blocked` | `unrecoverable_failure` | 不可恢复标记，或失败且不可恢复 |
-| `needs_attention` | `no_progress` | 无进展计数 ≥ 阈值（默认 3） |
-| `continue` | `pending_children` | 有未完成编排或活动子代理 |
-| `recover` | `verification_failed` | 验证失败但 `recoverable: true` |
-| `continue` / `completed` | `verification_incomplete` / `verification_passed` | 条件未全过续跑；全过且证据非空才完成 |
-
-两个顺序细节很关键。第一，无进展检查排在 `pending_children` 前面——就算子任务还挂着，观察指纹连续不变撞线也照样停。第二，`beforeTerminal` 传给观察对象的 `cancelled` 写死为 `false`（`index.ts` 源码），真实用户取消走 Coding Loop 的取消 catch 分支发 `session.cancelled`，不靠这张表收尾。
-
-测试里为什么恰好跑 5 次模型就触发 `needs_attention`？因为第 23 行先做阈值判断，第 41 行返回 `continue` 时才把相同指纹的计数加 1：
-
-![无进展熔断五次调用推演](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/05-no-progress-table.png)  
-*首次观察记 0，第二到第四次分别返回计数 1、2、3 并继续，第五次进来时已有计数 3 ≥ 阈值 3，直接判 `needs_attention` 不再续跑。*
-
-指纹是 `createGoalObservationFingerprint`算的哈希，输入包含 `pendingOrchestration`、整个 `verification` 和 criteria 的 `id/status`。摘要与证据都在哈希里——verifier 塞时间戳或随机 ID 就会让计数归零，所以未推进时输出必须稳定。
-
-界面上的状态映射也值得核对：
-
-- `run-outcome.ts` 把 `verification_incomplete` 显示为 `checking_goal`、`no_progress` 为 `needs_attention`；只有带 `goalVerified` 标记的完成才是 `verified`。
-- `needs_attention` 时 Session 停在 `idle` 不再自动跑；`canOfferContinue`（`chat-surface.tsx`）对目标模式返回 `false`，没有人工继续按钮，只能补发 Prompt。
-
-## 7. 子代理、超时与重启：把中途掉线记进同一本账
-
-模型一句“子代理还在跑”就收尾时，`shouldDeferTerminal`（`application/src/index.ts:847`）会检查编排是否未完成并推迟运行超时，让监督器按 `pending_children` 续跑；`beforeTerminal` 回调也不关子代理，等结算 Outbox 唤醒父级。
-
-子 Session 创建时继承 `goalMode`（`subagent-coordinator.ts:169`），同样自动放行与答题；但子代理跑 Loop 会传 `goalSupervisor: false`，不另开用户级 GoalRun，而是过 `completionGate`：
-
-```ts
-if (child?.goalMode !== true) return { accepted: true }
-if (child?.status !== "completed") return { accepted: false, failureCode: "child_not_terminal" }
-if (!result.evidence?.some((evidence) => evidence.accepted)) return { accepted: false, failureCode: "evidence_missing" }
-if (!result.acceptance?.accepted) return { accepted: false, failureCode: "acceptance_pending" }
-return {
-  accepted: Boolean(result.summary),
-  ...(result.summary ? {} : { failureCode: "result_pending" }),
-}
-```
-
-![父目标与子代理的分层门禁](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/06-subagent-gates.png)  
-*分工是：子代理只对一份交付的证据负责，父 GoalRun 对原始用户目标的最终验收负责。子条目因门禁失败时，`goalMode` 下后续续跑项的 `continuationStatus` 仍保持 `pending`（`subagent-coordinator.ts:413`），留给父级换方案补救。*
-
-超时或网络抖动走 Coding Loop 的恢复分支：`isGoalRecoverableError` 覆盖 `network_error`、`rate_limited`、`upstream_error`、`unavailable` 及 `ECONNREFUSED` 等连接错误。恢复未超预算时命中后发 `session.recovery.pending`（`recovery: "goal_mode"`）、Session 置 `idle` 并排定时器（有子任务时由子任务唤醒）。注意最后会 `throw error`：当前 `run` 的 Promise 拒绝，不等于后台目标放弃。
-
-![三条恢复路径对比](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/12-recovery-paths.png)  
-*三条路都可能把 Session 重新拉回 running，但触发源、账本和停止条件各不相同。*
-
-进程重启靠两本持久化账本接着跑：
-
-1. 执行账本：扫 Execution Store 中 `running` / `recovery_waiting` 记录，按原 `executionID` 与模型快照重启。坑点：`recoverExecution` 检查 `canContinue` 时不带继续提示，要求末尾历史是 user/tool 消息（`index.ts` 的 `canContinue`），否则停在 `not_continuable`。
-2. 目标账本：`replayNexumGoalRun` 回放四类 `goal.*` 事实，冻结事实只准一次、证据去重、状态随决策恢复。Goal 在文件模式下存于 `goals.json`；不传 `executionJournal` 则不建 GoalRun。
-
-## 8. 高潮验证：模型每次都只回完成，跑真实测试看结果
-
-小林最后不再改提示词，而是让假模型每一轮都只输出 `completed` 就结束，把判断全交给 `goalVerifier`。在 `packages/nexum-core` 目录里（仓库根目录有禁跑测试守卫）执行仓库自带测试：
-
-```bash
-cd packages/nexum-core
-bun test test/goal-supervisor-runtime.test.ts test/goal-admission.test.ts test/permission.test.ts
-```
-
-本文写作时的真实输出如下（另单独跑了 `test/goal-verification.test.ts`，结果为 `4 pass`、`0 fail`）：
-
-```text
- 22 pass
- 0 fail
- 63 expect() calls
-Ran 22 tests across 3 files. [702.00ms]
-```
-
-`goal-supervisor-runtime.test.ts:46` 那个测试里，假模型每次都 `yield { type: "completed" }`，验收器第一次返回 `incomplete`（`recoverable: true`），第二次返回 `passed` 和证据 `["bun test"]`。断言结果非常干脆：
-
-![只信自述与验收器接管的对比](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/07-repro-output.png)  
-*模型从头到尾嘴硬说完成，journal 里的 `goal.decision` 序列却是 `["continue", "completed"]`，`calls.value` 恰好等于 2。第一次 `loop.run` 返回的是 `{ status: "idle" }`，最终 Session 状态是在后台续跑通过后才变成 `completed` 的。*
-
-这就是“外部验收”和“提示词自律”的差别：模型可以不讲道理地自称完成，但只要验收器不点头，它就交不出带 `goalVerified: true` 的终态。
-
-## 9. 落地清单：给自己的 Agent 装上这套闭环
-
-小林第二天按六层接力重新设计执行环境，不再纠结 Prompt 第几句够不够凶。
-
-![六层闭环速查卡](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/09-six-layers.png)  
-*最不能省的是第 4 层和第 6 层：没有外部验收，前面只是语气更重的鸡汤；没有无进展和预算熔断，后面就是烧钱机器。*
-
-在 Nexum 里落地，第一步是在 `createEmbeddedRuntime` 里注入 `goalVerifier`（`application/src/index.ts:827` 会透传给 Loop）。下面用真实接口和 Bun 的 `Bun.spawn` 写一个最小可用实现——直接跑测试看退出码，失败摘要截取末尾几行，不带时间戳以保证指纹稳定：
-
-```ts
-import { createEmbeddedRuntime } from "@nexum/application"
-
-const runtime = createEmbeddedRuntime({
-  goalVerifier: {
-    async verify() {
-      const proc = Bun.spawn(["bun", "test"], {
-        cwd: "/workspace/demo",
-        stdout: "pipe",
-        stderr: "stdout",
-      })
-      const [exitCode, output] = await Promise.all([
-        proc.exited,
-        new Response(proc.stdout).text(),
-      ])
-      const tail = output.trim().split("\n").slice(-5).join("\n") || "bun test 无输出"
-      if (exitCode === 0) {
-        return { status: "passed", summary: "bun test 全部通过", evidence: [tail] }
-      }
-      return { status: "incomplete", summary: tail, evidence: [tail], recoverable: true }
-    },
-  },
-})
-```
-
-第二步是客户端操作。`packages/nexum-client/src/index.ts` 里 `create`、`createGoal`、`prompt` 都在 `client.experimental.nexum.session` 下，已有会话也能用 `setGoalMode` 开关：
-
-```ts
-const session = await client.experimental.nexum.session.create({
-  directory: "/workspace/demo",
-  goalMode: true,
-})
-
-await client.experimental.nexum.session.createGoal({
-  sessionID: session.id,
-  objective: "修复工单 CSV 导出并保证测试通过",
-  successCriteria: ["bun test 全部通过", "CSV 包含约定的 8 个字段"],
-})
-
-await client.experimental.nexum.session.prompt({
-  sessionID: session.id,
-  text: "修复工单 CSV 导出并保证测试通过",
-})
-```
-
-订阅完成用 `client.experimental.nexum.session.events({ sessionID })`，判断时认 `session.completed` 事件且 `data.goalVerified === true`。接入前还要看清下面四个坑：
-
-![Goal 接入四个坑](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/08-api-pitfalls.png)  
-*其中最容易误用的是 `/verify` 和 Goal 控制路由：它们的行为都能直接在 `packages/nexum-server/src/index.ts` 的 Goal 路由 和 `goal-api.test.ts` 里核实。*
-
-`/verify`（客户端 `verifyGoal`）接收外部传来的 `passed: true` 和 `summary` 就直接把 Goal 改成 `completed`，根本不调用 `goalVerifier`。它本质是外部或人工验收结果的写入口，别把它当成 Runtime 自动验收通过的证明。另外，`POST /goals` 和 `/resume` 只改 `goalStore`（后者生成 `executionID`），不会自己启动模型；真正触发 GoalRun 准入和执行的是随后的 Session Prompt，而且 `goalMode` 与未完结 Goal 要同时就位才会走自动续跑。
-
-那什么时候不该用它？有人会问：“验收失败全标 `recoverable: true`，不就能一直修下去了？”问题是，权限层在目标模式下连 `deny` 都放行了，一旦验收器把不可逆错误误判成可恢复，重试就会放大破坏。生产写库、删数据、付费 API 批量调用这类没有快速机器反馈、或不可逆的操作，不适合默认配置下裸跑目标模式，除非你在 OS 沙箱或工具网关层另做了硬门禁。它最擅长的是反馈快、可重复验证的活：测试、编译、类型检查、健康检查和文件断言。
-
-小林最后赶上了演示。他的顺序彻底变了：以前先写狠话、看到模型说完成就交付；现在先写验收条件与 verifier，再开 `goalMode` 提交 Prompt，最后只在事件流里看到带 `goalVerified: true` 的 `session.completed`（或读 journal 确认最后一条 `goal.decision` 是 `completed`）才点交付。他接受的代价也很明确：每个目标都得先翻译成机器能跑的检查，安全底线放到沙箱和工具网关里，不再指望模型的自觉和权限弹窗。
-
-![不见证据不交差](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/13-meme-verified.png)  
-*从“模型说完了我就信”到“不见证据不交差”，小林改的是动手顺序。*
-
-## 开源项目与参考源码
-
-本文拆解的是开源项目 [Nexum](https://github.com/lvdaxianer/nexum-AI)，一个基于 Bun 的可组合 Agent Runtime。微信公众号读者如果点不开外链，可在 GitHub 搜索 `lvdaxianer/nexum-AI`，或点击“阅读原文”进入仓库。
-
-想快速对照原文，优先读这四个位置就够了：`nexum-core/src/goal-supervisor.ts`（裁决器）、`nexum-core/src/goal-verification.ts`（验收落库）、`nexum-core/src/index.ts` 中的 `beforeTerminal` 与 `scheduleGoalRecovery`（续跑主链），以及 `nexum-application/src/subagent-runtime.ts`（子代理门禁）。觉得有帮助欢迎去 GitHub 点个 Star；如果发现文中提到的文档与代码口径不一致之处该修正，也欢迎提 Issue 或 PR。
+想进一步看架构实现细节、又不想啃代码的朋友，可以先读项目的能力文档里的会话与事件两章；想直接看模块边界的人，优先看核心包（nexum-core）里的监督裁决与验收模块，以及应用组合包（nexum-application）里的端口装配和子代理运行时——架构上的接线位置，比逐行函数更好读。

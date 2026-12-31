@@ -1,0 +1,600 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "目标模式的概念架构：把“完成权”放在模型之外",
+    "subtitle": "开关、目标合同、运行单三层解耦；终态闸门统一裁决；定时、子任务与重启三路唤醒殊途同归",
+    "output": "c08-concept-architecture.html",
+    "viewBox": [
+      1700,
+      1120
+    ]
+  },
+  "components": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "界面与状态投影",
+      "sublabel": "开关、目标进度与已验收标识",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        280,
+        80
+      ],
+      "tag": "界面"
+    },
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "客户端接口",
+      "sublabel": "开关切换 · 目标控制 · 任务提交 · 订阅",
+      "pos": [
+        370,
+        80
+      ],
+      "size": [
+        280,
+        80
+      ],
+      "tag": "接口"
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "会话与运行路由",
+      "sublabel": "模式开关 · 任务准入 · 快照与事件流",
+      "pos": [
+        700,
+        80
+      ],
+      "size": [
+        280,
+        80
+      ],
+      "tag": "HTTP"
+    },
+    {
+      "id": "gapi",
+      "type": "backend",
+      "label": "目标控制接口",
+      "sublabel": "档案增删查 · 暂停恢复替换 · 外部核验",
+      "pos": [
+        1030,
+        80
+      ],
+      "size": [
+        260,
+        80
+      ],
+      "tag": "控制面"
+    },
+    {
+      "id": "hooks",
+      "type": "messagebus",
+      "label": "编排与上下文钩子",
+      "sublabel": "复杂需求分析产出任务与验收条件",
+      "pos": [
+        40,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "扩展点"
+    },
+    {
+      "id": "permQ",
+      "type": "security",
+      "label": "交互策略端口",
+      "sublabel": "权限自动策略 · 提问默认策略",
+      "pos": [
+        340,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "交互"
+    },
+    {
+      "id": "runtime",
+      "type": "backend",
+      "label": "运行时与开关装配",
+      "sublabel": "存储端口 · 验收端口 · 开关状态结算",
+      "pos": [
+        640,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "装配"
+    },
+    {
+      "id": "subsys",
+      "type": "messagebus",
+      "label": "子任务协调与编排",
+      "sublabel": "交付门禁 · 结算排队 · 持久化唤醒通知",
+      "pos": [
+        940,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "异步"
+    },
+    {
+      "id": "admit",
+      "type": "backend",
+      "label": "目标准入与合同冻结",
+      "sublabel": "筛掉纯问答 · 锁定原始意图与验收标准",
+      "pos": [
+        40,
+        460
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "准入"
+    },
+    {
+      "id": "loop",
+      "type": "backend",
+      "label": "智能体执行循环",
+      "sublabel": "目标契约注入 · 模型推理与工具执行 · 异常分类",
+      "pos": [
+        340,
+        460
+      ],
+      "size": [
+        570,
+        80
+      ],
+      "tag": "执行"
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "终态闸门",
+      "sublabel": "拦截模型自称完成 · 汇总证据与裁决",
+      "pos": [
+        940,
+        460
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "闸机"
+    },
+    {
+      "id": "sched",
+      "type": "backend",
+      "label": "续跑与启动恢复调度",
+      "sublabel": "定时重拉 · 重启扫账 · 尝试次数预算",
+      "pos": [
+        40,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "调度"
+    },
+    {
+      "id": "defer",
+      "type": "backend",
+      "label": "本轮挂起与释放",
+      "sublabel": "发布恢复等待 · 会话回到空闲态",
+      "pos": [
+        340,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "释放"
+    },
+    {
+      "id": "sup",
+      "type": "security",
+      "label": "确定性监督器",
+      "sublabel": "固定六种裁决 · 进展指纹与熔断计数",
+      "pos": [
+        640,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "纯规则"
+    },
+    {
+      "id": "verify",
+      "type": "security",
+      "label": "独立验收协调",
+      "sublabel": "调用外部验收端口 · 更新目标档案",
+      "pos": [
+        940,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "核验"
+    },
+    {
+      "id": "ej",
+      "type": "database",
+      "label": "运行日志账本",
+      "sublabel": "追加事实：受理 / 冻结 / 证据 / 裁决",
+      "pos": [
+        40,
+        890
+      ],
+      "size": [
+        360,
+        84
+      ],
+      "tag": "可回放"
+    },
+    {
+      "id": "es",
+      "type": "database",
+      "label": "执行与状态账本",
+      "sublabel": "尝试次数 · 挂起状态 · 会话模式",
+      "pos": [
+        450,
+        890
+      ],
+      "size": [
+        380,
+        84
+      ],
+      "tag": "可恢复"
+    },
+    {
+      "id": "gs",
+      "type": "database",
+      "label": "目标档案库",
+      "sublabel": "业务目标合同与验收结论",
+      "pos": [
+        880,
+        890
+      ],
+      "size": [
+        330,
+        84
+      ],
+      "tag": "可查询"
+    },
+    {
+      "id": "extVerifier",
+      "type": "external",
+      "label": "外部业务验收器",
+      "sublabel": "宿主实现：测试、探活、文件与产物核验",
+      "pos": [
+        1370,
+        650
+      ],
+      "size": [
+        290,
+        80
+      ],
+      "tag": "宿主提供"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "接入与传输：界面、客户端与服务端入口",
+      "wraps": [
+        "ui",
+        "client",
+        "server",
+        "gapi"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "应用组合层：策略、端口与异步编排",
+      "wraps": [
+        "hooks",
+        "permQ",
+        "runtime",
+        "subsys"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "核心运行层：准入、执行、裁决与恢复",
+      "wraps": [
+        "admit",
+        "loop",
+        "gate",
+        "sched",
+        "defer",
+        "sup",
+        "verify"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "持久化账本层：职责分离、可替换存储",
+      "wraps": [
+        "ej",
+        "es",
+        "gs"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "ui",
+      "to": "client",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "client",
+      "to": "server",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "server",
+      "to": "gapi",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "server",
+      "to": "runtime",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          840,
+          210
+        ],
+        [
+          775,
+          210
+        ]
+      ]
+    },
+    {
+      "from": "gapi",
+      "to": "runtime",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          1160,
+          225
+        ],
+        [
+          775,
+          225
+        ]
+      ]
+    },
+    {
+      "from": "server",
+      "to": "permQ",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          790,
+          200
+        ],
+        [
+          475,
+          200
+        ]
+      ],
+      "variant": "dashed"
+    },
+    {
+      "from": "hooks",
+      "to": "admit",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "dashed"
+    },
+    {
+      "from": "loop",
+      "to": "permQ",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "variant": "security"
+    },
+    {
+      "from": "runtime",
+      "to": "loop",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "from": "subsys",
+      "to": "gate",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "admit",
+      "to": "loop",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "loop",
+      "to": "gate",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "gate",
+      "to": "verify",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "from": "verify",
+      "to": "sup",
+      "fromSide": "left",
+      "toSide": "right"
+    },
+    {
+      "from": "sup",
+      "to": "defer",
+      "fromSide": "left",
+      "toSide": "right",
+      "variant": "security"
+    },
+    {
+      "from": "defer",
+      "to": "sched",
+      "fromSide": "left",
+      "toSide": "right",
+      "variant": "emphasis"
+    },
+    {
+      "from": "sched",
+      "to": "loop",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "orthogonal-h",
+      "via": [
+        [
+          175,
+          592
+        ],
+        [
+          490,
+          592
+        ]
+      ],
+      "variant": "dashed",
+      "label": "重新拉起",
+      "labelAt": [
+        330,
+        582
+      ]
+    },
+    {
+      "from": "sched",
+      "to": "ej",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "回放进度",
+      "labelAt": [
+        185,
+        815
+      ]
+    },
+    {
+      "from": "defer",
+      "to": "es",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          475,
+          795
+        ],
+        [
+          640,
+          795
+        ]
+      ],
+      "label": "挂起等待",
+      "labelAt": [
+        545,
+        785
+      ]
+    },
+    {
+      "from": "verify",
+      "to": "gs",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          1075,
+          795
+        ],
+        [
+          1045,
+          795
+        ]
+      ],
+      "label": "更新目标",
+      "labelAt": [
+        1150,
+        815
+      ]
+    },
+    {
+      "from": "verify",
+      "to": "extVerifier",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "security",
+      "label": "发起验收"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "三平面解耦，互不绑架",
+      "items": [
+        "执行策略开关只管“怎么跑”（自动交互与契约）",
+        "目标档案只管“要交付什么、什么算完成”",
+        "运行单只管“这一次监督执行推进到哪一步”"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "完成权外移与统一收口",
+      "items": [
+        "模型输出完成只代表一个执行回合结束",
+        "只有外部证据通过且监督器裁决放行才发已验收完成",
+        "定时续跑、子任务唤醒、重启恢复都应回到同一个终态闸门"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "硬边界与负反馈的位置",
+      "items": [
+        "权限策略端口属于软/策略层，不能当最后防线；硬约束放在前置门禁与沙箱",
+        "无进展指纹对稳定语义敏感，避免把时间戳等噪声算入导致永不熔断"
+      ]
+    }
+  ]
+}

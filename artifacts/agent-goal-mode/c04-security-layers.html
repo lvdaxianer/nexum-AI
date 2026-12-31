@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+#stage{width:1120px;padding:38px 44px 34px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:35px;color:#111827;margin:18px 0 10px;letter-spacing:-0.5px}
+.sub{font-size:21px;color:#4b5563;margin-bottom:24px;line-height:1.4}
+.takeaway{margin-top:24px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+.takeaway.dark{background:#1e293b;color:#f8fafc;border-left-color:#38bdf8}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.card{background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(15,23,42,.08);overflow:hidden}
+.chead{padding:18px 24px;font-size:26px;font-weight:800;color:#fff}
+.cbody{padding:22px 24px 24px}
+.step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;font-size:22px;line-height:1.4;color:#1f2937;margin-bottom:14px}
+.step:last-child{margin-bottom:0}
+.verdict{margin-top:16px;padding:14px 18px;border-radius:12px;font-size:21px;font-weight:700;line-height:1.4}
+.badge{display:inline-block;border-radius:999px;padding:4px 14px;font-size:18px;font-weight:700;margin-bottom:10px}
+.kv{font-size:21px;color:#374151;line-height:1.55;margin-bottom:12px}
+.kv b{color:#111827}
+.lane{background:#fff;border-radius:16px;box-shadow:0 5px 20px rgba(15,23,42,.07);padding:22px 26px;margin-bottom:18px;display:flex;align-items:center;gap:18px}
+.lane .box{flex:1;background:#f8fafc;border:2px solid #cbd5e1;border-radius:12px;padding:16px 18px;font-size:21px;line-height:1.4;color:#1f2937;min-height:86px}
+.lane .arr{font-size:30px;color:#64748b;font-weight:800}
+.tagpill{white-space:nowrap;padding:10px 16px;border-radius:999px;font-weight:800;font-size:21px}
+.layer{border-radius:14px;padding:20px 24px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;color:#fff}
+.layer .lt{font-size:25px;font-weight:800;width:330px}
+.layer .lm{font-size:21px;flex:1;line-height:1.35}
+.layer .lr{font-size:20px;font-weight:700;background:rgba(0,0,0,.24);padding:8px 16px;border-radius:999px;white-space:nowrap;margin-left:16px}
+</style></head><body><div id="stage">
+  <span class="kicker">核心思想 · 安全分层</span><h1>第二层解耦：消除“等人”可以，但别把安全边界一起消掉</h1><div class="sub">从外到内四层防线：越靠外越影响模型行为倾向，越靠内越接近不可协商的物理边界</div>
+  <div class="layer" style="background:#64748b"><div class="lt">第 4 层 · 提示词契约</div><div class="lm">劝模型别拿计划当完成、别用普通文本反问确认</div><div class="lr">软约束 · 概率生效</div></div>
+    <div class="layer" style="background:#d97706"><div class="lt">第 3 层 · 交互策略端口</div><div class="lm">权限自动放行、提问自动选推荐项，消除等人点按钮</div><div class="lr">策略层 · 可覆盖拒绝</div></div>
+    <div class="layer" style="background:#2563eb"><div class="lt">第 2 层 · 模式前置门禁</div><div class="lm">如计划模式在权限评估之前拦截业务写入与执行</div><div class="lr">执行层 · 前置拦截</div></div>
+    <div class="layer" style="background:#0f172a"><div class="lt">第 1 层 · 外部环境边界</div><div class="lm">操作系统权限、沙箱隔离、工具网关限额与网络策略</div><div class="lr">环境层 · 最后防线</div></div><div class="takeaway dark">当前实现的警示：权限代理在目标模式下先于策略判断直接放行，连显式拒绝也覆盖。所以权限代理属于策略层，不是安全底线。</div>
+  </div></body></html>

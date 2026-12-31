@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+#stage{width:1120px;padding:38px 44px 34px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:35px;color:#111827;margin:18px 0 10px;letter-spacing:-0.5px}
+.sub{font-size:21px;color:#4b5563;margin-bottom:24px;line-height:1.4}
+.takeaway{margin-top:24px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+.takeaway.dark{background:#1e293b;color:#f8fafc;border-left-color:#38bdf8}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.card{background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(15,23,42,.08);overflow:hidden}
+.chead{padding:18px 24px;font-size:26px;font-weight:800;color:#fff}
+.cbody{padding:22px 24px 24px}
+.step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;font-size:22px;line-height:1.4;color:#1f2937;margin-bottom:14px}
+.step:last-child{margin-bottom:0}
+.verdict{margin-top:16px;padding:14px 18px;border-radius:12px;font-size:21px;font-weight:700;line-height:1.4}
+.badge{display:inline-block;border-radius:999px;padding:4px 14px;font-size:18px;font-weight:700;margin-bottom:10px}
+.kv{font-size:21px;color:#374151;line-height:1.55;margin-bottom:12px}
+.kv b{color:#111827}
+.lane{background:#fff;border-radius:16px;box-shadow:0 5px 20px rgba(15,23,42,.07);padding:22px 26px;margin-bottom:18px;display:flex;align-items:center;gap:18px}
+.lane .box{flex:1;background:#f8fafc;border:2px solid #cbd5e1;border-radius:12px;padding:16px 18px;font-size:21px;line-height:1.4;color:#1f2937;min-height:86px}
+.lane .arr{font-size:30px;color:#64748b;font-weight:800}
+.tagpill{white-space:nowrap;padding:10px 16px;border-radius:999px;font-weight:800;font-size:21px}
+.layer{border-radius:14px;padding:20px 24px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;color:#fff}
+.layer .lt{font-size:25px;font-weight:800;width:330px}
+.layer .lm{font-size:21px;flex:1;line-height:1.35}
+.layer .lr{font-size:20px;font-weight:700;background:rgba(0,0,0,.24);padding:8px 16px;border-radius:999px;white-space:nowrap;margin-left:16px}
+</style></head><body><div id="stage">
+  <span class="kicker">核心思想 · 负反馈与预算</span><h1>真正的“不罢休”，必须内置四个主动停手出口</h1><div class="sub">没有负反馈回路的坚持，在工程上只是烧钱的死循环</div>
+  <div class="grid2">
+      <div class="card" style="border-top:6px solid #475569"><div class="cbody">
+        <div class="badge" style="background:#e2e8f0;color:#334155">出口 1</div><h3 style="font-size:26px;margin-bottom:10px">用户明确取消</h3>
+        <div class="kv">优先级最高。停止当前执行、关闭子任务与挂起交互，不安排任何自动续跑。</div>
+      </div></div>
+      <div class="card" style="border-top:6px solid #e11d48"><div class="cbody">
+        <div class="badge" style="background:#ffe4e6;color:#9f1239">出口 2</div><h3 style="font-size:26px;margin-bottom:10px">不可恢复失败或缺验收器</h3>
+        <div class="kv">宁可明确进入受阻状态并给出可读原因，也不把未完成伪装成完成。</div>
+      </div></div>
+      <div class="card" style="border-top:6px solid #d97706"><div class="cbody">
+        <div class="badge" style="background:#fef3c7;color:#92400e">出口 3</div><h3 style="font-size:26px;margin-bottom:10px">无进展观察撞线</h3>
+        <div class="kv">连续观察指纹不变达到阈值，进入“需要关注”保护态：停止自动空转，等待新指令。</div>
+      </div></div>
+      <div class="card" style="border-top:6px solid #7c3aed"><div class="cbody">
+        <div class="badge" style="background:#ede9fe;color:#5b21b6">出口 4</div><h3 style="font-size:26px;margin-bottom:10px">尝试次数预算耗尽</h3>
+        <div class="kv">恢复尝试到达上限后结算为恢复耗尽并标记失败，切断定时器再排队的可能。</div>
+      </div></div>
+    </div><div class="takeaway dark">指纹稳定性教训：当前指纹把整个验收结论（含摘要和证据）做哈希。验收器若拼入时间戳或随机编号，指纹次次变，计数永远归零，熔断失效。</div>
+  </div></body></html>
