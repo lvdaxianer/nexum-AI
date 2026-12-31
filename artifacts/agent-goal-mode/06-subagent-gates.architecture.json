@@ -1,0 +1,259 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "父目标与子代理：各管一层，互不空转",
+    "subtitle": "子代理继承 goalMode 的自动放行与提示契约，但用 goalSupervisor:false 和独立 completionGate 收敛",
+    "output": "06-subagent-gates.html",
+    "viewBox": [
+      1060,
+      580
+    ]
+  },
+  "components": [
+    {
+      "id": "parent",
+      "type": "backend",
+      "label": "父 Session",
+      "sublabel": "goalMode: true",
+      "pos": [
+        40,
+        90
+      ],
+      "size": [
+        200,
+        78
+      ],
+      "tag": "原始目标"
+    },
+    {
+      "id": "ploop",
+      "type": "backend",
+      "label": "父 Coding Loop",
+      "sublabel": "复用同一 GoalRun",
+      "pos": [
+        290,
+        90
+      ],
+      "size": [
+        200,
+        78
+      ],
+      "tag": "goal.*"
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "父级终态门禁",
+      "sublabel": "beforeTerminal",
+      "pos": [
+        540,
+        90
+      ],
+      "size": [
+        200,
+        78
+      ],
+      "tag": "总验收"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "GoalStore + Journal",
+      "sublabel": "objective / criteria / evidence",
+      "pos": [
+        790,
+        90
+      ],
+      "size": [
+        220,
+        78
+      ]
+    },
+    {
+      "id": "child",
+      "type": "backend",
+      "label": "子 Session",
+      "sublabel": "继承 goalMode",
+      "pos": [
+        40,
+        340
+      ],
+      "size": [
+        200,
+        78
+      ],
+      "tag": "goalSupervisor:false"
+    },
+    {
+      "id": "cgate",
+      "type": "security",
+      "label": "completionGate",
+      "sublabel": "子代理交付门禁",
+      "pos": [
+        290,
+        340
+      ],
+      "size": [
+        200,
+        78
+      ],
+      "tag": "证据与验收"
+    },
+    {
+      "id": "coord",
+      "type": "messagebus",
+      "label": "SubagentCoordinator",
+      "sublabel": "子任务生命周期",
+      "pos": [
+        540,
+        340
+      ],
+      "size": [
+        200,
+        78
+      ]
+    },
+    {
+      "id": "outbox",
+      "type": "database",
+      "label": "结算 Outbox",
+      "sublabel": "可重放唤醒父 Session",
+      "pos": [
+        790,
+        340
+      ],
+      "size": [
+        220,
+        78
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "父目标：对用户目标总体验收负责",
+      "wraps": [
+        "parent",
+        "ploop",
+        "gate",
+        "store"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "子任务：对单份交付证据负责，结算后唤醒父级",
+      "wraps": [
+        "child",
+        "cgate",
+        "coord",
+        "outbox"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "parent",
+      "to": "ploop",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "ploop",
+      "to": "gate",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "gate",
+      "to": "store",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "ploop",
+      "to": "child",
+      "label": "派生子任务",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-h",
+      "via": [
+        [
+          390,
+          254
+        ],
+        [
+          140,
+          254
+        ]
+      ]
+    },
+    {
+      "from": "child",
+      "to": "cgate",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "cgate",
+      "to": "coord",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "coord",
+      "to": "outbox",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "outbox",
+      "to": "gate",
+      "label": "唤醒并复查",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          900,
+          274
+        ],
+        [
+          640,
+          274
+        ]
+      ],
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "子代理为什么不开大循环",
+      "items": [
+        "runner.run 传 goalSupervisor: false，子级不触发用户 GoalRun",
+        "子代理继承的是自动放行权限、自动回答 Question 等执行策略",
+        "子代理失败后 continuationStatus 仍可保持 pending 交给父级协调"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "completionGate 看什么",
+      "items": [
+        "child.status 必须为 completed（否则 child_not_terminal）",
+        "至少一条 evidence.accepted，否则 evidence_missing",
+        "acceptance.accepted 通过且 summary 非空才 accepted"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "父级什么时候等子代理",
+      "items": [
+        "shouldDeferTerminal 检查 isOrchestrating 与 hasPending",
+        "pendingOrchestration 为真时 Supervisor 返回 pending_children",
+        "子代理结算 Outbox 唤醒父级后继续原目标，无需用户再发消息"
+      ]
+    }
+  ]
+}

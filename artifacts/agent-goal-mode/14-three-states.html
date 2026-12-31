@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB",sans-serif}
+#stage{width:1120px;padding:40px 44px 36px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:35px;color:#111827;margin:20px 0 24px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.col{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.08)}
+.head{padding:18px 20px;font-weight:800;font-size:24px;color:#fff;font-family:Menlo,monospace}
+.c1 .head{background:#1d4ed8}.c2 .head{background:#0f766e}.c3 .head{background:#7c3aed}
+.body{padding:20px 20px 22px}
+.where{font-size:19px;color:#4b5563;margin-bottom:14px;font-weight:600}
+.pill{display:inline-block;background:#f1f5f9;color:#1e293b;border-radius:8px;padding:6px 11px;margin:4px 4px 0 0;font-family:Menlo,monospace;font-size:18px;font-weight:700}
+.drv{margin-top:16px;font-size:19px;line-height:1.5;color:#374151;border-top:1px solid #e5e7eb;padding-top:14px}
+.takeaway{margin-top:22px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+</style></head><body><div id="stage">
+<span class="kicker">三条状态线 · 互不替代</span><h1>Session、Goal、GoalRun 各有一套状态机</h1>
+<div class="grid">
+<div class="col c1"><div class="head">Session.status</div><div class="body"><div class="where">存于 SessionStore · Session 元数据</div>
+<span class="pill">idle</span><span class="pill">running</span><span class="pill">completed</span><span class="pill">failed</span><span class="pill">cancelled</span>
+<div class="drv"><b>谁驱动：</b>Coding Loop 启停；defer 或异常恢复时回到 idle，execution 记 recovery_waiting。</div></div></div>
+<div class="col c2"><div class="head">Goal.status</div><div class="body"><div class="where">存于 GoalStore · 业务目标对象</div>
+<span class="pill">created</span><span class="pill">active</span><span class="pill">paused</span><span class="pill">blocked</span><span class="pill">completed</span><span class="pill">failed</span><span class="pill">cancelled</span>
+<div class="drv"><b>谁驱动：</b>实验 Goal 路由（pause / resume / replace / verify / cancel）与 verifyNexumGoalTerminal。</div></div></div>
+<div class="col c3"><div class="head">GoalRun.state</div><div class="body"><div class="where">Journal 回放 · 无独立状态表</div>
+<span class="pill">active</span><span class="pill">completed</span><span class="pill">blocked</span><span class="pill">cancelled</span><span class="pill">needs_attention</span>
+<div class="drv"><b>谁驱动：</b>回放末条 goal.decision 事实并直接映射其类型；continue 与 recover 回到 active。</div></div></div>
+</div>
+<div class="takeaway">GoalStore 默认只有内存与 goals.json 组合；SQLite/PG 持久化组合未显式传 goalStore 时回退内存，而 goal.* 事实仍走可持久化的 Execution Journal。</div>
+</div></body></html>

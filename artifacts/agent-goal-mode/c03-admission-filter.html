@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+#stage{width:1120px;padding:38px 44px 34px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:35px;color:#111827;margin:18px 0 10px;letter-spacing:-0.5px}
+.sub{font-size:21px;color:#4b5563;margin-bottom:24px;line-height:1.4}
+.takeaway{margin-top:24px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+.takeaway.dark{background:#1e293b;color:#f8fafc;border-left-color:#38bdf8}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.card{background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(15,23,42,.08);overflow:hidden}
+.chead{padding:18px 24px;font-size:26px;font-weight:800;color:#fff}
+.cbody{padding:22px 24px 24px}
+.step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;font-size:22px;line-height:1.4;color:#1f2937;margin-bottom:14px}
+.step:last-child{margin-bottom:0}
+.verdict{margin-top:16px;padding:14px 18px;border-radius:12px;font-size:21px;font-weight:700;line-height:1.4}
+.badge{display:inline-block;border-radius:999px;padding:4px 14px;font-size:18px;font-weight:700;margin-bottom:10px}
+.kv{font-size:21px;color:#374151;line-height:1.55;margin-bottom:12px}
+.kv b{color:#111827}
+.lane{background:#fff;border-radius:16px;box-shadow:0 5px 20px rgba(15,23,42,.07);padding:22px 26px;margin-bottom:18px;display:flex;align-items:center;gap:18px}
+.lane .box{flex:1;background:#f8fafc;border:2px solid #cbd5e1;border-radius:12px;padding:16px 18px;font-size:21px;line-height:1.4;color:#1f2937;min-height:86px}
+.lane .arr{font-size:30px;color:#64748b;font-weight:800}
+.tagpill{white-space:nowrap;padding:10px 16px;border-radius:999px;font-weight:800;font-size:21px}
+.layer{border-radius:14px;padding:20px 24px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;color:#fff}
+.layer .lt{font-size:25px;font-weight:800;width:330px}
+.layer .lm{font-size:21px;flex:1;line-height:1.35}
+.layer .lr{font-size:20px;font-weight:700;background:rgba(0,0,0,.24);padding:8px 16px;border-radius:999px;white-space:nowrap;margin-left:16px}
+</style></head><body><div id="stage">
+  <span class="kicker">核心思想 · 准入边界</span><h1>续跑之前先设准入闸：不是所有话都配“不罢休”</h1><div class="sub">架构里最危险的不是不能续跑，而是对没有验收边界的事情无限续跑</div>
+  <div class="lane">
+      <div class="box" style="border-color:#93c5fd;background:#eff6ff"><b>普通信息问答</b><br>“服务启动了吗？前端地址是什么？”</div>
+      <div class="arr">→</div>
+      <div class="box"><b>准入检查：</b><br>无持久化目标档案，也无编排验收条件</div>
+      <div class="arr">→</div>
+      <div class="box" style="border-color:#60a5fa;background:#eff6ff"><b>答案本身就是交付物</b><br>查清楚回答完，一次正常收尾</div>
+      <span class="tagpill" style="background:#dbeafe;color:#1d4ed8">不续跑</span>
+    </div>
+    <div class="lane">
+      <div class="box" style="border-color:#6ee7b7;background:#ecfdf5"><b>受监督目标任务</b><br>“修好导出，测试全绿，字段齐全”</div>
+      <div class="arr">→</div>
+      <div class="box"><b>准入检查：</b><br>有显式目标档案，或带非空验收条件的编排计划</div>
+      <div class="arr">→</div>
+      <div class="box" style="border-color:#34d399;background:#ecfdf5"><b>锁定原始意图与条件</b><br>生成可复用的监督运行单</div>
+      <span class="tagpill" style="background:#d1fae5;color:#065f46">进监督</span>
+    </div><div class="takeaway">真实演进教训：早期没有显式目标时也创建运行单，普通问答曾被拖进循环，后来专门修复收窄准入——没有外部验收边界的坚持只是空转。</div>
+  </div></body></html>

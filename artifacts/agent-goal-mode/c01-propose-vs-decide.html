@@ -1,0 +1,45 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+#stage{width:1120px;padding:38px 44px 34px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:35px;color:#111827;margin:18px 0 10px;letter-spacing:-0.5px}
+.sub{font-size:21px;color:#4b5563;margin-bottom:24px;line-height:1.4}
+.takeaway{margin-top:24px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+.takeaway.dark{background:#1e293b;color:#f8fafc;border-left-color:#38bdf8}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.card{background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(15,23,42,.08);overflow:hidden}
+.chead{padding:18px 24px;font-size:26px;font-weight:800;color:#fff}
+.cbody{padding:22px 24px 24px}
+.step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;font-size:22px;line-height:1.4;color:#1f2937;margin-bottom:14px}
+.step:last-child{margin-bottom:0}
+.verdict{margin-top:16px;padding:14px 18px;border-radius:12px;font-size:21px;font-weight:700;line-height:1.4}
+.badge{display:inline-block;border-radius:999px;padding:4px 14px;font-size:18px;font-weight:700;margin-bottom:10px}
+.kv{font-size:21px;color:#374151;line-height:1.55;margin-bottom:12px}
+.kv b{color:#111827}
+.lane{background:#fff;border-radius:16px;box-shadow:0 5px 20px rgba(15,23,42,.07);padding:22px 26px;margin-bottom:18px;display:flex;align-items:center;gap:18px}
+.lane .box{flex:1;background:#f8fafc;border:2px solid #cbd5e1;border-radius:12px;padding:16px 18px;font-size:21px;line-height:1.4;color:#1f2937;min-height:86px}
+.lane .arr{font-size:30px;color:#64748b;font-weight:800}
+.tagpill{white-space:nowrap;padding:10px 16px;border-radius:999px;font-weight:800;font-size:21px}
+.layer{border-radius:14px;padding:20px 24px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;color:#fff}
+.layer .lt{font-size:25px;font-weight:800;width:330px}
+.layer .lm{font-size:21px;flex:1;line-height:1.35}
+.layer .lr{font-size:20px;font-weight:700;background:rgba(0,0,0,.24);padding:8px 16px;border-radius:999px;white-space:nowrap;margin-left:16px}
+</style></head><body><div id="stage">
+  <span class="kicker">核心思想 · 权力分离</span><h1>为什么模型自己说“完成”总是靠不住？</h1><div class="sub">把判断权和执行权放在同一个主体身上，系统就会被“自信的总结”击穿</div>
+  <div class="grid2">
+      <div class="card"><div class="chead" style="background:#e11d48">做法 A：运动员兼裁判</div><div class="cbody">
+        <div class="step">1. 模型执行了一部分工作</div>
+        <div class="step">2. 模型输出一段漂亮的交付总结</div>
+        <div class="step">3. 运行循环看到结束信号，直接发“任务完成”</div>
+        <div class="verdict" style="background:#ffe4e6;color:#9f1239">结果：计划、阶段小结、甚至没改代码都能包装成完成</div>
+      </div></div>
+      <div class="card"><div class="chead" style="background:#059669">做法 B：提案与裁决分离</div><div class="cbody">
+        <div class="step">1. 模型干活，只提交“本轮检查点”</div>
+        <div class="step">2. 终态闸门扣住完成声明，调用外部验收</div>
+        <div class="step">3. 监督器核对证据与条件：过了才盖章，不过就打回续跑</div>
+        <div class="verdict" style="background:#d1fae5;color:#065f46">结果：模型话术会变，“完成”的判定标准始终不变</div>
+      </div></div>
+    </div><div class="takeaway">架构上真正重要的第一步：把“完成”从一个模型输出事件，改成一个必须凭外部证据解锁的系统状态。</div>
+  </div></body></html>

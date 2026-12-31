@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #eef3f8; font-family: "PingFang SC", "Hiragino Sans GB", sans-serif; }
+#stage { width: 1120px; padding: 40px 44px 36px; background: #f7f9fc; }
+.kicker { display: inline-block; background: #2563eb; color: #fff; font-size: 20px; font-weight: 700; padding: 8px 18px; border-radius: 999px; }
+h1 { font-size: 36px; color: #111827; margin: 20px 0 10px; letter-spacing: -0.5px; }
+.sub { font-size: 21px; color: #4b5563; margin-bottom: 26px; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 24px rgba(15,23,42,.08); font-size: 23px; }
+th { background: #1e293b; color: #fff; text-align: left; padding: 18px 20px; font-size: 21px; }
+td { padding: 19px 20px; border-bottom: 1px solid #e5e7eb; color: #1f2937; }
+tr:last-child td { border-bottom: none; }
+tr.stop td { background: #fef2f2; color: #b91c1c; font-weight: 700; }
+.mono { font-family: "SFMono-Regular", Menlo, monospace; font-weight: 700; }
+.takeaway { margin-top: 24px; background: #fef3c7; border-left: 8px solid #f59e0b; padding: 18px 22px; border-radius: 12px; font-size: 23px; font-weight: 700; color: #78350f; line-height: 1.45; }
+.note { margin-top: 14px; font-size: 18px; color: #6b7280; }
+</style></head><body><div id="stage">
+<span class="kicker">无进展熔断 · 确定性决策</span>
+<h1>为什么测试里恰好跑了 5 次模型调用就停？</h1>
+<div class="sub">输入指纹不变时，noProgressCount 的递增发生在返回决策的那一行</div>
+<table>
+<tr><th>模型调用</th><th>与上次 fingerprint 对比</th><th>Supervisor 决策</th><th>journal 记录的 noProgressCount</th></tr>
+<tr><td class="mono">#1</td><td>首次观察（无上次指纹）</td><td class="mono">continue</td><td class="mono">0</td></tr>
+<tr><td class="mono">#2</td><td>相同</td><td class="mono">continue</td><td class="mono">1</td></tr>
+<tr><td class="mono">#3</td><td>相同</td><td class="mono">continue</td><td class="mono">2</td></tr>
+<tr><td class="mono">#4</td><td>相同</td><td class="mono">continue</td><td class="mono">3</td></tr>
+<tr class="stop"><td class="mono">#5</td><td>相同（3 ≥ 默认阈值 3）</td><td class="mono">needs_attention</td><td class="mono">3</td></tr>
+</table>
+<div class="takeaway">指纹 = SHA-256(pendingOrchestration + verification + criteria 的 id/status)。fingerprint 相同只是输入条件，continue 分支才会把计数 +1。</div>
+<div class="note">真实出处：packages/nexum-core/src/goal-supervisor.ts:19-42；测试断言 expect(calls.value).toBe(5)</div>
+</div></body></html>

@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB",sans-serif}
+#stage{width:1120px;padding:38px 44px 34px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:34px;color:#111827;margin:18px 0 20px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.08);font-size:20px}
+th{background:#1e293b;color:#fff;text-align:left;padding:14px 16px;font-size:19px}td{padding:15px 16px;border-bottom:1px solid #e5e7eb;color:#1f2937;line-height:1.4}tr:last-child td{border-bottom:none}
+.ok{color:#047857;font-weight:700}.no{color:#b91c1c;font-weight:700}.mono{font-family:Menlo,monospace;font-size:18px}
+.seam{margin-top:20px;background:#fff1f2;border-left:8px solid #e11d48;border-radius:12px;padding:16px 20px;font-size:20px;line-height:1.5;color:#881337}
+</style></head><body><div id="stage">
+<span class="kicker">架构接缝速查 · 存储与唤醒</span><h1>默认组合里的账本覆盖 &amp; 结算唤醒行为</h1>
+<table>
+<tr><th>存储端口</th><th>Memory</th><th>File</th><th>SQLite / PG 默认组合</th></tr>
+<tr><td class="mono">goalStore</td><td class="ok">内存 Map</td><td class="ok">goals.json</td><td class="no">未注入 → 回退内存</td></tr>
+<tr><td class="mono">executionJournal</td><td class="ok">内存</td><td class="ok">execution-journal.json</td><td class="ok">有 SQLite / PG 适配器</td></tr>
+<tr><td class="mono">executionStore</td><td class="ok">内存</td><td class="ok">executions.json</td><td class="ok">有 SQLite / PG 适配器</td></tr>
+</table>
+<div class="seam"><b>唤醒接缝（探针实测）：</b>子任务结算经 runner.continue 带 goalSupervisor:false 唤醒父级，本轮跳过 Supervisor。若只有编排 criteria、没有持久化 Goal 且子任务已不 pending，实测 verifyCalls=0、goalDecisions=[] 仍发出不带 goalVerified 的 session.completed。</div>
+</div></body></html>

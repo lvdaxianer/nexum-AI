@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #eef2f7; font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif; }
+  .stage { width: 1080px; padding: 36px 40px 32px; background: #f4f6fb; position: relative; overflow: hidden; }
+  .kicker { display: inline-block; padding: 6px 18px; border-radius: 999px; background: #1c7ed6;
+    color: #fff; font-size: 22px; font-weight: 800; letter-spacing: 3px; margin-bottom: 16px; }
+  .title { font-size: 38px; font-weight: 900; color: #162033; letter-spacing: 1px; line-height: 1.25; margin-bottom: 26px; }
+  .row { display: flex; gap: 24px; align-items: stretch; }
+  .card { flex: 1; min-width: 0; background: #ffffff; border-radius: 20px; border: 3px solid #e3e8f0;
+    box-shadow: 0 8px 0 rgba(27,39,68,.07); overflow: hidden; display: flex; flex-direction: column; }
+  .card.bad { border-color: #ffc9c9; }
+  .card.good { border-color: #b2f2bb; }
+  .card.out { border-color: #b2f2bb; }
+  .card.info { border-color: #c5dbff; }
+  .c-head { padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #f1f3f5; background: #fafbfc; }
+  .bad .c-head { background: #fff5f5; border-bottom-color: #ffe3e3; }
+  .good .c-head, .out .c-head { background: #ebfbee; border-bottom-color: #d3f9d8; }
+  .info .c-head { background: #e7f5ff; border-bottom-color: #d0ebff; }
+  .label { font-size: 27px; font-weight: 900; }
+  .bad .label { color: #c92a2a; }
+  .good .label, .out .label { color: #2b8a3e; }
+  .info .label { color: #1971c2; }
+  .tag { font-size: 20px; font-weight: 700; color: #5c677d; }
+  pre { padding: 22px 24px; font-family: "JetBrains Mono", Menlo, Consolas, monospace; font-size: 21px;
+    line-height: 1.55; color: #1f2937; white-space: pre-wrap; overflow-wrap: anywhere; flex: 1; }
+  .prompt-card { background: #ffffff; border: 3px solid #c5dbff; border-left: 12px solid #1c7ed6;
+    border-radius: 18px; padding: 20px 26px; margin-bottom: 10px; }
+  .prompt-label { font-size: 22px; font-weight: 900; color: #1971c2; margin-bottom: 8px; }
+  .prompt-text { font-size: 29px; font-weight: 700; color: #162033; line-height: 1.35; }
+  .arrow-down { text-align: center; font-size: 34px; line-height: 1.1; color: #1c7ed6; font-weight: 900; margin: 4px 0 10px; }
+  .out-card { background: #ffffff; border-radius: 20px; border: 3px solid #b2f2bb; overflow: hidden; box-shadow: 0 8px 0 rgba(27,39,68,.07); }
+  .takeaway { margin-top: 24px; padding: 16px 24px; border-radius: 14px; background: #fff9db;
+    border-left: 10px solid #f59f00; font-size: 25px; font-weight: 800; color: #4d3800; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="kicker" id="kicker">示例对比</div>
+  <div class="title" id="title">一句话手搓 vs 规范 Full 提交</div>
+  <div class="row" id="compareMode">
+    <div class="card bad" id="leftCard">
+      <div class="c-head"><span class="label" id="leftLabel">坏示例</span><span class="tag" id="leftTag">只有一行</span></div>
+      <pre id="leftPre"></pre>
+    </div>
+    <div class="card good" id="rightCard">
+      <div class="c-head"><span class="label" id="rightLabel">好示例</span><span class="tag" id="rightTag">三段齐全</span></div>
+      <pre id="rightPre"></pre>
+    </div>
+  </div>
+  <div id="ioMode" style="display:none">
+    <div class="prompt-card">
+      <div class="prompt-label" id="promptLabel">你这样说</div>
+      <div class="prompt-text" id="promptText">帮我提交当前改动</div>
+    </div>
+    <div class="arrow-down">▼</div>
+    <div class="out-card">
+      <div class="c-head"><span class="label" id="outputLabel">AI 产出</span><span class="tag" id="outputTag">Full Style</span></div>
+      <pre id="outputPre"></pre>
+    </div>
+  </div>
+  <div class="takeaway" id="takeaway"></div>
+</div>
+<script>
+  const DEFAULTS = {
+  "mode": "compare",
+  "leftStyle": "bad",
+  "rightStyle": "good",
+  "kicker": "高潮验证 · 真实回归测试输出",
+  "title": "模型每次都喊“完成了”，验收器说了算",
+  "leftLabel": "没有外部验收时",
+  "leftTag": "自述即终点",
+  "leftLines": [
+    "模型第 1 轮输出 completed",
+    "直接发布 session.completed",
+    "没有 evidence，没有 goalVerified",
+    "目标本身可能是 blocked 或根本没动"
+  ],
+  "rightLabel": "验收器接管之后",
+  "rightTag": "真实测试断言",
+  "rightLines": [
+    "模型每次 prompt() 都 yield { type: \"completed\" }",
+    "第 1 次 verify → incomplete（还有测试未通过）",
+    "journal 决策序列: [\"continue\", \"completed\"]",
+    "第 2 次 verify → passed（evidence: [\"bun test\"]）",
+    "终态: goalVerifiedCompletion = true"
+  ],
+  "takeaway": "本地实跑：bun test goal-supervisor-runtime / goal-admission / permission → 22 pass，0 fail，63 expect() calls"
+};
+  const q = new URLSearchParams(location.search);
+  const cfg = Object.assign({}, DEFAULTS);
+  for (const k of Object.keys(DEFAULTS)) {
+    if (q.has(k)) cfg[k] = q.get(k);
+  }
+  function toLines(v) {
+    if (Array.isArray(v)) return v;
+    const s = String(v || "");
+    if (!s) return [""];
+    try { const j = JSON.parse(s); if (Array.isArray(j)) return j.map(String); } catch (_) {}
+    return s.split("\\n");
+  }
+  function fitPre(el, lines, maxStart) {
+    el.textContent = lines.join("\n");
+    let fs = maxStart || 21;
+    el.style.fontSize = fs + "px";
+    while (fs > 16 && el.scrollWidth > el.clientWidth + 1) {
+      fs -= 1;
+      el.style.fontSize = fs + "px";
+    }
+  }
+  document.getElementById("kicker").textContent = cfg.kicker;
+  if (cfg.kicker) document.getElementById("kicker").style.display = "inline-block"; else document.getElementById("kicker").style.display = "none";
+  document.getElementById("title").textContent = cfg.title;
+  const takeaway = document.getElementById("takeaway");
+  if (cfg.takeaway) { takeaway.textContent = cfg.takeaway; } else { takeaway.style.display = "none"; }
+
+  if (cfg.mode === "io") {
+    document.getElementById("compareMode").style.display = "none";
+    document.getElementById("ioMode").style.display = "block";
+    document.getElementById("promptLabel").textContent = cfg.promptLabel;
+    document.getElementById("promptText").textContent = cfg.prompt;
+    document.getElementById("outputLabel").textContent = cfg.outputLabel;
+    document.getElementById("outputTag").textContent = cfg.outputTag;
+    fitPre(document.getElementById("outputPre"), toLines(cfg.outputLines), 22);
+  } else {
+    document.getElementById("leftCard").className = "card " + (cfg.leftStyle || "bad");
+    document.getElementById("rightCard").className = "card " + (cfg.rightStyle || "good");
+    document.getElementById("leftLabel").textContent = cfg.leftLabel;
+    document.getElementById("leftTag").textContent = cfg.leftTag;
+    document.getElementById("rightLabel").textContent = cfg.rightLabel;
+    document.getElementById("rightTag").textContent = cfg.rightTag;
+    fitPre(document.getElementById("leftPre"), toLines(cfg.leftLines), 21);
+    fitPre(document.getElementById("rightPre"), toLines(cfg.rightLines), 21);
+    const l = document.getElementById("leftPre"), r = document.getElementById("rightPre");
+    const minFs = Math.min(parseFloat(l.style.fontSize), parseFloat(r.style.fontSize));
+    l.style.fontSize = minFs + "px"; r.style.fontSize = minFs + "px";
+  }
+</script>
+</body>
+</html>
