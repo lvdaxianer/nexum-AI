@@ -128,7 +128,7 @@ export type { NexumAgentMode, NexumLocale, NexumPromptProfile } from "@nexum/pro
 export type { NexumModelCatalog } from "@nexum/protocol"
 export type { NexumAttachment } from "@nexum/protocol"
 export type { NexumAttachmentResourceChunkResult, NexumAttachmentResourceCreateInput, NexumAttachmentResourceReadResult, NexumAttachmentResourceRef, NexumAttachmentResourceSearchResult } from "@nexum/protocol"
-export type { NexumOrchestrationState } from "@nexum/protocol"
+export type { NexumOrchestrationState, NexumOrchestrationTaskState, NexumOrchestrationTaskStatus } from "@nexum/protocol"
 
 export type {
   NexumAttachmentLimits,

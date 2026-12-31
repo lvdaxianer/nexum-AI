@@ -8,6 +8,7 @@
 import {
   createSqliteRuntime,
   createNexumWorkspaceLifecycleService,
+  toNexumTaskProgress,
   NexumPluginRuntimeError,
   createNexumApplicationModelSnapshot,
   type NexumApplicationPluginRegistry,
@@ -181,7 +182,6 @@ import {
   type NexumTodoCreateResponse,
   type NexumWorkItemDetail,
   type NexumWorkspaceDetail,
-  type NexumOrchestrationState,
 } from "@nexum/protocol"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import { homedir } from "node:os"
@@ -5640,7 +5640,7 @@ async function getSessionState(
   const task = await latestTaskTiming(sessionID, executionStore, terminalAt)
   const activity = await latestRunActivity(sessionID, session.status, executionStore, eventHub)
   const orchestrations = orchestrationExecutor
-    ? (await orchestrationExecutor.list(sessionID)).map(toPublicOrchestrationState)
+    ? (await orchestrationExecutor.list(sessionID)).map((execution) => toNexumTaskProgress(execution, activity ? activityLabel(activity.phase) : undefined))
     : []
   return jsonResponse(
     {
@@ -5667,22 +5667,21 @@ async function getSessionState(
 }
 
 /** 将内部编排快照压缩为可安全刷新和展示的完成屏障摘要。 */
-function toPublicOrchestrationState(execution: Awaited<ReturnType<NexumOrchestrationExecutor["list"]>>[number]): NexumOrchestrationState {
-  const completedTaskIDs = new Set(
-    execution.delegations
-      .filter((delegation) => delegation.state === "completed")
-      .flatMap((delegation) => execution.plan.delegations.find((item) => item.id === delegation.id)?.taskIDs ?? []),
-  )
-  return {
-    planID: execution.planID,
-    state: execution.state,
-    totalTasks: execution.plan.tasks.length,
-    verifiedTasks: completedTaskIDs.size,
-    activeChildren: execution.delegations.filter((delegation) => delegation.state === "running").length,
-    queuedChildren: execution.delegations.filter((delegation) => delegation.state === "queued").length,
-    failedChildren: execution.delegations.filter((delegation) => delegation.state === "failed").length,
-    updatedAt: execution.updatedAt,
+function activityLabel(phase: NexumRunPhase): string {
+  const labels: Record<NexumRunPhase, string> = {
+    preparing: "准备中",
+    compacting: "整理上下文",
+    waiting_model: "等待模型",
+    streaming_reasoning: "模型思考中",
+    streaming_text: "生成回复中",
+    waiting_tool: "等待工具",
+    running_tool: "执行工具中",
+    waiting_permission: "等待权限",
+    waiting_question: "等待回答",
+    retrying: "重试中",
+    settling: "整理结果中",
   }
+  return labels[phase]
 }
 
 /** 返回 Session 的安全执行恢复状态，不暴露内部路径、锁或原始异常。 */

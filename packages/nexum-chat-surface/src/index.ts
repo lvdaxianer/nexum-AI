@@ -41,6 +41,9 @@ export type {
   NexumSessionSkill,
   NexumLocale,
   NexumLocaleResponse,
+  NexumOrchestrationState,
+  NexumOrchestrationTaskState,
+  NexumOrchestrationTaskStatus,
 } from "@nexum/surface-adapter"
 
 export { ChatSurface, mergeSkillSuggestions } from "./chat-surface"

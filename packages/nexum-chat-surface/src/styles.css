@@ -692,6 +692,153 @@
   min-height: 0;
 }
 
+.nexum-chat-task-progress {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 24;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.nexum-chat-task-progress-trigger,
+.nexum-chat-task-progress-panel {
+  pointer-events: auto;
+  border: 1px solid var(--nexum-chat-border);
+  background: var(--nexum-chat-panel);
+  box-shadow: 0 10px 28px var(--nexum-chat-shadow, rgba(20, 42, 68, 0.16));
+}
+
+.nexum-chat-task-progress-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--nexum-chat-tap-min);
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 7px 10px;
+  border-radius: 999px;
+  color: var(--nexum-chat-text);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.nexum-chat-task-progress-trigger:hover {
+  border-color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-task-progress-trigger:focus-visible {
+  outline: 2px solid var(--nexum-chat-accent);
+  outline-offset: 2px;
+}
+
+.nexum-chat-task-progress-icon {
+  color: var(--nexum-chat-accent);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.nexum-chat-task-progress-current {
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--nexum-chat-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nexum-chat-task-progress-panel {
+  display: grid;
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.nexum-chat-task-progress-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 9px 8px;
+  border-radius: 8px;
+}
+
+.nexum-chat-task-progress-row + .nexum-chat-task-progress-row {
+  border-top: 1px solid color-mix(in srgb, var(--nexum-chat-border) 65%, transparent);
+}
+
+.nexum-chat-task-progress-status {
+  color: var(--nexum-chat-muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+.nexum-chat-task-progress-row.is-running .nexum-chat-task-progress-status {
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-task-progress-row.is-completed .nexum-chat-task-progress-status {
+  color: var(--nexum-chat-success, #15803d);
+}
+
+.nexum-chat-task-progress-row.is-failed .nexum-chat-task-progress-status,
+.nexum-chat-task-progress-row.is-blocked .nexum-chat-task-progress-status {
+  color: var(--nexum-chat-danger);
+}
+
+.nexum-chat-task-progress-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.nexum-chat-task-progress-copy strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nexum-chat-task-progress-copy small,
+.nexum-chat-task-progress-label {
+  color: var(--nexum-chat-muted);
+  font-size: 11px;
+}
+
+.nexum-chat-task-progress-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nexum-chat-task-progress-row.is-running .nexum-chat-task-progress-label {
+  color: var(--nexum-chat-accent);
+}
+
+.nexum-chat-task-progress-row.is-failed .nexum-chat-task-progress-label,
+.nexum-chat-task-progress-row.is-blocked .nexum-chat-task-progress-label {
+  color: var(--nexum-chat-danger);
+}
+
+@container (max-width: 480px) {
+  .nexum-chat-task-progress {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+  }
+
+  .nexum-chat-task-progress-trigger {
+    max-width: 100%;
+  }
+
+  .nexum-chat-task-progress-panel {
+    width: 100%;
+  }
+}
+
 .nexum-chat-column {
   display: flex;
   flex: 1;

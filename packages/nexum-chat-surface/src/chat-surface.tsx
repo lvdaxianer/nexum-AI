@@ -17,6 +17,8 @@ import type {
   NexumEvent,
   NexumGoal,
   NexumModelCatalog,
+  NexumOrchestrationState,
+  NexumOrchestrationTaskState,
   NexumPermission,
   NexumQuestion,
   NexumSession,
@@ -41,6 +43,7 @@ import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, merg
 import type { ChatTaskTiming, TaskTimingSummary } from "./task-timing"
 import { canOfferContinueForOutcome, chatRunOutcomeFromEvent, chatRunOutcomeFromState } from "./run-outcome"
 import type { ChatRunOutcome } from "./run-outcome"
+import { mergeTaskProgressState, readTaskProgressEvent } from "./task-progress"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
@@ -751,6 +754,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
   const [goalModeBusy, setGoalModeBusy] = createSignal(false)
   const [goalModeError, setGoalModeError] = createSignal("")
   const [goals, setGoals] = createSignal<readonly NexumGoal[]>([])
+  const [taskProgress, setTaskProgress] = createSignal<readonly NexumOrchestrationState[]>([])
+  const [taskProgressOpen, setTaskProgressOpen] = createSignal(false)
   const [goalBusy, setGoalBusy] = createSignal("")
   const [goalError, setGoalError] = createSignal("")
   const [goalCancelConfirm, setGoalCancelConfirm] = createSignal("")
@@ -792,6 +797,29 @@ export function ChatSurface(props: ChatSurfaceProps) {
               : displayStatus === "final"
                 ? copy("taskFinished")
                 : copy("taskRunning")
+
+  const currentTaskProgress = createMemo(() => {
+    const plans = taskProgress().filter((item) => (item.tasks?.length ?? 0) > 0)
+    return plans[plans.length - 1]
+  })
+  const taskProgressStatusGlyph = (task: NexumOrchestrationTaskState) => task.status === "completed"
+    ? "✓"
+    : task.status === "running"
+      ? "●"
+      : task.status === "failed" || task.status === "blocked"
+        ? "!"
+        : task.status === "cancelled"
+          ? "×"
+          : "○"
+  const taskProgressStatusLabel = (task: NexumOrchestrationTaskState) => task.status === "completed"
+    ? copy("taskFinished")
+    : task.status === "running"
+      ? copy("taskRunning")
+      : task.status === "failed" || task.status === "blocked"
+        ? copy("taskNeedsAttention")
+        : task.status === "cancelled"
+          ? copy("cancel")
+          : copy("taskWaiting")
 
   createEffect(() => {
     const task = taskTiming()
@@ -1483,6 +1511,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       setQuestions([...projection.questions])
       setRecoveryRequired([...projection.recoveryRequired])
       setGoals([...(state.goals ?? [])])
+      setTaskProgress([...(state.orchestrations ?? [])])
       const currentStatus = status()
       const baseStatus = currentStatus === "awaiting permission" || currentStatus === "awaiting question" ? state.session.status : currentStatus
       setStatus(statusForPendingInteractions(baseStatus, projection))
@@ -1538,6 +1567,11 @@ export function ChatSurface(props: ChatSurfaceProps) {
         seen.add(event.eventID)
         seenEventIDs.set(id, seen)
         eventSequences.set(id, event.sequence)
+        if ((event.type as string) === "orchestration.task.updated") {
+          const progress = readTaskProgressEvent(event.data)
+          if (progress) setTaskProgress((current) => mergeTaskProgressState(current, progress))
+          continue
+        }
         if ((event.type as string) === "run.phase") {
           applyEventState(event, id, currentLifecycle)
           continue
@@ -1687,6 +1721,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setQuestions([...projection.questions])
     setRecoveryRequired([...projection.recoveryRequired])
     setGoals([...(state.goals ?? [])])
+    setTaskProgress([...(state.orchestrations ?? [])])
     setAgentMode(state.session.mode === "plan" ? "plan" : "build")
     setGoalMode(state.session.goalMode === true)
     setSelectedLLM(state.session.modelBindings?.llm.modelID ?? state.session.modelSnapshot?.modelID ?? props.model ?? "")
@@ -1965,6 +2000,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
     setGoalMode(false)
     setGoalModeBusy(false)
     setGoalModeError("")
+    setTaskProgress([])
+    setTaskProgressOpen(false)
     setSelectedLLM("")
     setSelectedMultimodal(undefined)
     setModelPickerOpen(false)
@@ -2756,6 +2793,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
           setModelPickerOpen(false)
           return
         }
+        if (taskProgressOpen()) {
+          setTaskProgressOpen(false)
+          return
+        }
         handleSessionPromptEscape()
       }}
     >
@@ -2834,6 +2875,45 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </div>
           </Show>
         </header>
+      </Show>
+      <Show when={currentTaskProgress()}>
+        {(progress) => {
+          const completed = () => progress().completedTasks ?? progress().verifiedTasks
+          const tasks = () => progress().tasks ?? []
+          const current = () => tasks().find((task) => task.status === "running")
+          return (
+            <div class="nexum-chat-task-progress" data-testid="task-progress-panel">
+              <button
+                type="button"
+                class="nexum-chat-task-progress-trigger"
+                aria-expanded={taskProgressOpen()}
+                aria-controls="nexum-chat-task-progress-panel"
+                aria-label={copy("taskProgressPanel")}
+                onClick={() => setTaskProgressOpen((open) => !open)}
+              >
+                <span class="nexum-chat-task-progress-icon" aria-hidden="true">☷</span>
+                <span>{copy("taskProgressCount", { completed: completed(), total: progress().totalTasks })}</span>
+                <Show when={current()}>{(task) => <span class="nexum-chat-task-progress-current">{copy("taskProgressCurrent", { value: task().title })}</span>}</Show>
+                <span aria-hidden="true">{taskProgressOpen() ? "▴" : "▾"}</span>
+              </button>
+              <Show when={taskProgressOpen()}>
+                <section id="nexum-chat-task-progress-panel" class="nexum-chat-task-progress-panel" role="region" aria-label={copy("taskProgressPanel")}>
+                  <For each={tasks()}>{(task) => (
+                    <div class={`nexum-chat-task-progress-row is-${task.status}`} data-task-id={task.id}>
+                      <span class="nexum-chat-task-progress-status" aria-hidden="true">{taskProgressStatusGlyph(task)}</span>
+                      <div class="nexum-chat-task-progress-copy">
+                        <strong>{task.title}</strong>
+                        <Show when={task.activity}><small>{task.activity}</small></Show>
+                        <Show when={task.dependsOn.length > 0}><small>{copy("taskProgressCurrent", { value: task.dependsOn.join(", ") })}</small></Show>
+                      </div>
+                      <span class="nexum-chat-task-progress-label">{taskProgressStatusLabel(task)}</span>
+                    </div>
+                  )}</For>
+                </section>
+              </Show>
+            </div>
+          )
+        }}
       </Show>
       <div class="nexum-chat-main">
       <div class="nexum-chat-column">

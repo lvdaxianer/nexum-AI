@@ -492,6 +492,7 @@ export const NEXUM_EVENT_TYPES = [
   "subagent.fallback.started",
   "subagent.close.requested",
   "subagent.closed",
+  "orchestration.task.updated",
   "work-item.created",
   "work-item.status.changed",
   "mission.created",
@@ -1115,6 +1116,12 @@ export type NexumPluginLifecycleEventData = {
   readonly errorCode?: NexumPluginControlErrorCode
 }
 
+export type NexumOrchestrationTaskUpdatedEventData = {
+  readonly planID: string
+  readonly task: NexumOrchestrationTaskState
+  readonly progress: NexumOrchestrationState
+}
+
 export type NexumEventDataByType = {
   "prompt.submitted": NexumPromptQueueEventData
   "prompt.queued": NexumPromptQueueEventData
@@ -1165,6 +1172,7 @@ export type NexumEventDataByType = {
   "subagent.fallback.started": NexumSubagentEventData
   "subagent.close.requested": NexumSubagentEventData
   "subagent.closed": NexumSubagentClosedEventData
+  "orchestration.task.updated": NexumOrchestrationTaskUpdatedEventData
   "work-item.created": NexumWorkItemEventData
   "work-item.status.changed": NexumWorkItemEventData
   "mission.created": NexumMissionEventData
@@ -1357,10 +1365,28 @@ export type NexumOrchestrationState = {
   readonly state: "validated" | "running" | "waiting" | "waiting_children" | "recovering" | "cancelling" | "blocked" | "completed" | "failed" | "cancelled"
   readonly totalTasks: number
   readonly verifiedTasks: number
+  readonly completedTasks?: number
+  readonly runningTasks?: number
+  readonly queuedTasks?: number
+  readonly blockedTasks?: number
+  readonly failedTasks?: number
   readonly activeChildren: number
   readonly queuedChildren: number
   readonly failedChildren: number
   readonly updatedAt: string
+  readonly tasks?: readonly NexumOrchestrationTaskState[]
+}
+
+export type NexumOrchestrationTaskStatus = "queued" | "running" | "completed" | "blocked" | "failed" | "cancelled"
+
+export type NexumOrchestrationTaskState = {
+  readonly id: string
+  readonly title: string
+  readonly status: NexumOrchestrationTaskStatus
+  readonly dependsOn: readonly string[]
+  readonly updatedAt: string
+  readonly activity?: string
+  readonly failureCode?: string
 }
 
 export type NexumEventCursor = {
