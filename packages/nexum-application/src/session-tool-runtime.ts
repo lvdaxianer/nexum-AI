@@ -1,6 +1,6 @@
 /** Skill 驱动的 Session Tool binding、懒加载和 catalog 解析。 */
 
-import { createNexumToolResolverChain } from "@nexum/core"
+import { createNexumToolResolverChain, toNexumErrorInfo } from "@nexum/core"
 import type {
   EventSink,
   ModelToolDefinition,
@@ -284,7 +284,13 @@ export function createNexumSessionToolRuntime(options: NexumSessionToolRuntimeOp
     await publish(request.sessionID, "skill.tools.requested", { toolName: request.toolName })
     const result = await binding.execute(request).then(
       (value) => value,
-      () => ({ ok: false, output: "Session Tool 执行失败", errorCode: "tool_failed" as const, status: "failed" as const }),
+      (error) => ({
+        ok: false,
+        output: "Session Tool 执行失败",
+        errorCode: "tool_failed" as const,
+        status: "failed" as const,
+        error: toNexumErrorInfo(error, { code: "NEXUM_TOOL_ERROR", phase: "execute" }),
+      }),
     )
     await publish(request.sessionID, result.ok ? "skill.tools.completed" : "skill.tools.failed", {
       toolName: request.toolName,

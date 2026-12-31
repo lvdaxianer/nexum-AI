@@ -117,12 +117,25 @@ export function mapRuntimeEventToNotification(event: RuntimeEvent): NexumNotific
     category: template.category,
     severity: template.severity,
     title: template.title,
-    body: `Session ${event.sessionID} ${template.bodyTail}`,
+    body: `Session ${event.sessionID} ${template.bodyTail}${runtimeErrorSuffix(event)}`,
     sessionID: event.sessionID,
     sourceType: "runtime-event",
     sourceID: eventID,
     dedupeKey: `${event.type}:${eventID}`,
   }
+}
+
+/** 将安全结构化错误压缩进通知正文，不读取原始异常内容。 */
+function runtimeErrorSuffix(event: RuntimeEvent): string {
+  const data = event.data
+  const error = data?.error
+  if (!error || typeof error !== "object" || Array.isArray(error)) return ""
+  const record = error as Record<string, unknown>
+  const code = typeof record.code === "string" ? record.code : ""
+  const type = typeof record.type === "string" ? record.type : ""
+  const action = typeof record.recoveryAction === "string" ? record.recoveryAction : ""
+  if (!code || !type || !action) return ""
+  return `：${type}/${code}，恢复动作：${action}`
 }
 
 /** 创建通知服务：负责偏好抑制、去重、事件发布与运行时事件桥接。 */

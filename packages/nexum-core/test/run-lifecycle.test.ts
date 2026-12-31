@@ -225,7 +225,10 @@ test("publishes one settled event after a model timeout", async () => {
 
   await expect(loop.run({ sessionID: session.sessionID, text: "超时任务" })).rejects.toMatchObject({ code: "timeout" })
   expect(events.filter((event) => event.type !== "run.phase").map((event) => event.type)).toEqual(["assistant.thinking", "model.attempt", "session.failed", "run.usage", "run.settled"])
-  expect(events.at(-1)?.data).toEqual({ result: "failed" })
+  expect(events.at(-1)?.data).toMatchObject({
+    result: "failed",
+    error: { code: "NEXUM_RUN_TIMEOUT", type: "timeout" },
+  })
   expect((await sessions.get(session.sessionID))?.status).toBe("failed")
   await rm(directory, { recursive: true, force: true })
 })
@@ -1085,6 +1088,12 @@ test("publishes a distinct timeout terminal event for an overall run timeout", a
 
   expect(events.map((event) => event.type)).toContain("run.timeout")
   expect(events).toContainEqual(expect.objectContaining({ type: "run.settled", data: expect.objectContaining({ result: "timeout" }) }))
+  for (const type of ["run.timeout", "session.failed", "run.settled"]) {
+    expect(events.find((event) => event.type === type)?.data).toMatchObject({
+      error: { code: "NEXUM_RUN_TIMEOUT", type: "timeout" },
+      failureCode: "NEXUM_RUN_TIMEOUT",
+    })
+  }
   expect(events.find((event) => event.type === "run.timeout")?.data).toEqual(expect.objectContaining({
     timeoutMs: 10,
     terminalState: "timeout",
@@ -1154,6 +1163,110 @@ test("preserves execution context and creates a stable failure fingerprint", asy
   await rm(second.directory, { recursive: true, force: true })
 })
 
+test("publishes a typed terminal error with stable execution context for unknown failures", async () => {
+  const { directory, session, sessions } = await createSession()
+  const events: RuntimeEvent[] = []
+  const executionID = "execution-typed-unknown"
+  const loop = dependencies(
+    { async publish(event) { events.push(event) } },
+    {
+      async *prompt() {
+        throw new Error("password=secret /private/request-body must not leak")
+      },
+    },
+    { sessions, maxModelRetries: 0 },
+  )
+
+  await expect(loop.run({
+    sessionID: session.sessionID,
+    text: "触发未知失败",
+    executionID,
+    requestId: "request-typed-unknown",
+    traceId: "trace-typed-unknown",
+  })).rejects.toThrow("password=secret")
+
+  const terminalEvents = events.filter((event) => ["run.failed", "session.failed", "run.settled"].includes(event.type))
+  expect(terminalEvents).toHaveLength(3)
+  for (const event of terminalEvents) {
+    expect(event).toMatchObject({
+      sessionID: session.sessionID,
+      runID: executionID,
+      executionID,
+      requestId: "request-typed-unknown",
+      traceId: "trace-typed-unknown",
+    })
+    expect(event.data).toMatchObject({
+      error: {
+        code: "NEXUM_INTERNAL_ERROR",
+        type: "internal",
+      },
+      failureCode: "NEXUM_INTERNAL_ERROR",
+    })
+    expect(JSON.stringify(event.data?.error)).not.toContain("password")
+    expect(JSON.stringify(event.data?.error)).not.toContain("private/request-body")
+  }
+  const fingerprints = terminalEvents.map((event) => event.data?.error && (event.data.error as { fingerprint?: string }).fingerprint)
+  expect(new Set(fingerprints).size).toBe(1)
+  expect(fingerprints[0]).toMatch(/^nexum_[0-9a-f]{8}$/)
+  await rm(directory, { recursive: true, force: true })
+})
+
+test("preserves the primary error when a goal recovery attempt fails", async () => {
+  const { directory, session, sessions } = await createSession()
+  await sessions.setGoalMode(session.sessionID, true)
+  const executionStore = createInMemoryExecutionStore()
+  const events: RuntimeEvent[] = []
+  let modelCalls = 0
+  const executionID = "execution-recovery-errors"
+  const loop = dependencies(
+    { async publish(event) { events.push(event) } },
+    {
+      async *prompt() {
+        modelCalls += 1
+        if (modelCalls === 1) throw new NexumModelError("network_error", "initial network failure")
+        throw new Error("recovery private failure")
+      },
+    },
+    { sessions, executionStore, maxModelRetries: 0, maxRecoveryAttempts: 2 },
+  )
+
+  await expect(loop.run({
+    sessionID: session.sessionID,
+    text: "目标恢复失败",
+    executionID,
+    requestId: "request-recovery-errors",
+    traceId: "trace-recovery-errors",
+  })).rejects.toBeInstanceOf(NexumModelError)
+
+  for (let attempt = 0; attempt < 100 && modelCalls < 2; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  const failed = events.findLast((event) => event.type === "session.failed")
+  expect(modelCalls).toBe(2)
+  expect(failed).toMatchObject({
+    requestId: "request-recovery-errors",
+    traceId: "trace-recovery-errors",
+    runID: executionID,
+    executionID,
+    data: {
+      error: { code: "NEXUM_INTERNAL_ERROR" },
+      primaryError: { code: "NEXUM_MODEL_NETWORK_ERROR" },
+      recoveryError: { code: "NEXUM_INTERNAL_ERROR" },
+      recoveryAttempt: 1,
+      recoveryExhausted: true,
+    },
+  })
+  expect(failed?.data?.primaryError).not.toEqual(failed?.data?.recoveryError)
+  expect(failed?.data?.error).toMatchObject({
+    requestId: "request-recovery-errors",
+    traceId: "trace-recovery-errors",
+  })
+  expect((failed?.data?.error as { fingerprint?: string }).fingerprint).not.toContain("request-recovery-errors")
+  expect((failed?.data?.error as { fingerprint?: string }).fingerprint).not.toContain("trace-recovery-errors")
+  await rm(directory, { recursive: true, force: true })
+})
+
 test("publishes a cancelled tool result before settling a cancelled run", async () => {
   const { directory, session, sessions } = await createSession()
   const events: Array<{ type: string; data?: Record<string, unknown> }> = []
@@ -1193,6 +1306,12 @@ test("publishes a cancelled tool result before settling a cancelled run", async 
     "session.cancelled",
     "session.completed",
   ].includes(type))).toEqual(["session.started", "run.started", "run.cancelled", "session.cancelled"])
+  for (const type of ["run.cancelled", "session.cancelled", "run.settled"]) {
+    expect(events.find((event) => event.type === type)?.data).toMatchObject({
+      error: { code: "NEXUM_RUN_CANCELLED", type: "cancellation" },
+      failureCode: "NEXUM_RUN_CANCELLED",
+    })
+  }
   expect(events.at(-1)).toEqual(expect.objectContaining({ type: "run.settled", data: expect.objectContaining({ result: "cancelled" }) }))
   await rm(directory, { recursive: true, force: true })
 })

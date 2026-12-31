@@ -13,6 +13,7 @@ import type {
   ModelReplayState,
   NexumFetch,
   NexumModelErrorCode,
+  NexumModelErrorDetails,
   NexumModelProtocol,
   NexumModelProtocolOptions,
   NexumModelSnapshot,
@@ -105,14 +106,29 @@ export function createMessagesModelPort(options: MessagesModelPortOptions): Mode
     async *prompt(input) {
       const config = await resolveMessagesConfig(options, input)
       const credential = await options.config.resolveCredential(config.id)
-      const response = await sendMessagesRequest(fetcher, options.profile, config, credential, input)
-      if (response.status === 401 || response.status === 403) throw new NexumModelError("authentication_failed", "模型认证失败", { status: response.status })
-      if (!response.ok) throw await createMessagesResponseError(response, credential)
+      const request = await sendMessagesRequest(fetcher, options.profile, config, credential, input)
+      const response = request.response
+      const providerRequestID = readProviderRequestID(response)
+      if (response.status === 401 || response.status === 403) {
+        throw new NexumModelError("authentication_failed", "模型认证失败", {
+          status: response.status,
+          ...(providerRequestID ? { providerRequestID } : {}),
+        })
+      }
+      if (!response.ok) throw await createMessagesResponseError(response, credential, request.requestBytes, providerRequestID)
       if (isEventStream(response)) {
-        yield* readStreamedMessagesResult(response)
+        try {
+          yield* readStreamedMessagesResult(response)
+        } catch (error) {
+          throw enrichModelError(error, { phase: "stream", requestBytes: request.requestBytes, ...(providerRequestID ? { providerRequestID } : {}) }, "network_error")
+        }
         return
       }
-      yield* readMessagesResult(response)
+      try {
+        yield* readMessagesResult(response)
+      } catch (error) {
+        throw enrichModelError(error, { phase: "response", requestBytes: request.requestBytes, ...(providerRequestID ? { providerRequestID } : {}) })
+      }
     },
   }
 }
@@ -172,17 +188,24 @@ async function sendMessagesRequest(
   config: MessagesConfig,
   credential: string | undefined,
   input: ModelPrompt,
-): Promise<Response> {
+): Promise<{ readonly response: Response; readonly requestBytes: number }> {
+  const requestBody = JSON.stringify(createMessagesBody(config.model, profile, input))
+  const requestBytes = new TextEncoder().encode(requestBody).byteLength
   try {
-    return await fetcher(`${config.baseUrl.replace(/\/$/, "")}${profile.endpointPath}`, {
+    return {
+      response: await fetcher(`${config.baseUrl.replace(/\/$/, "")}${profile.endpointPath}`, {
       method: "POST",
       headers: createMessagesHeaders(profile, credential),
-      body: JSON.stringify(createMessagesBody(config.model, profile, input)),
+      body: requestBody,
       signal: input.signal,
-    })
+      }),
+      requestBytes,
+    }
   } catch (error) {
     if (error instanceof NexumModelError) throw error
-    throw new NexumModelError("network_error", "模型服务不可达")
+    const details = { phase: "fetch" as const, errorName: safeErrorName(error), requestBytes }
+    if (input.signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消", details)
+    throw new NexumModelError("network_error", "模型服务不可达", details)
   }
 }
 
@@ -306,15 +329,23 @@ function legacyConfigDigest(config: MessagesConfig): string {
   })).digest("hex")
 }
 
-async function createMessagesResponseError(response: Response, credential: string | undefined): Promise<NexumModelError> {
+async function createMessagesResponseError(
+  response: Response,
+  credential: string | undefined,
+  requestBytes: number,
+  providerRequestID: string | undefined,
+): Promise<NexumModelError> {
   const body = await response.text().catch(() => "")
   const detail = sanitizeErrorDetail(body, credential)
   const providerCode = readProviderCode(body)
   const retryAfterMs = readRetryAfterMs(response)
-  return new NexumModelError(classifyResponseError(response.status, detail), formatResponseError(response.status, detail), {
+  const code = classifyResponseError(response.status, detail)
+  return new NexumModelError(code, modelErrorMessage(code), {
     status: response.status,
     ...(providerCode ? { providerCode } : {}),
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    requestBytes,
+    ...(providerRequestID ? { providerRequestID } : {}),
   })
 }
 
@@ -326,19 +357,94 @@ function sanitizeErrorDetail(body: string, credential: string | undefined): stri
     .slice(0, 240)
 }
 
-function formatResponseError(status: number, detail: string): string {
-  return detail ? `模型服务请求失败（HTTP ${status}）：${detail}` : `模型服务请求失败（HTTP ${status}）`
-}
-
 function readProviderCode(body: string): string | undefined {
   try {
     const parsed: unknown = JSON.parse(body)
     if (!isRecord(parsed)) return undefined
     const error = isRecord(parsed.error) ? parsed.error : parsed
-    return typeof error.code === "string" ? error.code.slice(0, 100) : undefined
+    return typeof error.code === "string" ? safeDiagnosticIdentifier(error.code) : undefined
   } catch {
     return undefined
   }
+}
+
+/**
+ * 读取并校验上游请求标识。
+ *
+ * @param response - 上游 HTTP 响应
+ * @returns 安全的 provider 请求标识
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function readProviderRequestID(response: Response): string | undefined {
+  const requestID = ["x-request-id", "x-oneapi-request-id", "request-id"]
+    .map((name) => response.headers.get(name)?.trim())
+    .find((value): value is string => Boolean(value))
+  return requestID ? safeDiagnosticIdentifier(requestID) : undefined
+}
+
+/**
+ * 读取可安全公开的异常名称。
+ *
+ * @param error - 原始异常
+ * @returns 受限的异常名称
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function safeErrorName(error: unknown): string {
+  if (error instanceof Error && error.name) return safeDiagnosticIdentifier(error.name) ?? "Error"
+  return safeDiagnosticIdentifier(typeof error) ?? "UnknownError"
+}
+
+/**
+ * 校验可公开的 provider 标识符。
+ *
+ * @param value - 待校验的字符串
+ * @returns 安全标识符或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function safeDiagnosticIdentifier(value: string): string | undefined {
+  return /^[A-Za-z0-9._:-]{1,128}$/.test(value) && !/(authorization|cookie|password|secret|token|api[-_]?key|bearer)/i.test(value)
+    ? value
+    : undefined
+}
+
+/**
+ * 返回稳定的模型错误消息，禁止使用 provider 原始文本。
+ *
+ * @param code - 模型错误码
+ * @returns 稳定中文错误消息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function modelErrorMessage(code: NexumModelErrorCode): string {
+  if (code === "authentication_failed") return "模型认证失败"
+  if (code === "network_error") return "模型服务不可达"
+  if (code === "timeout") return "模型请求已取消"
+  if (code === "rate_limited") return "模型服务请求受到限流"
+  if (code === "upstream_error") return "模型服务暂时不可用"
+  if (code === "invalid_request") return "模型请求无效"
+  if (code === "context_overflow") return "模型上下文已超出限制"
+  if (code === "invalid_response") return "模型响应格式无效"
+  return "模型错误"
+}
+
+/**
+ * 为适配器异常补充阶段和安全 diagnostics。
+ *
+ * @param error - 原始异常
+ * @param details - 适配器安全 diagnostics
+ * @param fallbackCode - 未知异常的稳定错误码
+ * @returns 带稳定消息和详情的模型错误
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function enrichModelError(error: unknown, details: NexumModelErrorDetails, fallbackCode: NexumModelErrorCode = "invalid_response"): NexumModelError {
+  if (error instanceof NexumModelError) {
+    return new NexumModelError(error.code, modelErrorMessage(error.code), { ...error.details, ...details })
+  }
+  return new NexumModelError(fallbackCode, modelErrorMessage(fallbackCode), { errorName: safeErrorName(error), ...details })
 }
 
 function classifyResponseError(status: number, detail: string): NexumModelErrorCode {

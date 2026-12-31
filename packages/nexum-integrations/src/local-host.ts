@@ -4,7 +4,7 @@
 
 import { mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
-import type { HostPort, ToolResult } from "@nexum/core"
+import { toNexumErrorInfo, type HostPort, type ToolResult } from "@nexum/core"
 
 export interface LocalHostOptions {
   readonly shell?: string
@@ -103,7 +103,7 @@ export function createLocalHostAdapter(options: LocalHostOptions = {}): HostPort
     },
     async runShell(input) {
       if (typeof input.command !== "string" || !input.command.trim()) return { ok: false, output: "shell 工具缺少 command" }
-      if (input.signal?.aborted) return { ok: false, output: "shell 工具已取消", errorCode: "cancelled", status: "cancelled" }
+      if (input.signal?.aborted) return toolFailure("shell 工具已取消", "cancelled")
       const child = Bun.spawn([shell, "-lc", input.command], {
         cwd: input.directory,
         stdout: "pipe",
@@ -252,11 +252,26 @@ async function runShellProcess(
     resetShellActivity()
   })
   const outcome = await outcomePromise
-  if (outcome.type === "exit") return { ok: outcome.exitCode === 0, output: await readOutput(stdout, stderr, cleanupTimeoutMs) }
+  if (outcome.type === "exit") {
+    const output = await readOutput(stdout, stderr, cleanupTimeoutMs)
+    if (outcome.exitCode === 0) return { ok: true, output }
+    return toolFailure(output, "tool_failed")
+  }
   signalProcess(child, "SIGTERM")
   await Promise.race([child.exited, delay(cleanupTimeoutMs)])
   signalProcess(child, "SIGKILL")
-  return { ok: false, output: await readOutput(stdout, stderr, cleanupTimeoutMs), errorCode: outcome.type, status: outcome.type }
+  return toolFailure(await readOutput(stdout, stderr, cleanupTimeoutMs), outcome.type)
+}
+
+function toolFailure(output: string, kind: "timeout" | "cancelled" | "tool_failed"): ToolResult {
+  const code = kind === "timeout" ? "NEXUM_TOOL_TIMEOUT" : kind === "cancelled" ? "NEXUM_RUN_CANCELLED" : "NEXUM_TOOL_ERROR"
+  return {
+    ok: false,
+    output,
+    errorCode: kind,
+    status: kind === "tool_failed" ? "failed" : kind,
+    error: toNexumErrorInfo(new Error("Tool execution failed"), { code, phase: "execute" }),
+  }
 }
 
 /**

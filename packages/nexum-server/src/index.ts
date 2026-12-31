@@ -51,6 +51,8 @@ import {
   NexumAgentTriggerError,
   NexumAgentReviewFeedbackError,
   McpError,
+  NEXUM_ERROR_CODES,
+  toNexumErrorInfo,
   canCancelSessionStatus,
   nexumAnyToolAction,
   redactNexumSensitiveValue,
@@ -117,6 +119,7 @@ import {
   type NexumBuiltinSkillInput,
   type NexumWorkspaceLifecycleStores,
   type NexumAttachmentResourcePort,
+  type NexumErrorCode,
 } from "@nexum/core"
 import {
   NEXUM_EVENT_TYPES,
@@ -199,6 +202,10 @@ const DEFAULT_HOSTNAME = "127.0.0.1"
 const DEFAULT_PORT = 4097
 const DEFAULT_CORS_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"] as const
 const TRACE_ID_HEADER = "x-trace-id"
+const NEXUM_ERROR_MARKER = "__nexumError"
+const NEXUM_ERROR_CODE_MARKER = "__nexumErrorCode"
+const EVENT_SENSITIVE_KEY_PATTERN = /^(body|stack|authorization|cookie|password|secret|token|api[-_]?key)$/i
+const EVENT_SENSITIVE_VALUE_PATTERN = /bearer\s+\S+|password\s*[:=]|secret\s*[:=]|token\s*[:=]|api[-_]?key\s*[:=]/i
 const REQUEST_ID_HEADER = "x-request-id"
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key"
 const TRACE_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/
@@ -796,7 +803,7 @@ export async function startNexumServer(options: NexumServerOptions = {}): Promis
           logRequestFailure(logger, request, requestId, traceId, error)
           logRequest(logger, request, requestId, traceId, startedAt, 500)
           return withCorsHeaders(
-            errorResponse(500, "NEXUM_INTERNAL_ERROR", "Nexum Service 暂时不可用", traceId),
+            errorResponse(500, "NEXUM_INTERNAL_ERROR", "Nexum Service 暂时不可用", traceId, { [NEXUM_ERROR_MARKER]: error }),
             request,
             corsOrigins,
             requestId,
@@ -5257,7 +5264,7 @@ async function replaySessionEvents(
   const nextSequence = (events.at(-1)?.sequence ?? afterSequence ?? 0) + 1
   return jsonResponse({
     data: {
-      events,
+      events: events.map(sanitizeRuntimeEvent),
       cursor: { oldestSequence: oldestSequence ?? 0, latestSequence },
       nextSequence,
       hasMore: nextSequence <= latestSequence,
@@ -5377,14 +5384,14 @@ async function streamEvents(
             }
             const event = iteratorResult.value
             const eventID = event.eventID ?? `${event.sessionID}:${event.sequence}`
-            controller.enqueue(encoder.encode(formatSseEvent(await decorateRuntimeEvent({
+            controller.enqueue(encoder.encode(formatSseEvent(sanitizeRuntimeEvent(await decorateRuntimeEvent({
               ...event,
               eventID,
               runID: event.runID ?? "unknown",
               occurredAt: event.occurredAt ?? new Date().toISOString(),
               ...(event.requestId ?? requestId ? { requestId: event.requestId ?? requestId } : {}),
               traceId: event.traceId ?? traceId,
-            }, executionStore, taskSnapshots))))
+            }, executionStore, taskSnapshots)))))
             nextPromise = iterator.next()
           }
         } catch {
@@ -5430,6 +5437,37 @@ async function streamEvents(
 
 function formatSseEvent(event: RuntimeEvent): string {
   return `event: ${event.type}\nid: ${event.eventID ?? `${event.sessionID}:${event.sequence}`}\ndata: ${JSON.stringify(event)}\n\n`
+}
+
+/**
+ * 将运行事件限制为可公开序列化的字段。
+ */
+function sanitizeRuntimeEvent(event: RuntimeEvent): RuntimeEvent {
+  return event.data === undefined ? event : { ...event, data: sanitizeRuntimeEventData(event.data, event.traceId, event.runID) }
+}
+
+/**
+ * 删除事件中的原始请求、凭据、堆栈，并把错误转换为统一契约。
+ */
+function sanitizeRuntimeEventData(data: Record<string, unknown>, traceId?: string, runID?: string, depth = 0): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(data).flatMap(([key, value]) => {
+    if (EVENT_SENSITIVE_KEY_PATTERN.test(key)) return []
+    if (key === "error") return [[key, toNexumErrorInfo(value, { traceId, runID })]]
+    const sanitized = sanitizeRuntimeValue(value, depth + 1)
+    return sanitized === undefined ? [] : [[key, sanitized]]
+  }))
+}
+
+/**
+ * 递归限制事件中的公开值，避免嵌套对象绕过敏感字段过滤。
+ */
+function sanitizeRuntimeValue(value: unknown, depth: number): unknown {
+  if (depth > 4) return undefined
+  if (typeof value === "string") return EVENT_SENSITIVE_VALUE_PATTERN.test(value) ? "[REDACTED]" : value.slice(0, 512)
+  if (typeof value === "number" || typeof value === "boolean" || value === null) return value
+  if (Array.isArray(value)) return value.slice(0, 32).map((item) => sanitizeRuntimeValue(item, depth + 1)).filter((item) => item !== undefined)
+  if (!isRecord(value)) return undefined
+  return sanitizeRuntimeEventData(value, undefined, undefined, depth)
 }
 
 function sequenceFromEventID(eventID: string | null, sessionID: string): number | undefined {
@@ -7401,6 +7439,14 @@ function jsonResponse(body: object, traceId: string, includeMeta = true, status 
 }
 
 /**
+ * HTTP 错误响应的内部数据和异常标记。
+ */
+type NexumErrorResponseData = Record<string, unknown> & {
+  readonly __nexumError?: unknown
+  readonly __nexumErrorCode?: string
+}
+
+/**
  * 生成稳定且不泄露内部实现的错误响应。
  *
  * @param status - HTTP 状态码
@@ -7411,13 +7457,17 @@ function jsonResponse(body: object, traceId: string, includeMeta = true, status 
  * @author lvdaxianer@yeah.net
  * @date 2026-11-19
  */
-function errorResponse(status: number, errorCode: string, message: string, traceId: string, data?: Record<string, unknown>): Response {
+function errorResponse(status: number, errorCode: string, message: string, traceId: string, data?: NexumErrorResponseData): Response {
+  const publicData = removeErrorMarkers(data)
+  const sanitizedData = publicData ? sanitizeRuntimeEventData(publicData, traceId) : undefined
+  const error = createResponseError(errorCode, traceId, data)
   return Response.json(
     {
       errorCode,
       message,
       traceId,
-      ...(data ? { data } : {}),
+      ...(error ? { error } : {}),
+      ...(sanitizedData ? { data: sanitizedData } : {}),
       meta: {
         protocolVersion: NEXUM_PROTOCOL_VERSION,
         traceId,
@@ -7431,6 +7481,33 @@ function errorResponse(status: number, errorCode: string, message: string, trace
       },
     },
   )
+}
+
+/**
+ * 将异常转换为可公开的结构化错误。
+ */
+function createResponseError(errorCode: string, traceId: string, data?: NexumErrorResponseData) {
+  const cause = data?.[NEXUM_ERROR_MARKER]
+  if (cause === undefined) return undefined
+  const candidate = data?.[NEXUM_ERROR_CODE_MARKER] ?? errorCode
+  const code = isNexumErrorCode(candidate) ? candidate : "NEXUM_HTTP_ERROR"
+  return toNexumErrorInfo(cause, { code, phase: "http", traceId })
+}
+
+/**
+ * 判断候选值是否为 Core 注册的稳定错误码。
+ */
+function isNexumErrorCode(value: unknown): value is NexumErrorCode {
+  return typeof value === "string" && NEXUM_ERROR_CODES.includes(value as NexumErrorCode)
+}
+
+/**
+ * 从公开 data 中移除仅供服务端使用的异常标记。
+ */
+function removeErrorMarkers(data?: NexumErrorResponseData): Record<string, unknown> | undefined {
+  if (!data) return undefined
+  const publicData = Object.fromEntries(Object.entries(data).filter(([key]) => key !== NEXUM_ERROR_MARKER && key !== NEXUM_ERROR_CODE_MARKER))
+  return Object.keys(publicData).length > 0 ? publicData : undefined
 }
 
 /**

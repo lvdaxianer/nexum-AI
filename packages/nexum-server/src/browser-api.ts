@@ -1,6 +1,9 @@
 import type { BrowserAction, BrowserPageCreateInput, BrowserObserveInput, BrowserSession } from "@nexum/protocol"
 import type { NexumApplicationBrowserRuntime } from "@nexum/application"
-import type { NexumBrowserError, NexumSessionService } from "@nexum/core"
+import { NEXUM_ERROR_CODES, toNexumErrorInfo, type NexumBrowserError, type NexumErrorCode, type NexumSessionService } from "@nexum/core"
+
+const NEXUM_ERROR_MARKER = "__nexumError"
+const NEXUM_ERROR_CODE_MARKER = "__nexumErrorCode"
 
 export async function listBrowserSessions(sessionID: string, runtime: NexumApplicationBrowserRuntime, sessions: NexumSessionService, traceId: string): Promise<Response> {
   const existing = await requireUserSession(sessionID, sessions, traceId)
@@ -116,7 +119,21 @@ function browserErrorResponse(error: unknown, traceId: string): Response {
   if (!(error instanceof Error)) return errorResponse(500, "NEXUM_BROWSER_FAILED", "Browser 操作失败", traceId)
   const code = "code" in error ? String((error as NexumBrowserError).code) : "browser_upstream_failed"
   const status = code === "browser_ownership_denied" || code === "browser_navigation_denied" || code === "browser_profile_denied" ? 403 : code === "browser_observation_stale" || code === "browser_duplicate_action" ? 409 : code === "browser_session_not_found" || code === "browser_page_not_found" ? 404 : code === "browser_backend_unavailable" ? 503 : 400
-  return errorResponse(status, `NEXUM_${code.replaceAll("browser_", "BROWSER_").toUpperCase()}`, error.message, traceId)
+  return errorResponse(status, `NEXUM_${code.replaceAll("browser_", "BROWSER_").toUpperCase()}`, browserErrorMessage(code), traceId, {
+    [NEXUM_ERROR_MARKER]: error,
+    [NEXUM_ERROR_CODE_MARKER]: "NEXUM_HTTP_ERROR",
+  })
+}
+
+/**
+ * 将 Browser 内部错误码映射为 caller-safe 消息。
+ */
+function browserErrorMessage(code: string): string {
+  if (code === "browser_ownership_denied") return "Browser Session 不属于当前 Session"
+  if (code === "browser_navigation_denied") return "Browser 导航被拒绝"
+  if (code === "browser_backend_unavailable") return "请求的 Browser Backend 不可用"
+  if (code === "browser_session_not_found" || code === "browser_page_not_found") return "Browser 资源不存在"
+  return "Browser 操作失败"
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -135,6 +152,20 @@ function jsonResponse(body: object, traceId: string): Response {
   return Response.json({ ...body, meta: { protocolVersion: "nexum.runtime.v1", traceId } }, { headers: { "cache-control": "no-store", "x-trace-id": traceId } })
 }
 
-function errorResponse(status: number, errorCode: string, message: string, traceId: string): Response {
-  return Response.json({ errorCode, message, traceId, meta: { protocolVersion: "nexum.runtime.v1", traceId } }, { status, headers: { "cache-control": "no-store", "x-trace-id": traceId } })
+/**
+ * 生成带可选结构化错误的 Browser HTTP 响应。
+ */
+function errorResponse(status: number, errorCode: string, message: string, traceId: string, data?: Record<string, unknown>): Response {
+  const cause = data?.[NEXUM_ERROR_MARKER]
+  if (cause === undefined) return Response.json({ errorCode, message, traceId, meta: { protocolVersion: "nexum.runtime.v1", traceId } }, { status, headers: { "cache-control": "no-store", "x-trace-id": traceId } })
+  const candidate = data?.[NEXUM_ERROR_CODE_MARKER]
+  const error = toNexumErrorInfo(cause, { code: isNexumErrorCode(candidate) ? candidate : "NEXUM_HTTP_ERROR", phase: "http", traceId })
+  return Response.json({ errorCode, message, traceId, ...(error ? { error } : {}), meta: { protocolVersion: "nexum.runtime.v1", traceId } }, { status, headers: { "cache-control": "no-store", "x-trace-id": traceId } })
+}
+
+/**
+ * 判断候选值是否为 Core 注册的稳定错误码。
+ */
+function isNexumErrorCode(value: unknown): value is NexumErrorCode {
+  return typeof value === "string" && NEXUM_ERROR_CODES.includes(value as NexumErrorCode)
 }

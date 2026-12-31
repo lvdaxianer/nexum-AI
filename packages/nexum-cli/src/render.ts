@@ -266,7 +266,7 @@ export function createRenderer(options: { io: CliIO; thinking?: ThinkingMode }):
         pausedToolName = ""
         const elapsed = runStartedAt === 0 ? "" : ` · 用时 ${formatElapsed(Date.now() - runStartedAt)}`
         if (result === "completed") io.line(`${paint(caps, "green", "✓ 运行完成")}${paint(caps, "dim", elapsed)}`)
-        if (result === "failed") io.line(paint(caps, "red", "✗ 运行失败"))
+        if (result === "failed") io.line(paint(caps, "red", `✗ 运行失败${typedErrorSuffix(record)}`))
         if (result === "cancelled") io.line(paint(caps, "dim", "— 已取消运行"))
         runStartedAt = 0
         reasoningChars = 0
@@ -283,7 +283,7 @@ export function createRenderer(options: { io: CliIO; thinking?: ThinkingMode }):
       case "session.failed":
         status = "failed"
         closeReasoning()
-        io.line(paint(caps, "red", `运行失败 ${str(record, "message")}`))
+        io.line(paint(caps, "red", `运行失败${typedErrorSuffix(record) || ` ${str(record, "message")}`}`))
         return
       case "session.cancelled":
         status = "cancelled"
@@ -339,6 +339,20 @@ function formatElapsed(ms: number): string {
 
 function compact(value: string): string {
   return [...value.replace(/\s+/g, " ").trim()].slice(0, 60).join("")
+}
+
+/** 将安全结构化错误压缩成终端可读尾缀，不读取原始异常正文。 */
+function typedErrorSuffix(record: Record<string, unknown>): string {
+  const error = record.error
+  if (!error || typeof error !== "object" || Array.isArray(error)) return ""
+  const value = error as Record<string, unknown>
+  const message = typeof value.message === "string" ? value.message : ""
+  const type = typeof value.type === "string" ? value.type : ""
+  const code = typeof value.code === "string" ? value.code : ""
+  const action = typeof value.recoveryAction === "string" ? value.recoveryAction : ""
+  if (!message || !type || !code || !action) return ""
+  const trace = typeof value.traceId === "string" ? ` · Trace ${value.traceId}` : ""
+  return ` · ${message} [${type}/${code}, 恢复：${action}${trace}]`
 }
 
 /** 历史消息 → 紧凑 transcript 行。 */

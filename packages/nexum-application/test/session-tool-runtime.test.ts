@@ -236,7 +236,8 @@ test("converts a Provider execution exception into a stable failed ToolResult", 
   })
   const result = await runtime.port.execute({ sessionID: "session-a", toolName: "failing_tool", action: "failing_tool", resource: "failing_tool", input: {} })
 
-  expect(result).toMatchObject({ ok: false, errorCode: "tool_failed", status: "failed" })
+  expect(result).toMatchObject({ ok: false, errorCode: "tool_failed", status: "failed", error: { code: "NEXUM_TOOL_ERROR", type: "tool" } })
+  expect(JSON.stringify(result.error)).not.toContain("credential")
   expect(JSON.stringify(events)).not.toContain("credential")
 })
 

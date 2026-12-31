@@ -291,16 +291,48 @@ export type NexumEventOptions = {
  */
 export type NexumEventRecovery = number | { readonly sequence: number; readonly terminal?: boolean }
 
+/**
+ * 客户端可安全消费的结构化错误字段。
+ */
+export type NexumClientErrorDetails = {
+  readonly code: string
+  readonly type: string
+  readonly message: string
+  readonly retryable?: boolean
+  readonly recoverable?: boolean
+  readonly recoveryAction?: string
+  readonly phase?: string
+  readonly fingerprint?: string
+  readonly diagnostics?: JsonObject
+}
+
+/**
+ * 客户端可安全消费的 HTTP 错误。
+ */
 export class NexumClientError extends Error {
+  readonly code: string
+  readonly errorCode: string
+  readonly data: JsonObject
+  readonly error: NexumClientErrorDetails
+  readonly diagnostics?: JsonObject
+
   constructor(
     readonly status: number,
-    readonly code: string,
+    code: string,
     message: string,
     readonly traceId?: string,
-    readonly data?: JsonObject,
+    data?: JsonObject,
   ) {
-    super(message)
+    const safeData = sanitizeClientData(data) ?? {}
+    const safeCode = safeClientIdentifier(code) ?? "NEXUM_HTTP_ERROR"
+    const error = normalizeClientError(safeData.error, safeCode, message, status) ?? createFallbackClientError(safeCode, message, status)
+    super(error.message)
     this.name = "NexumClientError"
+    this.code = safeCode
+    this.errorCode = safeCode
+    this.error = error
+    this.diagnostics = error.diagnostics
+    this.data = { ...safeData, error }
   }
 }
 
@@ -1130,18 +1162,15 @@ async function* requestEvents(fetcher: NexumFetch, url: string | URL, options: N
 
 async function readResponsePayload(response: Response): Promise<{
   readonly payload: unknown
-  readonly rawText: string
   readonly contentType: string
 }> {
   const contentType = response.headers.get("content-type") ?? ""
   const text = await response.text()
-  if (!contentType.toLowerCase().includes("application/json")) {
-    return { payload: undefined, rawText: text.slice(0, 500), contentType }
-  }
+  if (!contentType.toLowerCase().includes("application/json")) return { payload: undefined, contentType }
   try {
-    return { payload: JSON.parse(text), rawText: text, contentType }
+    return { payload: JSON.parse(text), contentType }
   } catch {
-    return { payload: undefined, rawText: text.slice(0, 500), contentType }
+    return { payload: undefined, contentType }
   }
 }
 
@@ -1165,9 +1194,111 @@ function isTerminalEvent(type: string): boolean {
 }
 
 function readError(status: number, payload: unknown, contentType = ""): NexumClientError {
-  if (isErrorPayload(payload)) return new NexumClientError(status, payload.errorCode, payload.message, payload.traceId, payload.data)
-  if (contentType.toLowerCase().includes("text/html")) return new NexumClientError(status, "NEXUM_HTTP_ERROR", `Nexum 网关返回 HTML 错误页（HTTP ${status}）`)
-  return new NexumClientError(status, "NEXUM_HTTP_ERROR", `Nexum 请求失败（${status}）`)
+  if (isErrorPayload(payload)) return createServerError(status, payload)
+  return new NexumClientError(status, "NEXUM_HTTP_ERROR", protocolErrorMessage(status, contentType))
+}
+
+/**
+ * 将服务端错误负载转换为客户端错误。
+ */
+function createServerError(status: number, payload: NexumErrorPayload & { readonly error?: unknown }): NexumClientError {
+  const code = safeClientIdentifier(payload.errorCode) ?? "NEXUM_HTTP_ERROR"
+  const message = safeClientMessage(payload.message, protocolErrorMessage(status, ""))
+  const error = normalizeClientError(payload.error, code, message, status) ?? createFallbackClientError(code, message, status)
+  const data = { ...(sanitizeClientData(payload.data) ?? {}), error }
+  return new NexumClientError(status, code, message, safeClientIdentifier(payload.traceId), data)
+}
+
+/**
+ * 为不可解析的 HTTP 响应生成安全消息。
+ */
+function protocolErrorMessage(status: number, contentType: string): string {
+  const kind = contentType.toLowerCase().includes("text/html") ? "HTML" : "协议"
+  return `Nexum ${kind}错误响应无法解析（HTTP ${status}）`
+}
+
+/**
+ * 校验并保留服务端提供的结构化错误字段。
+ */
+function normalizeClientError(value: unknown, fallbackCode: string, fallbackMessage: string, status: number): NexumClientErrorDetails | undefined {
+  if (!isObject(value) || typeof value.code !== "string" || typeof value.type !== "string") return undefined
+  const code = safeClientIdentifier(value.code) ?? fallbackCode
+  const type = safeClientIdentifier(value.type)
+  if (!type) return undefined
+  const message = safeClientMessage(value.message, fallbackMessage)
+  const diagnostics = sanitizeClientData(value.diagnostics)
+  return {
+    code,
+    type,
+    message,
+    ...(typeof value.retryable === "boolean" ? { retryable: value.retryable } : {}),
+    ...(typeof value.recoverable === "boolean" ? { recoverable: value.recoverable } : {}),
+    ...(safeClientIdentifier(value.recoveryAction) ? { recoveryAction: value.recoveryAction as string } : {}),
+    ...(safeClientIdentifier(value.phase) ? { phase: value.phase as string } : {}),
+    ...(safeClientIdentifier(value.fingerprint) ? { fingerprint: value.fingerprint as string } : {}),
+    ...(diagnostics ? { diagnostics: { ...diagnostics, status } } : { diagnostics: { status } }),
+  }
+}
+
+/**
+ * 为旧响应和本地传输错误生成有类型的回退错误。
+ */
+function createFallbackClientError(code: string, message: string, status: number): NexumClientErrorDetails {
+  const type = code.includes("TRANSPORT") ? "network" : code.includes("TIMEOUT") ? "timeout" : "protocol"
+  return { code, type, message: safeClientMessage(message, "Nexum 请求失败"), diagnostics: { status } }
+}
+
+/**
+ * 递归清理客户端错误数据。
+ */
+function sanitizeClientData(value: unknown, depth = 0): JsonObject | undefined {
+  const sanitized = sanitizeClientValue(value, depth)
+  return isObject(sanitized) ? sanitized : undefined
+}
+
+/**
+ * 清理单个客户端错误值并限制其大小和深度。
+ */
+function sanitizeClientValue(value: unknown, depth: number): unknown {
+  if (depth > 4) return undefined
+  if (typeof value === "string") return sanitizeClientString(value)
+  if (typeof value === "number" || typeof value === "boolean" || value === null) return value
+  if (Array.isArray(value)) return value.slice(0, 32).map((item) => sanitizeClientValue(item, depth + 1)).filter((item) => item !== undefined)
+  if (!isObject(value)) return undefined
+  return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => {
+    if (isSensitiveClientKey(key)) return []
+    const sanitized = sanitizeClientValue(item, depth + 1)
+    return sanitized === undefined ? [] : [[key, sanitized]]
+  }))
+}
+
+/**
+ * 判断字段名是否可能包含敏感值。
+ */
+function isSensitiveClientKey(key: string): boolean {
+  return /^(body|stack|authorization|cookie|password|secret|token|api[-_]?key)$/i.test(key)
+}
+
+/**
+ * 只保留可安全公开的标识符。
+ */
+function safeClientIdentifier(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : undefined
+}
+
+/**
+ * 只保留不包含凭据和内部调试信息的错误消息。
+ */
+function safeClientMessage(value: unknown, fallback: string): string {
+  if (typeof value !== "string" || /authorization|cookie|password|secret|token|stack|body=/i.test(value)) return fallback
+  return value.slice(0, 512)
+}
+
+/**
+ * 脱敏错误数据中的敏感字符串。
+ */
+function sanitizeClientString(value: string): string {
+  return /bearer\s+\S+|password\s*[:=]|secret\s*[:=]|token\s*[:=]|api[-_]?key\s*[:=]/i.test(value) ? "[REDACTED]" : value.slice(0, 512)
 }
 
 function isEnvelope(value: unknown): value is NexumEnvelope<unknown> {

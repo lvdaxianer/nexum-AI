@@ -36,6 +36,7 @@ export const NEXUM_PROTOCOL_ERROR_TYPES = [
   "cancellation",
   "persistence",
   "http",
+  "protocol",
   "internal",
 ] as const
 export type NexumProtocolErrorType = (typeof NEXUM_PROTOCOL_ERROR_TYPES)[number]
@@ -1196,6 +1197,7 @@ export type NexumErrorPayload = {
   readonly errorCode: string
   readonly message: string
   readonly traceId: string
+  readonly error?: NexumProtocolError
   readonly data?: JsonObject
   readonly meta: {
     readonly protocolVersion: typeof NEXUM_PROTOCOL_VERSION

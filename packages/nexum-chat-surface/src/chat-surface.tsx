@@ -4989,13 +4989,13 @@ function projectChatEventChanges(items: ChatItem[], event: NexumEvent, locale = 
     const result = runResultFromEvent(data)
     if (!result) return items
     const outcome = chatRunOutcomeFromEvent(event.type, data)
-    const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : result === "failed" ? chatSurfaceText(locale, "runFailedNoContinue") : result === "completed" ? chatSurfaceText(locale, "runCompleted") : chatSurfaceText(locale, "runCancelled")
+    const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : typedErrorSummary(data, locale) || (result === "failed" ? chatSurfaceText(locale, "runFailedNoContinue") : result === "completed" ? chatSurfaceText(locale, "runCompleted") : chatSurfaceText(locale, "runCancelled"))
     return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: terminalItemID, kind: "status", title: chatSurfaceText(locale, "runSettled"), content, status: result, localTime: timestamp, eventType: event.type })
   }
   if (event.type === "session.completed" || event.type === "session.failed" || event.type === "session.cancelled") {
     const result = event.type === "session.failed" ? "failed" : event.type === "session.cancelled" ? "cancelled" : "completed"
     const outcome = chatRunOutcomeFromEvent(event.type, data)
-    const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : result === "failed" ? value("message") || chatSurfaceText(locale, "runFailedNoContinue") : result === "cancelled" ? chatSurfaceText(locale, "runStopped") : chatSurfaceText(locale, "taskCompleted")
+    const content = outcome ? chatSurfaceText(locale, runOutcomeNoticeKey(outcome)) : typedErrorSummary(data, locale) || (result === "failed" ? value("message") || chatSurfaceText(locale, "runFailedNoContinue") : result === "cancelled" ? chatSurfaceText(locale, "runStopped") : chatSurfaceText(locale, "taskCompleted"))
     return upsertChatItem(settleRunItems(items, event.runID, result, event.occurredAt), { id: terminalItemID, kind: "status", title: result === "failed" ? chatSurfaceText(locale, "failed") : result === "cancelled" ? chatSurfaceText(locale, "runCancelled") : chatSurfaceText(locale, "runCompleted"), content, status: result, localTime: timestamp, eventType: event.type })
   }
   return items
@@ -5007,6 +5007,19 @@ function eventDataOf(data: unknown): Record<string, unknown> {
 
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value : ""
+}
+
+/** 将公共结构化错误投影为可操作的安全提示，不读取原始异常字段。 */
+function typedErrorSummary(data: Record<string, unknown>, locale: string): string {
+  const error = data.error
+  if (!error || typeof error !== "object" || Array.isArray(error)) return ""
+  const record = error as Record<string, unknown>
+  const message = stringValue(record.message)
+  const type = stringValue(record.type)
+  const code = stringValue(record.code)
+  const action = stringValue(record.recoveryAction)
+  if (!message || !type || !code || !action) return ""
+  return chatSurfaceText(locale, "typedError", { message, type, code, action, traceId: stringValue(record.traceId) || "-" })
 }
 
 function runtimePhaseLabel(phase: ChatRuntimePhase, locale?: string): string {

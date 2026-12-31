@@ -14,6 +14,7 @@ import type {
   ModelToolCall,
   NexumModelSnapshot,
   NexumModelErrorCode,
+  NexumModelErrorDetails,
   NexumModelUsage,
   NexumModelProtocol,
   NexumModelProtocolOptions,
@@ -93,7 +94,13 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
           signal: input.signal,
         })
       } catch (error) {
-        if (input.signal?.aborted) throw new NexumModelError("timeout", "模型请求已取消")
+        if (input.signal?.aborted) {
+          throw new NexumModelError("timeout", "模型请求已取消", {
+            phase: "fetch",
+            errorName: safeErrorName(error),
+            requestBytes,
+          })
+        }
         throw new NexumModelError("network_error", "模型服务不可达", {
           phase: "fetch",
           errorName: safeErrorName(error),
@@ -111,11 +118,10 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
       if (!response.ok) {
         const error = await readResponseError(response, credential)
         const retryAfterMs = readRetryAfterMs(response)
+        const code = classifyResponseError(response.status, error.detail)
         throw new NexumModelError(
-          classifyResponseError(response.status, error.detail),
-          error.detail
-            ? `模型服务请求失败（HTTP ${response.status}）：${error.detail}`
-            : `模型服务请求失败（HTTP ${response.status}）`,
+          code,
+          modelErrorMessage(code),
           {
             status: response.status,
             ...(error.providerCode ? { providerCode: error.providerCode } : {}),
@@ -126,11 +132,20 @@ export function createChatCompletionsModelPort(options: ChatCompletionsModelPort
       }
 
       if (isEventStream(response)) {
-        yield* readStreamedModelResult(response, input.signal, { requestBytes, providerRequestID })
+        try {
+          yield* readStreamedModelResult(response, input.signal, { requestBytes, providerRequestID })
+        } catch (error) {
+          throw enrichModelError(error, { phase: "stream", requestBytes, ...(providerRequestID ? { providerRequestID } : {}) })
+        }
         return
       }
 
-      const result = await readModelResult(response)
+      let result: ModelResult
+      try {
+        result = await readModelResult(response)
+      } catch (error) {
+        throw enrichModelError(error, { phase: "response", requestBytes, ...(providerRequestID ? { providerRequestID } : {}) })
+      }
       if (result.reasoningContent !== undefined) {
         yield { type: "reasoning", reasoningContent: result.reasoningContent }
       }
@@ -292,7 +307,7 @@ function readProviderCode(body: string): string | undefined {
     const parsed: unknown = JSON.parse(body)
     if (!isRecord(parsed)) return undefined
     const error = isRecord(parsed.error) ? parsed.error : parsed
-    return typeof error.code === "string" ? error.code.slice(0, 100) : undefined
+    return typeof error.code === "string" ? safeDiagnosticIdentifier(error.code) : undefined
   } catch {
     return undefined
   }
@@ -302,12 +317,62 @@ function readProviderRequestID(response: Response): string | undefined {
   const requestID = ["x-request-id", "x-oneapi-request-id", "request-id"]
     .map((name) => response.headers.get(name)?.trim())
     .find((value): value is string => Boolean(value))
-  return requestID?.slice(0, 200)
+  return requestID ? safeDiagnosticIdentifier(requestID) : undefined
 }
 
 function safeErrorName(error: unknown): string {
-  if (error instanceof Error && error.name) return error.name.slice(0, 100)
-  return typeof error
+  if (error instanceof Error && error.name) return safeDiagnosticIdentifier(error.name) ?? "Error"
+  return safeDiagnosticIdentifier(typeof error) ?? "UnknownError"
+}
+
+/**
+ * 校验可公开的 provider 标识符。
+ *
+ * @param value - 待校验的字符串
+ * @returns 安全标识符或 undefined
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function safeDiagnosticIdentifier(value: string): string | undefined {
+  return /^[A-Za-z0-9._:-]{1,128}$/.test(value) && !/(authorization|cookie|password|secret|token|api[-_]?key|bearer)/i.test(value)
+    ? value
+    : undefined
+}
+
+/**
+ * 返回稳定的模型错误消息，禁止使用 provider 原始文本。
+ *
+ * @param code - 模型错误码
+ * @returns 稳定中文错误消息
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function modelErrorMessage(code: NexumModelErrorCode): string {
+  if (code === "authentication_failed") return "模型认证失败"
+  if (code === "network_error") return "模型服务不可达"
+  if (code === "timeout") return "模型请求已取消"
+  if (code === "rate_limited") return "模型服务请求受到限流"
+  if (code === "upstream_error") return "模型服务暂时不可用"
+  if (code === "invalid_request") return "模型请求无效"
+  if (code === "context_overflow") return "模型上下文已超出限制"
+  if (code === "invalid_response") return "模型响应格式无效"
+  return "模型错误"
+}
+
+/**
+ * 为适配器异常补充阶段和安全 diagnostics。
+ *
+ * @param error - 原始异常
+ * @param details - 适配器安全 diagnostics
+ * @returns 带稳定消息和详情的模型错误
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-29
+ */
+function enrichModelError(error: unknown, details: NexumModelErrorDetails): NexumModelError {
+  if (error instanceof NexumModelError) {
+    return new NexumModelError(error.code, modelErrorMessage(error.code), { ...error.details, ...details })
+  }
+  return new NexumModelError("invalid_response", modelErrorMessage("invalid_response"), { errorName: safeErrorName(error), ...details })
 }
 
 /**
@@ -558,8 +623,8 @@ function parseStreamPayload(payload: string): Record<string, unknown> {
   let parsed: unknown
   try {
     parsed = JSON.parse(payload)
-  } catch {
-    throw new NexumModelError("invalid_response", "模型响应格式无效")
+  } catch (error) {
+    throw new NexumModelError("invalid_response", modelErrorMessage("invalid_response"), { errorName: safeErrorName(error) })
   }
   if (!isRecord(parsed)) throw new NexumModelError("invalid_response", "模型响应格式无效")
   return parsed
@@ -641,8 +706,8 @@ async function readModelResult(response: Response): Promise<ModelResult> {
   let body: unknown
   try {
     body = await response.json()
-  } catch {
-    throw new NexumModelError("invalid_response", "模型响应格式无效")
+  } catch (error) {
+    throw new NexumModelError("invalid_response", modelErrorMessage("invalid_response"), { errorName: safeErrorName(error) })
   }
   if (!isRecord(body) || !Array.isArray(body.choices)) {
     throw new NexumModelError("invalid_response", "模型响应格式无效")
