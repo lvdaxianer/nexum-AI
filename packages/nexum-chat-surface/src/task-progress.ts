@@ -1,4 +1,4 @@
-import type { NexumOrchestrationState, NexumOrchestrationTaskState, NexumOrchestrationTaskStatus } from "./index"
+import type { ChatSubagentCatalogItem, NexumOrchestrationState, NexumOrchestrationTaskState, NexumOrchestrationTaskStatus } from "./index"
 
 const terminalTaskStatuses = new Set<NexumOrchestrationTaskStatus>(["completed", "blocked", "failed", "cancelled"])
 const terminalPlanStates = new Set<NexumOrchestrationState["state"]>(["blocked", "completed", "failed", "cancelled"])
@@ -96,4 +96,60 @@ export function summarizeTaskProgress(tasks: readonly NexumOrchestrationTaskStat
 export function taskDependencyTitles(dependsOn: readonly string[], tasks: readonly NexumOrchestrationTaskState[]): string[] {
   const titles = new Map(tasks.map((task) => [task.id, task.title]))
   return dependsOn.map((id) => titles.get(id) ?? id)
+}
+
+/**
+ * 将直接子代理链路投影为只读任务看板快照。
+ *
+ * 直接调用 Subagent 时服务端不会产生 orchestration plan，但前端已经拥有
+ * 子代理目录和活动状态；这里复用同一套任务看板模型，避免用户需要理解两条执行链路。
+ */
+export function subagentTaskProgress(items: readonly ChatSubagentCatalogItem[], activity: Readonly<Record<string, string>> = {}): NexumOrchestrationState | undefined {
+  const first = items[0]
+  if (!first) return undefined
+  const tasks = items.map((item) => ({
+    id: item.childSessionID,
+    title: item.label || item.name,
+    status: subagentTaskStatus(item.status),
+    dependsOn: [],
+    updatedAt: item.updatedAt,
+    activity: activity[item.childSessionID] || item.taskPreview,
+    failureCode: item.failureCode,
+  }))
+  const completedTasks = tasks.filter((task) => task.status === "completed").length
+  const runningTasks = tasks.filter((task) => task.status === "running").length
+  const queuedTasks = tasks.filter((task) => task.status === "queued").length
+  const failedTasks = tasks.filter((task) => task.status === "failed" || task.status === "cancelled").length
+  const latestUpdatedAt = tasks.reduce((latest, task) => task.updatedAt > latest ? task.updatedAt : latest, first.updatedAt)
+  const state = runningTasks > 0 || queuedTasks > 0
+    ? "running"
+    : failedTasks > 0
+      ? "failed"
+      : completedTasks === tasks.length
+        ? "completed"
+        : "cancelled"
+  return {
+    planID: `subagents:${first.parentSessionID}`,
+    state,
+    totalTasks: tasks.length,
+    verifiedTasks: completedTasks,
+    completedTasks,
+    runningTasks,
+    queuedTasks,
+    blockedTasks: 0,
+    failedTasks,
+    activeChildren: runningTasks,
+    queuedChildren: queuedTasks,
+    failedChildren: failedTasks,
+    updatedAt: latestUpdatedAt,
+    tasks,
+  }
+}
+
+function subagentTaskStatus(status: ChatSubagentCatalogItem["status"]): NexumOrchestrationTaskStatus {
+  if (status === "starting" || status === "running") return "running"
+  if (status === "completed") return "completed"
+  if (status === "failed") return "failed"
+  if (status === "cancelled" || status === "inactive") return "cancelled"
+  return "queued"
 }
