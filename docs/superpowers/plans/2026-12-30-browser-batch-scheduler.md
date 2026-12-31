@@ -26,14 +26,18 @@
 
 **Files:**
 - Modify: `packages/nexum-protocol/src/browser-runtime.ts`
+- Modify: `packages/nexum-protocol/src/index.ts`
 - Modify: `packages/nexum-application/src/browser-tool-runtime.ts`
 - Modify: `packages/nexum-application/test/browser-tool-runtime.test.ts`
+- Modify: `packages/nexum-core/src/browser-batch.ts`
+- Modify: `packages/nexum-core/src/browser-controller.ts`
+- Modify: `packages/nexum-core/test/browser-batch.test.ts`
+- Modify: `packages/nexum-core/test/browser-controller.test.ts`
 
-- [ ] 添加 Protocol Tool 名称和定义测试。
-- [ ] 添加 Application RED 测试并确认失败。
-- [ ] 接入 Core 调度器，按 URL 顺序执行导航与观察并返回每项结果。
-- [ ] 验证能力门控、部分失败和单步工具回归。
-- [ ] 运行 Application focused test 和 typecheck。
+- [x] 添加 Protocol Tool 名称、公共类型和定义测试，并完成 Application RED/GREEN 测试。
+- [x] 接入 Core 调度器，按 URL 顺序执行导航与观察并返回每项结果。
+- [x] 验证能力门控、URL 边界/脱敏、部分失败、取消、不可重试错误和单步工具回归。
+- [x] 运行 Protocol/Application/Core focused test、typecheck 和根级 `bun run check`。
 
 ### Task 3: 集成与审计
 

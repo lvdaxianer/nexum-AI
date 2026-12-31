@@ -6,10 +6,7 @@
 
 ## 2. Application 独立 URL 巡检工具
 
-- [ ] 2.1 扩展 Protocol Browser Tool 名称契约，增加 `browser_inspect_batch`，并补充 Protocol 常量/类型测试。
-- [ ] 2.2 先写 Application RED 测试，验证工具定义的能力门控、URL 顺序、单页导航与观察结果、部分失败结果；运行 `bun test test/browser-tool-runtime.test.ts` 确认失败。
-- [ ] 2.3 在 `packages/nexum-application/src/browser-tool-runtime.ts` 接入 Core 调度器，新增 `browser_inspect_batch`，复用现有 Controller、Session owner 和权限边界。
-- [ ] 2.4 运行 Application Browser Tool 测试和 `bun typecheck`，验证未配置 Browser 时不暴露批处理工具，状态型单步工具行为保持不变。
+- [x] 2.1 完成 Application 独立 URL 巡检工具：扩展 Protocol 契约，先写 RED 测试，再接入 Core 调度器，按 URL 顺序执行导航与观察，完成能力门控、失败隔离、取消/重试安全、URL 边界与单步工具回归；运行 Protocol/Application focused test、Core 回归和根级检查。
 
 ## 3. 集成审计与文档
 

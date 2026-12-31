@@ -80,6 +80,8 @@ export type NexumBrowserBatchSchedulerOptions = {
   readonly maxErrorMessageLength?: number
   /** 用于测试或受控运行时的单调时间源。 */
   readonly now?: () => number
+  /** 判断失败是否允许重试；未配置时默认允许重试。 */
+  readonly shouldRetry?: (cause: unknown) => boolean
 }
 
 /**
@@ -113,6 +115,7 @@ type NexumBrowserBatchPolicy = {
   readonly maxActionsPerBatch: number
   readonly maxRetries: number
   readonly maxErrorMessageLength: number
+  readonly shouldRetry: (cause: unknown) => boolean
 }
 
 type NexumBrowserBatchRunContext<TInput, TOutput> = {
@@ -150,7 +153,7 @@ type NexumBrowserBatchStep = {
 
 type NexumBrowserBatchAttempt<TOutput> =
   | { readonly status: "completed"; readonly elapsedMs: number; readonly result: TOutput }
-  | { readonly status: "failed"; readonly elapsedMs: number; readonly error: string }
+  | { readonly status: "failed"; readonly elapsedMs: number; readonly error: string; readonly retryable: boolean }
 
 type NexumBrowserBatchRetryContext<TInput, TOutput> = {
   readonly item: NexumBrowserBatchItem<TInput>
@@ -210,6 +213,7 @@ function resolvePolicy(options: NexumBrowserBatchSchedulerOptions): NexumBrowser
       options.maxErrorMessageLength ?? DEFAULT_ERROR_MESSAGE_LENGTH,
       "maxErrorMessageLength",
     ),
+    shouldRetry: options.shouldRetry ?? (() => true),
   }
 }
 
@@ -274,6 +278,7 @@ async function executeBatchItem<TInput, TOutput>(
   context: NexumBrowserBatchStepContext<TInput, TOutput>,
 ): Promise<NexumBrowserBatchStep | undefined> {
   const item = context.batch.items[context.nextIndex]
+  if (!item) return undefined
   const itemActions = positiveInteger(item.actionCount ?? 1, "actionCount")
   if (
     context.admittedItems > 0
@@ -346,7 +351,9 @@ async function executeWithRetries<TInput, TOutput>(
     elapsedMs += attempt.elapsedMs
     if (attempt.status === "completed") return { id: context.item.id, status: "completed", elapsedMs, attempts, result: attempt.result }
     error = attempt.error
-    if (context.signal.aborted || attempts > context.policy.maxRetries) return { id: context.item.id, status: "failed", elapsedMs, attempts, error }
+    if (!attempt.retryable || context.signal.aborted || attempts > context.policy.maxRetries) {
+      return { id: context.item.id, status: "failed", elapsedMs, attempts, error }
+    }
   }
 
   return { id: context.item.id, status: "failed", elapsedMs, attempts, error }
@@ -372,6 +379,7 @@ async function executeAttempt<TInput, TOutput>(
       status: "failed",
       elapsedMs: elapsedSince(attemptStartedAt, context.now),
       error: boundError(cause, context.policy.maxErrorMessageLength),
+      retryable: context.policy.shouldRetry(cause),
     }
   }
 }

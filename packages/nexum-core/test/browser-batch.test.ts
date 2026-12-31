@@ -182,6 +182,19 @@ test("Browser Batch 截断失败消息并汇总为 partial 或 failed", async ()
   expect(failed.status).toBe("failed")
 })
 
+test("Browser Batch 尊重 shouldRetry 并避免不可重试错误的副作用", async () => {
+  const scheduler = createNexumBrowserBatchScheduler({ shouldRetry: () => false, now: () => 0 })
+  let calls = 0
+
+  const result = await scheduler.run([item("non-retryable")], async () => {
+    calls += 1
+    throw new Error("permanent")
+  })
+
+  expect(calls).toBe(1)
+  expect(result.items[0]).toEqual({ id: "non-retryable", status: "failed", elapsedMs: 0, attempts: 1, error: "permanent" })
+})
+
 test("Browser Batch 的回拨时钟不会降低整体 elapsedMs", async () => {
   const readings = [100, 100, 100, 160, 90]
   const scheduler = createNexumBrowserBatchScheduler({ now: () => readings.shift() ?? 90 })

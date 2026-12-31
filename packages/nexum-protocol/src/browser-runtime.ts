@@ -22,9 +22,12 @@ export const NEXUM_BROWSER_LIMITS = {
   diagnosticTextBytes: 8 * 1024,
   requestBodyBytes: 64 * 1024,
   requestTimeoutMs: 30_000,
+  inspectBatchItems: 32,
+  inspectBatchURLLength: 2_048,
 } as const
 export const NEXUM_BROWSER_TOOL_NAMES = [
   "browser_snapshot",
+  "browser_inspect_batch",
   "browser_navigate",
   "browser_click",
   "browser_fill",
@@ -197,6 +200,30 @@ export type BrowserObservation = {
   readonly elementRefs: readonly BrowserElementRef[]
   readonly occurredAt: string
   readonly expiresAt?: string
+}
+
+export type BrowserInspectBatchInput = {
+  readonly urls: readonly string[]
+  readonly includeDOM?: boolean
+  readonly includeAccessibility?: boolean
+  readonly includeScreenshot?: boolean
+}
+
+export type BrowserInspectBatchItemStatus = "completed" | "failed" | "pending"
+
+export type BrowserInspectBatchItemResult = {
+  readonly url: string
+  readonly status: BrowserInspectBatchItemStatus
+  readonly elapsedMs: number
+  readonly attempts: number
+  readonly observation?: BrowserObservation
+  readonly error?: string
+}
+
+export type BrowserInspectBatchResult = {
+  readonly status: "completed" | "partial" | "failed"
+  readonly elapsedMs: number
+  readonly items: readonly BrowserInspectBatchItemResult[]
 }
 
 export type BrowserWaitCondition =

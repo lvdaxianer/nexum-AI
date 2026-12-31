@@ -155,8 +155,15 @@ export function createNexumBrowserController(options: NexumBrowserControllerOpti
       await events.action(session, page, action, "browser.action.started")
       const result = await options.backend.act(session, page, action)
       const completed: BrowserActionResult = { ...result, actionID: action.actionID, pageID }
+      const eventPage = completed.status === "completed" && action.type === "navigate"
+        ? { ...page, url: action.url, status: "ready" as const }
+        : page
+      if (completed.status === "completed" && action.type === "navigate") {
+        pages.set(pageID, eventPage)
+        await events.page(session, eventPage, "browser.page.navigated")
+      }
       if (idempotencyKey) actionResults.set(idempotencyKey, completed)
-      await events.action(session, page, action, completed.status === "completed" ? "browser.action.completed" : "browser.action.failed", completed)
+      await events.action(session, eventPage, action, completed.status === "completed" ? "browser.action.completed" : "browser.action.failed", completed)
       return completed
     },
     consoleMessages: async (pageID, limit = 100, caller) => {

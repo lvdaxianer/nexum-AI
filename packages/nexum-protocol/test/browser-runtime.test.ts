@@ -17,6 +17,7 @@ import {
   type BrowserSession,
   type BrowserSelection,
 } from "../src/index.ts"
+import type { BrowserInspectBatchInput, BrowserInspectBatchResult } from "../src/index.ts"
 
 test("Browser Protocol 暴露统一 backend、capability、tool 和 event 枚举", () => {
   expect(NEXUM_BROWSER_BACKENDS).toEqual(["headed-local", "headless-local", "cdp-attach", "headless-remote"])
@@ -35,7 +36,7 @@ test("Browser Protocol 暴露统一 backend、capability、tool 和 event 枚举
   expect(NEXUM_BROWSER_ERROR_CODES).toContain("browser_observation_stale")
   expect(NEXUM_BROWSER_ERROR_CODES).toContain("browser_request_denied")
   expect(NEXUM_BROWSER_ERROR_CODES).toContain("browser_sensitive_data_denied")
-  expect(NEXUM_BROWSER_LIMITS).toEqual({ diagnosticItems: 500, diagnosticTextBytes: 8 * 1024, requestBodyBytes: 64 * 1024, requestTimeoutMs: 30_000 })
+  expect(NEXUM_BROWSER_LIMITS).toEqual({ diagnosticItems: 500, diagnosticTextBytes: 8 * 1024, requestBodyBytes: 64 * 1024, requestTimeoutMs: 30_000, inspectBatchItems: 32, inspectBatchURLLength: 2_048 })
 })
 
 test("Browser Protocol 定义 bounded diagnostics、request 和 credentialRef login 输入", () => {
@@ -73,6 +74,18 @@ test("Browser Protocol 定义 bounded diagnostics、request 和 credentialRef lo
   expect(request.method).toBe("GET")
   expect(response.bodyRef).toBe("browser://artifact-001")
   expect(login.credentialRef).toBe("credential:example")
+})
+
+test("Browser Protocol 暴露独立页面巡检批处理名称和输入类型", () => {
+  const input: BrowserInspectBatchInput = {
+    urls: ["http://localhost:3000/one", "http://localhost:3000/two"],
+    includeAccessibility: true,
+  }
+  const result: BrowserInspectBatchResult = { status: "completed", elapsedMs: 0, items: [] }
+
+  expect(NEXUM_BROWSER_TOOL_NAMES).toContain("browser_inspect_batch")
+  expect(input.urls).toEqual(["http://localhost:3000/one", "http://localhost:3000/two"])
+  expect(result.status).toBe("completed")
 })
 
 test("Browser observation 和 action 携带 revision 与安全关联字段", () => {
