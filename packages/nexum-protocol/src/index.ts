@@ -18,6 +18,94 @@ export const NEXUM_RUN_PHASES = [
   "settling",
 ] as const
 export type NexumRunPhase = (typeof NEXUM_RUN_PHASES)[number]
+
+/**
+ * 协议层可传输的有限错误类型集合；不依赖 Core 的错误实现。
+ */
+export const NEXUM_PROTOCOL_ERROR_TYPES = [
+  "model",
+  "network",
+  "authentication",
+  "timeout",
+  "rate_limit",
+  "validation",
+  "mcp",
+  "tool",
+  "permission",
+  "session",
+  "cancellation",
+  "persistence",
+  "http",
+  "protocol",
+  "internal",
+] as const
+export type NexumProtocolErrorType = (typeof NEXUM_PROTOCOL_ERROR_TYPES)[number]
+
+/**
+ * 协议层错误发生阶段。
+ */
+export const NEXUM_PROTOCOL_ERROR_PHASES = [
+  "fetch",
+  "response",
+  "stream",
+  "first-token",
+  "reasoning",
+  "connect",
+  "execute",
+  "persist",
+  "http",
+  "cancel",
+  "unknown",
+] as const
+export type NexumProtocolErrorPhase = (typeof NEXUM_PROTOCOL_ERROR_PHASES)[number]
+
+/**
+ * 客户端可执行的错误恢复动作。
+ */
+export const NEXUM_PROTOCOL_RECOVERY_ACTIONS = [
+  "retry",
+  "reauthenticate",
+  "reconfigure",
+  "reduce_input",
+  "reconnect",
+  "check_permissions",
+  "start_new_session",
+  "contact_support",
+  "none",
+] as const
+export type NexumProtocolRecoveryAction = (typeof NEXUM_PROTOCOL_RECOVERY_ACTIONS)[number]
+
+/**
+ * 允许出现在公共错误中的有界诊断字段。
+ */
+export type NexumProtocolErrorDiagnostics = {
+  readonly errorName?: string
+  readonly status?: number
+  readonly providerCode?: string
+  readonly retryAfterMs?: number
+  readonly requestBytes?: number
+  readonly providerRequestID?: string
+}
+
+/**
+ * 不依赖 Core 的协议安全错误 DTO；所有字段均可直接序列化。
+ */
+export type NexumProtocolError = {
+  readonly code: string
+  readonly type: NexumProtocolErrorType
+  readonly message: string
+  readonly retryable: boolean
+  readonly recoverable: boolean
+  readonly recoveryAction: NexumProtocolRecoveryAction
+  readonly phase: NexumProtocolErrorPhase
+  readonly fingerprint: string
+  readonly diagnostics: NexumProtocolErrorDiagnostics
+  readonly traceId?: string
+  readonly requestId?: string
+  readonly runID?: string
+  readonly executionID?: string
+}
+
 export const NEXUM_MULTIMODAL_UNSUPPORTED = "NEXUM_MULTIMODAL_UNSUPPORTED" as const
 export const NEXUM_ATTACHMENT_INTERPRETATION_FAILED = "NEXUM_ATTACHMENT_INTERPRETATION_FAILED" as const
 export const NEXUM_ATTACHMENT_RESOURCE_INVALID = "NEXUM_ATTACHMENT_RESOURCE_INVALID" as const
@@ -522,6 +610,7 @@ export type NexumModelRetryEventData = {
   readonly maxRetries: number
   readonly delayMs: number
   readonly errorCode?: NexumModelErrorCode
+  readonly error?: NexumProtocolError
   readonly willRetry: true
   readonly role?: NexumModelRole
   readonly model?: NexumPublicModelRef
@@ -546,7 +635,12 @@ export type NexumRunStartedEventData = {
 export type NexumRunSettledEventData = {
   readonly result: "completed" | "failed" | "cancelled" | "timeout"
   readonly failureCode?: string
+  readonly error?: NexumProtocolError
   readonly failureFingerprint?: string
+  readonly primaryError?: NexumProtocolError
+  readonly recoveryError?: NexumProtocolError
+  readonly recoveryAttempt?: number
+  readonly recoveryExhausted?: boolean
   /** 终态后是否存在可以安全重放的 user/tool 上下文。 */
   readonly continuationAvailable?: boolean
   readonly timeoutMs?: number
@@ -916,7 +1010,12 @@ export type NexumSessionModelChangedEventData = {
 
 export type NexumRunTerminalEventData = {
   readonly failureCode?: string
+  readonly error?: NexumProtocolError
   readonly failureFingerprint?: string
+  readonly primaryError?: NexumProtocolError
+  readonly recoveryError?: NexumProtocolError
+  readonly recoveryAttempt?: number
+  readonly recoveryExhausted?: boolean
   /** 终态后是否存在可以安全重放的 user/tool 上下文。 */
   readonly continuationAvailable?: boolean
   readonly message?: string
@@ -1044,6 +1143,7 @@ export type NexumEventDataByType = {
   "run.usage": NexumRunUsageEventData
   "run.settled": NexumRunSettledEventData
   "run.completed": NexumRunTerminalEventData
+  "session.failed": NexumRunTerminalEventData
   "run.failed": NexumRunTerminalEventData
   "run.cancelled": NexumRunTerminalEventData
   "run.timeout": NexumRunTerminalEventData
@@ -1097,6 +1197,7 @@ export type NexumErrorPayload = {
   readonly errorCode: string
   readonly message: string
   readonly traceId: string
+  readonly error?: NexumProtocolError
   readonly data?: JsonObject
   readonly meta: {
     readonly protocolVersion: typeof NEXUM_PROTOCOL_VERSION

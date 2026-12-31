@@ -16,7 +16,7 @@ test("settles a shell command that keeps output pipes open after timeout", async
   const result = await host.runShell({ directory: workingDirectory, command: "printf before; sleep 30 & wait" })
 
   expect(Date.now() - startedAt).toBeLessThan(500)
-  expect(result).toMatchObject({ ok: false, errorCode: "timeout", status: "timeout", output: "before" })
+  expect(result).toMatchObject({ ok: false, errorCode: "timeout", status: "timeout", output: "before", error: { code: "NEXUM_TOOL_TIMEOUT", type: "timeout" } })
   await rm(workingDirectory, { recursive: true, force: true })
 })
 
@@ -42,7 +42,7 @@ test("terminates a shell command when its signal is aborted", async () => {
   controller.abort()
   const result = await running
 
-  expect(result).toMatchObject({ ok: false, errorCode: "cancelled", status: "cancelled" })
+  expect(result).toMatchObject({ ok: false, errorCode: "cancelled", status: "cancelled", error: { code: "NEXUM_RUN_CANCELLED", type: "cancellation" } })
   await rm(workingDirectory, { recursive: true, force: true })
 })
 
@@ -52,7 +52,7 @@ test("returns output and exit status for a completed shell command", async () =>
 
   const result = await host.runShell({ directory: workingDirectory, command: "printf output; exit 7" })
 
-  expect(result).toEqual({ ok: false, output: "output" })
+  expect(result).toMatchObject({ ok: false, output: "output", errorCode: "tool_failed", status: "failed", error: { code: "NEXUM_TOOL_ERROR", type: "tool" } })
   await rm(workingDirectory, { recursive: true, force: true })
 })
 

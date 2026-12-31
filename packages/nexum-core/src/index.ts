@@ -10,6 +10,8 @@ import { basename, isAbsolute, normalize } from "node:path"
 import type { NexumAttachmentResourceReadResult, NexumAttachmentResourceRef, NexumAttachmentResourceSearchResult } from "@nexum/protocol"
 import { NexumModelError } from "./model.js"
 import type { NexumAttachmentSummary, NexumModelUsage } from "./model.js"
+import { toNexumErrorInfo } from "./errors.js"
+import type { NexumErrorInfo } from "./errors.js"
 import type {
   ContextCompactionPort,
   ContextCompactionResult,
@@ -464,6 +466,7 @@ export interface ToolResult {
   readonly toolCallID?: string
   readonly errorCode?: "timeout" | "cancelled" | "tool_failed" | "invalid_input" | "plan_mode_restricted" | "browser_unsupported_capability"
   readonly status?: "timeout" | "cancelled" | "failed"
+  readonly error?: NexumErrorInfo
 }
 
 /** 工具端口负责执行已经通过权限判断的工具调用。 */
@@ -1411,12 +1414,18 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
   const sessionAdmissionEpochs = new Map<string, number>()
   const continuationAdmissions = new Set<string>()
   const goalRecoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const goalRecoveryStates = new Map<string, GoalRecoveryState>()
   const sessionSequences = new Map<string, number>()
   const sessionSequenceSeeds = new Map<string, Promise<void>>()
   let recoveryPromise: Promise<readonly NexumExecutionRecord[]> | undefined
   const goalContinuationHint = "目标已获得执行授权，立即按计划继续，不要等待再次确认。"
 
-  const scheduleGoalRecovery = (sessionID: string, executionID?: string, continuationHint?: string): void => {
+  const scheduleGoalRecovery = (
+    sessionID: string,
+    executionID?: string,
+    continuationHint?: string,
+    context?: Pick<NexumExecutionContext, "requestId" | "traceId" | "workflowId">,
+  ): void => {
     if (goalRecoveryTimers.has(sessionID)) return
     const timer = setTimeout(() => {
       goalRecoveryTimers.delete(sessionID)
@@ -1439,13 +1448,16 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
           mode: executionID ? "recovery" : "continue",
           executionID: executionID ?? crypto.randomUUID(),
           ...(continuationHint ? { continuationHint } : {}),
+          ...(context?.requestId ? { requestId: context.requestId } : {}),
+          ...(context?.traceId ? { traceId: context.traceId } : {}),
+          ...(context?.workflowId ? { workflowId: context.workflowId } : {}),
         })
         if (started.accepted) {
           void started.promise.catch(() => undefined)
           return
         }
-        scheduleGoalRecovery(sessionID, executionID, continuationHint)
-      })().catch(() => scheduleGoalRecovery(sessionID, executionID, continuationHint))
+        scheduleGoalRecovery(sessionID, executionID, continuationHint, context)
+      })().catch(() => scheduleGoalRecovery(sessionID, executionID, continuationHint, context))
     }, 50)
     goalRecoveryTimers.set(sessionID, timer)
   }
@@ -1497,6 +1509,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
     let loopRuntimeMessages: ModelMessage[] = []
     let goalContinuation: { readonly summary: string; readonly schedule: boolean; readonly terminal: "idle" | "failed" } | undefined
     let goalVerifiedCompletion = false
+    let preserveGoalRecoveryState = false
     let prompt: ModelPrompt = { sessionID: input.sessionID, text: "", messages: [] }
     const context = {
       ...(input.requestId ? { requestId: input.requestId } : {}),
@@ -1505,11 +1518,27 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       ...(input.promptID ? { promptID: input.promptID } : {}),
     }
     const contextualLifecycle = Object.keys(context).length > 0
+    /**
+     * 将原始异常转换为携带本次运行链路身份的安全错误信息。
+     */
+    const createLifecycleError = (
+      error: unknown,
+      code?: "NEXUM_MODEL_UNAVAILABLE" | "NEXUM_RUN_CANCELLED" | "NEXUM_RUN_TIMEOUT",
+      phase?: "cancel" | "execute",
+    ): NexumErrorInfo => toNexumErrorInfo(error, {
+      ...(code || error instanceof NexumModelResolutionError ? { code: code ?? "NEXUM_MODEL_UNAVAILABLE" } : {}),
+      ...(phase ? { phase } : {}),
+      ...(input.requestId ? { requestId: input.requestId } : {}),
+      ...(input.traceId ? { traceId: input.traceId } : {}),
+      runID,
+      executionID,
+    })
     const publish = async (type: string, data?: Record<string, unknown>) => {
       eventCount += 1
       const event = {
         eventID: crypto.randomUUID(),
         runID,
+        executionID,
         sessionID: input.sessionID,
         type,
         occurredAt: new Date().toISOString(),
@@ -1679,8 +1708,13 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       await publish("run.settled", {
         result,
         ...(runModelBindings ? { modelBindings: runModelBindings } : {}),
-        ...(contextualLifecycle && data?.failureCode ? { failureCode: data.failureCode } : {}),
-        ...(contextualLifecycle && data?.failureFingerprint ? { failureFingerprint: data.failureFingerprint } : {}),
+        ...(data?.failureCode ? { failureCode: data.failureCode } : {}),
+        ...(data?.failureFingerprint ? { failureFingerprint: data.failureFingerprint } : {}),
+        ...(data?.error ? { error: data.error } : {}),
+        ...(data?.primaryError ? { primaryError: data.primaryError } : {}),
+        ...(data?.recoveryError ? { recoveryError: data.recoveryError } : {}),
+        ...(typeof data?.recoveryAttempt === "number" ? { recoveryAttempt: data.recoveryAttempt } : {}),
+        ...(typeof data?.recoveryExhausted === "boolean" ? { recoveryExhausted: data.recoveryExhausted } : {}),
         ...(contextualLifecycle && typeof data?.continuationAvailable === "boolean" ? { continuationAvailable: data.continuationAvailable } : {}),
       })
     }
@@ -1731,7 +1765,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         () => ({ ok: true as const }),
         (error) => ({ ok: false as const, error }),
       )
-      const settledEvent = await publishSettled(result).then(
+      const settledEvent = await publishSettled(result, data).then(
         () => ({ ok: true as const }),
         (error) => ({ ok: false as const, error }),
       )
@@ -1755,7 +1789,11 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       await settleExecution(executionID, "recovery_waiting")
       if (goalContinuation?.schedule) {
         goalContinuation = undefined
-        scheduleGoalRecovery(input.sessionID, executionID, goalContinuationHint)
+        scheduleGoalRecovery(input.sessionID, executionID, goalContinuationHint, {
+          ...(input.requestId ? { requestId: input.requestId } : {}),
+          ...(input.traceId ? { traceId: input.traceId } : {}),
+          ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+        })
       }
       goalContinuation = undefined
       return options.sessions.setStatus(input.sessionID, "idle")
@@ -2562,10 +2600,12 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         (runState.cancelled || runState.controller.signal.aborted || error instanceof NexumCancellationError)
       ) {
         const current = await options.sessions.get(input.sessionID)
-        const failureCode = "NEXUM_RUN_CANCELLED"
-        const failureData = contextualLifecycle
-          ? { failureCode, failureFingerprint: createFailureFingerprint(failureCode, "cancelled") }
-          : undefined
+        const cancellationError = createLifecycleError(error, "NEXUM_RUN_CANCELLED", "cancel")
+        const failureData = {
+          error: cancellationError,
+          failureCode: cancellationError.code,
+          failureFingerprint: createFailureFingerprint(cancellationError.code, "cancelled"),
+        }
         await beforeTerminal("cancelled")
         await publishTerminalEvents("session.cancelled", failureData, "cancelled")
         const cancelled =
@@ -2578,6 +2618,28 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       const modelTimedOut = error instanceof NexumModelError && error.code === "timeout"
       const pluginModelTimedOut = error instanceof Error && error.message === "Plugin 模型调用超时"
       const hasPendingGoalChildren = currentSession?.goalMode === true && Boolean(await options.shouldDeferRunTimeout?.(input.sessionID))
+      const isRecoveryRun = "mode" in input && input.mode === "recovery"
+      const execution = await options.executionStore?.get(executionID)
+      const maxRecoveryAttemptsForRun = Math.min(execution?.maxAttempts ?? maxRecoveryAttempts, maxRecoveryAttempts)
+      const recoveryAttempt = Math.max(0, (execution?.attempt ?? 1) - 1)
+      const recoveryExhausted = Boolean(execution && execution.attempt >= maxRecoveryAttemptsForRun)
+      const currentError = createLifecycleError(
+        error,
+        timedOut || modelTimedOut || pluginModelTimedOut ? "NEXUM_RUN_TIMEOUT" : undefined,
+        timedOut || modelTimedOut || pluginModelTimedOut ? "execute" : undefined,
+      )
+      const previousRecovery = goalRecoveryStates.get(executionID)
+      const recoveryState = currentSession?.goalMode === true || previousRecovery || isRecoveryRun
+        ? previousRecovery
+          ? {
+              ...previousRecovery,
+              ...(isRecoveryRun ? { recoveryError: currentError } : {}),
+              recoveryAttempt,
+              recoveryExhausted,
+            }
+          : { primaryError: currentError, recoveryAttempt, recoveryExhausted }
+        : undefined
+      if (recoveryState) goalRecoveryStates.set(executionID, recoveryState)
       const goalRecovery = currentSession?.goalMode === true && (
         timedOut ||
         modelTimedOut ||
@@ -2585,57 +2647,85 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
         hasPendingGoalChildren ||
         isGoalRecoverableError(error)
       )
-      if (goalRecovery) {
+      if (goalRecovery && !(isRecoveryRun && recoveryExhausted)) {
         const recoveryResult = timedOut || modelTimedOut || pluginModelTimedOut ? "timeout" as const : "failed" as const
-        const failureCode = recoveryResult === "timeout" ? "NEXUM_RUN_TIMEOUT" : failureCodeFor(error)
         const failureData = {
           message: safeErrorMessage(error),
-          failureCode,
-          failureFingerprint: createFailureFingerprint(failureCode, "recovery_pending"),
+          error: currentError,
+          failureCode: currentError.code,
+          failureFingerprint: createFailureFingerprint(currentError.code, "recovery_pending"),
           recovery: "goal_mode",
+          ...(recoveryState ? {
+            primaryError: recoveryState.primaryError,
+            ...(recoveryState.recoveryError ? { recoveryError: recoveryState.recoveryError } : {}),
+            recoveryAttempt: recoveryState.recoveryAttempt,
+            recoveryExhausted: recoveryState.recoveryExhausted,
+          } : {}),
         }
+        preserveGoalRecoveryState = true
         await beforeTerminal(recoveryResult)
         await publishTerminalEvents("session.recovery.pending", failureData, recoveryResult)
         await options.sessions.setStatus(input.sessionID, "idle")
         await settleExecution(executionID, "recovery_waiting", recoveryResult === "timeout" ? "timeout" : undefined)
-        if (!hasPendingGoalChildren) scheduleGoalRecovery(input.sessionID, executionID)
+        if (!hasPendingGoalChildren) {
+          scheduleGoalRecovery(input.sessionID, executionID, undefined, {
+            ...(input.requestId ? { requestId: input.requestId } : {}),
+            ...(input.traceId ? { traceId: input.traceId } : {}),
+            ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+          })
+        }
         throw error
       }
       if (timedOut) {
-        const failureCode = "NEXUM_RUN_TIMEOUT"
         const continuationAvailable = await canContinue(input.sessionID, input)
         const failureData = contextualLifecycle
           ? {
               message: safeErrorMessage(error),
-              failureCode,
-              failureFingerprint: createFailureFingerprint(failureCode, "timeout"),
+              error: currentError,
+              failureCode: currentError.code,
+              failureFingerprint: createFailureFingerprint(currentError.code, "timeout"),
               continuationAvailable,
             }
-          : { message: safeErrorMessage(error), continuationAvailable }
+          : { message: safeErrorMessage(error), error: currentError, failureCode: currentError.code, failureFingerprint: createFailureFingerprint(currentError.code, "timeout"), continuationAvailable }
         await beforeTerminal("timeout")
         await publishTerminalEvents("session.failed", failureData, "timeout")
         await options.sessions.setStatus(input.sessionID, "failed")
         await settleExecution(executionID, "failed", "timeout")
         throw error
       }
-      const failureCode = failureCodeFor(error)
       const continuationAvailable = await canContinue(input.sessionID, input)
       const failureData = contextualLifecycle
         ? {
             message: safeErrorMessage(error),
-            failureCode,
-            failureFingerprint: createFailureFingerprint(failureCode, "failed"),
+            error: currentError,
+            failureCode: currentError.code,
+            failureFingerprint: createFailureFingerprint(currentError.code, "failed"),
             continuationAvailable,
             ...(error instanceof NexumModelError && modelErrorDiagnostics(error)
               ? { modelDiagnostics: modelErrorDiagnostics(error) }
               : {}),
+            ...(recoveryState ? {
+              primaryError: recoveryState.primaryError,
+              ...(recoveryState.recoveryError ? { recoveryError: recoveryState.recoveryError } : {}),
+              recoveryAttempt: recoveryState.recoveryAttempt,
+              recoveryExhausted: recoveryState.recoveryExhausted,
+            } : {}),
           }
         : {
             message: safeErrorMessage(error),
+            error: currentError,
+            failureCode: currentError.code,
+            failureFingerprint: createFailureFingerprint(currentError.code, "failed"),
             continuationAvailable,
             ...(error instanceof NexumModelError && modelErrorDiagnostics(error)
               ? { modelDiagnostics: modelErrorDiagnostics(error) }
               : {}),
+            ...(recoveryState ? {
+              primaryError: recoveryState.primaryError,
+              ...(recoveryState.recoveryError ? { recoveryError: recoveryState.recoveryError } : {}),
+              recoveryAttempt: recoveryState.recoveryAttempt,
+              recoveryExhausted: recoveryState.recoveryExhausted,
+            } : {}),
           }
       await options.beforeTerminal?.({ sessionID: input.sessionID, reason: "failed" })
       await beforeTerminal("failed")
@@ -2645,6 +2735,7 @@ export function createNexumCodingLoop(options: NexumCodingLoopOptions): NexumCod
       throw error
     } finally {
       if (runState.timeoutTimer) clearTimeout(runState.timeoutTimer)
+      if (!preserveGoalRecoveryState) goalRecoveryStates.delete(executionID)
       if (activeRuns.get(input.sessionID) === runState) {
         activeRuns.delete(input.sessionID)
         void drainPromptQueue(input.sessionID).catch(() => undefined)
@@ -3025,6 +3116,16 @@ interface ActiveRun {
   timedOut: boolean
   timeoutTimer?: ReturnType<typeof setTimeout>
   refreshTimeout?: () => void
+}
+
+/**
+ * 目标模式恢复期间保留的原始错误与当前恢复状态。
+ */
+interface GoalRecoveryState {
+  readonly primaryError: NexumErrorInfo
+  readonly recoveryError?: NexumErrorInfo
+  readonly recoveryAttempt: number
+  readonly recoveryExhausted: boolean
 }
 
 async function admitNexumGoalRun(input: {
@@ -3969,18 +4070,6 @@ function modelErrorDiagnostics(error: NexumModelError): Record<string, unknown> 
   return Object.keys(diagnostics).length > 0 ? diagnostics : undefined
 }
 
-function failureCodeFor(error: unknown): string {
-  if (error instanceof NexumModelResolutionError) return "NEXUM_MODEL_UNAVAILABLE"
-  if (error instanceof NexumModelError) return `NEXUM_MODEL_${error.code.toUpperCase()}`
-  if (error instanceof NexumRunError) {
-    if (error.code === "session_disconnected") return "NEXUM_SESSION_DISCONNECTED"
-    if (error.code === "transport") return "NEXUM_TRANSPORT_ERROR"
-    if (error.code === "cancelled") return "NEXUM_RUN_CANCELLED"
-    if (error.code === "timeout") return "NEXUM_RUN_TIMEOUT"
-  }
-  return "NEXUM_RUN_FAILED"
-}
-
 function isGoalRecoverableError(error: unknown): boolean {
   if (error instanceof NexumModelError) {
     return ["network_error", "rate_limited", "upstream_error", "unavailable"].includes(error.code)
@@ -4011,6 +4100,10 @@ export interface RuntimeEvent {
   readonly eventID?: string
   /** Optional for compatibility with injected test/adaptor publishers; Core always sets it. */
   readonly runID?: string
+  /**
+   * 为兼容注入式测试或适配器发布器而可选；Core 始终写入。
+   */
+  readonly executionID?: string
   readonly type: string
   readonly sessionID: string
   readonly sequence: number
@@ -4196,6 +4289,24 @@ export type {
   NexumProviderCatalogPort,
   NexumProviderDescriptor,
 } from "./model.js"
+export {
+  isNexumErrorInfo,
+  NEXUM_ERROR_CODES,
+  NEXUM_ERROR_PHASES,
+  NEXUM_ERROR_TYPES,
+  NEXUM_RECOVERY_ACTIONS,
+  toNexumErrorInfo,
+} from "./errors.js"
+export type {
+  NexumErrorCode,
+  NexumErrorContext,
+  NexumErrorContract,
+  NexumErrorDiagnostics,
+  NexumErrorInfo,
+  NexumErrorPhase,
+  NexumErrorType,
+  NexumRecoveryAction,
+} from "./errors.js"
 export { createNexumModelResolver, NexumModelResolutionError } from "./model-resolver.js"
 export type {
   NexumModelBinding,

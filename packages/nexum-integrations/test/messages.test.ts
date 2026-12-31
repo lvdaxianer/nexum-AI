@@ -210,9 +210,84 @@ test("classifies Messages upstream rate limits without exposing credentials", as
 
   await expect(collect(model)).rejects.toMatchObject({
     code: "rate_limited",
+    message: "模型服务请求受到限流",
     details: { retryAfterMs: 2_000, providerCode: "rate_limit" },
   })
   await expect(collect(model)).rejects.not.toMatchObject({ message: expect.stringContaining("secret-token") })
+})
+
+test("preserves safe Messages fetch diagnostics", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ baseUrl: "https://messages.example.com", model: "messages-model", protocol: "messages" })
+  const model = createMessagesModelPort({
+    config,
+    profile: createDeepSeekMessagesProfile(),
+    fetch: async () => {
+      throw new TypeError("fetch failed")
+    },
+  })
+
+  await expect(collect(model)).rejects.toMatchObject({
+    code: "network_error",
+    message: "模型服务不可达",
+    details: { phase: "fetch", errorName: "TypeError", requestBytes: expect.any(Number) },
+  })
+})
+
+test("keeps Messages authentication diagnostics stable", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ baseUrl: "https://messages.example.com", model: "messages-model", protocol: "messages" })
+  const model = createMessagesModelPort({
+    config,
+    profile: createDeepSeekMessagesProfile(),
+    fetch: async () => new Response(JSON.stringify({ error: { message: "private auth response" } }), {
+      status: 403,
+      headers: { "content-type": "application/json", "x-request-id": "messages-auth-123" },
+    }),
+  })
+
+  await expect(collect(model)).rejects.toMatchObject({
+    code: "authentication_failed",
+    message: "模型认证失败",
+    details: { status: 403, providerRequestID: "messages-auth-123" },
+  })
+})
+
+test("classifies malformed Messages responses with response diagnostics", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ baseUrl: "https://messages.example.com", model: "messages-model", protocol: "messages" })
+  const model = createMessagesModelPort({
+    config,
+    profile: createDeepSeekMessagesProfile(),
+    fetch: async () => new Response("not-json", {
+      headers: { "content-type": "application/json", "x-request-id": "messages-response-123" },
+    }),
+  })
+
+  await expect(collect(model)).rejects.toMatchObject({
+    code: "invalid_response",
+    message: "模型响应格式无效",
+    details: { phase: "response", providerRequestID: "messages-response-123" },
+  })
+})
+
+test("classifies Messages context overflow with a stable message", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ baseUrl: "https://messages.example.com", model: "messages-model", protocol: "messages" })
+  const model = createMessagesModelPort({
+    config,
+    profile: createDeepSeekMessagesProfile(),
+    fetch: async () => new Response(JSON.stringify({ error: { code: "context_limit", message: "private prompt content exceeded" } }), {
+      status: 422,
+      headers: { "content-type": "application/json" },
+    }),
+  })
+
+  await expect(collect(model)).rejects.toMatchObject({
+    code: "context_overflow",
+    message: "模型上下文已超出限制",
+    details: { status: 422, providerCode: "context_limit" },
+  })
 })
 
 test("forwards the caller AbortSignal to Messages transport", async () => {

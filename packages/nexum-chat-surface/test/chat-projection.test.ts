@@ -513,6 +513,24 @@ test("ChatSurface settles model items while a run waits for goal recovery", () =
   expect(waiting.some((item) => item.status === "running" || item.status === "streaming")).toBe(false)
 })
 
+test("ChatSurface shows the typed terminal error and recovery action", () => {
+  const items = projectChatEvent([], event("run.settled", {
+    result: "failed",
+    error: {
+      code: "NEXUM_MCP_AUTH_FAILED",
+      type: "authentication",
+      message: "MCP 认证失败，请检查凭据",
+      recoveryAction: "reauthenticate",
+      traceId: "trace_mcp_001",
+    },
+  }, 1))
+
+  expect(items[0]?.content).toContain("authentication")
+  expect(items[0]?.content).toContain("NEXUM_MCP_AUTH_FAILED")
+  expect(items[0]?.content).toContain("reauthenticate")
+  expect(items[0]?.content).toContain("trace_mcp_001")
+})
+
 test("ChatSurface does not duplicate a replayed Session terminal event", () => {
   const terminal = event("session.completed", {}, 4)
   const once = projectChatEvent([], terminal)

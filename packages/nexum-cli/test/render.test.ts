@@ -46,6 +46,25 @@ test("renderer marks failed tool results and failed runs", () => {
   expect(renderer.status()).toBe("failed")
 })
 
+test("renderer shows the typed error and recovery action for failed runs", () => {
+  const io = memoryIO()
+  const renderer = createRenderer({ io })
+  renderer.event(event("run.settled", {
+    result: "failed",
+    error: {
+      code: "NEXUM_MODEL_NETWORK_ERROR",
+      type: "network",
+      message: "模型网络请求失败，请稍后重试",
+      recoveryAction: "retry",
+      traceId: "trace_001",
+    },
+  }, 1))
+
+  expect(io.plain()).toContain("network/NEXUM_MODEL_NETWORK_ERROR")
+  expect(io.plain()).toContain("恢复：retry")
+  expect(io.plain()).toContain("Trace trace_001")
+})
+
 test("full thinking mode streams reasoning text and /expand reprints it", () => {
   const io = memoryIO()
   const renderer = createRenderer({ io, thinking: "full" })

@@ -104,7 +104,52 @@ test("preserves safe diagnostics when the model fetch rejects", async () => {
 
   await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.toMatchObject({
     code: "network_error",
-    details: { phase: "fetch", errorName: "TypeError" },
+    message: "模型服务不可达",
+    details: { phase: "fetch", errorName: "TypeError", requestBytes: expect.any(Number) },
+  })
+})
+
+test("keeps authentication diagnostics stable without exposing provider responses", async () => {
+  const model = await createConfiguredModel(async () => new Response(JSON.stringify({ error: { message: "secret-token rejected" } }), {
+    status: 401,
+    headers: { "content-type": "application/json", "x-request-id": "provider-auth-123" },
+  }))
+
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.toMatchObject({
+    code: "authentication_failed",
+    message: "模型认证失败",
+    details: { status: 401, providerRequestID: "provider-auth-123" },
+  })
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.not.toMatchObject({
+    message: expect.stringContaining("secret-token"),
+  })
+})
+
+test("classifies malformed Chat Completions responses with response diagnostics", async () => {
+  const model = await createConfiguredModel(async () => new Response("not-json", {
+    headers: { "content-type": "application/json", "x-request-id": "provider-response-123" },
+  }))
+
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.toMatchObject({
+    code: "invalid_response",
+    message: "模型响应格式无效",
+    details: { phase: "response", errorName: "SyntaxError", providerRequestID: "provider-response-123" },
+  })
+})
+
+test("classifies Chat Completions context overflow without using provider text as the error message", async () => {
+  const model = await createConfiguredModel(async () => new Response(JSON.stringify({ error: { code: "context_length_exceeded", message: "private prompt content exceeded" } }), {
+    status: 400,
+    headers: { "content-type": "application/json" },
+  }))
+
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.toMatchObject({
+    code: "context_overflow",
+    message: "模型上下文已超出限制",
+    details: { status: 400, providerCode: "context_length_exceeded" },
+  })
+  await expect(collect(model.prompt({ sessionID: "session", text: "你好" }))).rejects.not.toMatchObject({
+    message: expect.stringContaining("private prompt content"),
   })
 })
 

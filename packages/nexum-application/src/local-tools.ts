@@ -23,7 +23,7 @@ import type {
 } from "@nexum/core"
 import { lstat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
-import { canonicalizeMcpServerIdentity, McpError, NexumSkillInvocationError, NexumSkillRegistryError, NexumSubagentError } from "@nexum/core"
+import { canonicalizeMcpServerIdentity, McpError, NexumSkillInvocationError, NexumSkillRegistryError, NexumSubagentError, toNexumErrorInfo } from "@nexum/core"
 import { createLocalHostAdapter, createSandboxHost, type NexumSandboxOptions } from "@nexum/integrations"
 import type { NexumLocalFunctionRegistry } from "./local-functions.ts"
 import type { NexumSessionSkillRuntime } from "./session-skill-runtime.ts"
@@ -596,8 +596,13 @@ function sameMcpScope(left: McpServerScope | undefined, right: McpServerScope): 
 }
 
 function mcpRegistryErrorResult(error: unknown): ToolResult {
-  if (error instanceof McpError) return { ok: false, output: `MCP Registry 操作失败：${error.message}`, errorCode: "tool_failed", status: "failed" }
-  return { ok: false, output: "MCP Registry 操作失败", errorCode: "tool_failed", status: "failed" }
+  const code = error instanceof McpError && (error.code === "auth_failed" || error.code === "needs_auth" || error.code === "credential_missing")
+    ? "NEXUM_MCP_AUTH_FAILED"
+    : error instanceof McpError && (error.code === "connection_failed" || error.code === "server_not_connected" || error.code === "runtime_closed")
+      ? "NEXUM_MCP_CONNECTION_ERROR"
+      : "NEXUM_TOOL_ERROR"
+  const output = error instanceof McpError ? `MCP Registry 操作失败：${error.message}` : "MCP Registry 操作失败"
+  return { ok: false, output, errorCode: "tool_failed", status: "failed", error: toNexumErrorInfo(error, { code, phase: "execute" }) }
 }
 
 const subagentParameters = {

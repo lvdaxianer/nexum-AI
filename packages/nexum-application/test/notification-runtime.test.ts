@@ -266,6 +266,22 @@ test("maps the 14 runtime events to notification inputs", () => {
   }
 })
 
+test("includes typed error metadata in failure notifications", () => {
+  const mapped = mapRuntimeEventToNotification({
+    ...runtimeEvent("run.failed", "event_typed_error"),
+    data: {
+      error: {
+        code: "NEXUM_MODEL_NETWORK_ERROR",
+        type: "network",
+        recoveryAction: "retry",
+      },
+    },
+  })
+
+  expect(mapped?.body).toContain("network/NEXUM_MODEL_NETWORK_ERROR")
+  expect(mapped?.body).toContain("恢复动作：retry")
+})
+
 test("skips unknown events and events without an eventID", () => {
   expect(mapRuntimeEventToNotification(runtimeEvent("session.started", "event_001"))).toBeUndefined()
   expect(mapRuntimeEventToNotification(runtimeEvent("session.completed"))).toBeUndefined()

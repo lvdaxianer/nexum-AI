@@ -87,8 +87,104 @@ test("forwards cancellation and classifies bounded Responses errors", async () =
   const collect = async () => {
     for await (const _chunk of model.prompt({ sessionID: "session", text: "你好", signal: controller.signal })) {}
   }
-  await expect(collect()).rejects.toMatchObject({ code: "rate_limited", details: { retryAfterMs: 2000 } })
+  await expect(collect()).rejects.toMatchObject({ code: "rate_limited", message: "模型服务请求受到限流", details: { retryAfterMs: 2000 } })
   expect(signal).toBe(controller.signal)
+})
+
+test("preserves safe Responses fetch diagnostics", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ protocol: "responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5" })
+  const model = createResponsesModelPort({
+    config,
+    fetch: async () => {
+      throw new TypeError("fetch failed")
+    },
+  })
+
+  const collect = async () => {
+    for await (const _chunk of model.prompt({ sessionID: "session", text: "你好" })) {}
+  }
+  await expect(collect()).rejects.toMatchObject({
+    code: "network_error",
+    message: "模型服务不可达",
+    details: { phase: "fetch", errorName: "TypeError", requestBytes: expect.any(Number) },
+  })
+})
+
+test("keeps Responses authentication diagnostics stable", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ protocol: "responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5" })
+  const model = createResponsesModelPort({
+    config,
+    fetch: async () => new Response(JSON.stringify({ error: { message: "private auth response" } }), {
+      status: 401,
+      headers: { "content-type": "application/json", "x-request-id": "responses-auth-123" },
+    }),
+  })
+
+  const collect = async () => {
+    for await (const _chunk of model.prompt({ sessionID: "session", text: "你好" })) {}
+  }
+  await expect(collect()).rejects.toMatchObject({
+    code: "authentication_failed",
+    message: "模型认证失败",
+    details: { status: 401, providerRequestID: "responses-auth-123" },
+  })
+})
+
+test("classifies malformed Responses JSON with response diagnostics", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ protocol: "responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5" })
+  const model = createResponsesModelPort({
+    config,
+    fetch: async () => new Response("not-json", {
+      headers: { "content-type": "application/json", "x-request-id": "responses-response-123" },
+    }),
+  })
+
+  const collect = async () => {
+    for await (const _chunk of model.prompt({ sessionID: "session", text: "你好" })) {}
+  }
+  await expect(collect()).rejects.toMatchObject({
+    code: "invalid_response",
+    message: "模型响应格式无效",
+    details: { phase: "response", errorName: "SyntaxError", providerRequestID: "responses-response-123" },
+  })
+})
+
+test("rejects malformed Responses payloads instead of treating them as empty output", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ protocol: "responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5" })
+  const model = createResponsesModelPort({
+    config,
+    fetch: async () => Response.json({ status: "completed" }),
+  })
+
+  const collect = async () => {
+    for await (const _chunk of model.prompt({ sessionID: "session", text: "你好" })) {}
+  }
+  await expect(collect()).rejects.toMatchObject({ code: "invalid_response", message: "模型响应格式无效", details: { phase: "response" } })
+})
+
+test("classifies Responses context overflow with a stable message", async () => {
+  const config = createNexumModelConfigStore()
+  await config.update({ protocol: "responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5" })
+  const model = createResponsesModelPort({
+    config,
+    fetch: async () => new Response(JSON.stringify({ error: { code: "context_limit", message: "private prompt content exceeded" } }), {
+      status: 400,
+      headers: { "content-type": "application/json" },
+    }),
+  })
+
+  const collect = async () => {
+    for await (const _chunk of model.prompt({ sessionID: "session", text: "你好" })) {}
+  }
+  await expect(collect()).rejects.toMatchObject({
+    code: "context_overflow",
+    message: "模型上下文已超出限制",
+    details: { status: 400, providerCode: "context_limit" },
+  })
 })
 
 test("maps an aborted Responses stream to a cancellation error", async () => {
