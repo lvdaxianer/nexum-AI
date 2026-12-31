@@ -2313,7 +2313,10 @@ export function ChatSurface(props: ChatSurfaceProps) {
       if (id !== props.sessionID) return
       setHistoryBefore(history.nextBefore)
       setHistoryHasMore(history.hasMore)
-      setChatItems((current) => mergeHistoryItems(current, historyItemsFromMessages(history.messages, locale())))
+      const earlierItems = historyItemsFromMessages(history.messages, locale())
+      // 向上翻页 prepend 的历史条目不播放入场淡入动画，避免阅读中闪烁。
+      for (const item of earlierItems) renderedItemIDs.add(item.id)
+      setChatItems((current) => mergeHistoryItems(current, earlierItems))
       queueMicrotask(() => (element.scrollTop += element.scrollHeight - previousHeight))
     } catch (error) {
       if (isSnapshotError(error)) {
@@ -2950,7 +2953,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
                 </button>
               </div>
             </Show>
-            <Show when={historyLoading()}><div class="nexum-chat-load-status" role="status">{copy("loadingChat")}</div></Show>
+            <Show when={historyLoading() && chatItems().length === 0}><div class="nexum-chat-load-status" role="status">{copy("loadingChat")}</div></Show>
             <Show when={historyError()}>
               <div class="nexum-chat-error" role="alert"><span>{historyError()}</span><button type="button" onClick={() => void initialize(props.sessionID, lifecycleTokens.current())}>{copy("retry")}</button></div>
             </Show>

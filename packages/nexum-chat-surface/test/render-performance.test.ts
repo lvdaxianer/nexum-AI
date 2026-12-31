@@ -55,10 +55,10 @@ test("只有滚动位置接近底部时才跟随推理输出，用户上翻阅�
   expect(isNearScrollBottom(1000, 800, 152, 48)).toBe(true)
 })
 
-test("推理块滚动写入按帧批处理，且离屏推理卡片使用更贴近真实高度的估算", () => {
+test("推理块滚动写入按帧批处理，且消息条目不用 content-visibility 估算高度避免上翻跳变", () => {
   const reasoningView = source.slice(source.indexOf("function ReasoningView"), source.indexOf("export function historyItemsFromMessages"))
   expect(reasoningView).not.toContain("element.scrollTop = element.scrollHeight")
-  expect(styles).toMatch(/\.nexum-chat-item\.chat-message\.reasoning\s*\{[^}]*contain-intrinsic-size:\s*auto 180px;/s)
+  expect(styles).not.toMatch(/\.nexum-chat-item[^{]*\{[^}]*content-visibility/s)
 })
 
 test("状态计时器降频到 200ms，并在页面隐藏时暂停、恢复可见时重启", () => {

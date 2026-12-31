@@ -1749,17 +1749,10 @@
   }
 }
 
+/* 不使用 content-visibility 估算离屏高度：折叠推理/工具行真实高度与估算差异大，
+   上翻物化修正高度会让 scrollHeight 持续变化并与原生 scroll anchoring 打架造成跳动。 */
 .nexum-chat-item {
   margin: 0 auto 6px;
-  /* 离屏消息跳过布局与绘制；单个条目的变化也不会波及兄弟节点的布局。
-     contain-intrinsic-size 提供估算高度，避免滚动条抖动。 */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 96px;
-}
-
-/* 展开的推理卡含 320px 滚动区，单独给出更贴近真实高度的离屏估算，减少上翻物化跳变。 */
-.nexum-chat-item.chat-message.reasoning {
-  contain-intrinsic-size: auto 180px;
 }
 
 /* 回合之间留白大于回合内条目间距，形成视觉分组 */
