@@ -1,0 +1,597 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nexum 目标模式全局架构",
+    "subtitle": "goalMode 执行策略 + 持久化 Goal / GoalRun 监督链 + 外部验收与熔断恢复，四个平面解耦协作",
+    "output": "goal-mode-architecture.html",
+    "viewBox": [
+      1700,
+      1120
+    ]
+  },
+  "components": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "ChatSurface 呈现",
+      "sublabel": "goalMode 复选框 · Goal 卡片 · verified 投影",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        280,
+        80
+      ],
+      "tag": "UI"
+    },
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "Nexum Client",
+      "sublabel": "setGoalMode · createGoal · prompt · events",
+      "pos": [
+        370,
+        80
+      ],
+      "size": [
+        280,
+        80
+      ],
+      "tag": "SDK"
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Server 会话路由",
+      "sublabel": "PUT goal-mode · prompt 准入 · /state · SSE",
+      "pos": [
+        700,
+        80
+      ],
+      "size": [
+        280,
+        80
+      ],
+      "tag": "HTTP"
+    },
+    {
+      "id": "gapi",
+      "type": "backend",
+      "label": "实验 Goal 路由",
+      "sublabel": "/goals CRUD · pause / resume / verify / cancel",
+      "pos": [
+        1030,
+        80
+      ],
+      "size": [
+        260,
+        80
+      ],
+      "tag": "experimental"
+    },
+    {
+      "id": "hooks",
+      "type": "messagebus",
+      "label": "Loop Hooks 聚合",
+      "sublabel": "需求编排插件产出 orchestrationPlan",
+      "pos": [
+        40,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "prompt.received"
+    },
+    {
+      "id": "permQ",
+      "type": "security",
+      "label": "Permission / Question",
+      "sublabel": "目标模式：提前 allow · 自动选推荐项",
+      "pos": [
+        340,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "交互门禁"
+    },
+    {
+      "id": "runtime",
+      "type": "backend",
+      "label": "Runtime / Session 装配",
+      "sublabel": "goalStore · goalVerifier · setGoalMode 结算挂起",
+      "pos": [
+        640,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ]
+    },
+    {
+      "id": "subsys",
+      "type": "messagebus",
+      "label": "子代理与编排子系统",
+      "sublabel": "completionGate · 结算排水 · Outbox 唤醒",
+      "pos": [
+        940,
+        270
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "Application"
+    },
+    {
+      "id": "admit",
+      "type": "backend",
+      "label": "GoalRun 准入与冻结",
+      "sublabel": "显式 Goal 或编排计划 · 冻结原始目标与条件",
+      "pos": [
+        40,
+        460
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "GoalRun"
+    },
+    {
+      "id": "loop",
+      "type": "backend",
+      "label": "Coding Loop 主循环",
+      "sublabel": "goal-mode.txt 契约注入 · 多步模型与工具执行 · 超时/异常捕获",
+      "pos": [
+        340,
+        460
+      ],
+      "size": [
+        570,
+        80
+      ],
+      "tag": "ModelPort"
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "beforeTerminal 终态钩子",
+      "sublabel": "扣住 completed · 写证据与决策事实",
+      "pos": [
+        940,
+        460
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "终态裁决"
+    },
+    {
+      "id": "sched",
+      "type": "backend",
+      "label": "scheduleGoalRecovery",
+      "sublabel": "50ms 定时器 · 重启扫账共用恢复 · 预算上限",
+      "pos": [
+        40,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "start(recovery)"
+    },
+    {
+      "id": "defer",
+      "type": "backend",
+      "label": "deferCompletedTerminal",
+      "sublabel": "发 recovery.pending · Session 置 idle · 本轮结算",
+      "pos": [
+        340,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ]
+    },
+    {
+      "id": "sup",
+      "type": "security",
+      "label": "Supervisor 纯函数裁决",
+      "sublabel": "decideNexumGoalSupervisor · 六决策与无进展指纹",
+      "pos": [
+        640,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "6 decisions"
+    },
+    {
+      "id": "verify",
+      "type": "security",
+      "label": "verifyNexumGoalTerminal",
+      "sublabel": "调用业务验收器并更新 Goal 状态",
+      "pos": [
+        940,
+        650
+      ],
+      "size": [
+        270,
+        80
+      ],
+      "tag": "GoalVerifier"
+    },
+    {
+      "id": "ej",
+      "type": "database",
+      "label": "Execution Journal",
+      "sublabel": "goal.started / criteria.frozen / evidence / decision",
+      "pos": [
+        40,
+        890
+      ],
+      "size": [
+        360,
+        84
+      ]
+    },
+    {
+      "id": "es",
+      "type": "database",
+      "label": "Execution + Session Store",
+      "sublabel": "attempt 与 recovery_waiting · goalMode 与 Session 状态",
+      "pos": [
+        450,
+        890
+      ],
+      "size": [
+        380,
+        84
+      ]
+    },
+    {
+      "id": "gs",
+      "type": "database",
+      "label": "GoalStore",
+      "sublabel": "内存或 goals.json · SQLite/PG 组合默认回退内存",
+      "pos": [
+        880,
+        890
+      ],
+      "size": [
+        330,
+        84
+      ],
+      "tag": "NexumGoal"
+    },
+    {
+      "id": "extVerifier",
+      "type": "external",
+      "label": "业务 goalVerifier",
+      "sublabel": "由宿主注入：跑测试、查文件、健康检查等证据",
+      "pos": [
+        1370,
+        650
+      ],
+      "size": [
+        290,
+        80
+      ],
+      "tag": "外部实现"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "接入与传输：Surface / Client / Server（goalMode 与 Goal 路由相互独立）",
+      "wraps": [
+        "ui",
+        "client",
+        "server",
+        "gapi"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Application 组合层（packages/nexum-application）",
+      "wraps": [
+        "hooks",
+        "permQ",
+        "runtime",
+        "subsys"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Core：运行、终态裁决与恢复调度（packages/nexum-core）",
+      "wraps": [
+        "admit",
+        "loop",
+        "gate",
+        "sched",
+        "defer",
+        "sup",
+        "verify"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "持久化账本（实现可替换）",
+      "wraps": [
+        "ej",
+        "es",
+        "gs"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "ui",
+      "to": "client",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "client",
+      "to": "server",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "server",
+      "to": "gapi",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "from": "server",
+      "to": "runtime",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          840,
+          210
+        ],
+        [
+          775,
+          210
+        ]
+      ]
+    },
+    {
+      "from": "gapi",
+      "to": "runtime",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          1160,
+          225
+        ],
+        [
+          775,
+          225
+        ]
+      ]
+    },
+    {
+      "from": "server",
+      "to": "permQ",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          790,
+          200
+        ],
+        [
+          475,
+          200
+        ]
+      ],
+      "variant": "dashed"
+    },
+    {
+      "from": "hooks",
+      "to": "admit",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "dashed"
+    },
+    {
+      "from": "loop",
+      "to": "permQ",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "variant": "security"
+    },
+    {
+      "from": "runtime",
+      "to": "loop",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "from": "subsys",
+      "to": "gate",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "admit",
+      "to": "loop",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "loop",
+      "to": "gate",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "emphasis"
+    },
+    {
+      "from": "gate",
+      "to": "verify",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "variant": "emphasis"
+    },
+    {
+      "from": "verify",
+      "to": "sup",
+      "fromSide": "left",
+      "toSide": "right"
+    },
+    {
+      "from": "sup",
+      "to": "defer",
+      "fromSide": "left",
+      "toSide": "right",
+      "variant": "security"
+    },
+    {
+      "from": "defer",
+      "to": "sched",
+      "fromSide": "left",
+      "toSide": "right",
+      "variant": "emphasis"
+    },
+    {
+      "from": "sched",
+      "to": "loop",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "orthogonal-h",
+      "via": [
+        [
+          175,
+          592
+        ],
+        [
+          490,
+          592
+        ]
+      ],
+      "variant": "dashed",
+      "label": "再启动",
+      "labelAt": [
+        330,
+        582
+      ]
+    },
+    {
+      "from": "sched",
+      "to": "ej",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "回放 GoalRun",
+      "labelAt": [
+        185,
+        815
+      ]
+    },
+    {
+      "from": "defer",
+      "to": "es",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          475,
+          795
+        ],
+        [
+          640,
+          795
+        ]
+      ],
+      "label": "recovery_waiting",
+      "labelAt": [
+        545,
+        785
+      ]
+    },
+    {
+      "from": "verify",
+      "to": "gs",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "orthogonal-v",
+      "via": [
+        [
+          1075,
+          795
+        ],
+        [
+          1045,
+          795
+        ]
+      ],
+      "label": "更新 Goal",
+      "labelAt": [
+        1150,
+        815
+      ]
+    },
+    {
+      "from": "verify",
+      "to": "extVerifier",
+      "fromSide": "right",
+      "toSide": "left",
+      "variant": "security",
+      "label": "verify()"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "三条独立的状态与开关",
+      "items": [
+        "Session.goalMode：布尔执行策略，管自动放行权限、自动答 Question、注入目标提示契约",
+        "GoalStore 中的 Goal：业务目标对象，状态含 created / active / paused / blocked / completed 等",
+        "GoalRun：由 journal 四类 goal.* 事实回放出的监督运行状态，复用原 objective 与 goalRunID"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "持久化与重启恢复的边界",
+      "items": [
+        "GoalRun 的 goal.* 事实走 Execution Journal，memory / file / SQLite / PostgreSQL 都有适配器",
+        "GoalStore 只有内存与 goals.json 默认组合；SQLite/PG persistence 若未显式传 goalStore 会回退内存",
+        "进程重启由 recoverPendingExecutions 扫 Execution Store 中 running / recovery_waiting 记录重新拉起"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "源码里实测到的三条接缝",
+      "items": [
+        "权限 Broker 在策略前直接 allow，显式 deny 被覆盖；硬边界只剩 Plan 前置拦截与 OS/Sandbox",
+        "子任务结算经 runner.continue 带 goalSupervisor:false 唤醒父级，本轮绕过 Supervisor；无持久化 Goal 时实测不跑 verifier 也可 session.completed（无 goalVerified）",
+        "实验 /verify 路由接收外部 passed:true 直接写 completed，不经过 goalVerifier"
+      ]
+    }
+  ]
+}

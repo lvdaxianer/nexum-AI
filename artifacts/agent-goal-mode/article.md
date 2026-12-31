@@ -37,10 +37,10 @@ expect(prompts[1]?.messages).toContainEqual(expect.objectContaining({
 }))
 ```
 
-小林看到系统能把停下来的模型拽回来，马上冒出下一个猜想：那只要开着目标模式，随便一句问题岂不是都会死磕到底？他顺着准入代码一查，发现真相刚好相反。
-
 ![Prompt 自律与运行时钩子的区别](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/10-prompt-vs-gate.png)  
 *这张对比正好回答开头的疑问：计划后停下来不该由用户负责叫醒，而是运行时的职责。*
+
+小林看到系统能把停下来的模型拽回来，马上冒出下一个猜想：那只要开着目标模式，随便一句问题岂不是都会死磕到底？他顺着准入代码一查，发现真相刚好相反。
 
 ## 2. 开着 goalMode，不代表每句话都该死磕
 
@@ -57,6 +57,9 @@ if (!goalBefore && goalRun.criteria.length === 0 && !pendingOrchestration) retur
 
 所以现在测试里问“服务启动了吗？前端访问地址是多少？”，只调 1 次模型就正常 `completed`，journal 里没有任何 `goal.*` 记录。
 
+![普通问答与受监督目标的准入区别](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/02-scope-compare.png)  
+*分界线很清楚：有没有外部验收边界，决定了一轮回答是“正常交付答案”还是“被扣下的检查点”。*
+
 小林顺手把三个容易混淆的概念分清了：
 
 | 概念 | 存放位置 | 作用 |
@@ -65,14 +68,52 @@ if (!goalBefore && goalRun.criteria.length === 0 && !pendingOrchestration) retur
 | `Goal` | `goalStore`（内存或 `goals.json`） | 业务目标：objective、successCriteria、生命周期与验收摘要 |
 | `GoalRun` | Journal 中 `goal.*` 事实回放 | 一次受监督运行：冻结目标、criteria、证据、决策与无进展计数 |
 
-![普通问答与受监督目标的准入区别](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/02-scope-compare.png)  
-*分界线很清楚：有没有外部验收边界，决定了一轮回答是“正常交付答案”还是“被扣下的检查点”。*
-
 GoalRun 的 `objective` 原样取受理时的 `prompt.text`，不会被模型总结改写。`goal-admission.test.ts` 还验证了：原目标处于 `active` 或 `needs_attention` 时，后续再发“补充说明”会复用同一个 GoalRun，不另起炉灶。
 
 可即便该监督的目标被准确识别出来，跑十分钟任务只要弹一次权限框或反问框等人点，连续性还是断了。小林接着查交互层，结果吓了一跳。
 
-## 3. 不等人只是表面：自动放行的权限尺度比提示词大得多
+## 3. 全局架构全景：四个平面、三本账与三条状态线
+
+把前面拆开的零件拼回去，目标模式其实横跨四个平面：接入传输、Application 组合、Core 运行裁决，以及底层持久化账本；业务验收器则站在边界外，由宿主注入实现。
+
+![Nexum 目标模式全局架构](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@1c9ffec95f75481d8e0641bb85a4bb8022c48eeb/artifacts/agent-goal-mode/goal-mode-architecture.png)  
+*全局先看四个平面：接入传输、Application 组合、Core 裁决与恢复、持久化账本；业务 goalVerifier 在边界外。*
+
+很多同学容易把 Session、Goal、GoalRun 混成一个东西，实际上它们各走各的状态机，只在特定边界交汇：
+
+![三条状态线对照](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@107c69643d58ac60469ba549ae37d22271f35e68/artifacts/agent-goal-mode/14-three-states.png)  
+*三条状态线分别由 Coding Loop、Goal 控制面与 `GoalStore`、以及 journal 末条决策事实驱动，别串台了。*
+
+外部入口分两套、共享同一个 Session 容器，速览如下：
+
+```text
+开关   PUT  /api/nexum/session/:id/goal-mode（setGoalMode）→ 改 goalMode 并结算挂起权限/Question
+Goal   /api/experimental/nexum/session/:id/goals...         → CRUD、pause/resume/replace/cancel/verify
+执行   session.prompt / continue（mode: continue|recovery）→ 准入 Coding Loop、写 goal.started
+观察   /api/nexum/session/:id/state + SSE events + journal → 读 goals 快照、goalVerified 与 goal.decision
+```
+
+顺着这张全图还能看出两个纯看局部函数容易漏掉的架构接缝。小林为了验证其中一条，临时写了个探针脚本：在 journal 里种一个 `active` 的 GoalRun（带 criteria），但不往 `goalStore` 放显式 Goal，然后模拟子任务结算路径调用 `loop.continueStart(sessionID, { goalSupervisor: false, continuationHint })`——`subagent-runtime.ts` 给 `runner.continue` 正是这么传的。真实输出是：
+
+```json
+{
+  "accepted": true,
+  "resultStatus": "completed",
+  "verifyCalls": 0,
+  "goalDecisions": [],
+  "completedEvents": [null],
+  "finalSession": "completed"
+}
+```
+
+`verifyCalls: 0`、`goalDecisions: []`、不带 `goalVerified` 的 `session.completed`——这说明被结算唤醒的这一轮会绕过 Supervisor 分支：有持久化 Goal 时它会走 fallback `verifyNexumGoalTerminal` 再视结果 defer，但没有持久化 Goal（只有编排 criteria 的 GoalRun）且子任务已不 pending 时，这一跳可以直接结束 Session，而 journal 里的 GoalRun 仍停在 `active`。好消息是它不会伪造 `goalVerified: true`（UI 只会显示普通 `completed`），坏消息是自动推进链可能断在这里。
+
+![存储覆盖与唤醒接缝速查](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@b41f0bf86f6aed34a1c7236b595a2269b512882d/artifacts/agent-goal-mode/15-storage-wake-seams.png)  
+*左半边账本各存各的命，右半边唤醒可能抄近道——这两张表放在一起，就能解释为什么全局架构不能只看主干箭头。*
+
+另一个接缝在存储组合层：`createFilePersistence` 和内存组合都会提供 `goalStore`（文件模式落 `goals.json`），但 SQLite 和 PostgreSQL 的 persistence 组合只注入了 `executionJournal`，没注入 `goalStore`。`createEmbeddedRuntime` 里写的是 `options.goalStore ?? persistence.goalStore ?? createInMemoryGoalStore()`——也就是说，你用 SQLite/PG 持久化却不显式传 `goalStore` 时，`goal.*` 运行事实能跨重启保留，Goal 业务对象本身却留在内存里。要把这套架构接进生产，先检查这三本账是不是都落到了你想要的存储里。
+
+## 4. 不等人只是表面：自动放行的权限尺度比提示词大得多
 
 结构化 Question 在 `packages/nexum-application/src/context.ts:28` 处理：开着目标模式时不进 pending，直接调下面的函数自动回答：
 
@@ -105,7 +146,7 @@ async evaluate(request: ToolRequest): Promise<PermissionEffect> {
 
 小林不再看提示词，直接搜 `session.completed` 的发布点：到底谁有权对模型说“不算”？
 
-## 4. 破案点：模型喊 completed 的地方，发不出 session.completed
+## 5. 破案点：模型喊 completed 的地方，发不出 session.completed
 
 `index.ts` 里三处正常完成发布点（行 2221、2234、2550）前都有同一行：
 
@@ -134,7 +175,7 @@ const completed = await options.sessions.setStatus(input.sessionID, "completed")
 ![终态拦截与自动续跑时序](https://cdn.jsdelivr.net/gh/lvdaxianer/nexum-AI@04cd4d396c08f4718e88a7a512dcb1b16160bb33/artifacts/agent-goal-mode/04-checkpoint-sequence.png)  
 *图里最容易误读的是 Session 的 `idle`：它不是目标完成，而是释放本轮模型调用和运行占用，50ms 后由定时器接着拉。*
 
-## 5. 监督器的六个出口：靠谱的不罢休，必须会主动停手
+## 6. 监督器的六个出口：靠谱的不罢休，必须会主动停手
 
 小林担心自动续跑变成无限烧 Token，答案全在只有 43 行的 `packages/nexum-core/src/goal-supervisor.ts` 里：
 
@@ -161,7 +202,7 @@ const completed = await options.sessions.setStatus(input.sessionID, "completed")
 - `run-outcome.ts` 把 `verification_incomplete` 显示为 `checking_goal`、`no_progress` 为 `needs_attention`；只有带 `goalVerified` 标记的完成才是 `verified`。
 - `needs_attention` 时 Session 停在 `idle` 不再自动跑；`canOfferContinue`（`chat-surface.tsx`）对目标模式返回 `false`，没有人工继续按钮，只能补发 Prompt。
 
-## 6. 子代理、超时与重启：把中途掉线记进同一本账
+## 7. 子代理、超时与重启：把中途掉线记进同一本账
 
 模型一句“子代理还在跑”就收尾时，`shouldDeferTerminal`（`application/src/index.ts:847`）会检查编排是否未完成并推迟运行超时，让监督器按 `pending_children` 续跑；`beforeTerminal` 回调也不关子代理，等结算 Outbox 唤醒父级。
 
@@ -191,7 +232,7 @@ return {
 1. 执行账本：扫 Execution Store 中 `running` / `recovery_waiting` 记录，按原 `executionID` 与模型快照重启。坑点：`recoverExecution` 检查 `canContinue` 时不带继续提示，要求末尾历史是 user/tool 消息（`index.ts` 的 `canContinue`），否则停在 `not_continuable`。
 2. 目标账本：`replayNexumGoalRun` 回放四类 `goal.*` 事实，冻结事实只准一次、证据去重、状态随决策恢复。Goal 在文件模式下存于 `goals.json`；不传 `executionJournal` 则不建 GoalRun。
 
-## 7. 高潮验证：模型每次都只回完成，跑真实测试看结果
+## 8. 高潮验证：模型每次都只回完成，跑真实测试看结果
 
 小林最后不再改提示词，而是让假模型每一轮都只输出 `completed` 就结束，把判断全交给 `goalVerifier`。在 `packages/nexum-core` 目录里（仓库根目录有禁跑测试守卫）执行仓库自带测试：
 
@@ -216,7 +257,7 @@ Ran 22 tests across 3 files. [702.00ms]
 
 这就是“外部验收”和“提示词自律”的差别：模型可以不讲道理地自称完成，但只要验收器不点头，它就交不出带 `goalVerified: true` 的终态。
 
-## 8. 落地清单：给自己的 Agent 装上这套闭环
+## 9. 落地清单：给自己的 Agent 装上这套闭环
 
 小林第二天按六层接力重新设计执行环境，不再纠结 Prompt 第几句够不够凶。
 
