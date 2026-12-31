@@ -62,3 +62,11 @@ Nexum はテキスト、設定、ソースコード、Markdown、CSV、DOC/DOCX�
 モデルは必要なときだけ有界の語彙検索とファイル/行範囲読み取りで取得します。結果にはソースメタデータと上限があり、完全なファイルを自動的にコンテキストへ入れません。OCR、RAR、7z、暗号化アーカイブ、再帰的なネスト解析は未対応です。
 ## License
 MIT
+
+## 1.4.0 の新機能・変更
+
+- **進捗パネル**: `orchestration.task.updated` から進捗バー・件数・凡例・依存関係・活動・`failureCode` を描画し、計画がなければ直接の子エージェント進捗を表示します。
+- **決定的マージ**: 古い `updatedAt` を無視し、タスク終端状態を保護し、不正なイベントを無視してもチャットを継続します。
+- **結果表示**: `continuationAvailable` による再開可否、`goal_supervisor` の状態、`goalVerified === true` を分けて表示し、再開不可の終端でタイマーを停止して通知を重複させません。
+
+[Browser Runtime](../../docs/capabilities/browser.ja-JP.md)

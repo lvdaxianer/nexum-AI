@@ -240,3 +240,11 @@ The recovery sequence is:
 
 Do not decide whether a run completed by looking only at the last visible text;
 use the Session state and terminal events.
+
+## Supervisión de Goal, acceso total y fallos tipados
+
+- Goal crea o reutiliza un `GoalRun` durable con `objective` y `criteria[]` congelados y `evidence[]` verificada. El Supervisor decide `continue`, `recover`, `completed`, `blocked`, `cancelled` o `needs_attention` (umbral por defecto `maxNoProgressCount` 3). Las preguntas normales sin Goal convergen al responder, los planes aprobados continúan y las fronteras OS/Host/Sandbox no se relajan.
+- La regla global `{ scope: "global", action: "*", resource: "*", effect: "allow" }` concede acceso total sin caer en `ask`, pero `deny` explícito sigue ganando. Es independiente de la auto-respuesta de Goal.
+- Los fallos exponen `error` unificado (`NEXUM_MODEL_NETWORK_ERROR`, `NEXUM_INTERNAL_ERROR`, etc.) y `continuationAvailable`; decide reintentos según esos campos y `recoveryAction`, nunca según texto libre.
+
+La recuperación del modo Goal se informa mediante `session.recovery.pending` con `recovery: "goal_supervisor"`.

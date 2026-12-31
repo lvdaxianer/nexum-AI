@@ -82,3 +82,11 @@ credentials, or managed absolute paths.
 When a capability is loaded asynchronously, Server returns what is available
 now. Client code should refresh the matching list or item when its update event
 arrives; Server should not turn plugin loading into a request timeout.
+
+## 1.4.0 の新機能・変更
+
+- Browser ルートは `/api/experimental/nexum/session/:sessionID/browser` 配下（Session 操作、Page 作成、`observe`/`action`、`artifacts`）です。未設定は `503` `NEXUM_BROWSER_UNAVAILABLE`、所有者不一致は `403` `NEXUM_BROWSER_OWNERSHIP_DENIED` を返します。
+- HTTP エラーは `errorCode`、`message`、`traceId` を維持し、原因がある場合は `toNexumErrorInfo` による `error` を添付します。
+- Session SSE は重複排除された `orchestration.task.updated` と `continuationAvailable` 付き終端イベントを配信します。
+
+[Browser Runtime](../capabilities/browser.ja-JP.md)

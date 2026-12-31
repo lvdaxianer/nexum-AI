@@ -50,3 +50,11 @@ Nexum はテキスト、設定、ソースコード、Markdown、CSV、DOC/DOCX�
 モデルは必要なときだけ有界の語彙検索とファイル/行範囲読み取りで取得します。結果にはソースメタデータと上限があり、完全なファイルを自動的にコンテキストへ入れません。OCR、RAR、7z、暗号化アーカイブ、再帰的なネスト解析は未対応です。
 ## License
 MIT
+
+## 1.4.0 の新機能・変更
+
+- `NexumProtocolError` は Core に依存しない公開 DTO（`code`、`type`、`message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、`diagnostics` 等）で、`NexumErrorPayload` は `errorCode` に加えて任意の `error` を持ちます。
+- `NexumRunTerminalEventData` と `NexumRunSettledEventData` は `error` と `continuationAvailable` を持ち、`session.recovery.pending` は `goal_supervisor` に対応します。
+- `orchestration.task.updated` は `NexumOrchestrationTaskUpdatedEventData`（`planID`、`task`、`progress`）で表され、Browser / `BrowserInspectBatch*` 型も公開されます。
+
+[Browser Runtime](../../docs/capabilities/browser.ja-JP.md)

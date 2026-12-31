@@ -240,3 +240,11 @@ The recovery sequence is:
 
 Do not decide whether a run completed by looking only at the last visible text;
 use the Session state and terminal events.
+
+## Goal 監督、完全存取與類型化失敗
+
+- Goal 模式建立並重用持久化 `GoalRun`，凍結 `objective`/`criteria[]`、只收驗證證據，由 Supervisor 回傳 `continue`、`recover`、`completed`、`blocked`、`cancelled`、`needs_attention`（預設無進展上限 3）。一般問答答完即結束，預設 Workbench 不做隱式意圖分類，已批准計畫直接執行，OS/Host/Sandbox 硬邊界不變。
+- 全域 `{ scope: "global", action: "*", resource: "*", effect: "allow" }` 直接放行危險工具，明確 `deny` 仍優先；它與 Goal mode 的自動互動處理互相獨立。
+- 失敗負載提供統一 `error`（如 `NEXUM_MODEL_NETWORK_ERROR`、保底 `NEXUM_INTERNAL_ERROR`）與 `continuationAvailable`，客戶端應依據這些欄位與 `recoveryAction` 決定是否重試或續跑。
+
+Goal 模式恢復統一透過 `session.recovery.pending`（`recovery: "goal_supervisor"`）上報。

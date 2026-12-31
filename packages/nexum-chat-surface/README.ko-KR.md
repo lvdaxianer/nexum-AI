@@ -62,3 +62,11 @@ Nexum은 텍스트, 설정, 소스 코드, Markdown, CSV, DOC/DOCX, PDF와 ZIP, 
 모델은 필요할 때만 제한된 어휘 검색과 파일/행 범위 읽기로 리소스를 가져옵니다. 결과에는 출처 메타데이터와 호출별 상한이 있으며 전체 파일을 자동으로 context에 넣지 않습니다. OCR, RAR, 7z, 암호화 아카이브와 재귀적인 중첩 추출은 지원하지 않습니다.
 ## License
 MIT
+
+## 1.4.0 새 기능 및 변경
+
+- **진행 패널**: `orchestration.task.updated`로 진행 막대·개수·범례·의존성·활동·`failureCode`를 표시하고 계획이 없으면 직접 서브에이전트 진행 상황을 보여줍니다.
+- **결정적 병합**: 이전 `updatedAt`을 무시하고 작업 종료 상태를 보호하며 비정상 이벤트는 무시해도 채팅을 유지합니다.
+- **결과 표시**: `continuationAvailable`에 따른 재개 가능/불가 실패, `goal_supervisor` 상태, `goalVerified === true`를 구분하고 재개 불가 종료 시 타이머를 멈추며 알림을 중복하지 않습니다.
+
+[Browser Runtime](../../docs/capabilities/browser.ko-KR.md)

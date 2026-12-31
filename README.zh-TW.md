@@ -93,7 +93,7 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 ### 一個套件、所有 Surface
 
 - 只需執行一次 `npm install nexum-ai`，透過具型別的 ESM subpath 按需 import。
-- 可嵌入的 `ChatSurface` 支援容器響應式配置、明暗主題與 CSS variable 覆寫，不要求固定頁面排版，並提供可選的 Session 級 Goal mode checkbox。Goal mode 會自動核准 ask-only 權限，但仍保留明確 deny 以及 Host/Sandbox 安全檢查。
+- 可嵌入的 `ChatSurface` 支援容器響應式配置、明暗主題與 CSS variable 覆寫，不要求固定頁面排版，並提供可選的 Session 級 Goal mode checkbox。Goal mode 會自動處理 Permission 與 Question，目標完成必須具備驗證證據，並保留 OS、Host 與 Sandbox 硬邊界。
 - CLI、TUI 和 HTTP/SSE Server 由同一套 Runtime 提供。
 
 ### Browser Runtime：雙模式與批量巡檢
@@ -105,7 +105,7 @@ Browser 是明確 opt-in 的模組：未設定 `browser` 時，Runtime 不建立
 - **有界診斷、請求與憑據安全登入**：Console/Network 工具回傳有界脫敏摘要（最多 500 筆、文字最多 8 KiB）；`browser_request` 限制 HTTP(S) 方法、body（≤64 KiB）與逾時（≤30s）並脫敏 Header；`browser_login` 只接受 `credentialRef`，真實憑據在宿主憑據邊界解析。Browser Session 綁定 workspace 與可選 owner Session，owner Session 刪除或 Runtime 關閉時冪等清理。
 - **`browser_inspect_batch` 獨立頁面批量巡檢**：僅在明確選擇的 Adapter 同時宣告 `browser.navigate` 與 `browser.observe` 時進入 Tool catalog。它依序執行 `navigate -> observe`，由自適應批處理排程器控制批次邊界（預設每批最多 2 項、6 秒時間預算、8 個 admission cost、每個失敗項最多額外重試 1 次）；單次最多 32 個 URL、每個最長 2048 字元，逐項回傳 `completed`/`failed`/`pending` 與整體 `completed`/`partial`/`failed`。單項失敗不會遺失其他結果，URL 使用者名稱、密碼、敏感查詢參數與 Fragment 會脫敏；點擊、填寫、按鍵、登入等狀態型操作仍使用攜帶最新 `observationID` 與 `revision` 的單步工具。
 
-完整設定、生命週期與安全邊界見 [Browser Runtime（簡體中文）](docs/capabilities/browser.zh-CN.md)。
+完整設定、生命週期與安全邊界見 [Browser Runtime](docs/capabilities/browser.zh-TW.md)。
 
 ## Nexum 與 Pi、OpenCode、Claude Code 的比較
 
@@ -162,6 +162,13 @@ Goal mode 是帶監督的執行，而不是模型說「完成」就結束。對�
 
 Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義，Persistence 與 Integrations 提供環境能力，Application 組合 Runtime，Protocol/Client/Server 暴露邊界，Surface 呈現狀態。
 
+### 結構化錯誤、任務進度看板與權限邊界
+
+- **統一錯誤契約** — Core 匯出 `NexumErrorInfo`、`toNexumErrorInfo`、`isNexumErrorInfo` 與 `NEXUM_ERROR_CODES`、`NEXUM_ERROR_TYPES`、`NEXUM_ERROR_PHASES`、`NEXUM_RECOVERY_ACTIONS`（例如 `NEXUM_MODEL_NETWORK_ERROR` 與保底 `NEXUM_INTERNAL_ERROR`）。終態事件在保留 `failureCode` 的同時攜帶 `error`，HTTP 錯誤主體也可在 `errorCode`、`message`、`traceId` 外包含 `error`。`NexumClientError.error` 提供正規化的安全診斷、重試/恢復標記與恢復動作，不泄露憑據、Prompt 或堆疊。
+- **目標結果與續跑判斷** — `session.recovery.pending` 以 `recovery: "goal_supervisor"` 表示監督器接管續跑；只有 `session.completed` 且 `data.goalVerified === true` 才是驗收完成。`run.failed`、`session.failed`、`run.settled` 透過 `continuationAvailable` 標明是否可安全續跑；預設 Workbench 普通 Prompt 不再呼叫隱式意圖分類模型。
+- **視覺化任務進度看板** — `orchestration.task.updated` 事件攜帶 `{ planID, task, progress }`。ChatSurface 為編排計畫渲染可折疊進度條與逐項狀態、依賴、活動及失敗摘要；沒有編排計畫時回退顯示直接子代理進度。較舊快照不會覆蓋新狀態或讓終態任務復活。
+- **完全存取權限規則** — 明確的全域 `{ action: "*", resource: "*", effect: "allow" }` 規則現在直接放行危險工具，不再降級為詢問，但明確 `deny` 仍優先；OS、Host 與 Sandbox 硬邊界維持強制。
+
 ## Nexum 能做什麼
 
 - 串流 coding loop、tool call、結果、繼續執行與終止狀態；
@@ -212,7 +219,7 @@ Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義
 | 分類 | 直達連結 |
 | --- | --- |
 | **快速入門** | [快速入門指南（英文）](QUICKSTART.md) · [組合範例目錄](docs/examples/README.zh-CN.md) · [全端聊天應用範例](docs/examples/full-stack-chat.zh-CN.md) |
-| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-TW.md) · [模型適配器與 Token 上限](docs/capabilities/model-adapters.zh-TW.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-TW.md) · [外部整合](docs/capabilities/integrations.zh-TW.md) · [Browser Runtime（簡體中文）](docs/capabilities/browser.zh-CN.md) |
+| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-TW.md) · [模型適配器與 Token 上限](docs/capabilities/model-adapters.zh-TW.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-TW.md) · [外部整合](docs/capabilities/integrations.zh-TW.md) · [Browser Runtime](docs/capabilities/browser.zh-TW.md) |
 | **Agent 核心能力** | [Session 工作階段](docs/capabilities/session.zh-CN.md) · [事件、SSE 與任務進度](docs/capabilities/events.zh-TW.md) · [上下文與歷史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命週期](docs/capabilities/mcp.zh-CN.md) |
 | **擴充與聯網** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力參考（英文）](docs/capabilities/plugins.md) · [可選聯網搜尋（英文）](QUICKSTART.md#optional-web-access) |
 | **UI 與互動協議** | [UI 互動協議](docs/ui/interaction-protocol.zh-CN.md) · [Permission 協議](docs/ui/permission.zh-CN.md) · [Question 協議](docs/ui/question.zh-CN.md) · [UI 狀態與可靠性](docs/ui/states.zh-CN.md) · [樣式與主題適配](docs/ui/theming.zh-CN.md) |

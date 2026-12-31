@@ -262,3 +262,11 @@ The recovery sequence is:
 
 Do not decide whether a run completed by looking only at the last visible text;
 use the Session state and terminal events.
+
+## Goal supervision, full access, and typed failures
+
+- Goal mode creates/reuses one durable `GoalRun` with frozen `objective` and `criteria[]`, structured `evidence[]` from the verifier boundary, and deterministic Supervisor decisions (`continue`, `recover`, `completed`, `blocked`, `cancelled`, `needs_attention`; default `maxNoProgressCount` is 3). Plain questions without a durable Goal converge when answered; default Workbench skips the implicit intent-classification model call; approved plans proceed to execution; structured Questions use Goal auto-answer defaults. Hard OS/Host/Sandbox boundaries remain.
+- A global policy rule `{ scope: "global", action: "*", resource: "*", effect: "allow" }` grants full access and bypasses dangerous-tool `ask` downgrades, while any matching explicit `deny` still wins. Goal mode's automatic interaction handling is separate from this policy rule.
+- Failure payloads use the unified error object (`NEXUM_*` codes such as `NEXUM_MODEL_NETWORK_ERROR` and fallback `NEXUM_INTERNAL_ERROR`) and `continuationAvailable`. Clients must branch on `continuationAvailable` and `recoverable`/`recoveryAction` instead of retrying arbitrary terminal text.
+
+Goal-mode recovery is reported through `session.recovery.pending` with `recovery: "goal_supervisor"`.

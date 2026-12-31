@@ -100,3 +100,11 @@ them to the subagent HTTP routes, and without them the subagent panel stays
 hidden while inline receipts remain read-only.
 Chat Surface deduplicates by `eventID` and associates cards by request and tool
 IDs; it does not implement Core execution or policy decisions.
+
+## 1.4.0 の新機能・変更
+
+- **進捗パネル**: `orchestration.task.updated` から進捗バー・件数・凡例・依存関係・活動・`failureCode` を描画し、計画がなければ直接の子エージェント進捗を表示します。
+- **決定的マージ**: 古い `updatedAt` を無視し、タスク終端状態を保護し、不正なイベントを無視してもチャットを継続します。
+- **結果表示**: `continuationAvailable` による再開可否、`goal_supervisor` の状態、`goalVerified === true` を分けて表示し、再開不可の終端でタイマーを停止して通知を重複させません。
+
+[Browser Runtime](../capabilities/browser.ja-JP.md)

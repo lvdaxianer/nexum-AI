@@ -100,3 +100,10 @@ for await (const chunk of context.services.model.stream({
 - **默认工作区工具**：Application 默认提供 `read`、`write`、`delete`、`list`、`search`，作用域限定在 Session 工作目录内，并受 Host Port 和 Permission Policy 约束（`read`/`list`/`search` 对应 `read` 权限，`write`/`delete` 对应 `write` 权限）。旧 `edit` 仅保留为兼容执行别名，不在默认模型目录中。
 - **附件元信息按需工具**：将 `toolResolvers` 传给 `NexumRuntimeOptions`，或调用 `runtime.registerToolResolver(...)` 注册 `nexum-ai/function-calling/...` 下的 `createCsvToolResolver`、`createPdfToolResolver`、`createSpreadsheetToolResolver` 等 Factory。Runtime 在每次模型请求前按附件元数据（`ready` 状态、带点号后缀、MIME、大小）解析出当前 Session 隔离的工具目录，导入包本身不注入任何工具。
 - **执行器与同名优先级**：预制 Factory 未配置 `dataSource` 时不贡献任何工具。宿主全局内置工具名（如内置 `attachment_search`/`attachment_read`）优先于同名的 Function Calling Group 或 Resolver 工具，因此参数 schema 不会随附件 ready 状态切换；Skill Session Tool 仍优先于全局工具。详见[本仓库 Function Calling 指南](../../packages/nexum-function-calling/README.zh-CN.md)。
+
+## 1.4.0 新增与变更能力
+
+- `NexumRuntimeOptions.browser` 为显式可选配置：`browser.adapterRegistry` + `browser.adapterSelection` 选择唯一 normalized Adapter；`browser.passthrough` 按 `serverID` 和可选 `scope` 暴露原始 MCP 工具。两者共用注入的同一个 MCP Registry；只有 Adapter 声明 `browser.navigate` 与 `browser.observe` 时才暴露 `browser_inspect_batch`。
+- 编排执行快照投影为 `NexumOrchestrationState`，按进度指纹去重后发布 `orchestration.task.updated`（`{ planID, task, progress }`）。失败/阻塞依赖会把后继排队任务标为 `blocked`，并附带安全的 `activity` 与 `failureCode` 摘要。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-CN.md)

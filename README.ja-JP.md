@@ -94,7 +94,7 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 ### 一つのパッケージですべての Surface
 
 - `npm install nexum-ai` 一度で、型付き ESM subpath から必要なものだけ import できます
-- 埋め込み可能な `ChatSurface` はコンテナに応じたレイアウト、ライト/ダークテーマ、CSS variable 上書きを備え、固定ページレイアウトを要求しません。Session ごとの Goal mode では ask-only 権限を自動承認できますが、明示的な deny と Host/Sandbox の安全チェックは維持されます
+- 埋め込み可能な `ChatSurface` はコンテナに応じたレイアウト、ライト/ダークテーマ、CSS variable 上書きに対応し、固定ページレイアウトを要求しません。Session ごとの Goal mode は Permission と Question を自動処理し、Goal 完了には検証証拠を必須とし、OS・Host・Sandbox のハード境界を維持します。
 - CLI、TUI、HTTP/SSE Server を同じ Runtime から提供できます
 
 ### Browser Runtime：二つのモードと一括ページ検査
@@ -106,7 +106,7 @@ Browser は明示的なオプトインモジュールです。`browser` を設�
 - **上限付き診断・リクエストと安全なログイン**：Console/Network Tool は上限とマスキング済みの要約（最大 500 件、テキスト最大 8 KiB）を返します。`browser_request` は HTTP(S) メソッド、body（≤64 KiB）、タイムアウト（≤30 秒）を制限し、Header をマスキングします。`browser_login` は `credentialRef` のみを受け付け、実際の認証情報はホストの Credential 境界で解決されます。Browser Session は workspace と任意の owner Session に紐づき、owner Session 削除時や Runtime 終了時に冪等にクリーンアップされます。
 - **`browser_inspect_batch` による独立 URL の一括検査**：選択した Adapter が `browser.navigate` と `browser.observe` の両方を明示している場合だけ Tool catalog に載ります。順番に `navigate -> observe` を実行し、Core の適応型スケジューラがバッチ境界（デフォルト：最大 2 項目、6 秒の時間予算、8 admission cost、失敗項目ごとに最大 1 回の追加リトライ）を制御します。1 回の呼び出しで最大 32 URL（各 URL 最大 2048 文字）を扱い、項目ごとの `completed`/`failed`/`pending` と全体の `completed`/`partial`/`failed` を返します。1 項目の失敗で他の成功結果は失われず、URL のユーザー名・パスワード・機密クエリ・Fragment はマスキングされます。クリック、入力、キー操作、ログインなど状態依存の操作は、最新の `observationID` と `revision` を伴う単一ステップ Tool のままです。
 
-詳細な設定、ライフサイクル、安全境界は [Browser Runtime（中国語）](docs/capabilities/browser.zh-CN.md) を参照してください。
+詳細な設定、ライフサイクル、安全境界は [Browser Runtime](docs/capabilities/browser.ja-JP.md) を参照してください。
 
 ## Nexum と Pi、OpenCode、Claude Code の比較
 
@@ -164,6 +164,13 @@ Agent アプリケーションには、変化する速度の異なる関心事�
 
 Nexum はこれらを独立して理解・交換できるようにします。Core はセマンティクスを持ち、Persistence と Integrations は環境能力を提供し、Application は Runtime を構成し、Protocol/Client/Server は境界を公開し、Surface は状態を表示します。
 
+### 構造化エラー・タスク進捗パネル・権限境界
+
+- **型付きエラー契約** — Core は `NexumErrorInfo`、`toNexumErrorInfo`、`isNexumErrorInfo` と `NEXUM_ERROR_CODES`、`NEXUM_ERROR_TYPES`、`NEXUM_ERROR_PHASES`、`NEXUM_RECOVERY_ACTIONS` を公開します（例: `NEXUM_MODEL_NETWORK_ERROR`、フォールバック `NEXUM_INTERNAL_ERROR`）。終端イベントは `failureCode` と併せて `error` を持ち、HTTP エラー応答も `errorCode`、`message`、`traceId` に加えて `error` を返せます。`NexumClientError.error` は認証情報・プロンプト・スタックを含まない安全な診断と `retryable`、`recoverable`、`recoveryAction` を提供します。
+- **Goal の終端と継続** — `session.recovery.pending` は監督付き継続を `recovery: "goal_supervisor"` で表し、検証済み完了は `session.completed` かつ `data.goalVerified === true` の場合だけです。`run.failed`、`session.failed`、`run.settled` の `continuationAvailable` が安全に再開できるかを示します。既定 Workbench の通常プロンプトで暗黙の意図分類モデル呼び出しは行われません。
+- **タスク進捗パネル** — `orchestration.task.updated` は `{ planID, task, progress }` を運びます。ChatSurface は折りたたみ可能な進捗バーとタスクごとの状態・依存関係・アクティビティ・失敗情報を表示し、オーケストレーションプランがなければ直接の子エージェント進捗を表示します。古いスナップショットで新しい状態や終端タスクを上書きしません。
+- **完全アクセス権限ルール** — 明示的なグローバル `{ action: "*", resource: "*", effect: "allow" }` ルールは危険ツールを `ask` に落とさず許可しますが、明示的な `deny` が優先されます。OS・Host・Sandbox のハード境界は維持されます。
+
 ## Nexum でできること
 
 - ストリーミング coding loop、tool call、結果、継続、終端状態
@@ -215,7 +222,7 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 | カテゴリ | 直接リンク |
 | --- | --- |
 | **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/examples/README.zh-CN.md) · [フルスタックチャット例](docs/examples/full-stack-chat.zh-CN.md) |
-| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.ja-JP.md) · [モデルアダプターと Token 上限](docs/capabilities/model-adapters.ja-JP.md) · [ローカル JS 関数](docs/capabilities/local-functions.ja-JP.md) · [外部連携](docs/capabilities/integrations.ja-JP.md) · [Browser Runtime（中国語）](docs/capabilities/browser.zh-CN.md) |
+| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.ja-JP.md) · [モデルアダプターと Token 上限](docs/capabilities/model-adapters.ja-JP.md) · [ローカル JS 関数](docs/capabilities/local-functions.ja-JP.md) · [外部連携](docs/capabilities/integrations.ja-JP.md) · [Browser Runtime](docs/capabilities/browser.ja-JP.md) |
 | **Agent の中核機能** | [Session](docs/capabilities/session.zh-CN.md) · [イベント、SSE とタスク進捗](docs/capabilities/events.ja-JP.md) · [コンテキストと履歴](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP ライフサイクル](docs/capabilities/mcp.zh-CN.md) |
 | **拡張と Web アクセス** | [Plugin 統合ガイド](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
 | **UI とインタラクション** | [UI インタラクションプロトコル](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 状態と信頼性](docs/ui/states.zh-CN.md) · [スタイルとテーマ](docs/ui/theming.zh-CN.md) |

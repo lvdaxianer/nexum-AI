@@ -191,7 +191,7 @@ passthrough share the single MCP Registry injected by Application.
   URL credentials, sensitive query parameters, and fragments are redacted, and stateful
   actions (click, fill, press, login) stay single-step with `observationID` and `revision`.
 
-See [Browser Runtime (Chinese)](docs/capabilities/browser.zh-CN.md) for full
+See [Browser Runtime](docs/capabilities/browser.md) for full
 configuration, lifecycle, and security boundaries.
 
 ## Nexum vs. Pi, OpenCode, and Claude Code
@@ -298,6 +298,13 @@ owns semantics, Persistence and Integrations provide environment capabilities,
 Application composes a runtime, Protocol/Client/Server expose a boundary, and
 Surface packages render the state for users.
 
+### Structured errors, task progress, and permission boundaries
+
+- **Typed error contract** — Core exports `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo`, and the `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS` sets (for example `NEXUM_MODEL_NETWORK_ERROR` and fallback `NEXUM_INTERNAL_ERROR`). Terminal events carry `error` alongside legacy `failureCode`, and HTTP error bodies may include `error` alongside `errorCode`, `message`, and `traceId`. `NexumClientError.error` exposes normalized safe diagnostics, retryability, recoverability, and recovery action without credentials, prompts, or stacks.
+- **Goal outcomes and continuation** — `session.recovery.pending` uses `recovery: "goal_supervisor"` for supervised continuation; verified completion is signaled by `session.completed` with `data.goalVerified === true`. Terminal `run.failed`, `session.failed`, and `run.settled` payloads expose `continuationAvailable` so callers do not offer unsafe manual retries. Default Workbench prompts skip implicit intent-classification model calls.
+- **Task progress panel** — `orchestration.task.updated` events carry `{ planID, task, progress }`. ChatSurface renders a collapsible progress bar and per-task status, dependency, activity, and failure summary for orchestration plans, and falls back to direct subagent progress when no orchestration plan exists. Older snapshots cannot overwrite newer task state or revive terminal tasks.
+- **Full-access permission rule** — an explicit global `{ action: "*", resource: "*", effect: "allow" }` rule now bypasses dangerous-tool `ask` downgrades, while explicit `deny` rules still take precedence. OS, Host, and Sandbox hard boundaries remain enforced.
+
 ## What can Nexum do?
 
 Nexum provides:
@@ -361,7 +368,7 @@ Jump directly to the guide or reference you need, or start at the
 | Category | Direct links |
 | --- | --- |
 | **Getting started** | [Quick Start](QUICKSTART.md) · [Composition examples](docs/examples/README.md) · [Full-stack chat tutorial](docs/examples/full-stack-chat.md) |
-| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters & token limits](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) · [Browser Runtime (Chinese)](docs/capabilities/browser.zh-CN.md) |
+| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters & token limits](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) · [Browser Runtime](docs/capabilities/browser.md) |
 | **Agent capabilities** | [Session](docs/capabilities/session.md) · [Events, SSE & task progress](docs/capabilities/events.md) · [Context & history](docs/capabilities/context-and-history.md) · [Skills](docs/capabilities/skills.md) · [MCP lifecycle](docs/capabilities/mcp.md) |
 | **Extensibility** | [Plugin integration guide](docs/capabilities/plugin-integration.md) · [Plugin capabilities](docs/capabilities/plugins.md) · [Web access](QUICKSTART.md#optional-web-access) |
 | **UI & interaction** | [Interaction protocol](docs/ui/interaction-protocol.md) · [Permission](docs/ui/permission.md) · [Question](docs/ui/question.md) · [UI states](docs/ui/states.md) · [Styling & theming](docs/ui/theming.md) |

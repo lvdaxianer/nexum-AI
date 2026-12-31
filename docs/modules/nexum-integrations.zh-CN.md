@@ -118,3 +118,11 @@ Integrations 只依赖 Core；不能依赖 Persistence、Application、Server、
 - 修改 Model 错误分类或流式解析：同步 [`docs/capabilities/model-runtime.md`](../capabilities/model-runtime.zh-CN.md)、API 错误说明和 Core/Application 测试。
 - 修改目录/Host/MCP 边界：同步 [`docs/capabilities/context-and-history.md`](../capabilities/context-and-history.zh-CN.md)、Permission 文档和 Runtime 测试。
 - 修改 Skill 来源：同步 [`docs/capabilities/skills.md`](../capabilities/skills.zh-CN.md) 与 Application Skill Registry 文档。
+
+## 1.4.0 新增与变更能力
+
+- `nexum-ai/integrations` 导出四种 normalized Browser Adapter 工厂：`createPlaywrightMcpBrowserAdapter`（`playwright-mcp`）、`createChromeDevToolsBrowserAdapter`（`chrome-devtools`）、`createBrowserUseMcpBrowserAdapter`（`browser-use-mcp`）、`createBrowserbaseBrowserAdapter`（`browserbase`），以及 `BrowserbaseTransport` 类型。
+- Adapter 只能由宿主显式选择，不做 Provider 自动切换或本地浏览器 fallback。MCP-backed Adapter 复用现有 `McpPort`/MCP Registry，不建第二套注册表，也不改变 Passthrough 工具名。
+- 模型适配器（`chat-completions`、`messages`、`responses`）将网络、认证、超时、限流和上游故障归类为稳定错误码，保留脱敏后的 Provider 诊断并隐藏凭据。
+
+[Browser Runtime](../capabilities/browser.zh-CN.md)

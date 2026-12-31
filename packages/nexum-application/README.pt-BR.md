@@ -64,3 +64,10 @@ O modelo recupera recursos sob demanda por busca léxica limitada e leituras por
 
 ## License
 MIT
+
+## Novidades da versão 1.4.0
+
+- `browser` em `NexumRuntimeOptions` é opcional: `adapterRegistry` + `adapterSelection` escolhe um adaptador normalized e `passthrough` filtra por `serverID`/`scope` no mesmo MCP Registry. `browser_inspect_batch` exige `browser.navigate` e `browser.observe`.
+- O progresso de orquestração é projetado em `NexumOrchestrationState` e publicado como `orchestration.task.updated` (`{ planID, task, progress }`) deduplicado por fingerprint, com bloqueio por dependência e resumos `activity`/`failureCode`.
+
+[Browser Runtime](../../docs/capabilities/browser.pt-BR.md)

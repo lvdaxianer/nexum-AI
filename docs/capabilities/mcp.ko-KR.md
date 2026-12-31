@@ -115,3 +115,9 @@ the form `mcp__{server_namespace}__{tool_name}` and retain the MCP
 `inputSchema`. Execution still passes through normal Permission and cancellation
 boundaries. Tool/resource/prompt catalog changes trigger a refresh event rather
 than requiring the UI to create its own JSON-RPC transport.
+
+## Browser 도구와 단일 MCP Registry
+
+Browser Adapter와 Passthrough는 Application의 하나의 MCP Registry를 공유합니다. `normalized`에서는 선택한 Server의 원본 MCP 도구를 숨기고 capability 기반 `browser_*` (including `browser_inspect_batch` when its capabilities are declared)만 노출합니다.
+
+`passthrough`(`browser.passthrough: { serverID, scope? }`)는 `serverID`·`scope`·Session 가시성에 맞는 `mcp__...`를 노출합니다. 권한은 `mcp://<server>/<tool>`에 대한 `mcp.call`이며 OAuth, 자격 증명, 도구 새로고침 수명 주기는 바뀌지 않습니다. [Browser Runtime](browser.ko-KR.md)을 참조하세요.

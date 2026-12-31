@@ -33,3 +33,10 @@ Client 通常和 `nexum-ai/server` 配对，也可以被 Web、Desktop、TUI、C
 运行约束：服务端地址和认证信息由宿主配置；SSE 消费应处理取消、断线和协议错误。
 
 仓库内开发：`bun test --cwd packages/nexum-client`、`bun run --cwd packages/nexum-client typecheck`。
+
+## 1.4.0 新增与变更能力
+
+- HTTP 失败抛出 `NexumClientError`：保留 `code`/`errorCode`、`status`、`traceId`，`error`（`NexumClientErrorDetails`）始终给出规范化的 `code`、`type`、安全 `message` 及可选 `retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint` 和脱敏 `diagnostics`；旧响应也会生成安全回退对象。
+- `client.experimental.nexum.browser` 提供实验性 Browser 控制：`listSessions`、`createSession`、`getSession`、`closeSession`、`createPage`、`observe`、`act`、`artifacts`，全部按 owner `sessionID` 隔离。服务端未启用 Browser 时返回 `503` 与 `NEXUM_BROWSER_UNAVAILABLE`。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-CN.md)

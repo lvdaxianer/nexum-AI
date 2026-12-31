@@ -94,7 +94,7 @@ A maioria dos frameworks de Agent entrega um loop de chat e deixa recuperação,
 ### Um pacote, todas as Surface
 
 - Execute `npm install nexum-ai` uma vez e importe apenas o necessário por subpaths ESM tipados.
-- O componente `ChatSurface` incorporável é responsivo ao contêiner, oferece temas claro/escuro e sobrescritas de variáveis CSS, não exige um layout fixo de página e inclui um checkbox opcional de Goal mode por Session. O Goal mode aprova automaticamente permissões ask-only, mantendo denies explícitos e verificações de segurança Host/Sandbox.
+- O `ChatSurface` incorporável é responsivo ao contêiner, oferece temas claro/escuro e variáveis CSS, não exige layout fixo e inclui checkbox opcional de Goal mode por Session. O Goal mode trata Permissions e Questions automaticamente, exige evidência de verificação para concluir o objetivo e mantém os limites rígidos de OS, Host e Sandbox.
 - CLI, TUI e um Server HTTP/SSE saem do mesmo Runtime.
 
 ### Browser Runtime: dois modos e inspeção em lote
@@ -106,7 +106,7 @@ Browser é um módulo opt-in explícito: sem configuração `browser`, o Runtime
 - **Diagnóstico e requisições limitadas, e login seguro**: Console e Network retornam resumos limitados e redigidos (até 500 entradas e 8 KiB de texto); `browser_request` limita métodos HTTP(S), body (≤64 KiB) e timeout (≤30 s) e redige Headers; `browser_login` aceita apenas `credentialRef`, resolvido no limite de credenciais do host. Cada Browser Session é vinculada a workspace e a uma owner Session opcional, com limpeza idempotente ao remover a owner Session ou fechar o Runtime.
 - **`browser_inspect_batch` para URLs independentes**: só entra no catálogo quando o adaptador escolhido declara explicitamente `browser.navigate` e `browser.observe`. Executa `navigate -> observe` em ordem por um escalonador adaptativo com limites (padrão: ≤2 itens por lote, orçamento de 6 s, 8 admission cost e no máximo 1 nova tentativa por item com falha), aceita até 32 URLs (≤2.048 caracteres cada) e retorna `completed`/`failed`/`pending` por item e `completed`/`partial`/`failed` geral. A falha de um item não descarta os demais, usuário, senha, parâmetros sensíveis e fragmento da URL são redigidos, e ações com estado (click, fill, press, login) continuam em etapa única com `observationID` e `revision` atualizados.
 
-Veja [Browser Runtime (em chinês)](docs/capabilities/browser.zh-CN.md) para configuração, ciclo de vida e limites de segurança completos.
+Veja [Browser Runtime](docs/capabilities/browser.pt-BR.md) para configuração, ciclo de vida e limites de segurança completos.
 
 ## Nexum versus Pi, OpenCode e Claude Code
 
@@ -164,6 +164,13 @@ Uma aplicação de Agent normalmente contém preocupações que mudam em velocid
 
 Nexum mantém essas preocupações independentes, compreensíveis e substituíveis. Core possui a semântica, Persistence e Integrations oferecem capacidades do ambiente, Application compõe o runtime, Protocol/Client/Server expõem uma fronteira e Surface renderiza o estado.
 
+### Erros tipados, progresso de tarefas e permissões
+
+- **Contrato de erro tipado** — Core exporta `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo` e os conjuntos `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS` (como `NEXUM_MODEL_NETWORK_ERROR` e o fallback `NEXUM_INTERNAL_ERROR`). Eventos terminais levam `error` junto a `failureCode`, e respostas HTTP de erro podem incluir `error` junto a `errorCode`, `message` e `traceId`. `NexumClientError.error` expõe diagnóstico seguro, `retryable`, `recoverable` e `recoveryAction` sem credenciais, prompts ou stacks.
+- **Resultado de Goal e continuação** — `session.recovery.pending` usa `recovery: "goal_supervisor"` para continuação supervisionada; apenas `session.completed` com `data.goalVerified === true` indica objetivo verificado. `run.failed`, `session.failed` e `run.settled` trazem `continuationAvailable` para indicar retomada segura. Prompts comuns do Workbench padrão não fazem mais chamada implícita a modelo de classificação de intenção.
+- **Painel de progresso de tarefas** — `orchestration.task.updated` carrega `{ planID, task, progress }`. ChatSurface renderiza barra recolhível e status, dependências, atividade e falhas por tarefa, usando progresso de subagentes diretos quando não há plano de orquestração. Snapshots antigos não sobrescrevem estados mais novos nem reativam tarefas terminais.
+- **Regra de acesso total** — uma regra global explícita `{ action: "*", resource: "*", effect: "allow" }` permite ferramentas perigosas sem cair em `ask`, enquanto `deny` explícito continua prioritário. Fronteiras rígidas de OS, Host e Sandbox permanecem.
+
 ## O que o Nexum pode fazer?
 
 - coding loops em streaming, tool calls, resultados, continuação e estados terminais;
@@ -215,7 +222,7 @@ Acesse diretamente o guia ou referência de que precisa, ou comece pelo [Centro 
 | Categoria | Links diretos |
 | --- | --- |
 | **Primeiros passos** | [Guia de início rápido (EN)](QUICKSTART.md) · [Exemplos de composição](docs/examples/README.zh-CN.md) · [Tutorial de chat full-stack](docs/examples/full-stack-chat.zh-CN.md) |
-| **Modelos e ferramentas** | [Modelos e runtime](docs/capabilities/model-runtime.pt-BR.md) · [Adaptadores e limites de tokens](docs/capabilities/model-adapters.pt-BR.md) · [Funções JS locais](docs/capabilities/local-functions.pt-BR.md) · [Integrações externas](docs/capabilities/integrations.pt-BR.md) · [Browser Runtime (em chinês)](docs/capabilities/browser.zh-CN.md) |
+| **Modelos e ferramentas** | [Modelos e runtime](docs/capabilities/model-runtime.pt-BR.md) · [Adaptadores e limites de tokens](docs/capabilities/model-adapters.pt-BR.md) · [Funções JS locais](docs/capabilities/local-functions.pt-BR.md) · [Integrações externas](docs/capabilities/integrations.pt-BR.md) · [Browser Runtime](docs/capabilities/browser.pt-BR.md) |
 | **Capacidades do Agent** | [Session](docs/capabilities/session.zh-CN.md) · [Eventos, SSE e progresso de tarefas](docs/capabilities/events.pt-BR.md) · [Contexto e histórico](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [Ciclo de vida MCP](docs/capabilities/mcp.zh-CN.md) |
 | **Extensibilidade e Web** | [Guia de integração de Plugins](docs/capabilities/plugin-integration.zh-CN.md) · [Referência de Plugins (EN)](docs/capabilities/plugins.md) · [Busca Web opcional (EN)](QUICKSTART.md#optional-web-access) |
 | **UI e interação** | [Protocolo de interação UI](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [Estados e confiabilidade da UI](docs/ui/states.zh-CN.md) · [Estilos e temas](docs/ui/theming.zh-CN.md) |

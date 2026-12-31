@@ -32,7 +32,7 @@ import {
   createNexumIntegrationProtocolRegistry,
   createNexumOfficialModelAdapterRegistry,
   createNexumOfficialProviderCatalog,
-} from "@nexum/integrations/model-adapters"
+} from "nexum-ai/integrations/model-adapters"
 
 const protocols = createNexumIntegrationProtocolRegistry()
 const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })
@@ -61,3 +61,11 @@ Application 会把这些适配器注入 Core Runtime。Integrations 不负责 Pe
 运行约束：API key、工作目录、Shell 权限和 MCP 凭据由宿主安全配置；不要把凭据写入模型配置回显或前端包。
 
 仓库内开发：`bun test --cwd packages/nexum-integrations`、`bun run --cwd packages/nexum-integrations typecheck`。
+
+## 1.4.0 新增与变更能力
+
+- `nexum-ai/integrations` 导出四种 normalized Browser Adapter 工厂：`createPlaywrightMcpBrowserAdapter`（`playwright-mcp`）、`createChromeDevToolsBrowserAdapter`（`chrome-devtools`）、`createBrowserUseMcpBrowserAdapter`（`browser-use-mcp`）、`createBrowserbaseBrowserAdapter`（`browserbase`），以及 `BrowserbaseTransport` 类型。
+- Adapter 只能由宿主显式选择，不做 Provider 自动切换或本地浏览器 fallback。MCP-backed Adapter 复用现有 `McpPort`/MCP Registry，不建第二套注册表，也不改变 Passthrough 工具名。
+- 模型适配器（`chat-completions`、`messages`、`responses`）将网络、认证、超时、限流和上游故障归类为稳定错误码，保留脱敏后的 Provider 诊断并隐藏凭据。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-CN.md)

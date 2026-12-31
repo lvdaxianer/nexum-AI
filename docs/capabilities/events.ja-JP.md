@@ -244,7 +244,7 @@ Core's internal `publish(type: string, data?)` accepts any string, so the follow
 
 | Event type | `data` fields | When emitted and how to handle |
 | --- | --- | --- |
-| `session.recovery.pending` | `{ recovery: "goal_verification" \| "orchestration_waiting", reason: "verification_incomplete" \| "required_children_active", summary?: string }` | The parent turn could finish, but Goal verification is incomplete or required orchestration children are still active. Session then returns to `idle` and `run.settled` follows. Means "turn ended, waiting to resume", **not task completion or failure** |
+| `session.recovery.pending` | `{ recovery: "goal_supervisor" \| "orchestration_waiting", reason: "verification_incomplete" \| "no_progress" \| "unrecoverable_failure" \| "required_children_active", summary?: string, continuationAvailable?: boolean }` | The Goal Supervisor requires verification/continuation, detected no progress, or orchestration children are still active. Followed by `run.settled` with `result: "recovery_waiting"` for recoverable cases; never treat it as completion |
 | `model.first_token.timeout` | `{ attempt: number }` | First-token timeout; usually followed by `model.retry` or a failure terminal |
 | `model.reasoning.timeout` | `{ attempt: number }` | Reasoning phase timeout; handle similarly |
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook failed; Core isolates the Hook error and continues the main loop, so treat as diagnostic info |
@@ -331,7 +331,7 @@ On a normal terminal outcome, Core emits (subject to `contextualLifecycle`):
 
 Pay special attention to the `session.recovery.pending` → `run.settled(result: "recovery_waiting")` pair:
 
-1. The parent model turn ended, but Goal verification is incomplete (`recovery: "goal_verification"`) or orchestration children are still running (`recovery: "orchestration_waiting"`).
+1. The parent model turn ended, but Goal verification is incomplete (`recovery: "goal_supervisor"`) or orchestration children are still running (`recovery: "orchestration_waiting"`).
 2. Session status becomes `idle`; `state.task.status` is typically `"waiting"`, while `state.orchestrations` persists with a state such as `waiting_children`.
 3. When children settle, the Runtime automatically wakes the parent Session via Outbox and starts a new Run.
 4. Therefore a progress panel **must not mark the whole task complete or stop listening on `run.settled`**. Check `data.result === "recovery_waiting"` or refresh `state` for active `orchestrations` / `goals`.
@@ -766,3 +766,9 @@ Rule of thumb: **use SSE + snapshots for human-facing progress panels; use Plugi
 - [Runtime flow](../architecture/runtime-flow.md)
 - [Nexum HTTP API](../../apis/nexum.md)
 - Authoritative source: [`packages/nexum-protocol/src/index.ts`](../../packages/nexum-protocol/src/index.ts), [`packages/nexum-client/src/index.ts`](../../packages/nexum-client/src/index.ts), [`packages/nexum-server/src/index.ts`](../../packages/nexum-server/src/index.ts), [`packages/nexum-server/test/server.test.ts`](../../packages/nexum-server/test/server.test.ts)
+
+## 1.4.0 のイベント追加
+
+- `orchestration.task.updated` は `{ planID, task, progress }`（`progress` は完全な `NexumOrchestrationState`）を運び、フィンガープリント変化時だけ発行されます。`planID` でマージし、古い `updatedAt` を無視して終端タスクを保持します。
+- 終端イベントは `failureCode` に加えて型付き `error`（`code`、`type`、安全な `message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、`diagnostics`）を運びます。
+- `session.recovery.pending` は `recovery: "goal_supervisor"`（`verification_incomplete`、`no_progress`、`unrecoverable_failure`）を使い、回復待ちでは `result: "recovery_waiting"` の `run.settled` が続きます。購読停止や完了表示をしないでください。`continuationAvailable` が安全な再開可否を示し、検証済み完了は `goalVerified === true` の `session.completed` のみです。

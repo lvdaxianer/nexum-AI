@@ -69,3 +69,11 @@ catalog data without returning OAuth tokens or client secrets.
 Choose an Integration when the external technology changes. Keep Session,
 Permission, and UI behavior in Core/Application/Surface rather than embedding
 those decisions inside an adapter.
+
+## 1.4.0 새 기능 및 변경
+
+- `nexum-ai/integrations`는 `createPlaywrightMcpBrowserAdapter`, `createChromeDevToolsBrowserAdapter`, `createBrowserUseMcpBrowserAdapter`, `createBrowserbaseBrowserAdapter`를 내보내며 ID는 `playwright-mcp`, `chrome-devtools`, `browser-use-mcp`, `browserbase`입니다.
+- Adapter는 호스트만 선택하며 Provider 자동 전환이나 로컬 브라우저 fallback이 없습니다. MCP 기반 Adapter는 기존 `McpPort`/MCP Registry를 재사용합니다.
+- 모델 Adapter(`chat-completions`, `messages`, `responses`)는 네트워크·인증·타임아웃·속도 제한·업스트림 오류를 안정적인 코드로 분류하고 진단을 마스킹합니다.
+
+[Browser Runtime](../capabilities/browser.ko-KR.md)

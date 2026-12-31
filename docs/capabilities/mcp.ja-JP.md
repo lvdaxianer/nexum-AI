@@ -115,3 +115,9 @@ the form `mcp__{server_namespace}__{tool_name}` and retain the MCP
 `inputSchema`. Execution still passes through normal Permission and cancellation
 boundaries. Tool/resource/prompt catalog changes trigger a refresh event rather
 than requiring the UI to create its own JSON-RPC transport.
+
+## Browser ツールと単一 MCP Registry
+
+Browser Adapter と Passthrough は Application の単一 MCP Registry を共有します。`normalized` では選択した Server の生の MCP ツールを隠し、能力に応じた `browser_*` (including `browser_inspect_batch` when its capabilities are declared) だけを公開します。
+
+`passthrough`（`browser.passthrough: { serverID, scope? }`）では `serverID`・`scope`・Session 可視性に一致する `mcp__...` を公開します。権限は `mcp://<server>/<tool>` に対する `mcp.call` で、OAuth・資格情報・ツール更新のライフサイクルは変わりません。詳細は [Browser Runtime](browser.ja-JP.md)。

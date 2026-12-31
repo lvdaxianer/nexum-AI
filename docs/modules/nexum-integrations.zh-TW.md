@@ -69,3 +69,11 @@ catalog data without returning OAuth tokens or client secrets.
 Choose an Integration when the external technology changes. Keep Session,
 Permission, and UI behavior in Core/Application/Surface rather than embedding
 those decisions inside an adapter.
+
+## 1.4.0 新增與變更能力
+
+- `nexum-ai/integrations` 匯出四種 normalized Adapter 工廠：`createPlaywrightMcpBrowserAdapter`、`createChromeDevToolsBrowserAdapter`、`createBrowserUseMcpBrowserAdapter`、`createBrowserbaseBrowserAdapter`，對應 `playwright-mcp`、`chrome-devtools`、`browser-use-mcp`、`browserbase`。
+- Adapter 只能由宿主選擇，不會自動切換 Provider 或回退本機瀏覽器；MCP Adapter 重用現有 `McpPort`/MCP Registry。
+- 模型 Adapter（`chat-completions`、`messages`、`responses`）將網路、認證、逾時、限流與上游錯誤分類為穩定錯誤碼，並對診斷與憑據脫敏。
+
+[Browser Runtime](../capabilities/browser.zh-TW.md)

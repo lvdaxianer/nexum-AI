@@ -50,3 +50,11 @@ Arquivos maiores são enviados para um workspace de anexos gerenciado pelo Runti
 O modelo recupera recursos sob demanda por busca léxica limitada e leituras por arquivo/intervalo de linhas. Cada resultado inclui metadados de origem e limites; o arquivo completo não é colocado automaticamente no contexto. OCR, RAR, 7z, arquivos criptografados e extração recursiva de arquivos aninhados não são suportados.
 ## License
 MIT
+
+## Novidades da versão 1.4.0
+
+- `NexumProtocolError` define `code`, `type`, `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, `diagnostics` e IDs de correlação; `NexumErrorPayload` adiciona `error` opcional mantendo `errorCode`.
+- `NexumRunTerminalEventData` e `NexumRunSettledEventData` incluem `error` e `continuationAvailable`; `session.recovery.pending` aceita `goal_supervisor`.
+- `orchestration.task.updated` usa `NexumOrchestrationTaskUpdatedEventData` (`planID`, `task`, `progress`), e tipos Browser e `BrowserInspectBatch*` também são exportados.
+
+[Browser Runtime](../../docs/capabilities/browser.pt-BR.md)

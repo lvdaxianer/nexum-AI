@@ -100,3 +100,12 @@ them to the subagent HTTP routes, and without them the subagent panel stays
 hidden while inline receipts remain read-only.
 Chat Surface deduplicates by `eventID` and associates cards by request and tool
 IDs; it does not implement Core execution or policy decisions.
+
+## 1.4.0 새 기능 및 변경
+
+- **진행 패널**: `orchestration.task.updated`로 진행 막대·개수·범례·의존성·활동·`failureCode`를 표시하고 계획이 없으면 직접 서브에이전트 진행 상황을 보여줍니다.
+- **결정적 병합**: 이전 `updatedAt`을 무시하고 작업 종료 상태를 보호하며 비정상 이벤트는 무시해도 채팅을 유지합니다.
+- **결과 표시**: `continuationAvailable`에 따른 재개 가능/불가 실패, `goal_supervisor` 상태, `goalVerified === true`를 구분하고 재개 불가 종료 시 타이머를 멈추며 알림을 중복하지 않습니다.
+- 상승 스크롤 깜빡임과 중복 종료 안내를 줄이고, 구조화된 `error`는 안전한 요약으로 표시합니다.
+
+[Browser Runtime](../capabilities/browser.ko-KR.md)

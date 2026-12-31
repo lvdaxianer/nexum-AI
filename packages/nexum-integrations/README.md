@@ -33,7 +33,7 @@ import {
   createNexumIntegrationProtocolRegistry,
   createNexumOfficialModelAdapterRegistry,
   createNexumOfficialProviderCatalog,
-} from "@nexum/integrations/model-adapters"
+} from "nexum-ai/integrations/model-adapters"
 
 const protocols = createNexumIntegrationProtocolRegistry()
 const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })
@@ -66,3 +66,11 @@ Models retrieve resources on demand through bounded lexical search and file/line
 ## License
 
 MIT
+
+## Release 1.4.0 capabilities
+
+- Four normalized Browser Adapter factories are exported from `nexum-ai/integrations`: `createPlaywrightMcpBrowserAdapter` (`playwright-mcp`), `createChromeDevToolsBrowserAdapter` (`chrome-devtools`), `createBrowserUseMcpBrowserAdapter` (`browser-use-mcp`), and `createBrowserbaseBrowserAdapter` (`browserbase`), alongside `BrowserbaseTransport` types.
+- Only the host selects the adapter; there is no Provider auto-switch or local-browser fallback. MCP-backed adapters reuse the existing `McpPort`/MCP Registry rather than opening a second registry or changing passthrough tool names.
+- Model adapters (`chat-completions`, `messages`, `responses`) classify network, authentication, timeout, rate-limit, and upstream failures into stable typed error codes while preserving safe provider diagnostics and redacting credentials.
+
+[Browser Runtime](../../docs/capabilities/browser.md)

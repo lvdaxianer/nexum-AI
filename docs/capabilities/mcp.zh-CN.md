@@ -105,3 +105,9 @@ Authorization header。真实凭据仍由宿主 Credential/OAuth/Transport 边�
 Tool 暴露给模型；MCP-backed Normalized Adapter 通过同一个 `McpPort` 做显式 mapping，
 只把符合 Browser Contract 的能力暴露为 `browser_*`。Adapter 不拥有 Server 注册和
 OAuth 生命周期，也不创建第二套 Registry。
+
+## Browser 工具与单一 MCP Registry
+
+Browser Adapter 与 MCP Passthrough 共用 Application 注入的同一个 MCP Registry，不会另建连接注册表。在 Browser `normalized` 模式下，所选 Adapter Server 的原始 MCP 工具会从模型目录中隐藏，只暴露按能力裁剪的 `browser_*`（含满足能力条件时的 `browser_inspect_batch`） 工具。
+
+在 `passthrough`（`browser.passthrough: { serverID, scope? }`）下，符合 `serverID`、`scope` 与 Session 可见性的原始 `mcp__...` 工具继续暴露。调用按 `mcp.call` 与 `mcp://<server>/<tool>` 进入权限策略并保持 Session binding 隔离，不改变 MCP 注册、OAuth、凭据、重连或 Tool Changed 刷新机制。详见 [Browser Runtime](browser.zh-CN.md)。

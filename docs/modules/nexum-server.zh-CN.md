@@ -94,3 +94,11 @@ Server 依赖 Application、Core 和 Protocol，负责向外提供 HTTP/SSE。Cl
 - 修改事件投递/恢复：同步 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)、[`docs/ui/states.md`](../ui/states.zh-CN.md) 和 SSE 测试。
 - 修改 Permission/Question/Skill：同步对应 UI/能力文档、Protocol 模型和 Application 测试。
 - 修改公开 Protocol 或 Server HttpApi：同步 Protocol、Client 和 Runtime API 文档，并确认发布入口保持一致。
+
+## 1.4.0 新增与变更能力
+
+- `startNexumServer` 支持为 Runtime 传入 `browser` 配置。Browser 控制路由位于 `/api/experimental/nexum/session/:sessionID/browser`：Session 列表/创建/详情/关闭、Page 创建、`observe`/`action` 与 `artifacts`。未启用 Browser 返回 `503` `NEXUM_BROWSER_UNAVAILABLE`，跨 owner 访问返回 `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`。
+- HTTP 错误响应保持 `errorCode`、`message`、`traceId`、`meta.protocolVersion`，并在存在底层异常原因时附加 `toNexumErrorInfo` 生成的 `error`；内部错误标记在序列化前移除。
+- 编排执行在 Session SSE 上发布按指纹去重的 `orchestration.task.updated`，终态事件暴露 `continuationAvailable` 供客户端判断是否允许续跑。
+
+[Browser Runtime](../capabilities/browser.zh-CN.md)

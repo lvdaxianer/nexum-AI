@@ -115,3 +115,9 @@ the form `mcp__{server_namespace}__{tool_name}` and retain the MCP
 `inputSchema`. Execution still passes through normal Permission and cancellation
 boundaries. Tool/resource/prompt catalog changes trigger a refresh event rather
 than requiring the UI to create its own JSON-RPC transport.
+
+## Browser 工具與單一 MCP Registry
+
+Browser Adapter 與 MCP Passthrough 共用 Application 注入的單一 MCP Registry。`normalized` 模式隱藏所選 Server 的原始 MCP 工具，只暴露按能力裁剪的 `browser_*` (including `browser_inspect_batch` when its capabilities are declared)；`passthrough` 依 `serverID`/`scope` 暴露原始 `mcp__...` 工具。
+
+Passthrough 呼叫的權限為 `mcp.call`、資源為 `mcp://<server>/<tool>`，保持 Session binding 隔離，不改變 OAuth、憑據或工具重新整理生命週期。詳見 [Browser Runtime](browser.zh-TW.md)。

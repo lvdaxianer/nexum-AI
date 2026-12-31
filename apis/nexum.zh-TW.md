@@ -1342,3 +1342,28 @@ child、dirty/conflicted Workspace 或無法確認歸屬的資源會返回穩定
 刪除現場。既有 `GET /api/nexum/session/{sessionID}/events` SSE 會傳送
 `subagent.workspace.integration.completed`、`subagent.workspace.integration.conflicted`、
 `subagent.workspace.cleanup.completed` 與 `subagent.workspace.cleanup.failed` 事件。
+
+## 結構化錯誤、任務進度與 Browser 路由（1.4.0）
+
+HTTP 錯誤保留 `errorCode`、`message`、`traceId` 與 `meta`，並可附加 `error`（`NexumProtocolError`）。`errorCode` 是路由錯誤碼，`error.code` 是統一分類碼（如 `NEXUM_HTTP_ERROR` 或 `NEXUM_MODEL_NETWORK_ERROR`），兩者可能不同；`error` 另含 `type`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint` 與白名單 `diagnostics`，不含秘密或堆疊。
+
+`run.failed`、`session.failed`、`run.settled` 與恢復事件提供 `continuationAvailable`；`false` 時不可提供手動續跑。Goal 監督恢復使用 `session.recovery.pending`（`recovery: "goal_supervisor"`）並在可恢復時自動續跑。
+
+`orchestration.task.updated` 的 `data` 為 `{ planID, task, progress }`（`NexumOrchestrationTaskUpdatedEventData`），`progress` 是含逐項狀態、`dependsOn`、`activity` 與 `failureCode` 的 `NexumOrchestrationState`。
+
+### Browser HTTP API
+
+Browser 實驗路由前綴為 `/api/experimental/nexum/session/{sessionID}/browser`，Client 對應 `client.experimental.nexum.browser`。未啟用 Browser 回傳 `503` `NEXUM_BROWSER_UNAVAILABLE`。
+
+| Method | Path (relative to `/api/experimental`) | Success / main input |
+| --- | --- | --- |
+| `GET` | `/nexum/session/{sessionID}/browser` | `200` `data: BrowserSession[]` owned by `sessionID` |
+| `POST` | `/nexum/session/{sessionID}/browser` | Body `{ workspaceID?, profileID?, backend? }` (`backend` must match the runtime backend); `200` `data: BrowserSession` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | `200` `data: BrowserSession` |
+| `DELETE` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | Closes the Browser Session; `200` `data: { closed: true, browserSessionID }` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page` | Body `{ url?, title? }`; `200` `data: BrowserPage` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/observe` | Body `{ includeDOM?, includeAccessibility?, includeScreenshot? }`; `200` `data: BrowserObservation` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/action` | Body `BrowserAction` (`pageID` in body, if present, must match path); `200` `data: BrowserActionResult` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}/artifacts` | `200` `data: BrowserArtifact[]` |
+
+路由會驗證 owner `sessionID` 與 Browser Session 歸屬（越權 `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`，不存在 `404`）；`action` 需最新 `observationID`/`revision`，過期回傳 `409`。

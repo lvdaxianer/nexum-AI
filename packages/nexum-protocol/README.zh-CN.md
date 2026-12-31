@@ -51,3 +51,11 @@ Nexum 支持文本、配置、源码、Markdown、CSV、DOC/DOCX、PDF，以及 
 这些事件复用 Session 现有事件流和 SSE 接口。客户端可以把它们和主 Agent 事件放在同一页面中，通过 `plugin.model.*` 类型及 `data.pluginID` 区分，不需要新增传输通道。
 
 仓库内开发：`bun test --cwd packages/nexum-protocol`、`bun run --cwd packages/nexum-protocol typecheck`。
+
+## 1.4.0 新增与变更能力
+
+- `NexumProtocolError` 是不依赖 Core 的公共错误 DTO，包含 `code`、`type`（`NexumProtocolErrorType`）、`message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、有界 `diagnostics` 及可选链路 ID。`NexumErrorPayload` 保留 `errorCode`、`message`、`traceId`、`meta` 并新增可选 `error`。
+- `NexumRunTerminalEventData` 与 `NexumRunSettledEventData` 携带可选 `error`、`continuationAvailable` 及恢复关联字段；`session.recovery.pending` 支持 `recovery: "goal_supervisor"`。
+- `orchestration.task.updated` 对应 `NexumOrchestrationTaskUpdatedEventData`（`planID`、`task`、`progress`），任务状态为 `queued`、`running`、`completed`、`blocked`、`failed`、`cancelled`；同时导出共享 Browser 类型与 `BrowserInspectBatch*` 契约。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-CN.md)

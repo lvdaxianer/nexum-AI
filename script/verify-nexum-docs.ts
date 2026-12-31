@@ -65,7 +65,73 @@ for (const indexFile of [join(process.cwd(), "docs", "modules", "README.md"), jo
   }
 }
 
-for (const filePath of [...localizedReadmes, ...localizedModuleDocs]) {
+const releaseDocSuffixes = ["", ...locales.map((locale) => `.${locale}`)]
+const releaseModuleTokens = {
+  "nexum-core": ["toNexumErrorInfo", "decideNexumGoalSupervisor", "createNexumBrowserBatchScheduler"],
+  "nexum-application": ["browser_inspect_batch", "orchestration.task.updated", "goal_supervisor"],
+  "nexum-integrations": [
+    "createPlaywrightMcpBrowserAdapter",
+    "createChromeDevToolsBrowserAdapter",
+    "createBrowserUseMcpBrowserAdapter",
+    "createBrowserbaseBrowserAdapter",
+  ],
+  "nexum-protocol": ["NexumProtocolError", "NexumOrchestrationTaskUpdatedEventData", "continuationAvailable"],
+  "nexum-client": ["NexumClientError", "client.experimental.nexum.browser", "continuationAvailable"],
+  "nexum-server": ["/browser", "continuationAvailable", "toNexumErrorInfo"],
+  "nexum-chat-surface": ["orchestration.task.updated", "continuationAvailable", "failureCode"],
+} as const
+const releaseExtraDocs: string[] = []
+
+for (const suffix of releaseDocSuffixes) {
+  const readReleaseDoc = async (path: string, tokens: readonly string[]) => {
+    if (!existsSync(path)) {
+      failures.push(`缺少发布文档 ${path}`)
+      return
+    }
+    releaseExtraDocs.push(path)
+    const text = await Bun.file(path).text()
+    for (const token of tokens) {
+      if (!text.includes(token)) failures.push(`${path} 缺少 1.4.0 发布契约 ${token}`)
+    }
+    return text
+  }
+
+  await readReleaseDoc(join(process.cwd(), `README${suffix}.md`), [
+    "browser_inspect_batch",
+    "continuationAvailable",
+    "orchestration.task.updated",
+    "NEXUM_INTERNAL_ERROR",
+  ])
+  await readReleaseDoc(join(process.cwd(), `docs/capabilities/browser${suffix}.md`), [
+    "browser_inspect_batch",
+    "credentialRef",
+    "adapterSelection",
+    "browser_observation_stale",
+  ])
+  const eventsText = await readReleaseDoc(join(process.cwd(), `docs/capabilities/events${suffix}.md`), [
+    "orchestration.task.updated",
+    "continuationAvailable",
+    "goal_supervisor",
+  ])
+  if (eventsText?.includes("goal_verification")) failures.push(`docs/capabilities/events${suffix}.md 仍包含旧恢复类型 goal_verification`)
+  await readReleaseDoc(join(process.cwd(), `docs/capabilities/session${suffix}.md`), ["goal_supervisor", "continuationAvailable"])
+  await readReleaseDoc(join(process.cwd(), `docs/capabilities/mcp${suffix}.md`), ["mcp.call", "browser_inspect_batch"])
+  await readReleaseDoc(join(process.cwd(), `apis/nexum${suffix}.md`), [
+    "continuationAvailable",
+    "orchestration.task.updated",
+    "/browser",
+    "NexumProtocolError",
+  ])
+
+  for (const [moduleName, tokens] of Object.entries(releaseModuleTokens)) {
+    await readReleaseDoc(join(process.cwd(), `docs/modules/${moduleName}${suffix}.md`), tokens)
+    await readReleaseDoc(join(process.cwd(), `packages/${moduleName}/README${suffix}.md`), tokens.slice(0, 2))
+  }
+}
+
+if (!existsSync(join(process.cwd(), "docs/releases/1.4.0.md"))) failures.push("缺少 docs/releases/1.4.0.md")
+
+for (const filePath of [...localizedReadmes, ...localizedModuleDocs, ...releaseExtraDocs]) {
   const text = await Bun.file(filePath).text()
   for (const match of text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
     const link = match[1]

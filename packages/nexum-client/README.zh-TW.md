@@ -44,3 +44,10 @@ Nexum 支援文字、設定、原始碼、Markdown、CSV、DOC/DOCX、PDF，以�
 模型按需透過有界詞法搜尋和檔案/行範圍讀取檢索資源；結果附帶來源中繼資料並受大小上限約束，不會自動把完整檔案放入上下文。目前不支援 OCR、RAR、7z、加密壓縮檔或遞迴解析巢狀壓縮檔。
 ## License
 MIT
+
+## 1.4.0 新增與變更能力
+
+- HTTP 失敗拋出 `NexumClientError`：`error`（`NexumClientErrorDetails`）提供標準化 `code`、`type`、安全 `message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint` 與脫敏 `diagnostics`，舊回應也有安全回退。
+- `client.experimental.nexum.browser` 提供 `listSessions`、`createSession`、`getSession`、`closeSession`、`createPage`、`observe`、`act`、`artifacts`；未啟用 Browser 時回傳 `503` `NEXUM_BROWSER_UNAVAILABLE`。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-TW.md)

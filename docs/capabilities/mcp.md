@@ -115,3 +115,9 @@ the form `mcp__{server_namespace}__{tool_name}` and retain the MCP
 `inputSchema`. Execution still passes through normal Permission and cancellation
 boundaries. Tool/resource/prompt catalog changes trigger a refresh event rather
 than requiring the UI to create its own JSON-RPC transport.
+
+## Browser tools and one shared MCP Registry
+
+Browser adapters and MCP passthrough share the single MCP Registry injected by Application; Browser never creates a parallel connection registry. In `browser` `normalized` mode, raw MCP tools of the selected adapter server are hidden from the model catalog and replaced by capability-gated `browser_*` (including `browser_inspect_batch` when its capabilities are declared) tools.
+
+In `passthrough` (`browser.passthrough: { serverID, scope? }`), original `mcp__...` tools matching `serverID`, `scope`, and Session visibility remain exposed. Calls use permission action `mcp.call` and resource `mcp://<server>/<tool>` with Session binding isolation. Passthrough does not alter MCP registration, OAuth, credentials, reconnects, or Tool Changed refreshes. See [Browser Runtime](browser.md).

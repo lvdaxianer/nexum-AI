@@ -62,3 +62,11 @@ Los archivos grandes se suben a un workspace de adjuntos administrado por el Run
 El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
 ## License
 MIT
+
+## Novedades de la versión 1.4.0
+
+- **Panel de progreso**: consume `orchestration.task.updated` con barra, conteos, leyenda, dependencias, actividad y `failureCode`; sin plan usa progreso de subagentes directos.
+- **Merge determinista**: ignora `updatedAt` antiguos, conserva estados terminales y descarta eventos malformados sin romper el chat.
+- **Resultados**: distingue esperas, recuperación, fallo con/sin continuación (`continuationAvailable`), estados `goal_supervisor` y `goalVerified === true`, congela temporizadores en estados no continuables y evita duplicados.
+
+[Browser Runtime](../../docs/capabilities/browser.es.md)

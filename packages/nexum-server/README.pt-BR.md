@@ -44,3 +44,11 @@ Arquivos maiores são enviados para um workspace de anexos gerenciado pelo Runti
 O modelo recupera recursos sob demanda por busca léxica limitada e leituras por arquivo/intervalo de linhas. Cada resultado inclui metadados de origem e limites; o arquivo completo não é colocado automaticamente no contexto. OCR, RAR, 7z, arquivos criptografados e extração recursiva de arquivos aninhados não são suportados.
 ## License
 MIT
+
+## Novidades da versão 1.4.0
+
+- As rotas Browser experimentais ficam sob `/api/experimental/nexum/session/:sessionID/browser` (sessões, páginas, `observe`/`action`, `artifacts`). Sem Browser retornam `503` `NEXUM_BROWSER_UNAVAILABLE` e outro owner recebe `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`.
+- Erros HTTP mantêm `errorCode`, `message`, `traceId` e adicionam `error` via `toNexumErrorInfo` quando há causa; marcadores internos são removidos.
+- SSE publica `orchestration.task.updated` deduplicados e eventos terminais com `continuationAvailable`.
+
+[Browser Runtime](../../docs/capabilities/browser.pt-BR.md)

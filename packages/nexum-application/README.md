@@ -73,3 +73,10 @@ Models retrieve resources on demand through bounded lexical search and file/line
 ## License
 
 MIT
+
+## Release 1.4.0 capabilities
+
+- `NexumRuntimeOptions.browser` is opt-in. `browser.adapterRegistry` + `browser.adapterSelection` select one normalized adapter; `browser.passthrough` filters raw MCP tools by `serverID` and optional `scope`. Both share the single injected MCP Registry, and `browser_inspect_batch` appears only when the adapter declares `browser.navigate` and `browser.observe`.
+- Orchestration progress is projected to `NexumOrchestrationState` and published as `orchestration.task.updated` with `{ planID, task, progress }`, deduplicated by state/task fingerprint. Blocked dependency propagation and safe `activity` / `failureCode` summaries keep Surface consumers read-only and bounded.
+
+[Browser Runtime](../../docs/capabilities/browser.md)

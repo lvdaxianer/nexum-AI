@@ -44,3 +44,10 @@ Arquivos maiores são enviados para um workspace de anexos gerenciado pelo Runti
 O modelo recupera recursos sob demanda por busca léxica limitada e leituras por arquivo/intervalo de linhas. Cada resultado inclui metadados de origem e limites; o arquivo completo não é colocado automaticamente no contexto. OCR, RAR, 7z, arquivos criptografados e extração recursiva de arquivos aninhados não são suportados.
 ## License
 MIT
+
+## Novidades da versão 1.4.0
+
+- `NexumClientError` preserva `code`/`errorCode`, `status` e `traceId`, e expõe `error` (`NexumClientErrorDetails`) normalizado com diagnóstico seguro até em respostas antigas.
+- `client.experimental.nexum.browser` oferece `listSessions`, `createSession`, `getSession`, `closeSession`, `createPage`, `observe`, `act` e `artifacts`. Sem Browser no Server, responde `503` `NEXUM_BROWSER_UNAVAILABLE`.
+
+[Browser Runtime](../../docs/capabilities/browser.pt-BR.md)

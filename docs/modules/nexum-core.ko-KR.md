@@ -46,3 +46,12 @@ the Protocol and Surface layers.
 `ModelPort`, `ToolPort`, `PermissionPort`, `SessionStore`, `MessageStore`,
 `HostPort`, `MemoryPort`, and `McpPort` are replacement boundaries. Core owns
 their contracts and domain errors, not their external implementations.
+
+## 1.4.0 새 기능 및 변경
+
+- **통합 오류**: `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo`와 `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS`(30개 코드, `NEXUM_MODEL_NETWORK_ERROR`·`NEXUM_INTERNAL_ERROR` 포함)를 공개합니다. 진단 필드는 화이트리스트 방식으로 자격 증명·프롬프트·스택을 포함하지 않습니다.
+- **GoalRun과 Supervisor**: `decideNexumGoalSupervisor`, `createNexumGoalCriteria`, `replayNexumGoalRun`이 영속적 GoalRun을 관리합니다. 결정은 `continue`, `recover`, `completed`, `blocked`, `cancelled`, `needs_attention`(기본 무진전 임계값 3)이며 검증 통과·증거 비어 있지 않음·동결 기준 모두 충족 시에만 완료됩니다.
+- **Browser**: `createNexumBrowserAdapterRegistry`, `createNexumBrowserBatchScheduler`, `NEXUM_BROWSER_BATCH_DEFAULTS`를 제공합니다. `browser_inspect_batch`는 제한된 배치(2개, 6초, `maxActionsPerBatch` 8, 재시도 1회)로 실행되고 상태 변경 작업은 `observationID`/`revision`을 가진 단일 단계로 유지됩니다.
+- **권한**: 전역 `{ action: "*", resource: "*", effect: "allow" }`는 위험 도구의 `ask` 강등을 막지만 명시적 `deny`가 우선합니다. 영속 Goal이 없는 일반 질문은 답변 후 종료되고 계획 승인 후 OS/Host/Sandbox 경계 안에서 바로 실행합니다.
+
+[Browser Runtime](../capabilities/browser.ko-KR.md)

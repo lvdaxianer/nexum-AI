@@ -271,3 +271,11 @@ ChatSurface(sessionID={selectedSessionID})
 - [Nexum HTTP API](../../apis/nexum.zh-CN.md)
 - [Session Core 测试](../../packages/nexum-core/test/session.test.ts)
 - [Server Session/历史测试](../../packages/nexum-server/test/server.test.ts)
+
+## Goal 监督、完全访问与类型化失败
+
+- Goal 模式创建并复用同一个持久化 `GoalRun`：冻结 `objective` 与 `criteria[]`，只记录验证边界的 `evidence[]`，由确定性 Supervisor 给出 `continue`、`recover`、`completed`、`blocked`、`cancelled`、`needs_attention`（默认 `maxNoProgressCount` 为 3）。无持久 Goal 的普通问答答完即收敛；默认 Workbench 跳过隐式意图分类模型；已批准计划直接执行；结构化 Question 采用 Goal 自动回答默认值；OS/Host/Sandbox 硬边界不变。
+- 全局策略规则 `{ scope: "global", action: "*", resource: "*", effect: "allow" }` 表示完全访问，可越过危险工具的 `ask` 降级，但匹配到的显式 `deny` 仍优先。Goal 模式的交互自动处理与这条策略规则是两层独立机制。
+- 失败负载使用统一 `error`（`NEXUM_*` 错误码，如 `NEXUM_MODEL_NETWORK_ERROR`，兜底 `NEXUM_INTERNAL_ERROR`）并携带 `continuationAvailable`。客户端应依据 `continuationAvailable`、`recoverable` 和 `recoveryAction` 分支处理，而不是对任意失败文本盲目重试。
+
+Goal 模式恢复统一通过 `session.recovery.pending`（`recovery: "goal_supervisor"`）上报。

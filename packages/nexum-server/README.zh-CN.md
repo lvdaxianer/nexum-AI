@@ -32,3 +32,11 @@ Server 负责路由、JSON Envelope、错误边界、SSE 事件投递和 Session
 运行约束：生产环境应把数据库和凭据目录放在 release 目录之外，并配置认证、CORS、Host 和 Permission 策略。Server 不应等待动态插件加载后才响应。
 
 仓库内开发：`bun run --cwd packages/nexum-server dev`、`bun test --cwd packages/nexum-server`、`bun run --cwd packages/nexum-server typecheck`。
+
+## 1.4.0 新增与变更能力
+
+- `startNexumServer` 支持为 Runtime 传入 `browser` 配置。Browser 控制路由位于 `/api/experimental/nexum/session/:sessionID/browser`：Session 列表/创建/详情/关闭、Page 创建、`observe`/`action` 与 `artifacts`。未启用 Browser 返回 `503` `NEXUM_BROWSER_UNAVAILABLE`，跨 owner 访问返回 `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`。
+- HTTP 错误响应保持 `errorCode`、`message`、`traceId`、`meta.protocolVersion`，并在存在底层异常原因时附加 `toNexumErrorInfo` 生成的 `error`；内部错误标记在序列化前移除。
+- 编排执行在 Session SSE 上发布按指纹去重的 `orchestration.task.updated`，终态事件暴露 `continuationAvailable` 供客户端判断是否允许续跑。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-CN.md)

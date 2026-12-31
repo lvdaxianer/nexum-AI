@@ -100,3 +100,11 @@ them to the subagent HTTP routes, and without them the subagent panel stays
 hidden while inline receipts remain read-only.
 Chat Surface deduplicates by `eventID` and associates cards by request and tool
 IDs; it does not implement Core execution or policy decisions.
+
+## 1.4.0 新增與變更能力
+
+- **任務進度看板**：消費 `orchestration.task.updated` 顯示進度條、計數、圖例、依賴、活動與 `failureCode`；無編排計畫時回退顯示直接子代理進度。
+- **確定性合併**：忽略較舊 `updatedAt` 快照、保留任務終態、重新計算計數，畸形事件不影響聊天。
+- **結果與錯誤**：依 `continuationAvailable` 區分可/不可續跑失敗，呈現 `goal_supervisor` 狀態與 `goalVerified === true` 完成，不可續跑終態凍結計時並去重終態通知，同時改善向上滾動閃爍。
+
+[Browser Runtime](../capabilities/browser.zh-TW.md)

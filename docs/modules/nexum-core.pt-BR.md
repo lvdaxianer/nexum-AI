@@ -46,3 +46,12 @@ the Protocol and Surface layers.
 `ModelPort`, `ToolPort`, `PermissionPort`, `SessionStore`, `MessageStore`,
 `HostPort`, `MemoryPort`, and `McpPort` are replacement boundaries. Core owns
 their contracts and domain errors, not their external implementations.
+
+## Novidades da versão 1.4.0
+
+- **Erros unificados**: `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo` e as constantes `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS` (30 códigos como `NEXUM_MODEL_NETWORK_ERROR` e `NEXUM_INTERNAL_ERROR`). Diagnóstico por lista de permissões, sem credenciais, prompts ou stacks.
+- **GoalRun e Supervisor**: `decideNexumGoalSupervisor`, `createNexumGoalCriteria` e `replayNexumGoalRun` gerenciam fatos duráveis (`goal.started`, `goal.criteria.frozen`, `goal.evidence.recorded`, `goal.decision`). Decisões `continue`, `recover`, `completed`, `blocked`, `cancelled`, `needs_attention` (limite de falta de progresso padrão 3); só conclui com verificação aprovada, evidência não vazia e critérios congelados atendidos.
+- **Browser**: `createNexumBrowserAdapterRegistry`, `createNexumBrowserBatchScheduler` e `NEXUM_BROWSER_BATCH_DEFAULTS`; `browser_inspect_batch` usa lotes limitados (2 itens, 6 s, `maxActionsPerBatch` 8, 1 repetição) e ações com estado continuam em passo único com `observationID`/`revision`.
+- **Permissões**: `{ action: "*", resource: "*", effect: "allow" }` global evita rebaixamento para `ask`, mas `deny` explícito vence. Perguntas comuns sem Goal durável terminam ao responder, e plano aprovado segue direto dentro de OS/Host/Sandbox.
+
+[Browser Runtime](../capabilities/browser.pt-BR.md)

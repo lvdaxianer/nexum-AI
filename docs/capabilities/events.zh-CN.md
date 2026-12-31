@@ -244,7 +244,7 @@ Core 内部 `publish(type: string, data?)` 接受任意字符串，以下类型�
 
 | 事件类型 | `data` 字段 | 触发时机与处理建议 |
 | --- | --- | --- |
-| `session.recovery.pending` | `{ recovery: "goal_verification" \| "orchestration_waiting", reason: "verification_incomplete" \| "required_children_active", summary?: string }` | 父回合本可结束，但 Goal 验证未完成或编排必需子任务仍活跃。随后 Session 转回 `idle` 并发出 `run.settled`。表示"本轮结束、等待恢复续跑"，**不是任务完成也不是失败** |
+| `session.recovery.pending` | `{ recovery: "goal_supervisor" \| "orchestration_waiting", reason: "verification_incomplete" \| "no_progress" \| "unrecoverable_failure" \| "required_children_active", summary?: string, continuationAvailable?: boolean }` | The Goal Supervisor requires verification/continuation, detected no progress, or orchestration children are still active. Followed by `run.settled` with `result: "recovery_waiting"` for recoverable cases; never treat it as completion |
 | `model.first_token.timeout` | `{ attempt: number }` | 首次 token 等待超时；通常伴随后续 `model.retry` 或失败终态 |
 | `model.reasoning.timeout` | `{ attempt: number }` | 推理阶段超时；处理同上 |
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook 执行失败；Core 吞掉 Hook 错误继续主 Loop，仅作诊断提示 |
@@ -331,7 +331,7 @@ Session 运行时，`GET /api/nexum/session/{sessionID}/state` 还可能返回 `
 
 特别注意 `session.recovery.pending` → `run.settled(result: "recovery_waiting")` 这一对帧：
 
-1. 父模型回合结束了，但 Goal 还没验证通过（`recovery: "goal_verification"`），或编排子任务还没全部完成（`recovery: "orchestration_waiting"`）。
+1. 父模型回合结束了，但 Goal 还没验证通过（`recovery: "goal_supervisor"`），或编排子任务还没全部完成（`recovery: "orchestration_waiting"`）。
 2. 随后 Session 状态变为 `idle`，`state.task.status` 通常变为 `"waiting"`，但 `state.orchestrations` 仍在且状态为 `waiting_children` 等。
 3. 子任务结算后 Runtime 会通过 Outbox 自动唤醒父 Session，开始新的 Run。
 4. 因此进度面板**不能在 `run.settled` 时把整个任务标为完成或停止订阅**，必须检查 `data.result === "recovery_waiting"` 或刷新 `state` 看 `orchestrations` / `goals` 是否仍在进行。
@@ -768,3 +768,9 @@ curl -s "$BASE/api/experimental/nexum/session/$SID/goals"
 - [Runtime 运行流程](../architecture/runtime-flow.zh-CN.md)
 - [Nexum HTTP API](../../apis/nexum.zh-CN.md)
 - 权威源码：[`packages/nexum-protocol/src/index.ts`](../../packages/nexum-protocol/src/index.ts)、[`packages/nexum-client/src/index.ts`](../../packages/nexum-client/src/index.ts)、[`packages/nexum-server/src/index.ts`](../../packages/nexum-server/src/index.ts)、[`packages/nexum-server/test/server.test.ts`](../../packages/nexum-server/test/server.test.ts)
+
+## 1.4.0 事件补充
+
+- **`orchestration.task.updated`**（`NexumOrchestrationTaskUpdatedEventData`）携带 `{ planID, task, progress }`，其中 `progress` 是完整的 `NexumOrchestrationState` 快照，`task` 为当前运行任务（无运行中则取首个任务）。Runtime 只在状态/任务指纹变化时发布。客户端按 `planID` 合并，忽略 `updatedAt` 更旧的快照，并保留已落盘的任务终态。
+- **结构化终态错误**：终态事件在兼容 `failureCode` 与 `failureFingerprint` 的同时携带 `error`（还可能有 `primaryError`/`recoveryError`）。`error` 包含 `code`、`type`、安全 `message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint` 与白名单 `diagnostics`。
+- **续跑判断与 Goal 恢复**：`run.failed`、`session.failed`、`run.settled` 以及恢复负载提供 `continuationAvailable`。`session.recovery.pending` 使用 `recovery: "goal_supervisor"`，原因可为 `verification_incomplete`、`no_progress`、`unrecoverable_failure`（编排等待仍为 `orchestration_waiting` / `required_children_active`）。恢复等待会发出 `session.recovery.pending` 和 `result: "recovery_waiting"` 的 `run.settled`：此时不要停止订阅或标记完成。只有 `session.completed` 且 `goalVerified === true` 才是验收通过的 Goal 完成。

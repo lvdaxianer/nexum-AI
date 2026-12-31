@@ -50,3 +50,11 @@ Los archivos grandes se suben a un workspace de adjuntos administrado por el Run
 El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
 ## License
 MIT
+
+## Novedades de la versión 1.4.0
+
+- `NexumProtocolError` define `code`, `type`, `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, `diagnostics` y correlación; `NexumErrorPayload` añade `error` opcional junto a `errorCode`.
+- `NexumRunTerminalEventData` y `NexumRunSettledEventData` incluyen `error` y `continuationAvailable`; `session.recovery.pending` admite `goal_supervisor`.
+- `orchestration.task.updated` usa `NexumOrchestrationTaskUpdatedEventData` (`planID`, `task`, `progress`) y también se exportan tipos Browser y `BrowserInspectBatch*`.
+
+[Browser Runtime](../../docs/capabilities/browser.es.md)

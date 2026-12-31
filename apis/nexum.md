@@ -2123,3 +2123,28 @@ ends before a terminal event is retried within the configured finite retry
 budget. Authentication, timeout, rate-limit, protocol, and connectivity
 failures become stable `AgentAdapterError` codes without forwarding upstream
 response bodies.
+
+## Structured errors, task progress, and Browser routes (1.4.0)
+
+Error responses keep the legacy envelope (`errorCode`, `message`, `traceId`, `meta.protocolVersion`, `meta.traceId`) and may add `error` (`NexumProtocolError` / Core `NexumErrorInfo`). `errorCode` is the HTTP route's stable code (for example `NEXUM_BROWSER_SESSION_NOT_FOUND`); `error.code` is the unified taxonomy code (for example `NEXUM_HTTP_ERROR`, `NEXUM_MODEL_NETWORK_ERROR`, or fallback `NEXUM_INTERNAL_ERROR`) and can differ. `error` also carries `type`, safe `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, and bounded `diagnostics` (`errorName`, `status`, `providerCode`, `retryAfterMs`, `requestBytes`, `providerRequestID`), plus optional `traceId`/`requestId`/`runID`/`executionID`. Raw prompts, credentials, headers, and stacks are never included.
+
+Failure terminal payloads (`run.failed`, `session.failed`, `run.settled`) and recovery events expose `continuationAvailable`: when `false`, the client must not offer manual Continue/retry of the same context. Goal-supervised recovery uses `session.recovery.pending` with `recovery: "goal_supervisor"` and resumes automatically when recoverable.
+
+`orchestration.task.updated` is delivered on Session SSE with `data` shaped as `NexumOrchestrationTaskUpdatedEventData`: `{ planID, task, progress }` (`progress: NexumOrchestrationState`, with per-task `status` in `queued`/`running`/`completed`/`blocked`/`failed`/`cancelled`, `dependsOn`, `updatedAt`, optional `activity` and `failureCode`).
+
+### Browser HTTP API
+
+Browser HTTP control is experimental and mounted under `/api/experimental/nexum/session/{sessionID}/browser`. The TypeScript client exposes the same operations at `client.experimental.nexum.browser` (`listSessions`, `createSession`, `getSession`, `closeSession`, `createPage`, `observe`, `act`, `artifacts`). Runtime must be configured with Browser; otherwise these routes return `503` `NEXUM_BROWSER_UNAVAILABLE`.
+
+| Method | Path (relative to `/api/experimental`) | Success / main input |
+| --- | --- | --- |
+| `GET` | `/nexum/session/{sessionID}/browser` | `200` `data: BrowserSession[]` owned by `sessionID` |
+| `POST` | `/nexum/session/{sessionID}/browser` | Body `{ workspaceID?, profileID?, backend? }` (`backend` must match the runtime backend); `200` `data: BrowserSession` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | `200` `data: BrowserSession` |
+| `DELETE` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | Closes the Browser Session; `200` `data: { closed: true, browserSessionID }` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page` | Body `{ url?, title? }`; `200` `data: BrowserPage` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/observe` | Body `{ includeDOM?, includeAccessibility?, includeScreenshot? }`; `200` `data: BrowserObservation` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/action` | Body `BrowserAction` (`pageID` in body, if present, must match path); `200` `data: BrowserActionResult` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}/artifacts` | `200` `data: BrowserArtifact[]` |
+
+All routes verify that the owner Nexum `sessionID` exists and that the Browser Session belongs to that owner (`403` `NEXUM_BROWSER_OWNERSHIP_DENIED`; missing resources return `404`). `act` requires the latest snapshot `observationID` and `revision`; stale references return `409`. Errors with an underlying Browser cause also include the structured `error` field.

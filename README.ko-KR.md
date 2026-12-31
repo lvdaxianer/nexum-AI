@@ -94,7 +94,7 @@ ChatSurface로 렌더링됩니다. [MP4 버전](docs/assets/readme/goal-permissi
 ### 하나의 패키지, 모든 Surface
 
 - `npm install nexum-ai` 한 번으로 설치하고 타입이 있는 ESM subpath에서 필요한 것만 import합니다.
-- 임베드 가능한 `ChatSurface`는 컨테이너에 반응하는 레이아웃, 라이트/다크 테마, CSS variable 재정의를 지원하며 고정 페이지 레이아웃을 요구하지 않습니다. Session별 Goal mode는 ask-only 권한을 자동 승인할 수 있지만 명시적 deny와 Host/Sandbox 안전 검사는 유지합니다.
+- 임베드 가능한 `ChatSurface`는 컨테이너 반응형 배치, 라이트/다크 테마, CSS 변수 재정의를 지원하고 고정 페이지 레이아웃을 강제하지 않으며 Session별 Goal mode 체크박스를 제공합니다. Goal mode는 Permission과 Question을 자동 처리하고 목표 완료에 검증 증거를 요구하며 OS·Host·Sandbox 하드 경계를 유지합니다.
 - CLI, TUI, HTTP/SSE Server를 같은 Runtime에서 제공합니다.
 
 ### Browser Runtime: 듀얼 모드와 일괄 페이지 검사
@@ -106,7 +106,7 @@ Browser는 명시적 옵트인 모듈입니다. `browser`를 설정하지 않으
 - **제한된 진단·요청과 안전한 로그인**: Console/Network 도구는 한도와 마스킹이 적용된 요약(최대 500건, 텍스트 최대 8 KiB)을 반환합니다. `browser_request`는 HTTP(S) 메서드, body(≤64 KiB), 타임아웃(≤30초)을 제한하고 Header를 마스킹합니다. `browser_login`은 `credentialRef`만 받으며 실제 자격 증명은 호스트 Credential 경계에서 해석됩니다. Browser Session은 workspace와 선택적 owner Session에 묶이고, owner Session 삭제나 Runtime 종료 시 멱등적으로 정리됩니다.
 - **`browser_inspect_batch` 독립 URL 일괄 검사**: 선택한 Adapter가 `browser.navigate`와 `browser.observe`를 모두 명시한 경우에만 Tool catalog에 나타납니다. 순서대로 `navigate -> observe`를 실행하고 Core의 적응형 스케줄러가 배치 경계(기본값: 배치당 최대 2개 항목, 6초 시간 예산, 8 admission cost, 실패 항목당 최대 1회 추가 재시도)를 제어합니다. 한 번에 최대 32개 URL(각 URL 최대 2048자)을 처리하고 항목별 `completed`/`failed`/`pending`과 전체 `completed`/`partial`/`failed`를 반환합니다. 한 항목 실패가 다른 결과를 버리지 않으며 URL의 사용자 이름·비밀번호·민감 쿼리·Fragment는 마스킹됩니다. 클릭, 입력, 키 누름, 로그인 같은 상태 의존 동작은 최신 `observationID`와 `revision`을 가진 단일 스텝 도구로 유지됩니다.
 
-전체 설정, 라이프사이클, 보안 경계는 [Browser Runtime(중국어)](docs/capabilities/browser.zh-CN.md)를 참고하세요.
+전체 설정, 라이프사이클, 보안 경계는 [Browser Runtime](docs/capabilities/browser.ko-KR.md)를 참고하세요.
 
 ## Nexum과 Pi, OpenCode, Claude Code 비교
 
@@ -164,6 +164,13 @@ Agent 애플리케이션에는 서로 다른 속도로 변하는 여러 관심�
 
 Nexum은 이 요소들을 독립적으로 이해하고 교체할 수 있도록 합니다. Core는 의미론을 소유하고, Persistence와 Integrations는 환경 능력을 제공하며, Application은 Runtime을 조합하고, Protocol/Client/Server는 외부 경계를 노출하며, Surface는 상태를 렌더링합니다.
 
+### 구조화된 오류·작업 진행 패널·권한 경계
+
+- **타입화된 오류 계약** — Core는 `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo`와 `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS`를 내보냅니다(예: `NEXUM_MODEL_NETWORK_ERROR`, 기본값 `NEXUM_INTERNAL_ERROR`). 종료 이벤트는 `failureCode`와 함께 `error`를 담고 HTTP 오류 본문도 `errorCode`, `message`, `traceId` 외에 `error`를 포함할 수 있습니다. `NexumClientError.error`는 자격 증명·프롬프트·스택 없이 안전한 진단과 재시도/복구 여부 및 복구 동작을 제공합니다.
+- **Goal 결과와 계속 실행** — `session.recovery.pending`은 감독된 계속 실행을 `recovery: "goal_supervisor"`로 표시하고, 검증된 완료는 `session.completed`와 `data.goalVerified === true`일 때만 발생합니다. `run.failed`, `session.failed`, `run.settled`의 `continuationAvailable`이 안전한 재개 가능 여부를 나타냅니다. 기본 Workbench의 일반 프롬프트는 더 이상 암묵적 의도 분류 모델을 호출하지 않습니다.
+- **작업 진행 상황 패널** — `orchestration.task.updated`는 `{ planID, task, progress }`를 전달합니다. ChatSurface는 접을 수 있는 진행 막대와 작업별 상태·의존성·활동·실패 요약을 보여주고, 오케스트레이션 계획이 없으면 직접 서브에이전트 진행 상황을 표시합니다. 오래된 스냅샷은 최신 상태를 덮어쓰거나 종료 작업을 되살리지 않습니다.
+- **전체 접근 권한 규칙** — 명시적 전역 `{ action: "*", resource: "*", effect: "allow" }` 규칙은 위험 도구를 `ask`로 낮추지 않고 허용하지만 명시적 `deny`가 우선합니다. OS, Host, Sandbox 하드 경계는 그대로 유지됩니다.
+
 ## Nexum으로 할 수 있는 일
 
 - 스트리밍 coding loop, 도구 호출, 결과, 계속 실행, 종료 상태
@@ -215,7 +222,7 @@ Nexum은 이 요소들을 독립적으로 이해하고 교체할 수 있도록 �
 | 분류 | 바로가기 링크 |
 | --- | --- |
 | **시작하기** | [빠른 시작 가이드(영문)](QUICKSTART.md) · [구성 예시 모음](docs/examples/README.zh-CN.md) · [풀스택 채팅 예시](docs/examples/full-stack-chat.zh-CN.md) |
-| **모델과 도구** | [모델과 런타임](docs/capabilities/model-runtime.ko-KR.md) · [모델 어댑터와 Token 한도](docs/capabilities/model-adapters.ko-KR.md) · [로컬 JS 함수 호출](docs/capabilities/local-functions.ko-KR.md) · [외부 통합](docs/capabilities/integrations.ko-KR.md) · [Browser Runtime(중국어)](docs/capabilities/browser.zh-CN.md) |
+| **모델과 도구** | [모델과 런타임](docs/capabilities/model-runtime.ko-KR.md) · [모델 어댑터와 Token 한도](docs/capabilities/model-adapters.ko-KR.md) · [로컬 JS 함수 호출](docs/capabilities/local-functions.ko-KR.md) · [외부 통합](docs/capabilities/integrations.ko-KR.md) · [Browser Runtime](docs/capabilities/browser.ko-KR.md) |
 | **Agent 핵심 기능** | [Session](docs/capabilities/session.zh-CN.md) · [이벤트, SSE 및 작업 진행 상황](docs/capabilities/events.ko-KR.md) · [컨텍스트와 기록](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP 수명 주기](docs/capabilities/mcp.zh-CN.md) |
 | **확장과 웹 액세스** | [Plugin 통합 가이드](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 기능 레퍼런스(영문)](docs/capabilities/plugins.md) · [선택형 웹 검색(영문)](QUICKSTART.md#optional-web-access) |
 | **UI와 인터랙션** | [UI 인터랙션 프로토콜](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 상태와 안정성](docs/ui/states.zh-CN.md) · [스타일과 테마](docs/ui/theming.zh-CN.md) |

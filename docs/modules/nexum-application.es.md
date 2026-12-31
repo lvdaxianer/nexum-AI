@@ -122,3 +122,11 @@ Use `createEmbeddedRuntime()` for in-process experiments and short-lived tasks,
 `createSqliteRuntime()` for a Server or a transactional durable store. Start
 with a creator and replace an option only when a boundary really needs to
 change.
+
+## Novedades de la versión 1.4.0
+
+- `browser` en `NexumRuntimeOptions` es opcional: `adapterRegistry` + `adapterSelection` elige un adaptador normalized y `passthrough` filtra por `serverID`/`scope` sobre el mismo MCP Registry. `browser_inspect_batch` requiere `browser.navigate` y `browser.observe`.
+- El progreso de orquestación se publica como `orchestration.task.updated` (`{ planID, task, progress }`, `NexumOrchestrationState`) deduplicado por huella, con propagación de bloqueo por dependencias y resúmenes `activity`/`failureCode`.
+- La recuperación del Goal usa `session.recovery.pending` con `recovery: "goal_supervisor"` y continúa el mismo GoalRun si es recuperable. El Workbench ya no llama a un modelo de intención implícito en prompts normales.
+
+[Browser Runtime](../capabilities/browser.es.md)

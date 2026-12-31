@@ -1275,3 +1275,28 @@ SSE 的 `id` 或 `sourceEventID` 作为 delivery key。适配器会在断线恢�
 delivery，重新注入本地 Task/Dispatch/Agent 关联，并只产生一个终态事件。响应在终态
 前结束时，会在有限重试预算内重试。认证失败、超时、限流、协议错误和连接错误都会
 映射为稳定的 `AgentAdapterError`，不会把远端响应体转发给用户。
+
+## 结构化错误、任务进度与 Browser 路由（1.4.0）
+
+HTTP 错误响应保留 `errorCode`、`message`、`traceId`、`meta.protocolVersion`、`meta.traceId`，并可附加 `error`（`NexumProtocolError` / Core `NexumErrorInfo`）。`errorCode` 是 HTTP 路由的稳定错误码（如 `NEXUM_BROWSER_SESSION_NOT_FOUND`）；`error.code` 是统一分类错误码（如 `NEXUM_HTTP_ERROR`、`NEXUM_MODEL_NETWORK_ERROR`、兜底 `NEXUM_INTERNAL_ERROR`），两者可能不同。`error` 还包含 `type`、安全 `message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、有界 `diagnostics`（`errorName`、`status`、`providerCode`、`retryAfterMs`、`requestBytes`、`providerRequestID`）及可选链路 ID，绝不包含原始 Prompt、凭据、Header 或堆栈。
+
+失败终态负载（`run.failed`、`session.failed`、`run.settled`）和恢复事件提供 `continuationAvailable`：为 `false` 时客户端不应提供同一上下文的手动继续/重试。Goal 监督恢复使用 `session.recovery.pending`（`recovery: "goal_supervisor"`），可恢复时自动续跑。
+
+`orchestration.task.updated` 通过 Session SSE 下发，`data` 符合 `NexumOrchestrationTaskUpdatedEventData`：`{ planID, task, progress }`（`progress` 为 `NexumOrchestrationState`，任务 `status` 为 `queued`/`running`/`completed`/`blocked`/`failed`/`cancelled`，含 `dependsOn`、`updatedAt` 和可选 `activity`、`failureCode`）。
+
+### Browser HTTP API
+
+Browser HTTP 控制为实验接口，前缀是 `/api/experimental/nexum/session/{sessionID}/browser`。TypeScript Client 在 `client.experimental.nexum.browser` 提供同名能力（`listSessions`、`createSession`、`getSession`、`closeSession`、`createPage`、`observe`、`act`、`artifacts`）。Runtime 必须配置 Browser，否则返回 `503` `NEXUM_BROWSER_UNAVAILABLE`。
+
+| Method | Path (relative to `/api/experimental`) | Success / main input |
+| --- | --- | --- |
+| `GET` | `/nexum/session/{sessionID}/browser` | `200` `data: BrowserSession[]` owned by `sessionID` |
+| `POST` | `/nexum/session/{sessionID}/browser` | Body `{ workspaceID?, profileID?, backend? }` (`backend` must match the runtime backend); `200` `data: BrowserSession` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | `200` `data: BrowserSession` |
+| `DELETE` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | Closes the Browser Session; `200` `data: { closed: true, browserSessionID }` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page` | Body `{ url?, title? }`; `200` `data: BrowserPage` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/observe` | Body `{ includeDOM?, includeAccessibility?, includeScreenshot? }`; `200` `data: BrowserObservation` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/action` | Body `BrowserAction` (`pageID` in body, if present, must match path); `200` `data: BrowserActionResult` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}/artifacts` | `200` `data: BrowserArtifact[]` |
+
+所有路由都校验 owner Nexum `sessionID` 存在，且 Browser Session 归属于该 owner（跨 owner 返回 `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`，资源不存在返回 `404`）。`action` 必须携带最新快照的 `observationID` 和 `revision`，过期引用返回 `409`。有底层 Browser 原因的错误还会带上 `error` 字段。

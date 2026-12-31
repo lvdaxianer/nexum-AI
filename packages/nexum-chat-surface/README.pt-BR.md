@@ -62,3 +62,11 @@ Arquivos maiores são enviados para um workspace de anexos gerenciado pelo Runti
 O modelo recupera recursos sob demanda por busca léxica limitada e leituras por arquivo/intervalo de linhas. Cada resultado inclui metadados de origem e limites; o arquivo completo não é colocado automaticamente no contexto. OCR, RAR, 7z, arquivos criptografados e extração recursiva de arquivos aninhados não são suportados.
 ## License
 MIT
+
+## Novidades da versão 1.4.0
+
+- **Painel de progresso**: consome `orchestration.task.updated` com barra, contadores, legenda, dependências, atividade e `failureCode`; sem plano usa progresso dos subagentes diretos.
+- **Merge determinístico**: ignora `updatedAt` antigo, preserva status terminal de tarefas e descarta eventos inválidos sem quebrar o chat.
+- **Resultados**: separa esperas, recuperação, falha com/sem continuação (`continuationAvailable`), estados `goal_supervisor` e `goalVerified === true`, congela timers em estados sem continuação e evita avisos duplicados. Também reduz a oscilação ao rolar para cima.
+
+[Browser Runtime](../../docs/capabilities/browser.pt-BR.md)

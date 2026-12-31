@@ -69,3 +69,11 @@ Models retrieve resources on demand through bounded lexical search and file/line
 ## License
 
 MIT
+
+## Release 1.4.0 capabilities
+
+- **Task progress panel**: ChatSurface consumes `orchestration.task.updated` (`progress` snapshots) and renders a collapsible floating panel with completion count, progress bar, status legend, task status icons, dependency titles, running activity, and `failureCode`. When no non-empty orchestration plan exists, it derives the same view from the direct subagent catalog and activity.
+- **Deterministic merging**: incoming snapshots older than the stored `updatedAt` are ignored; already terminal task statuses are preserved; plan state/counters are recomputed from protected tasks; malformed event payloads are ignored without breaking chat. Subagent statuses (`starting`/`running`, `completed`, `failed`, `cancelled`/`inactive`) map into the shared task statuses.
+- **Run outcomes and errors**: terminal projection separates user-input wait, permission wait, recovery/checking, retryable vs non-continuable failure (via `continuationAvailable`), `goal_supervisor` states (`checking_goal`, `needs_attention`, `goal_blocked`), and verified completion (`goalVerified === true`). Non-continuable terminal states freeze task timers; terminal status notices are deduplicated. Typed `error` payloads are shown with safe summaries, and upward scroll flicker during live updates is smoothed.
+
+[Browser Runtime](../../docs/capabilities/browser.md)

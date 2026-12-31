@@ -44,3 +44,11 @@ Nexum はテキスト、設定、ソースコード、Markdown、CSV、DOC/DOCX�
 モデルは必要なときだけ有界の語彙検索とファイル/行範囲読み取りで取得します。結果にはソースメタデータと上限があり、完全なファイルを自動的にコンテキストへ入れません。OCR、RAR、7z、暗号化アーカイブ、再帰的なネスト解析は未対応です。
 ## License
 MIT
+
+## 1.4.0 の新機能・変更
+
+- Browser ルートは `/api/experimental/nexum/session/:sessionID/browser` 配下（Session 操作、Page 作成、`observe`/`action`、`artifacts`）です。未設定は `503` `NEXUM_BROWSER_UNAVAILABLE`、所有者不一致は `403` `NEXUM_BROWSER_OWNERSHIP_DENIED` を返します。
+- HTTP エラーは `errorCode`、`message`、`traceId` を維持し、原因がある場合は `toNexumErrorInfo` による `error` を添付します。
+- Session SSE は重複排除された `orchestration.task.updated` と `continuationAvailable` 付き終端イベントを配信します。
+
+[Browser Runtime](../../docs/capabilities/browser.ja-JP.md)

@@ -47,3 +47,11 @@ Nexum はテキスト、設定、ソースコード、Markdown、CSV、DOC/DOCX�
 モデルは必要なときだけ有界の語彙検索とファイル/行範囲読み取りで取得します。結果にはソースメタデータと上限があり、完全なファイルを自動的にコンテキストへ入れません。OCR、RAR、7z、暗号化アーカイブ、再帰的なネスト解析は未対応です。
 ## License
 MIT
+
+## 1.4.0 の新機能・変更
+
+- **統一エラー**: `NexumErrorInfo`、`toNexumErrorInfo`、`isNexumErrorInfo` と `NEXUM_ERROR_CODES`、`NEXUM_ERROR_TYPES`、`NEXUM_ERROR_PHASES`、`NEXUM_RECOVERY_ACTIONS`（30 コード、`NEXUM_MODEL_NETWORK_ERROR`・`NEXUM_INTERNAL_ERROR` を含む）を公開。診断はホワイトリスト制で秘密情報やスタックを含みません。
+- **GoalRun と Supervisor**: `decideNexumGoalSupervisor`、`createNexumGoalCriteria`、`replayNexumGoalRun` が永続化された Goal を管理します。判定は `continue`、`recover`、`completed`、`blocked`、`cancelled`、`needs_attention`（無進展の既定閾値 3）で、検証合格・証拠非空・凍結基準すべて合格の時だけ完了します。
+- **Browser**: `createNexumBrowserAdapterRegistry`、`createNexumBrowserBatchScheduler`、`NEXUM_BROWSER_BATCH_DEFAULTS` を公開。`browser_inspect_batch` は上限付きバッチ（2 件・6 秒・`maxActionsPerBatch` 8・再試行 1 回）で動き、状態依存操作は `observationID`/`revision` を伴う単一ステップのままです。
+
+[Browser Runtime](../../docs/capabilities/browser.ja-JP.md)

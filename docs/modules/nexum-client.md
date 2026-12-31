@@ -98,3 +98,11 @@ application/json`; SSE uses `Accept: text/event-stream`. Client errors expose a
 stable code, status, message, and optional trace ID. An `AbortSignal` controls
 the lifetime of an event subscription; the Surface owns event deduplication and
 UI projection.
+
+## Release 1.4.0 capabilities
+
+- HTTP failures throw `NexumClientError`: legacy `code`/`errorCode`, `status`, and `traceId` remain available, while `error` (`NexumClientErrorDetails`) always provides normalized `code`, `type`, safe `message`, and optional `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, and sanitized `diagnostics`. Legacy responses get a safe fallback error.
+- Experimental Browser HTTP control is available under `client.experimental.nexum.browser`: `listSessions`, `createSession`, `getSession`, `closeSession`, `createPage`, `observe`, `act`, and `artifacts` (all scoped by owner `sessionID`). Browser must be enabled on the Server or calls return `503` with `NEXUM_BROWSER_UNAVAILABLE`.
+- Consume `orchestration.task.updated` and terminal `continuationAvailable` through `session.events()`; resume SSE with cursors as usual and treat `continuationAvailable === false` as do-not-offer-retry.
+
+[Browser Runtime](../capabilities/browser.md)

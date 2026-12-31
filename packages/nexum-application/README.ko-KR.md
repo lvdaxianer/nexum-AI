@@ -64,3 +64,10 @@ Nexum은 텍스트, 설정, 소스 코드, Markdown, CSV, DOC/DOCX, PDF와 ZIP, 
 
 ## License
 MIT
+
+## 1.4.0 새 기능 및 변경
+
+- `NexumRuntimeOptions.browser`는 선택 설정입니다. `adapterRegistry`+`adapterSelection`으로 normalized Adapter를 고르고 `passthrough`는 `serverID`/`scope`로 MCP 도구를 필터링하며 둘은 같은 MCP Registry를 공유합니다. `browser_inspect_batch`는 `browser.navigate`와 `browser.observe`가 모두 있을 때만 노출됩니다.
+- 오케스트레이션 진행은 `NexumOrchestrationState`로 투영되어 지문 기준 중복 제거 후 `orchestration.task.updated`(`{ planID, task, progress }`)로 발행됩니다.
+
+[Browser Runtime](../../docs/capabilities/browser.ko-KR.md)

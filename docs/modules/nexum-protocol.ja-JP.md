@@ -52,3 +52,11 @@ use the same event envelope and keep `eventID`, `sessionID`, `sequence`, and
 
 Protocol only describes data. Use Client or HTTP/SSE to create Sessions,
 persist messages, and execute the model.
+
+## 1.4.0 の新機能・変更
+
+- `NexumProtocolError` は Core に依存しない公開 DTO（`code`、`type`、`message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、`diagnostics` 等）で、`NexumErrorPayload` は `errorCode` に加えて任意の `error` を持ちます。
+- `NexumRunTerminalEventData` と `NexumRunSettledEventData` は `error` と `continuationAvailable` を持ち、`session.recovery.pending` は `goal_supervisor` に対応します。
+- `orchestration.task.updated` は `NexumOrchestrationTaskUpdatedEventData`（`planID`、`task`、`progress`）で表され、Browser / `BrowserInspectBatch*` 型も公開されます。
+
+[Browser Runtime](../capabilities/browser.ja-JP.md)

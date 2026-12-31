@@ -1,5 +1,7 @@
 # Browser Runtime
 
+[English](browser.md) · 简体中文 · [繁體中文](browser.zh-TW.md) · [Español](browser.es.md) · [日本語](browser.ja-JP.md) · [한국어](browser.ko-KR.md) · [Português (Brasil)](browser.pt-BR.md)
+
 Browser 是 Nexum 的可选能力模块。它由 Core 的 Browser Contract、Application 的 Runtime/Tool Catalog 和 Integrations 的具体 Adapter 组成；不配置时不会创建浏览器、MCP 连接或 Browser Tool。所有 MCP-backed Browser Adapter 与 Passthrough 都复用 Application 注入的同一个 MCP Registry，不会为 Browser 另建连接注册表。
 
 ## Normalized Mode

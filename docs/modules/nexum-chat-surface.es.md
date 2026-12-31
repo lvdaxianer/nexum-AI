@@ -100,3 +100,11 @@ them to the subagent HTTP routes, and without them the subagent panel stays
 hidden while inline receipts remain read-only.
 Chat Surface deduplicates by `eventID` and associates cards by request and tool
 IDs; it does not implement Core execution or policy decisions.
+
+## Novedades de la versión 1.4.0
+
+- **Panel de progreso**: consume `orchestration.task.updated` con barra, conteos, leyenda, dependencias, actividad y `failureCode`; sin plan usa progreso de subagentes directos.
+- **Merge determinista**: ignora `updatedAt` antiguos, conserva estados terminales y descarta eventos malformados sin romper el chat.
+- **Resultados**: distingue esperas, recuperación, fallo con/sin continuación (`continuationAvailable`), estados `goal_supervisor` y `goalVerified === true`, congela temporizadores en estados no continuables y evita duplicados.
+
+[Browser Runtime](../capabilities/browser.es.md)

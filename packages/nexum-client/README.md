@@ -44,3 +44,10 @@ Models retrieve resources on demand through bounded lexical search and file/line
 ## License
 
 MIT
+
+## Release 1.4.0 capabilities
+
+- HTTP failures throw `NexumClientError`: legacy `code`/`errorCode`, `status`, and `traceId` remain available, while `error` (`NexumClientErrorDetails`) always provides normalized `code`, `type`, safe `message`, and optional `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, and sanitized `diagnostics`. Legacy responses get a safe fallback error.
+- Experimental Browser HTTP control is available under `client.experimental.nexum.browser`: `listSessions`, `createSession`, `getSession`, `closeSession`, `createPage`, `observe`, `act`, and `artifacts` (all scoped by owner `sessionID`). Browser must be enabled on the Server or calls return `503` with `NEXUM_BROWSER_UNAVAILABLE`.
+
+[Browser Runtime](../../docs/capabilities/browser.md)

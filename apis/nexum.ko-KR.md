@@ -1343,3 +1343,28 @@ WorkItem 이벤트 API에는 Session이 필요하지 않습니다. 해당 WorkIt
 오류를 반환하고 Workspace를 보존합니다. 기존
 `GET /api/nexum/session/{sessionID}/events` SSE에는 통합/충돌/정리 lifecycle 이벤트와
 request/trace 상관관계가 전달됩니다.
+
+## 구조화 오류·진행·Browser 라우트(1.4.0)
+
+HTTP 오류는 `errorCode`, `message`, `traceId`, `meta`를 유지하고 선택적 `error`(`NexumProtocolError`)를 추가합니다. `errorCode`는 라우트 코드이고 `error.code`는 통합 분류 코드(예: `NEXUM_HTTP_ERROR`, `NEXUM_MODEL_NETWORK_ERROR`)라 서로 다를 수 있습니다. `error`에는 `type`, 안전한 `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, 제한된 `diagnostics`만 들어가며 비밀·스택은 없습니다.
+
+`run.failed`, `session.failed`, `run.settled`의 `continuationAvailable`이 `false`이면 수동 계속 실행을 제공하지 않습니다. Goal 복구는 `session.recovery.pending`(`recovery: "goal_supervisor"`)을 쓰며 복구 가능하면 자동으로 계속 실행합니다.
+
+`orchestration.task.updated`의 SSE `data`는 `{ planID, task, progress }`(`NexumOrchestrationTaskUpdatedEventData`)이고 `progress`(`NexumOrchestrationState`)에 작업별 상태, `dependsOn`, `activity`, `failureCode`가 있습니다.
+
+### Browser HTTP API
+
+Browser 실험 라우트 접두사는 `/api/experimental/nexum/session/{sessionID}/browser`이고 TS Client에서는 `client.experimental.nexum.browser`입니다. Browser 미설정 시 `503` `NEXUM_BROWSER_UNAVAILABLE`입니다.
+
+| Method | Path (relative to `/api/experimental`) | Success / main input |
+| --- | --- | --- |
+| `GET` | `/nexum/session/{sessionID}/browser` | `200` `data: BrowserSession[]` owned by `sessionID` |
+| `POST` | `/nexum/session/{sessionID}/browser` | Body `{ workspaceID?, profileID?, backend? }` (`backend` must match the runtime backend); `200` `data: BrowserSession` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | `200` `data: BrowserSession` |
+| `DELETE` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | Closes the Browser Session; `200` `data: { closed: true, browserSessionID }` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page` | Body `{ url?, title? }`; `200` `data: BrowserPage` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/observe` | Body `{ includeDOM?, includeAccessibility?, includeScreenshot? }`; `200` `data: BrowserObservation` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/action` | Body `BrowserAction` (`pageID` in body, if present, must match path); `200` `data: BrowserActionResult` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}/artifacts` | `200` `data: BrowserArtifact[]` |
+
+모든 라우트는 owner `sessionID`와 Browser Session 소유권을 확인해 타인 소유는 `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`, 없는 자원은 `404`를 반환합니다. `action`은 최신 `observationID`/`revision`이 필요하며 오래된 참조는 `409`입니다.

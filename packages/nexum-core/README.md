@@ -47,3 +47,11 @@ Models retrieve resources on demand through bounded lexical search and file/line
 ## License
 
 MIT
+
+## Release 1.4.0 capabilities
+
+- **Unified errors**: `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo` and the `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS` constants classify failures safely (30 codes including `NEXUM_MODEL_NETWORK_ERROR` and fallback `NEXUM_INTERNAL_ERROR`). Diagnostics are whitelisted and never include credentials, prompts, or stacks.
+- **GoalRun and Supervisor**: `decideNexumGoalSupervisor`, `createNexumGoalCriteria`, and `replayNexumGoalRun` back durable `GoalRun` state. Facts (`goal.started`, `goal.criteria.frozen`, `goal.evidence.recorded`, `goal.decision`) freeze objective/criteria and accept only verification-boundary evidence. Decisions are `continue`, `recover`, `completed`, `blocked`, `cancelled`, and `needs_attention` (default no-progress threshold: 3). Only verified non-empty evidence plus all frozen criteria passing permits verified completion.
+- **Browser primitives**: Core exports `createNexumBrowserAdapterRegistry`, `createNexumBrowserBatchScheduler`, and `NEXUM_BROWSER_BATCH_DEFAULTS`. `browser_inspect_batch` batches independent `navigate -> observe` work (defaults: 2 items, 6 s, maxActionsPerBatch 8, 1 retry); stateful actions stay single-step with `observationID`/`revision`.
+
+[Browser Runtime](../../docs/capabilities/browser.md)

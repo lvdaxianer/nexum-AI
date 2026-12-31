@@ -44,3 +44,11 @@ Los archivos grandes se suben a un workspace de adjuntos administrado por el Run
 El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
 ## License
 MIT
+
+## Novedades de la versión 1.4.0
+
+- Las rutas Browser experimentales cuelgan de `/api/experimental/nexum/session/:sessionID/browser` (sesiones, páginas, `observe`/`action`, `artifacts`). Sin Browser devuelven `503` `NEXUM_BROWSER_UNAVAILABLE` y un owner ajeno `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`.
+- Los errores HTTP mantienen `errorCode`, `message`, `traceId` y agregan `error` mediante `toNexumErrorInfo` cuando hay causa; los marcadores internos no se serializan.
+- SSE publica `orchestration.task.updated` deduplicados y eventos terminales con `continuationAvailable`.
+
+[Browser Runtime](../../docs/capabilities/browser.es.md)

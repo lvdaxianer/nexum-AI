@@ -244,7 +244,7 @@ Core's internal `publish(type: string, data?)` accepts any string, so the follow
 
 | Event type | `data` fields | When emitted and how to handle |
 | --- | --- | --- |
-| `session.recovery.pending` | `{ recovery: "goal_supervisor" \| "orchestration_waiting", reason: "verification_incomplete" \| "no_progress" \| "unrecoverable_failure" \| "required_children_active", summary?: string }` | The parent turn could finish, but the Goal Supervisor still requires verification/continuation, detected no progress, or required orchestration children are still active. Session then returns to `idle` and `run.settled` follows. Means "turn ended, waiting to resume" for recoverable cases, **not task completion** |
+| `session.recovery.pending` | `{ recovery: "goal_supervisor" \| "orchestration_waiting", reason: "verification_incomplete" \| "no_progress" \| "unrecoverable_failure" \| "required_children_active", summary?: string, continuationAvailable?: boolean }` | The Goal Supervisor requires verification/continuation, detected no progress, or orchestration children are still active. Followed by `run.settled` with `result: "recovery_waiting"` for recoverable cases; never treat it as completion |
 | `model.first_token.timeout` | `{ attempt: number }` | First-token timeout; usually followed by `model.retry` or a failure terminal |
 | `model.reasoning.timeout` | `{ attempt: number }` | Reasoning phase timeout; handle similarly |
 | `loop-hook.failed` | `{ phase: string }` | Loop Hook failed; Core isolates the Hook error and continues the main loop, so treat as diagnostic info |
@@ -766,3 +766,9 @@ Rule of thumb: **use SSE + snapshots for human-facing progress panels; use Plugi
 - [Runtime flow](../architecture/runtime-flow.md)
 - [Nexum HTTP API](../../apis/nexum.md)
 - Authoritative source: [`packages/nexum-protocol/src/index.ts`](../../packages/nexum-protocol/src/index.ts), [`packages/nexum-client/src/index.ts`](../../packages/nexum-client/src/index.ts), [`packages/nexum-server/src/index.ts`](../../packages/nexum-server/src/index.ts), [`packages/nexum-server/test/server.test.ts`](../../packages/nexum-server/test/server.test.ts)
+
+## Event additions in 1.4.0
+
+- **`orchestration.task.updated`** (`NexumOrchestrationTaskUpdatedEventData`) carries `{ planID, task, progress }`, where `progress` is a complete `NexumOrchestrationState` snapshot and `task` is the currently running task or first task. Runtime publishes it only when the state/task fingerprint changes. Merge by `planID`, ignore snapshots older than the current `updatedAt`, and preserve task terminal statuses.
+- **Typed terminal errors**: terminal events carry structured `error` alongside legacy `failureCode` and `failureFingerprint` (with optional `primaryError` / `recoveryError`). `error` contains `code`, `type`, safe `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, and whitelisted `diagnostics`.
+- **Continuation and Goal recovery**: failure/terminal data (`run.failed`, `session.failed`, `run.settled`) and recovery payloads expose `continuationAvailable`. `session.recovery.pending` uses `recovery: "goal_supervisor"` with reasons `verification_incomplete`, `no_progress`, or `unrecoverable_failure` (`orchestration_waiting` still uses `required_children_active`). A recovery-waiting pair emits `session.recovery.pending` followed by `run.settled` with `result: "recovery_waiting"`; do not stop listening or render completion. Only `session.completed` with `goalVerified === true` is a verified Goal completion.

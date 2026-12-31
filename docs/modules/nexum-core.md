@@ -46,3 +46,12 @@ the Protocol and Surface layers.
 `ModelPort`, `ToolPort`, `PermissionPort`, `SessionStore`, `MessageStore`,
 `HostPort`, `MemoryPort`, and `McpPort` are replacement boundaries. Core owns
 their contracts and domain errors, not their external implementations.
+
+## Release 1.4.0 capabilities
+
+- **Unified errors**: `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo` and the `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS` constants classify failures safely (30 codes including `NEXUM_MODEL_NETWORK_ERROR` and fallback `NEXUM_INTERNAL_ERROR`). Diagnostics are whitelisted and never include credentials, prompts, or stacks.
+- **GoalRun and Supervisor**: `decideNexumGoalSupervisor`, `createNexumGoalCriteria`, and `replayNexumGoalRun` back durable `GoalRun` state. Facts (`goal.started`, `goal.criteria.frozen`, `goal.evidence.recorded`, `goal.decision`) freeze objective/criteria and accept only verification-boundary evidence. Decisions are `continue`, `recover`, `completed`, `blocked`, `cancelled`, and `needs_attention` (default no-progress threshold: 3). Only verified non-empty evidence plus all frozen criteria passing permits verified completion.
+- **Browser primitives**: Core exports `createNexumBrowserAdapterRegistry`, `createNexumBrowserBatchScheduler`, and `NEXUM_BROWSER_BATCH_DEFAULTS`. `browser_inspect_batch` batches independent `navigate -> observe` work (defaults: 2 items, 6 s, maxActionsPerBatch 8, 1 retry); stateful actions stay single-step with `observationID`/`revision`.
+- **Permissions**: a global `{ action: "*", resource: "*", effect: "allow" }` rule bypasses dangerous-tool `ask` downgrades, while explicit `deny` still wins. Plain questions without a durable Goal do not enter the goal loop; plan confirmation advances directly to execution, within hard OS/Host/Sandbox boundaries.
+
+[Browser Runtime](../capabilities/browser.md)

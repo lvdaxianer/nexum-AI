@@ -98,3 +98,11 @@ application/json`; SSE uses `Accept: text/event-stream`. Client errors expose a
 stable code, status, message, and optional trace ID. An `AbortSignal` controls
 the lifetime of an event subscription; the Surface owns event deduplication and
 UI projection.
+
+## 1.4.0 新增與變更能力
+
+- HTTP 失敗拋出 `NexumClientError`：`error`（`NexumClientErrorDetails`）提供標準化 `code`、`type`、安全 `message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint` 與脫敏 `diagnostics`，舊回應也有安全回退。
+- `client.experimental.nexum.browser` 提供 `listSessions`、`createSession`、`getSession`、`closeSession`、`createPage`、`observe`、`act`、`artifacts`；未啟用 Browser 時回傳 `503` `NEXUM_BROWSER_UNAVAILABLE`。
+- 透過 `session.events()` 接收 `orchestration.task.updated` 與 `continuationAvailable`，當 `continuationAvailable === false` 時不要提供手動重試。
+
+[Browser Runtime](../capabilities/browser.zh-TW.md)

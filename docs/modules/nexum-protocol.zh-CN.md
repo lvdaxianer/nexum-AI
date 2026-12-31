@@ -78,3 +78,11 @@ function handleEvent(event: NexumEvent) {
 - 修改协议版本、Envelope 或事件字段：同步 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 与 [`docs/capabilities/events.md`](../capabilities/events.zh-CN.md)。
 - 修改 Permission/Question/Skill 字段：同步 [`docs/ui/permission.md`](../ui/permission.zh-CN.md)、[`docs/ui/question.md`](../ui/question.zh-CN.md) 和对应 API 章节。
 - 修改公共导出：检查 [`@nexum/client`](nexum-client.zh-CN.md)、[`@nexum/chat-surface`](nexum-chat-surface.zh-CN.md) 和协议测试。
+
+## 1.4.0 新增与变更能力
+
+- `NexumProtocolError` 是不依赖 Core 的公共错误 DTO，包含 `code`、`type`（`NexumProtocolErrorType`）、`message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、有界 `diagnostics` 及可选链路 ID。`NexumErrorPayload` 保留 `errorCode`、`message`、`traceId`、`meta` 并新增可选 `error`。
+- `NexumRunTerminalEventData` 与 `NexumRunSettledEventData` 携带可选 `error`、`continuationAvailable` 及恢复关联字段；`session.recovery.pending` 支持 `recovery: "goal_supervisor"`。
+- `orchestration.task.updated` 对应 `NexumOrchestrationTaskUpdatedEventData`（`planID`、`task`、`progress`），任务状态为 `queued`、`running`、`completed`、`blocked`、`failed`、`cancelled`；同时导出共享 Browser 类型与 `BrowserInspectBatch*` 契约。
+
+[Browser Runtime](../capabilities/browser.zh-CN.md)

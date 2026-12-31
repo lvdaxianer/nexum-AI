@@ -114,3 +114,11 @@ Web Component 的 `locale` 是受控属性。宿主修改它不会重建组件�
 组件使用根节点 Container Query 适配嵌入尺寸。宽容器下输入操作保持紧凑排列；窄容器下快捷提示和模型信息位于第一行，上传、宿主扩展和发送等操作位于第二行，操作空间不足时继续换行，不依赖横向裁切。
 
 仓库内开发：`bun test --cwd packages/nexum-chat-surface`、`bun run --cwd packages/nexum-chat-surface typecheck`。
+
+## 1.4.0 新增与变更能力
+
+- **任务进度看板**：消费 `orchestration.task.updated` 的 `progress` 快照，渲染可折叠悬浮面板，包含完成计数、进度条、状态图例、任务状态图标、依赖标题、当前活动与 `failureCode`。没有非空编排计划时，用直接子代理目录和活动状态生成同一视图。
+- **确定性合并**：早于当前 `updatedAt` 的快照被忽略；已落盘的任务终态不会被非终态覆盖；计划计数按保护后的任务重算；畸形进度事件只被忽略，不影响聊天主链路。子代理状态（`starting`/`running`、`completed`、`failed`、`cancelled`/`inactive`）映射到统一任务状态。
+- **运行结果与错误呈现**：终态区分等待用户输入、等待权限、恢复/检查中、可续跑与不可续跑失败（`continuationAvailable`）、`goal_supervisor` 各状态（`checking_goal`、`needs_attention`、`goal_blocked`）及验收完成（`goalVerified === true`）。不可继续终态冻结任务计时，终态通知去重；结构化 `error` 以安全摘要展示，并修复实时更新时向上滚动闪烁。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-CN.md)

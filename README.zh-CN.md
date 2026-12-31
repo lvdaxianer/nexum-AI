@@ -184,6 +184,13 @@ Goal mode 是带监督的执行，而不是模型说“完成”就结束。对�
 
 如果这些内容全部放在同一层，替换一个 UI 会牵动 Agent Loop，替换存储会影响协议，测试也只能依赖完整应用启动。Nexum 的做法是把它们拆成可以独立理解、测试和替换的组合单元：Core 负责语义，Persistence/Integrations 负责环境，Application 负责编排，Protocol/Client/Server 负责外部边界，Surface 负责呈现。
 
+### 结构化错误、任务进度看板与权限边界
+
+- **统一错误契约** — Core 导出 `NexumErrorInfo`、`toNexumErrorInfo`、`isNexumErrorInfo` 以及 `NEXUM_ERROR_CODES`、`NEXUM_ERROR_TYPES`、`NEXUM_ERROR_PHASES`、`NEXUM_RECOVERY_ACTIONS`（例如 `NEXUM_MODEL_NETWORK_ERROR` 与兜底 `NEXUM_INTERNAL_ERROR`）。终态事件在兼容 `failureCode` 的同时携带 `error`，HTTP 错误响应也可在 `errorCode`、`message`、`traceId` 之外返回 `error`。`NexumClientError.error` 提供规范化后的安全诊断、可重试/可恢复标记与恢复动作，不泄露凭据、Prompt 或堆栈。
+- **目标结果与续跑判断** — `session.recovery.pending` 使用 `recovery: "goal_supervisor"` 表示监督器接管续跑；`session.completed` 且 `data.goalVerified === true` 才代表验收通过的完成。`run.failed`、`session.failed` 与 `run.settled` 通过 `continuationAvailable` 标明终态后是否可安全续跑；默认 Workbench 普通 Prompt 不再做隐式意图分类模型调用。
+- **可视化任务进度看板** — `orchestration.task.updated` 事件携带 `{ planID, task, progress }`。ChatSurface 为编排计划渲染可折叠进度条以及逐项状态、依赖、当前活动与失败摘要；没有编排计划时回退展示直接子代理进度。过期快照不会覆盖较新的任务状态，也不会让终态任务复活。
+- **完全访问权限规则** — 显式全局 `{ action: "*", resource: "*", effect: "allow" }` 规则现在会直接放行危险工具，不再降级为询问，但显式 `deny` 规则仍优先。OS、Host 与 Sandbox 硬边界保持强制。
+
 ## 能做什么
 
 Nexum 当前提供以下运行时能力：

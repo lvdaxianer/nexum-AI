@@ -82,3 +82,11 @@ credentials, or managed absolute paths.
 When a capability is loaded asynchronously, Server returns what is available
 now. Client code should refresh the matching list or item when its update event
 arrives; Server should not turn plugin loading into a request timeout.
+
+## Release 1.4.0 capabilities
+
+- `startNexumServer` accepts `browser` options for the composed runtime. Browser control routes live under `/api/experimental/nexum/session/:sessionID/browser`: session list/create/get/close, page create, `observe`/`action`, and `artifacts`. Unconfigured Browser returns `503` `NEXUM_BROWSER_UNAVAILABLE`; cross-owner access returns `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`.
+- Runtime/HTTP failures use the safe error envelope (`errorCode`, `message`, `traceId`, `meta.protocolVersion`) and attach `error` (`toNexumErrorInfo`) when an underlying cause is available. Internal error markers are stripped before serialization.
+- Orchestration execution publishes deduplicated `orchestration.task.updated` events over Session SSE, and terminal events expose `continuationAvailable` for safe replay decisions.
+
+[Browser Runtime](../capabilities/browser.md)

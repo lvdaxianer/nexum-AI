@@ -52,3 +52,11 @@ use the same event envelope and keep `eventID`, `sessionID`, `sequence`, and
 
 Protocol only describes data. Use Client or HTTP/SSE to create Sessions,
 persist messages, and execute the model.
+
+## Novedades de la versión 1.4.0
+
+- `NexumProtocolError` define `code`, `type`, `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, `diagnostics` y correlación; `NexumErrorPayload` añade `error` opcional junto a `errorCode`.
+- `NexumRunTerminalEventData` y `NexumRunSettledEventData` incluyen `error` y `continuationAvailable`; `session.recovery.pending` admite `goal_supervisor`.
+- `orchestration.task.updated` usa `NexumOrchestrationTaskUpdatedEventData` (`planID`, `task`, `progress`) y también se exportan tipos Browser y `BrowserInspectBatch*`.
+
+[Browser Runtime](../capabilities/browser.es.md)

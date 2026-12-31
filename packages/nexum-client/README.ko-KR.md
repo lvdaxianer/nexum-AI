@@ -44,3 +44,10 @@ Nexum은 텍스트, 설정, 소스 코드, Markdown, CSV, DOC/DOCX, PDF와 ZIP, 
 모델은 필요할 때만 제한된 어휘 검색과 파일/행 범위 읽기로 리소스를 가져옵니다. 결과에는 출처 메타데이터와 호출별 상한이 있으며 전체 파일을 자동으로 context에 넣지 않습니다. OCR, RAR, 7z, 암호화 아카이브와 재귀적인 중첩 추출은 지원하지 않습니다.
 ## License
 MIT
+
+## 1.4.0 새 기능 및 변경
+
+- `NexumClientError`는 기존 `code`/`errorCode`, `status`, `traceId`를 유지하면서 정규화된 `error`(`NexumClientErrorDetails`)를 제공하고 구형 응답에도 안전한 기본값을 만듭니다.
+- `client.experimental.nexum.browser`에 `listSessions`, `createSession`, `getSession`, `closeSession`, `createPage`, `observe`, `act`, `artifacts`가 있습니다. Browser 미설정 시 `503` `NEXUM_BROWSER_UNAVAILABLE`입니다.
+
+[Browser Runtime](../../docs/capabilities/browser.ko-KR.md)

@@ -52,3 +52,11 @@ use the same event envelope and keep `eventID`, `sessionID`, `sequence`, and
 
 Protocol only describes data. Use Client or HTTP/SSE to create Sessions,
 persist messages, and execute the model.
+
+## 1.4.0 新增與變更能力
+
+- `NexumProtocolError` 為不依賴 Core 的公開錯誤 DTO（`code`、`type`、`message`、`retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint`、`diagnostics` 與鏈路 ID）。`NexumErrorPayload` 保留 `errorCode` 並增加可選 `error`。
+- `NexumRunTerminalEventData` 與 `NexumRunSettledEventData` 提供 `error` 與 `continuationAvailable`；`session.recovery.pending` 支援 `recovery: "goal_supervisor"`。
+- `orchestration.task.updated` 對應 `NexumOrchestrationTaskUpdatedEventData`（`planID`、`task`、`progress`），並匯出 Browser 與 `BrowserInspectBatch*` 型別。
+
+[Browser Runtime](../capabilities/browser.zh-TW.md)

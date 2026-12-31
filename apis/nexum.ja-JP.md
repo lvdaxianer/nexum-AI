@@ -1344,3 +1344,28 @@ WorkItem イベント API に Session は必要ありません。対象 WorkItem
 は安定したエラーとなり、Workspace は保持されます。既存の
 `GET /api/nexum/session/{sessionID}/events` SSE には、統合・競合・清掃の lifecycle
 イベントと request/trace の相関情報が流れます。
+
+## 構造化エラー・進捗・Browser ルート（1.4.0）
+
+HTTP エラーは `errorCode`、`message`、`traceId`、`meta` を維持し、任意で `error`（`NexumProtocolError`）を返します。`errorCode` はルート固有コード、`error.code` は統一分類コード（`NEXUM_HTTP_ERROR`、`NEXUM_MODEL_NETWORK_ERROR` 等）で異なることがあります。`error` は `type`・安全な `message`・`retryable`・`recoverable`・`recoveryAction`・`phase`・`fingerprint`・限定 `diagnostics` を持ち、秘密やスタックを含みません。
+
+`run.failed`、`session.failed`、`run.settled` は `continuationAvailable` を持ち、`false` の時は手動再開を提示しません。Goal 回復は `session.recovery.pending`（`recovery: "goal_supervisor"`）で表され、回復可能なら自動継続します。
+
+`orchestration.task.updated` の SSE `data` は `{ planID, task, progress }`（`NexumOrchestrationTaskUpdatedEventData`）で、`progress`（`NexumOrchestrationState`）に各タスク状態・`dependsOn`・`activity`・`failureCode` が入ります。
+
+### Browser HTTP API
+
+Browser の実験ルートは `/api/experimental/nexum/session/{sessionID}/browser` 配下で、TS Client では `client.experimental.nexum.browser` です。Browser 未設定なら `503` `NEXUM_BROWSER_UNAVAILABLE`。
+
+| Method | Path (relative to `/api/experimental`) | Success / main input |
+| --- | --- | --- |
+| `GET` | `/nexum/session/{sessionID}/browser` | `200` `data: BrowserSession[]` owned by `sessionID` |
+| `POST` | `/nexum/session/{sessionID}/browser` | Body `{ workspaceID?, profileID?, backend? }` (`backend` must match the runtime backend); `200` `data: BrowserSession` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | `200` `data: BrowserSession` |
+| `DELETE` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | Closes the Browser Session; `200` `data: { closed: true, browserSessionID }` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page` | Body `{ url?, title? }`; `200` `data: BrowserPage` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/observe` | Body `{ includeDOM?, includeAccessibility?, includeScreenshot? }`; `200` `data: BrowserObservation` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/action` | Body `BrowserAction` (`pageID` in body, if present, must match path); `200` `data: BrowserActionResult` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}/artifacts` | `200` `data: BrowserArtifact[]` |
+
+各ルートは owner `sessionID` と Browser Session の所有関係を検証し、越権は `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`、未存在は `404` を返します。`action` には最新の `observationID`/`revision` が必要で、古い参照は `409` です。

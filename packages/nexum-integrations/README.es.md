@@ -30,7 +30,7 @@ import {
   createNexumIntegrationProtocolRegistry,
   createNexumOfficialModelAdapterRegistry,
   createNexumOfficialProviderCatalog,
-} from "@nexum/integrations/model-adapters"
+} from "nexum-ai/integrations/model-adapters"
 
 const protocols = createNexumIntegrationProtocolRegistry()
 const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })
@@ -66,3 +66,11 @@ Los archivos grandes se suben a un workspace de adjuntos administrado por el Run
 El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
 ## License
 MIT
+
+## Novedades de la versión 1.4.0
+
+- `nexum-ai/integrations` exporta `createPlaywrightMcpBrowserAdapter` (`playwright-mcp`), `createChromeDevToolsBrowserAdapter` (`chrome-devtools`), `createBrowserUseMcpBrowserAdapter` (`browser-use-mcp`) y `createBrowserbaseBrowserAdapter` (`browserbase`).
+- Solo el host elige el adaptador, sin cambio automático de Provider ni fallback local; los adaptadores MCP reutilizan el `McpPort`/MCP Registry existente.
+- Los adaptadores de modelo (`chat-completions`, `messages`, `responses`) clasifican red, autenticación, timeout, rate limit y fallos upstream en códigos estables con diagnóstico redactado.
+
+[Browser Runtime](../../docs/capabilities/browser.es.md)

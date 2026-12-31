@@ -160,3 +160,11 @@ Client 运行时只依赖 [`@nexum/protocol`](nexum-protocol.zh-CN.md)，不能�
 - 增加或修改方法：同步 [`apis/nexum.md`](../../apis/nexum.zh-CN.md) 的路由表、请求示例和错误说明。
 - 修改 Envelope/SSE 解析：同步 [`@nexum/protocol`](nexum-protocol.zh-CN.md)、[`docs/capabilities/events.md`](../capabilities/events.zh-CN.md) 和 ChatSurface 适配器。
 - 修改错误码或请求头：同步 [`docs/ui/states.md`](../ui/states.zh-CN.md) 的错误/恢复状态说明，并运行 Client 测试。
+
+## 1.4.0 新增与变更能力
+
+- HTTP 失败抛出 `NexumClientError`：保留 `code`/`errorCode`、`status`、`traceId`，`error`（`NexumClientErrorDetails`）始终给出规范化的 `code`、`type`、安全 `message` 及可选 `retryable`、`recoverable`、`recoveryAction`、`phase`、`fingerprint` 和脱敏 `diagnostics`；旧响应也会生成安全回退对象。
+- `client.experimental.nexum.browser` 提供实验性 Browser 控制：`listSessions`、`createSession`、`getSession`、`closeSession`、`createPage`、`observe`、`act`、`artifacts`，全部按 owner `sessionID` 隔离。服务端未启用 Browser 时返回 `503` 与 `NEXUM_BROWSER_UNAVAILABLE`。
+- 通过 `session.events()` 消费 `orchestration.task.updated` 与终态 `continuationAvailable`；`continuationAvailable === false` 时不应向用户提供重试/继续操作。
+
+[Browser Runtime](../capabilities/browser.zh-CN.md)

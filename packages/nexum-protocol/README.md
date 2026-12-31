@@ -50,3 +50,11 @@ Models retrieve resources on demand through bounded lexical search and file/line
 ## License
 
 MIT
+
+## Release 1.4.0 capabilities
+
+- `NexumProtocolError` is the dependency-free public error DTO: `code`, `type` (`NexumProtocolErrorType`), `message`, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint`, bounded `diagnostics`, and optional `traceId`/`requestId`/`runID`/`executionID`. `NexumErrorPayload` adds optional `error` while keeping `errorCode`, `message`, `traceId`, and `meta`.
+- `NexumRunTerminalEventData` and `NexumRunSettledEventData` carry optional `error` and `continuationAvailable` (and recovery correlation fields such as `failureFingerprint`, `primaryError`, `recoveryError`). `session.recovery.pending` can carry `recovery: "goal_supervisor"`.
+- `orchestration.task.updated` maps to `NexumOrchestrationTaskUpdatedEventData` (`planID`, `task`, `progress: NexumOrchestrationState`) with `NexumOrchestrationTaskState` statuses `queued`, `running`, `completed`, `blocked`, `failed`, `cancelled`. Protocol also exports the shared Browser types and `BrowserInspectBatch*` contracts.
+
+[Browser Runtime](../../docs/capabilities/browser.md)

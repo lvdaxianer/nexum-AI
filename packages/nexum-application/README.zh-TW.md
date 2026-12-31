@@ -64,3 +64,10 @@ Nexum 支援文字、設定、原始碼、Markdown、CSV、DOC/DOCX、PDF，以�
 
 ## License
 MIT
+
+## 1.4.0 新增與變更能力
+
+- `NexumRuntimeOptions.browser` 為顯式可選配置：`adapterRegistry` + `adapterSelection` 選擇 normalized Adapter，`passthrough` 按 `serverID` 與 `scope` 過濾 MCP 工具，兩者共用單一 MCP Registry。只有 Adapter 同時宣告 `browser.navigate` 與 `browser.observe` 才暴露 `browser_inspect_batch`。
+- 編排快照投影為 `NexumOrchestrationState` 並以指紋去重發布 `orchestration.task.updated`（`{ planID, task, progress }`），附依賴阻塞傳遞與安全 `activity`/`failureCode` 摘要。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-TW.md)

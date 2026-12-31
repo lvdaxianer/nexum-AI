@@ -240,3 +240,11 @@ The recovery sequence is:
 
 Do not decide whether a run completed by looking only at the last visible text;
 use the Session state and terminal events.
+
+## Goal 監督・完全アクセス・型付き失敗
+
+- Goal モードは永続的な `GoalRun` を作成・再利用し、`objective` と `criteria[]` を凍結、検証証拠だけを記録します。Supervisor は `continue`、`recover`、`completed`、`blocked`、`cancelled`、`needs_attention`（既定の無進展上限 3）を返します。通常の質問は回答で終わり、承認済み計画は直接実行され、OS/Host/Sandbox のハード境界は維持されます。
+- グローバル規則 `{ scope: "global", action: "*", resource: "*", effect: "allow" }` は完全アクセスとして `ask` 降格を回避しますが、明示 `deny` が優先します。Goal の自動応答とは独立した仕組みです。
+- 失敗ペイロードは統一 `error`（`NEXUM_MODEL_NETWORK_ERROR` やフォールバック `NEXUM_INTERNAL_ERROR` 等）と `continuationAvailable` を持ち、再試行はこれらと `recoveryAction` から判断します。
+
+Goal モードの回復待ちは `session.recovery.pending`（`recovery: "goal_supervisor"`）で通知されます。

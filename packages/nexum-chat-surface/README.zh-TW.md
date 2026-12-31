@@ -62,3 +62,11 @@ Nexum 支援文字、設定、原始碼、Markdown、CSV、DOC/DOCX、PDF，以�
 模型按需透過有界詞法搜尋和檔案/行範圍讀取檢索資源；結果附帶來源中繼資料並受大小上限約束，不會自動把完整檔案放入上下文。目前不支援 OCR、RAR、7z、加密壓縮檔或遞迴解析巢狀壓縮檔。
 ## License
 MIT
+
+## 1.4.0 新增與變更能力
+
+- **任務進度看板**：消費 `orchestration.task.updated` 顯示進度條、計數、圖例、依賴、活動與 `failureCode`；無編排計畫時回退顯示直接子代理進度。
+- **確定性合併**：忽略較舊 `updatedAt` 快照、保留任務終態、重新計算計數，畸形事件不影響聊天。
+- **結果與錯誤**：依 `continuationAvailable` 區分可/不可續跑失敗，呈現 `goal_supervisor` 狀態與 `goalVerified === true` 完成，不可續跑終態凍結計時並去重終態通知，同時改善向上滾動閃爍。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-TW.md)

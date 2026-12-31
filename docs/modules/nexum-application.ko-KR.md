@@ -122,3 +122,11 @@ Use `createEmbeddedRuntime()` for in-process experiments and short-lived tasks,
 `createSqliteRuntime()` for a Server or a transactional durable store. Start
 with a creator and replace an option only when a boundary really needs to
 change.
+
+## 1.4.0 새 기능 및 변경
+
+- `NexumRuntimeOptions.browser`는 선택 설정입니다. `adapterRegistry`+`adapterSelection`으로 normalized Adapter를 고르고 `passthrough`는 `serverID`/`scope`로 MCP 도구를 필터링하며 둘은 같은 MCP Registry를 공유합니다. `browser_inspect_batch`는 `browser.navigate`와 `browser.observe`가 모두 있을 때만 노출됩니다.
+- 오케스트레이션 진행은 `NexumOrchestrationState`로 투영되어 지문 기준 중복 제거 후 `orchestration.task.updated`(`{ planID, task, progress }`)로 발행됩니다.
+- Goal 복구 대기는 `session.recovery.pending`(`recovery: "goal_supervisor"`)으로 표현되며 복구 가능하면 같은 GoalRun을 계속 실행합니다. 기본 Workbench는 일반 프롬프트 전 암묵적 의도 분류 모델 호출을 없앴습니다.
+
+[Browser Runtime](../capabilities/browser.ko-KR.md)

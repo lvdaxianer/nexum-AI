@@ -114,3 +114,12 @@ bun run --cwd packages/nexum-core perf:fleet
 - 修改端口或稳定错误码：同步 [`@nexum/protocol`](nexum-protocol.zh-CN.md)、API 文档和 Application 适配器。
 - 修改 Loop/Permission/Question/Context：同步对应能力/UI 文档和 Core 测试。
 - 修改依赖方向：同步 [`docs/architecture/module-boundaries.md`](../architecture/module-boundaries.zh-CN.md) 并运行边界测试。
+
+## 1.4.0 新增与变更能力
+
+- **统一错误契约**：导出 `NexumErrorInfo`、`toNexumErrorInfo`、`isNexumErrorInfo` 及 `NEXUM_ERROR_CODES`、`NEXUM_ERROR_TYPES`、`NEXUM_ERROR_PHASES`、`NEXUM_RECOVERY_ACTIONS`（30 个错误码，含 `NEXUM_MODEL_NETWORK_ERROR` 与兜底 `NEXUM_INTERNAL_ERROR`）。诊断字段走白名单，不含凭据、Prompt 或原始堆栈。
+- **GoalRun 与监督器**：`decideNexumGoalSupervisor`、`createNexumGoalCriteria`、`replayNexumGoalRun` 支撑持久化 `GoalRun`。通过 `goal.started`、`goal.criteria.frozen`、`goal.evidence.recorded`、`goal.decision` 冻结目标与验收条件，只接纳验证边界的证据；决策包括 `continue`、`recover`、`completed`、`blocked`、`cancelled`、`needs_attention`（默认无进展阈值 3）。只有验证通过、证据非空且全部冻结条件通过才算验收完成。
+- **Browser 基础能力**：导出 `createNexumBrowserAdapterRegistry`、`createNexumBrowserBatchScheduler`、`NEXUM_BROWSER_BATCH_DEFAULTS`。`browser_inspect_batch` 分批执行独立 URL 的 `navigate -> observe`（默认每批 2 项、6 秒、`maxActionsPerBatch` 8、重试 1 次）；状态型操作保持单步并校验 `observationID`/`revision`。
+- **权限与目标边界**：全局 `{ action: "*", resource: "*", effect: "allow" }` 规则直接放行危险工具，不再降级为 `ask`，显式 `deny` 仍优先。无持久化 Goal 的普通问答不进入目标循环；计划确认后直接推进执行，OS/Host/Sandbox 硬边界不变。
+
+[Browser Runtime](../capabilities/browser.zh-CN.md)

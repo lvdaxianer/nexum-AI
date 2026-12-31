@@ -1344,3 +1344,28 @@ Coordinator y son idempotentes. Un child en ejecución, un Workspace dirty/confl
 o una propiedad desconocida devuelve un error estable y conserva el Workspace.
 El SSE existente `GET /api/nexum/session/{sessionID}/events` transporta los eventos
 de integración, conflicto y limpieza con correlación request/trace.
+
+## Errores estructurados, progreso y rutas Browser (1.4.0)
+
+Los errores HTTP conservan `errorCode`, `message`, `traceId` y `meta`, y pueden añadir `error` (`NexumProtocolError`). `errorCode` es el código estable de la ruta, mientras `error.code` pertenece a la taxonomía unificada (por ejemplo `NEXUM_HTTP_ERROR` o `NEXUM_MODEL_NETWORK_ERROR`) y pueden diferir. `error` incluye `type`, `message` seguro, `retryable`, `recoverable`, `recoveryAction`, `phase`, `fingerprint` y `diagnostics` acotados, nunca secretos ni stacks.
+
+`run.failed`, `session.failed` y `run.settled` exponen `continuationAvailable`; si es `false` no ofrezcas reanudación manual. La recuperación de Goal usa `session.recovery.pending` con `recovery: "goal_supervisor"` y continúa automáticamente si es recuperable.
+
+`orchestration.task.updated` envía por SSE `data` con `{ planID, task, progress }` (`NexumOrchestrationTaskUpdatedEventData`), donde `progress` (`NexumOrchestrationState`) incluye estado por tarea, `dependsOn`, `activity` y `failureCode`.
+
+### Browser HTTP API
+
+Las rutas experimentales Browser usan el prefijo `/api/experimental/nexum/session/{sessionID}/browser`; en el cliente TS están en `client.experimental.nexum.browser`. Sin Browser configurado devuelven `503` `NEXUM_BROWSER_UNAVAILABLE`.
+
+| Method | Path (relative to `/api/experimental`) | Success / main input |
+| --- | --- | --- |
+| `GET` | `/nexum/session/{sessionID}/browser` | `200` `data: BrowserSession[]` owned by `sessionID` |
+| `POST` | `/nexum/session/{sessionID}/browser` | Body `{ workspaceID?, profileID?, backend? }` (`backend` must match the runtime backend); `200` `data: BrowserSession` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | `200` `data: BrowserSession` |
+| `DELETE` | `/nexum/session/{sessionID}/browser/{browserSessionID}` | Closes the Browser Session; `200` `data: { closed: true, browserSessionID }` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page` | Body `{ url?, title? }`; `200` `data: BrowserPage` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/observe` | Body `{ includeDOM?, includeAccessibility?, includeScreenshot? }`; `200` `data: BrowserObservation` |
+| `POST` | `/nexum/session/{sessionID}/browser/{browserSessionID}/page/{pageID}/action` | Body `BrowserAction` (`pageID` in body, if present, must match path); `200` `data: BrowserActionResult` |
+| `GET` | `/nexum/session/{sessionID}/browser/{browserSessionID}/artifacts` | `200` `data: BrowserArtifact[]` |
+
+Cada ruta comprueba el owner `sessionID` y la propiedad de la Browser Session (`403` `NEXUM_BROWSER_OWNERSHIP_DENIED`, `404` si no existe). `action` exige `observationID` y `revision` actuales; referencias antiguas devuelven `409`.

@@ -44,3 +44,10 @@ Los archivos grandes se suben a un workspace de adjuntos administrado por el Run
 El modelo recupera recursos bajo demanda mediante búsqueda léxica acotada y lecturas por archivo/rango de líneas. Cada resultado incluye metadatos de origen y límites; el archivo completo no entra automáticamente en el contexto. No se admiten OCR, RAR, 7z, archivos cifrados ni extracción recursiva de archivos anidados.
 ## License
 MIT
+
+## Novedades de la versión 1.4.0
+
+- `NexumClientError` conserva `code`/`errorCode`, `status` y `traceId`, y expone `error` (`NexumClientErrorDetails`) normalizado con diagnóstico seguro incluso en respuestas antiguas.
+- `client.experimental.nexum.browser` ofrece `listSessions`, `createSession`, `getSession`, `closeSession`, `createPage`, `observe`, `act` y `artifacts`. Sin Browser en Server responde `503` `NEXUM_BROWSER_UNAVAILABLE`.
+
+[Browser Runtime](../../docs/capabilities/browser.es.md)

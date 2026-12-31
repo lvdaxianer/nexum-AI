@@ -143,3 +143,11 @@ Application 依赖 Core、Persistence、Integrations，不能被 Client 或 UI �
 - 修改 Runtime 组合或默认 Store：同步 [`@nexum/persistence`](nexum-persistence.zh-CN.md)、[`@nexum/integrations`](nexum-integrations.zh-CN.md) 和 Test POC。
 - 修改应用能力构造器：同步 Server 模块文档、能力文档和对应 Application 测试。
 - 修改依赖方向或端口注入：同步 [`docs/architecture/module-boundaries.md`](../architecture/module-boundaries.zh-CN.md)。
+
+## 1.4.0 新增与变更能力
+
+- `NexumRuntimeOptions.browser` 为显式可选配置：`browser.adapterRegistry` + `browser.adapterSelection` 选择唯一 normalized Adapter；`browser.passthrough` 按 `serverID` 和可选 `scope` 暴露原始 MCP 工具。两者共用注入的同一个 MCP Registry；只有 Adapter 声明 `browser.navigate` 与 `browser.observe` 时才暴露 `browser_inspect_batch`。
+- 编排执行快照投影为 `NexumOrchestrationState`，按进度指纹去重后发布 `orchestration.task.updated`（`{ planID, task, progress }`）。失败/阻塞依赖会把后继排队任务标为 `blocked`，并附带安全的 `activity` 与 `failureCode` 摘要。
+- Goal 监督恢复通过 `session.recovery.pending`（`recovery: "goal_supervisor"`，原因 `verification_incomplete`/`no_progress`/`unrecoverable_failure`）表达，可恢复时自动续跑同一 GoalRun。默认 Workbench 普通 Prompt 前不再隐式调用意图分类模型；需求编排 Plugin 保留为显式启用项。
+
+[Browser Runtime](../capabilities/browser.zh-CN.md)

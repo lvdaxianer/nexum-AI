@@ -47,3 +47,11 @@ Nexum 支援文字、設定、原始碼、Markdown、CSV、DOC/DOCX、PDF，以�
 模型按需透過有界詞法搜尋和檔案/行範圍讀取檢索資源；結果附帶來源中繼資料並受大小上限約束，不會自動把完整檔案放入上下文。目前不支援 OCR、RAR、7z、加密壓縮檔或遞迴解析巢狀壓縮檔。
 ## License
 MIT
+
+## 1.4.0 新增與變更能力
+
+- **統一錯誤契約**：匯出 `NexumErrorInfo`、`toNexumErrorInfo`、`isNexumErrorInfo` 與 `NEXUM_ERROR_CODES`、`NEXUM_ERROR_TYPES`、`NEXUM_ERROR_PHASES`、`NEXUM_RECOVERY_ACTIONS`（30 個錯誤碼，含 `NEXUM_MODEL_NETWORK_ERROR` 與保底 `NEXUM_INTERNAL_ERROR`）。診斷欄位採白名單，不含憑據、Prompt 或堆疊。
+- **GoalRun 與監督器**：`decideNexumGoalSupervisor`、`createNexumGoalCriteria`、`replayNexumGoalRun` 支撐持久化 `GoalRun`（`goal.started`、`goal.criteria.frozen`、`goal.evidence.recorded`、`goal.decision`）。決策為 `continue`、`recover`、`completed`、`blocked`、`cancelled`、`needs_attention`（預設無進展閾值 3）；只有驗證通過、證據非空且所有凍結條件通過才完成。
+- **Browser 基礎能力**：匯出 `createNexumBrowserAdapterRegistry`、`createNexumBrowserBatchScheduler`、`NEXUM_BROWSER_BATCH_DEFAULTS`。`browser_inspect_batch` 分批執行獨立 URL 的 `navigate -> observe`（預設每批 2 項、6 秒、`maxActionsPerBatch` 8、重試 1 次）；狀態操作仍為單步並檢查 `observationID`/`revision`。
+
+[Browser Runtime](../../docs/capabilities/browser.zh-TW.md)

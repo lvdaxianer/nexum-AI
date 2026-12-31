@@ -47,3 +47,11 @@ Nexum은 텍스트, 설정, 소스 코드, Markdown, CSV, DOC/DOCX, PDF와 ZIP, 
 모델은 필요할 때만 제한된 어휘 검색과 파일/행 범위 읽기로 리소스를 가져옵니다. 결과에는 출처 메타데이터와 호출별 상한이 있으며 전체 파일을 자동으로 context에 넣지 않습니다. OCR, RAR, 7z, 암호화 아카이브와 재귀적인 중첩 추출은 지원하지 않습니다.
 ## License
 MIT
+
+## 1.4.0 새 기능 및 변경
+
+- **통합 오류**: `NexumErrorInfo`, `toNexumErrorInfo`, `isNexumErrorInfo`와 `NEXUM_ERROR_CODES`, `NEXUM_ERROR_TYPES`, `NEXUM_ERROR_PHASES`, `NEXUM_RECOVERY_ACTIONS`(30개 코드, `NEXUM_MODEL_NETWORK_ERROR`·`NEXUM_INTERNAL_ERROR` 포함)를 공개합니다. 진단 필드는 화이트리스트 방식으로 자격 증명·프롬프트·스택을 포함하지 않습니다.
+- **GoalRun과 Supervisor**: `decideNexumGoalSupervisor`, `createNexumGoalCriteria`, `replayNexumGoalRun`이 영속적 GoalRun을 관리합니다. 결정은 `continue`, `recover`, `completed`, `blocked`, `cancelled`, `needs_attention`(기본 무진전 임계값 3)이며 검증 통과·증거 비어 있지 않음·동결 기준 모두 충족 시에만 완료됩니다.
+- **Browser**: `createNexumBrowserAdapterRegistry`, `createNexumBrowserBatchScheduler`, `NEXUM_BROWSER_BATCH_DEFAULTS`를 제공합니다. `browser_inspect_batch`는 제한된 배치(2개, 6초, `maxActionsPerBatch` 8, 재시도 1회)로 실행되고 상태 변경 작업은 `observationID`/`revision`을 가진 단일 단계로 유지됩니다.
+
+[Browser Runtime](../../docs/capabilities/browser.ko-KR.md)

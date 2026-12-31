@@ -69,3 +69,11 @@ catalog data without returning OAuth tokens or client secrets.
 Choose an Integration when the external technology changes. Keep Session,
 Permission, and UI behavior in Core/Application/Surface rather than embedding
 those decisions inside an adapter.
+
+## Release 1.4.0 capabilities
+
+- Four normalized Browser Adapter factories are exported from `nexum-ai/integrations`: `createPlaywrightMcpBrowserAdapter` (`playwright-mcp`), `createChromeDevToolsBrowserAdapter` (`chrome-devtools`), `createBrowserUseMcpBrowserAdapter` (`browser-use-mcp`), and `createBrowserbaseBrowserAdapter` (`browserbase`), alongside `BrowserbaseTransport` types.
+- Only the host selects the adapter; there is no Provider auto-switch or local-browser fallback. MCP-backed adapters reuse the existing `McpPort`/MCP Registry rather than opening a second registry or changing passthrough tool names.
+- Model adapters (`chat-completions`, `messages`, `responses`) classify network, authentication, timeout, rate-limit, and upstream failures into stable typed error codes while preserving safe provider diagnostics and redacting credentials.
+
+[Browser Runtime](../capabilities/browser.md)

@@ -82,3 +82,11 @@ credentials, or managed absolute paths.
 When a capability is loaded asynchronously, Server returns what is available
 now. Client code should refresh the matching list or item when its update event
 arrives; Server should not turn plugin loading into a request timeout.
+
+## Novedades de la versión 1.4.0
+
+- Las rutas Browser experimentales cuelgan de `/api/experimental/nexum/session/:sessionID/browser` (sesiones, páginas, `observe`/`action`, `artifacts`). Sin Browser devuelven `503` `NEXUM_BROWSER_UNAVAILABLE` y un owner ajeno `403` `NEXUM_BROWSER_OWNERSHIP_DENIED`.
+- Los errores HTTP mantienen `errorCode`, `message`, `traceId` y agregan `error` mediante `toNexumErrorInfo` cuando hay causa; los marcadores internos no se serializan.
+- SSE publica `orchestration.task.updated` deduplicados y eventos terminales con `continuationAvailable`.
+
+[Browser Runtime](../capabilities/browser.es.md)

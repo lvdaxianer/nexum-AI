@@ -30,7 +30,7 @@ import {
   createNexumIntegrationProtocolRegistry,
   createNexumOfficialModelAdapterRegistry,
   createNexumOfficialProviderCatalog,
-} from "@nexum/integrations/model-adapters"
+} from "nexum-ai/integrations/model-adapters"
 
 const protocols = createNexumIntegrationProtocolRegistry()
 const adapters = createNexumOfficialModelAdapterRegistry({ protocolRegistry: protocols })
@@ -66,3 +66,11 @@ Nexum은 텍스트, 설정, 소스 코드, Markdown, CSV, DOC/DOCX, PDF와 ZIP, 
 모델은 필요할 때만 제한된 어휘 검색과 파일/행 범위 읽기로 리소스를 가져옵니다. 결과에는 출처 메타데이터와 호출별 상한이 있으며 전체 파일을 자동으로 context에 넣지 않습니다. OCR, RAR, 7z, 암호화 아카이브와 재귀적인 중첩 추출은 지원하지 않습니다.
 ## License
 MIT
+
+## 1.4.0 새 기능 및 변경
+
+- `nexum-ai/integrations`는 `createPlaywrightMcpBrowserAdapter`, `createChromeDevToolsBrowserAdapter`, `createBrowserUseMcpBrowserAdapter`, `createBrowserbaseBrowserAdapter`를 내보내며 ID는 `playwright-mcp`, `chrome-devtools`, `browser-use-mcp`, `browserbase`입니다.
+- Adapter는 호스트만 선택하며 Provider 자동 전환이나 로컬 브라우저 fallback이 없습니다. MCP 기반 Adapter는 기존 `McpPort`/MCP Registry를 재사용합니다.
+- 모델 Adapter(`chat-completions`, `messages`, `responses`)는 네트워크·인증·타임아웃·속도 제한·업스트림 오류를 안정적인 코드로 분류하고 진단을 마스킹합니다.
+
+[Browser Runtime](../../docs/capabilities/browser.ko-KR.md)
