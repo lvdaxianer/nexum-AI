@@ -43,7 +43,7 @@ import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, merg
 import type { ChatTaskTiming, TaskTimingSummary } from "./task-timing"
 import { canOfferContinueForOutcome, chatRunOutcomeFromEvent, chatRunOutcomeFromState } from "./run-outcome"
 import type { ChatRunOutcome } from "./run-outcome"
-import { mergeTaskProgressState, readTaskProgressEvent, summarizeTaskProgress, taskDependencyTitles } from "./task-progress"
+import { mergeTaskProgressState, readTaskProgressEvent, subagentTaskProgress, summarizeTaskProgress, taskDependencyTitles } from "./task-progress"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
@@ -800,7 +800,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
 
   const currentTaskProgress = createMemo(() => {
     const plans = taskProgress().filter((item) => (item.tasks?.length ?? 0) > 0)
-    return plans[plans.length - 1]
+    return plans[plans.length - 1] ?? subagentTaskProgress(subagents(), subagentActivity())
   })
   const taskProgressStatusLabel = (task: NexumOrchestrationTaskState) => {
     switch (task.status) {

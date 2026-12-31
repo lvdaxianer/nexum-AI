@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import type { NexumOrchestrationState } from "@nexum/protocol"
-import { mergeTaskProgressState, readTaskProgressEvent, summarizeTaskProgress, taskDependencyTitles } from "../src/task-progress.ts"
+import type { ChatSubagentCatalogItem, NexumOrchestrationState } from "../src/index.ts"
+import { mergeTaskProgressState, readTaskProgressEvent, subagentTaskProgress, summarizeTaskProgress, taskDependencyTitles } from "../src/task-progress.ts"
 
 const progress = (status: "running" | "completed", updatedAt: string): NexumOrchestrationState => ({
   planID: "plan-1",
@@ -74,4 +74,43 @@ test("任务依赖展示标题，未知依赖回退到 ID", () => {
     { ...base, id: "t-2", title: "实现进度面板" },
   ]
   expect(taskDependencyTitles(["t-1", "external-task"], tasks)).toEqual(["梳理事件契约", "external-task"])
+})
+
+test("直接子代理目录可以投影为任务看板快照", () => {
+  const items: ChatSubagentCatalogItem[] = [
+    {
+      parentSessionID: "parent-1",
+      childSessionID: "child-1",
+      name: "audit-lifecycle",
+      taskPreview: "检查生命周期",
+      mode: "continuable",
+      status: "running",
+      depth: 1,
+      createdAt: "2026-12-31T00:00:00.000Z",
+      updatedAt: "2026-12-31T00:01:00.000Z",
+    },
+    {
+      parentSessionID: "parent-1",
+      childSessionID: "child-2",
+      name: "audit-tests",
+      mode: "one_shot",
+      status: "completed",
+      depth: 1,
+      createdAt: "2026-12-31T00:00:00.000Z",
+      updatedAt: "2026-12-31T00:02:00.000Z",
+    },
+  ]
+
+  expect(subagentTaskProgress(items, { "child-1": "正在检查事件" })).toMatchObject({
+    planID: "subagents:parent-1",
+    state: "running",
+    totalTasks: 2,
+    runningTasks: 1,
+    completedTasks: 1,
+    tasks: [
+      { id: "child-1", title: "audit-lifecycle", status: "running", activity: "正在检查事件" },
+      { id: "child-2", title: "audit-tests", status: "completed" },
+    ],
+  })
+  expect(subagentTaskProgress([])).toBeUndefined()
 })
