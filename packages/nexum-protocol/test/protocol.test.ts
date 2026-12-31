@@ -172,10 +172,13 @@ import type {
   NexumModelAttemptEventData,
   NexumModelRetryEventData,
   NexumModelSelectionErrorData,
+  NexumProtocolError,
+  NexumProtocolErrorDiagnostics,
   NexumPermissionPolicyList,
   NexumPermissionPolicyRule,
   NexumReasoningEventData,
   NexumRunSettledEventData,
+  NexumRunTerminalEventData,
   NexumSessionNameUpdatedEventData,
   NexumMcpServer,
   NexumMcpServerInput,
@@ -562,6 +565,85 @@ test("types retry and settled lifecycle event payloads", () => {
   expect(attempt.data).toEqual(attemptData)
   expect(retry.data).toEqual(retryData)
   expect(settled.data).toEqual(settledData)
+})
+
+test("types the protocol-safe error DTO while preserving legacy failureCode", () => {
+  const diagnostics: NexumProtocolErrorDiagnostics = {
+    errorName: "TypeError",
+    status: 503,
+    providerCode: "upstream_unavailable",
+    retryAfterMs: 250,
+    requestBytes: 456554,
+    providerRequestID: "provider_req_001",
+  }
+  const error: NexumProtocolError = {
+    code: "NEXUM_MODEL_NETWORK_ERROR",
+    type: "network",
+    message: "模型网络请求失败，请稍后重试",
+    retryable: true,
+    recoverable: true,
+    recoveryAction: "retry",
+    phase: "fetch",
+    fingerprint: "nexum:model-network-error:fetch:typeerror",
+    diagnostics,
+    traceId: "trace_001",
+    requestId: "request_001",
+    runID: "run_001",
+    executionID: "execution_001",
+  }
+  const terminal: NexumRunTerminalEventData = {
+    failureCode: error.code,
+    error,
+    primaryError: error,
+    recoveryError: {
+      ...error,
+      code: "NEXUM_INTERNAL_ERROR",
+      type: "internal",
+      message: "系统内部错误，请稍后重试",
+      retryable: false,
+      recoverable: false,
+      recoveryAction: "contact_support",
+      fingerprint: "nexum:internal-error:fetch:typeerror",
+    },
+    recoveryAttempt: 2,
+    recoveryExhausted: true,
+  }
+  const sessionFailed: NexumEvent<"session.failed"> = { eventID: "event_session_failed", runID: "run_001", type: "session.failed", sessionID: "session_001", sequence: 1, occurredAt: "2026-12-29T00:00:00.000Z", data: terminal }
+  const runFailed: NexumEvent<"run.failed"> = { eventID: "event_run_failed", runID: "run_001", type: "run.failed", sessionID: "session_001", sequence: 2, occurredAt: "2026-12-29T00:00:00.000Z", data: terminal }
+  const runTimeout: NexumEvent<"run.timeout"> = { eventID: "event_run_timeout", runID: "run_001", type: "run.timeout", sessionID: "session_001", sequence: 3, occurredAt: "2026-12-29T00:00:00.000Z", data: { failureCode: "NEXUM_RUN_TIMEOUT", error } }
+  const runCancelled: NexumEvent<"run.cancelled"> = { eventID: "event_run_cancelled", runID: "run_001", type: "run.cancelled", sessionID: "session_001", sequence: 4, occurredAt: "2026-12-29T00:00:00.000Z", data: { failureCode: "NEXUM_RUN_CANCELLED", error } }
+  const runSettled: NexumEvent<"run.settled"> = { eventID: "event_run_settled", runID: "run_001", type: "run.settled", sessionID: "session_001", sequence: 5, occurredAt: "2026-12-29T00:00:00.000Z", data: { result: "failed", failureCode: error.code, error, primaryError: error, recoveryAttempt: 2, recoveryExhausted: true } }
+
+  expect([sessionFailed.data?.error?.code, runFailed.data?.error?.code, runTimeout.data?.error?.code, runCancelled.data?.error?.code, runSettled.data?.error?.code]).toEqual([error.code, error.code, error.code, error.code, error.code])
+  expect(sessionFailed.data?.failureCode).toBe(error.code)
+  expect(terminal.recoveryError?.type).toBe("internal")
+  expect(terminal.recoveryAttempt).toBe(2)
+  expect(terminal.recoveryExhausted).toBe(true)
+})
+
+test("allows a typed error on model retry events", () => {
+  const error: NexumProtocolError = {
+    code: "NEXUM_MODEL_RATE_LIMITED",
+    type: "rate_limit",
+    message: "模型请求受到限流，请稍后重试",
+    retryable: true,
+    recoverable: true,
+    recoveryAction: "retry",
+    phase: "response",
+    fingerprint: "nexum:model-rate-limited:response:error",
+    diagnostics: { status: 429, retryAfterMs: 1000 },
+  }
+  const retry: NexumEvent<"model.retry"> = {
+    eventID: "event_retry_001",
+    runID: "run_001",
+    type: "model.retry",
+    sessionID: "session_001",
+    sequence: 1,
+    occurredAt: "2026-12-29T00:00:00.000Z",
+    data: { attempt: 1, maxRetries: 2, delayMs: 1000, willRetry: true, error },
+  }
+
+  expect(retry.data?.error?.code).toBe("NEXUM_MODEL_RATE_LIMITED")
 })
 
 test("types canonical session messages and pagination metadata", () => {
