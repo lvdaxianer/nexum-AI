@@ -34,6 +34,7 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 - **再起動後も存続する Session** — durable inbox と順序付きイベントログ、SSE cursor により、クラッシュ、切断、デプロイ後も `lastSequence` から再開できます。
 - **Core が強制する権限** — 危険なツール呼び出しは、プロンプトに任せず、構造化された承認プロトコルで一時停止・再開できます。
 - **オンデマンドの Tools と Skills** — Skill 主導のレイジー Function Calling により、Session 単位のツールカタログを使い、MCP、HTTP、ローカル JavaScript 関数が一つの `NexumToolBinding` 契約を共有します。Skill、Function、Workflow、ライフサイクル Hook を一つの `@plugin` アクティベーションにまとめた第一級 Plugin パッケージを備え、requirement orchestration Plugin を内蔵します。
+- **Browser Runtime の二つのモード** — オプトインの `normalized`（標準 Browser Contract）と MCP `passthrough` に対応し、明示的に選ぶ 4 つのアダプター（`playwright-mcp`、`chrome-devtools`、`browser-use-mcp`、`browserbase`）と、上限と予算を持つ適応型の `browser_inspect_batch` 一括検査を、単一の共有 MCP Registry 上で提供します。
 - **モデルの自由** — HTTP 経由でランタイムのモデルレジストリを更新でき、画像とドキュメントを二段階のマルチモーダル解析にかけられます。
 - **一つのパッケージですべての Surface** — `npm install nexum-ai` の後、`ChatSurface` をアプリケーションに埋め込むことも、同じ Runtime から CLI、TUI、HTTP/SSE を提供することもできます。
 
@@ -44,7 +45,7 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 - **復旧可能なオーケストレーションライフサイクル** — Plugin の検証済み計画を Runtime が受け取り、Run/Task/Dispatch/Outbox と隔離された子 Session を永続化し、各 `WorkerDone` を検証します。各 child の settlement 後に親 Session を自動 wake し、親のモデル回の終了を目標完了とはみなしません。最大 8 件の並列 barrier と証拠付き終端を満たすまで継続し、重複 settlement、再起動復旧、取消はすべて冪等に収束します。完了した作業は明示的な `integrate` または `cleanup` まで review-ready に保持します。
 - **Durable Inbox** — 実行前に受信を永続化し、`lastSequence` からクラッシュ後も再開
 - **プロトコル強制の権限** — 危険呼び出しは Core が一時停止し、構造化された承認を待機
-- **Goal Mode** — 尋ねるだけの権限を自動承認し、明示拒否と安全検査は維持
+- **Goal Mode** — Session 単位で有効にする監督付き自律実行。Permission と Question を自動処理し、永続化された GoalRun は検証証拠で収束します。通常の質問応答は目標ループに入らず、OS/Host/Sandbox のハード境界も維持されます
 
 ## なぜ Nexum なのか
 
@@ -96,6 +97,17 @@ Nexum は特定の UI に結び付いた完成済みチャット製品でも、�
 - 埋め込み可能な `ChatSurface` はコンテナに応じたレイアウト、ライト/ダークテーマ、CSS variable 上書きを備え、固定ページレイアウトを要求しません。Session ごとの Goal mode では ask-only 権限を自動承認できますが、明示的な deny と Host/Sandbox の安全チェックは維持されます
 - CLI、TUI、HTTP/SSE Server を同じ Runtime から提供できます
 
+### Browser Runtime：二つのモードと一括ページ検査
+
+Browser は明示的なオプトインモジュールです。`browser` を設定しなければ、Runtime は Browser Session、Browser Tool、追加の MCP 接続を一切作成しません。MCP-backed Adapter と Passthrough は、Application が注入した同じ MCP Registry を共有します。
+
+- **`normalized` と `passthrough` の分離**：`normalized` は `browser.adapterRegistry` と `browser.adapterSelection: { adapterID, mode: "normalized" }` で選んだ Adapter の宣言済み能力に対応する `browser_*` だけをモデルに公開し、選択した Server の生の MCP Tool をカタログから除外します。`passthrough`（`browser.passthrough: { serverID, scope? }`）は、標準 mapping がない Server やベンダー固有機能のために、元の `mcp__...` Tool を `serverID` と任意の `scope` で透過します。Passthrough 呼び出しは `mcp.call` とリソース `mcp://<server>/<tool>` に正規化されて権限ポリシーに入り、Session binding の隔離を維持します。
+- **4 つの Normalized アダプター**：`playwright-mcp`、`chrome-devtools`、`browser-use-mcp`、`browserbase`（`nexum-ai/integrations` の `createPlaywrightMcpBrowserAdapter`、`createChromeDevToolsBrowserAdapter`、`createBrowserUseMcpBrowserAdapter`、`createBrowserbaseBrowserAdapter`）。Adapter はホストだけが選択でき、モデルが Provider を切り替えることはできません。失敗時に別の Provider やローカルブラウザへ黙って fallback することもありません。
+- **上限付き診断・リクエストと安全なログイン**：Console/Network Tool は上限とマスキング済みの要約（最大 500 件、テキスト最大 8 KiB）を返します。`browser_request` は HTTP(S) メソッド、body（≤64 KiB）、タイムアウト（≤30 秒）を制限し、Header をマスキングします。`browser_login` は `credentialRef` のみを受け付け、実際の認証情報はホストの Credential 境界で解決されます。Browser Session は workspace と任意の owner Session に紐づき、owner Session 削除時や Runtime 終了時に冪等にクリーンアップされます。
+- **`browser_inspect_batch` による独立 URL の一括検査**：選択した Adapter が `browser.navigate` と `browser.observe` の両方を明示している場合だけ Tool catalog に載ります。順番に `navigate -> observe` を実行し、Core の適応型スケジューラがバッチ境界（デフォルト：最大 2 項目、6 秒の時間予算、8 admission cost、失敗項目ごとに最大 1 回の追加リトライ）を制御します。1 回の呼び出しで最大 32 URL（各 URL 最大 2048 文字）を扱い、項目ごとの `completed`/`failed`/`pending` と全体の `completed`/`partial`/`failed` を返します。1 項目の失敗で他の成功結果は失われず、URL のユーザー名・パスワード・機密クエリ・Fragment はマスキングされます。クリック、入力、キー操作、ログインなど状態依存の操作は、最新の `observationID` と `revision` を伴う単一ステップ Tool のままです。
+
+詳細な設定、ライフサイクル、安全境界は [Browser Runtime（中国語）](docs/capabilities/browser.zh-CN.md) を参照してください。
+
 ## Nexum と Pi、OpenCode、Claude Code の比較
 
 Pi、OpenCode、Claude Code はすぐに使える terminal-first の coding Agent です。Nexum は自分の Agent 製品を構築するチーム向けの、**埋め込み可能でプロトコル優先の Agent Runtime** で、同じ Runtime から CLI、TUI、ChatSurface も提供します。以下は 2026 年末時点の公開ドキュメントに基づく比較です。
@@ -135,6 +147,12 @@ const session = await client.experimental.nexum.session.create({
 })
 ```
 
+Goal mode は監督付きの実行であり、モデルが「完了した」と答えただけで終わるものではありません。永続化 Goal、明示的な `successCriteria`、構造化オーケストレーションの受入条件、未完了の子タスクがある場合、Runtime は admission 時に 1 つの永続化 `GoalRun` を作成して使い続けます（`objective` と `criteria[]` を凍結し、`evidence[]` は検証境界が返す構造化事実だけを受理）。検証合格・証拠非空・凍結条件すべて充足の場合だけ `session.completed` が許可され、未完了または復旧可能な作業は同じ GoalRun で自動再開します。連続して進捗がなければ `needs_attention` になり、キャンセルや復旧不能な失敗では自動再開を停止します。
+
+永続化 Goal を持たない通常の質問応答は、回答後にそのまま終了し、目標の自動ループに入りません。デフォルト Workbench でも通常 Prompt の前に走っていた暗黙の意図分類モデル呼び出しはなくなり、入力は直接メインモデルへ渡ります（requirement-orchestration Plugin は残っており、呼び出し側が明示的に有効化できます）。Goal mode では、合理的に推定できる選択はデフォルト値を採用して記録し、構造化 Question は自動回答され、「実行を開始してよいか」という計画確認は実行許可済みとして最初のステップへ進みます。取り消せない外部影響、明示的な安全境界、推定不可能な重要な業務ルールではユーザーを待つことができ、OS/Host/Sandbox のハード境界も維持されます。
+
+終端イベントは `continuationAvailable`（`run.failed`、`session.failed`、`run.settled`）で安全に再開できるコンテキストの有無を伝えます。ChatSurface はユーザー入力待ち、権限待ち、復旧中、再開可能な失敗、再開不能な失敗、Goal 監督の各理由を別の状態として表示し、自動継続できない終端状態でタスクのタイマーを停止します。
+
 ## Nexum が解決する問題
 
 Agent アプリケーションには、変化する速度の異なる関心事が含まれます。
@@ -157,6 +175,7 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 - Skill の発見、登録、検証、呼び出し、更新イベント
 - OpenAI-compatible model、model 設定、capability probe、Provider catalog
 - MCP Server の登録、discovery、call、OAuth lifecycle
+- オプションの Browser Runtime（`normalized`/`passthrough` 二モード、ホストが選ぶ 4 アダプター、上限付き診断・リクエストと `credentialRef` ログイン、適応型 `browser_inspect_batch`）
 - 交換可能な Memory、Persistence、Event、Protocol Port
 - JSON envelope、capability discovery、ordered event、SSE、stable error、restart recovery
 
@@ -196,7 +215,7 @@ Nexum はこれらを独立して理解・交換できるようにします。Co
 | カテゴリ | 直接リンク |
 | --- | --- |
 | **はじめに** | [クイックスタート（英語）](QUICKSTART.md) · [構成例一覧](docs/examples/README.zh-CN.md) · [フルスタックチャット例](docs/examples/full-stack-chat.zh-CN.md) |
-| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.ja-JP.md) · [モデルアダプターと Token 上限](docs/capabilities/model-adapters.ja-JP.md) · [ローカル JS 関数](docs/capabilities/local-functions.ja-JP.md) · [外部連携](docs/capabilities/integrations.ja-JP.md) |
+| **モデルとツール** | [モデルとランタイム](docs/capabilities/model-runtime.ja-JP.md) · [モデルアダプターと Token 上限](docs/capabilities/model-adapters.ja-JP.md) · [ローカル JS 関数](docs/capabilities/local-functions.ja-JP.md) · [外部連携](docs/capabilities/integrations.ja-JP.md) · [Browser Runtime（中国語）](docs/capabilities/browser.zh-CN.md) |
 | **Agent の中核機能** | [Session](docs/capabilities/session.zh-CN.md) · [イベント、SSE とタスク進捗](docs/capabilities/events.ja-JP.md) · [コンテキストと履歴](docs/capabilities/context-and-history.zh-CN.md) · [Skills](docs/capabilities/skills.zh-CN.md) · [MCP ライフサイクル](docs/capabilities/mcp.zh-CN.md) |
 | **拡張と Web アクセス** | [Plugin 統合ガイド](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 機能リファレンス（英語）](docs/capabilities/plugins.md) · [オプションの Web 検索（英語）](QUICKSTART.md#optional-web-access) |
 | **UI とインタラクション** | [UI インタラクションプロトコル](docs/ui/interaction-protocol.zh-CN.md) · [Permission](docs/ui/permission.zh-CN.md) · [Question](docs/ui/question.zh-CN.md) · [UI 状態と信頼性](docs/ui/states.zh-CN.md) · [スタイルとテーマ](docs/ui/theming.zh-CN.md) |

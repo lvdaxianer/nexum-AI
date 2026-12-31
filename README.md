@@ -58,6 +58,10 @@ results — all rendered by the embeddable ChatSurface.
   local JavaScript functions share one `NexumToolBinding` contract; first-class
   Plugin packages with lifecycle Hooks and a built-in orchestration plugin.
 - **Durable orchestration lifecycle** — Plugin analysis hands a validated plan to Runtime, which starts isolated child Sessions, persists Run/Task/Dispatch/Outbox state, validates each `WorkerDone`, wakes the parent after each settlement, and resumes safely after restart. A completed model round is not goal completion: up to 8 children remain behind a barrier until every required task has terminal evidence; duplicate settlement, recovery, and cancellation are idempotent, and completed work stays review-ready until explicit `integrate` or `cleanup`.
+- **Browser Runtime, two modes** — opt-in `normalized` Browser Contract tools or
+  MCP `passthrough`, four explicitly selected adapters (`playwright-mcp`,
+  `chrome-devtools`, `browser-use-mcp`, `browserbase`), and bounded adaptive
+  `browser_inspect_batch` page inspection over one shared MCP Registry.
 - **Model freedom** — hot-update the runtime model registry over HTTP;
   two-stage multimodal parsing for images and documents.
 - **One package, every surface** — `npm install nexum-ai`, then embed
@@ -154,6 +158,42 @@ runtime semantics:
   explicit denies and Host/Sandbox safety checks enforced
 - CLI, TUI, and an HTTP/SSE Server ship from the same runtime
 
+### Browser Runtime: two modes and batch inspection
+
+Browser is explicitly opt-in: without `browser` configuration, Runtime creates no
+Browser Session, Browser Tool, or extra MCP connection. MCP-backed adapters and
+passthrough share the single MCP Registry injected by Application.
+
+- **`normalized` vs. `passthrough`**: `normalized` maps an explicitly chosen adapter
+  (`browser.adapterRegistry` + `browser.adapterSelection: { adapterID, mode: "normalized" }`)
+  to capability-gated `browser_*` tools and hides that server's raw MCP tools from the
+  model catalog. `passthrough` (`browser.passthrough: { serverID, scope? }`) exposes
+  original `mcp__...` tools for servers without a normalized mapping or for vendor-specific
+  features. Passthrough calls use the standard permission identity `mcp.call` on
+  `mcp://<server>/<tool>` and preserve Session binding isolation.
+- **Four normalized adapters**: `playwright-mcp`, `chrome-devtools`, `browser-use-mcp`,
+  and `browserbase` (`createPlaywrightMcpBrowserAdapter`, `createChromeDevToolsBrowserAdapter`,
+  `createBrowserUseMcpBrowserAdapter`, `createBrowserbaseBrowserAdapter` from
+  `nexum-ai/integrations`). Only the host selects the adapter; the model cannot switch
+  providers, and failures never silently fall back to another provider or a local browser.
+- **Bounded diagnostics, requests, and credential-safe login**: console and network tools
+  return capped, redacted summaries (up to 500 entries, 8 KiB text); `browser_request`
+  allows bounded HTTP(S) methods, bodies (≤64 KiB), and timeouts (≤30s) with header
+  redaction; `browser_login` accepts only `credentialRef`, resolved inside the host
+  credential boundary. Browser sessions are bound to workspace and optional owner Session,
+  with idempotent cleanup when the owner Session or Runtime closes.
+- **`browser_inspect_batch` for independent URLs**: exposed only when the selected adapter
+  explicitly declares `browser.navigate` and `browser.observe`. It runs ordered
+  `navigate -> observe` across bounded adaptive batches (defaults: ≤2 items, 6s budget,
+  8 admission cost, at most 1 retry per failed item), accepts up to 32 URLs (≤2,048 chars
+  each), and returns per-item `completed` / `failed` / `pending` plus an overall
+  `completed` / `partial` / `failed` status. One failed URL does not discard other results,
+  URL credentials, sensitive query parameters, and fragments are redacted, and stateful
+  actions (click, fill, press, login) stay single-step with `observationID` and `revision`.
+
+See [Browser Runtime (Chinese)](docs/capabilities/browser.zh-CN.md) for full
+configuration, lifecycle, and security boundaries.
+
 ## Nexum vs. Pi, OpenCode, and Claude Code
 
 Pi, OpenCode, and Claude Code are terminal-first coding agents you install and
@@ -224,6 +264,23 @@ failure stop continuation; repeated identical observations become
 `needs_attention` instead of looping forever. ChatSurface shows these states as
 checking, continuing, recovering, needs attention, and verified completion.
 
+GoalRun supervision applies to durable Goals, explicit `successCriteria`,
+structured orchestration acceptance criteria, and unfinished child work. Plain
+questions without a durable Goal converge once answered instead of looping; the
+default Workbench no longer runs an implicit intent-classification model call
+before normal prompts (the requirement-orchestration plugin remains available
+for explicit opt-in). In Goal mode, reasonable defaults are applied for
+inferable choices, structured Questions are auto-answered, and an approved plan
+continues straight to execution without asking whether to start. Hard OS, Host,
+and Sandbox boundaries still apply.
+
+Terminal outcomes are projected separately from failure text: waiting for user
+input, waiting for permission, recovering, retryable vs. non-replayable failure
+(via `continuationAvailable` on `run.failed`, `session.failed`, and `run.settled`),
+and Goal supervision reasons each get their own status and next action.
+ChatSurface freezes task timers once a run reaches a non-continuable terminal
+state.
+
 ## What problem does Nexum solve?
 
 An Agent application normally contains several concerns that change at
@@ -254,6 +311,7 @@ Nexum provides:
 - Skill discovery, registration, validation, invocation, and update events;
 - OpenAI-compatible models, model configuration, capability probing, and provider catalogs;
 - MCP server registration, discovery, calls, and OAuth lifecycle control;
+- optional Browser Runtime with `normalized`/`passthrough` modes, four host-selected adapters, bounded diagnostics/requests/credential-safe login, and adaptive `browser_inspect_batch` inspection;
 - replaceable Memory, Persistence, Event, and Protocol ports;
 - JSON envelopes, capabilities, ordered events, SSE delivery, stable errors, and restart recovery.
 
@@ -303,7 +361,7 @@ Jump directly to the guide or reference you need, or start at the
 | Category | Direct links |
 | --- | --- |
 | **Getting started** | [Quick Start](QUICKSTART.md) · [Composition examples](docs/examples/README.md) · [Full-stack chat tutorial](docs/examples/full-stack-chat.md) |
-| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters & token limits](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) |
+| **Models & tools** | [Model runtime](docs/capabilities/model-runtime.md) · [Model adapters & token limits](docs/capabilities/model-adapters.md) · [Local JS functions](docs/capabilities/local-functions.md) · [External integrations](docs/capabilities/integrations.md) · [Browser Runtime (Chinese)](docs/capabilities/browser.zh-CN.md) |
 | **Agent capabilities** | [Session](docs/capabilities/session.md) · [Events, SSE & task progress](docs/capabilities/events.md) · [Context & history](docs/capabilities/context-and-history.md) · [Skills](docs/capabilities/skills.md) · [MCP lifecycle](docs/capabilities/mcp.md) |
 | **Extensibility** | [Plugin integration guide](docs/capabilities/plugin-integration.md) · [Plugin capabilities](docs/capabilities/plugins.md) · [Web access](QUICKSTART.md#optional-web-access) |
 | **UI & interaction** | [Interaction protocol](docs/ui/interaction-protocol.md) · [Permission](docs/ui/permission.md) · [Question](docs/ui/question.md) · [UI states](docs/ui/states.md) · [Styling & theming](docs/ui/theming.md) |

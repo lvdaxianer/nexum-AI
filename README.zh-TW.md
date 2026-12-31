@@ -33,6 +33,7 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 - **重新啟動後仍存活的 Session** — durable inbox 加上有序事件記錄與 SSE cursor，可在崩潰、斷線或部署後從 `lastSequence` 繼續。
 - **由 Core 強制執行的權限** — 危險的工具呼叫透過結構化協議暫停等待核准，而不是依賴 prompt 自我約束。
 - **按需載入 Tools 與 Skills** — 基於 Skill 的 Function Calling 延遲載入：Session 級工具目錄；MCP、HTTP 和本地 JavaScript 函式共用 `NexumToolBinding` 契約；一等 Plugin 擴充包把 Skill、Function、Workflow 與生命週期 Hook 收斂到單次 `@plugin` 啟用，並內建需求編排 Plugin。
+- **Browser Runtime 雙模式** — 可選開啟 `normalized` 標準 Browser Contract 或 MCP `passthrough` 透傳，支援四種明確選擇的適配器（`playwright-mcp`、`chrome-devtools`、`browser-use-mcp`、`browserbase`）與有界自適應的 `browser_inspect_batch` 批量巡檢，並共用同一個 MCP Registry。
 - **模型自由** — 透過 HTTP 熱更新 Runtime 模型註冊表，並以兩階段多模態流程處理圖片與文件。
 - **一個套件、所有 Surface** — 執行 `npm install nexum-ai` 後，可把 `ChatSurface` 嵌入應用程式，或用同一套 Runtime 提供 CLI、TUI 與 HTTP/SSE。
 
@@ -43,7 +44,7 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 - **可復原的編排生命週期** — Runtime 接收 Plugin 驗證後的計畫，持久化 Run/Task/Dispatch/Outbox，建立隔離的子 Session，驗證每個 `WorkerDone`，並在每個 child settlement 後自動喚醒父 Session。父模型回合結束不等於目標完成；最多 8 個子任務受完成屏障約束，直到每項工作都有終態與證據才可完成，重複結算、重新啟動復原與取消都必須冪等收斂；完成的工作會維持 review-ready，直到明確執行 `integrate` 或 `cleanup`。
 - **Durable Inbox** — 執行前持久化准入，`lastSequence` 斷點恢復
 - **協議級權限強制** — 危險呼叫由 Core 暫停並等待結構化決策
-- **Goal Mode** — 自動批准僅詢問類權限，拒絕與安全檢查維持強制
+- **Goal Mode** — 按 Session 開啟的監督式自主執行：自動處理 Permission 與 Question，持久化 GoalRun 必須憑驗證證據收斂；普通問答不進入目標循環，OS/Host/Sandbox 硬邊界始終強制
 
 ## 為什麼選擇 Nexum
 
@@ -95,6 +96,17 @@ Nexum 不是綁定單一 UI 的完整聊天產品，也不是把所有能力塞�
 - 可嵌入的 `ChatSurface` 支援容器響應式配置、明暗主題與 CSS variable 覆寫，不要求固定頁面排版，並提供可選的 Session 級 Goal mode checkbox。Goal mode 會自動核准 ask-only 權限，但仍保留明確 deny 以及 Host/Sandbox 安全檢查。
 - CLI、TUI 和 HTTP/SSE Server 由同一套 Runtime 提供。
 
+### Browser Runtime：雙模式與批量巡檢
+
+Browser 是明確 opt-in 的模組：未設定 `browser` 時，Runtime 不建立 Browser Session、Browser Tool 或額外 MCP 連線。MCP-backed Adapter 與 Passthrough 共用 Application 注入的同一個 MCP Registry。
+
+- **`normalized` 與 `passthrough` 隔離**：`normalized` 透過 `browser.adapterRegistry` 與 `browser.adapterSelection: { adapterID, mode: "normalized" }` 明確選擇適配器，只向模型暴露 Adapter 宣告能力對應的 `browser_*` 工具，並過濾所選 Server 的原始 MCP 工具；`passthrough`（`browser.passthrough: { serverID, scope? }`）按 Server 與可選 scope 透傳原始 `mcp__...` 工具。Passthrough 呼叫統一以 `mcp.call` 與資源 `mcp://<server>/<tool>` 進入權限策略，並維持 Session binding 隔離。
+- **四種 Normalized 適配器**：`playwright-mcp`、`chrome-devtools`、`browser-use-mcp`、`browserbase`（對應 `nexum-ai/integrations` 的 `createPlaywrightMcpBrowserAdapter`、`createChromeDevToolsBrowserAdapter`、`createBrowserUseMcpBrowserAdapter`、`createBrowserbaseBrowserAdapter`）。Adapter 只能由宿主選擇，模型不能自行切換 Provider；失敗時不會靜默 fallback 到其他 Provider 或本地瀏覽器。
+- **有界診斷、請求與憑據安全登入**：Console/Network 工具回傳有界脫敏摘要（最多 500 筆、文字最多 8 KiB）；`browser_request` 限制 HTTP(S) 方法、body（≤64 KiB）與逾時（≤30s）並脫敏 Header；`browser_login` 只接受 `credentialRef`，真實憑據在宿主憑據邊界解析。Browser Session 綁定 workspace 與可選 owner Session，owner Session 刪除或 Runtime 關閉時冪等清理。
+- **`browser_inspect_batch` 獨立頁面批量巡檢**：僅在明確選擇的 Adapter 同時宣告 `browser.navigate` 與 `browser.observe` 時進入 Tool catalog。它依序執行 `navigate -> observe`，由自適應批處理排程器控制批次邊界（預設每批最多 2 項、6 秒時間預算、8 個 admission cost、每個失敗項最多額外重試 1 次）；單次最多 32 個 URL、每個最長 2048 字元，逐項回傳 `completed`/`failed`/`pending` 與整體 `completed`/`partial`/`failed`。單項失敗不會遺失其他結果，URL 使用者名稱、密碼、敏感查詢參數與 Fragment 會脫敏；點擊、填寫、按鍵、登入等狀態型操作仍使用攜帶最新 `observationID` 與 `revision` 的單步工具。
+
+完整設定、生命週期與安全邊界見 [Browser Runtime（簡體中文）](docs/capabilities/browser.zh-CN.md)。
+
 ## Nexum 與 Pi、OpenCode、Claude Code 的比較
 
 Pi、OpenCode 和 Claude Code 都是安裝後即可使用的 terminal-first coding Agent。Nexum 則是面向自建 Agent 產品團隊的**可嵌入、協議優先 Agent Runtime**，同時也用同一套 Runtime 提供 CLI、TUI 與 ChatSurface。下表根據 2026 年底的公開資料整理。
@@ -133,6 +145,12 @@ const session = await client.experimental.nexum.session.create({
 })
 ```
 
+Goal mode 是帶監督的執行，而不是模型說「完成」就結束。對於持久化 Goal、明確 `successCriteria`、結構化編排驗收條件或未完成子任務，Runtime 會在准入時建立並持久化同一個 `GoalRun`（凍結 `objective` 與 `criteria[]`，只接納驗證邊界回傳的結構化 `evidence[]`）。只有驗證通過、證據非空且所有凍結條件滿足時才允許 `session.completed`；未完成或可復原工作自動續跑同一 GoalRun，連續無進展則進入 `needs_attention`，取消與不可復原失敗停止自動續跑。
+
+普通問答沒有持久化 Goal 時回答完即收斂，不會進入目標自動續跑。預設 Workbench 也已移除普通 Prompt 前的隱式意圖分類模型呼叫，輸入直接進入主模型；需求編排 Plugin 套件仍保留，呼叫方可明確啟用。Goal mode 下，可合理推斷的選擇直接採用預設值，結構化 Question 自動回答，「是否開始執行」類計畫確認視為已授權並直接推進第一步；不可逆外部影響、明確安全邊界或無法推斷的關鍵業務規則仍可暫停等待使用者，OS/Host/Sandbox 硬邊界始終保留。
+
+終態事件透過 `continuationAvailable`（`run.failed`、`session.failed`、`run.settled`）標明是否存在可安全重放的上下文；ChatSurface 將等待使用者輸入、等待權限、復原中、可續跑失敗、不可續跑失敗和目標監督各狀態分開呈現，並在執行進入不可繼續的終態時凍結任務計時。
+
 ## Nexum 解決什麼問題
 
 一個 Agent 應用程式通常包含變化速度不同的幾類關注點：
@@ -155,6 +173,7 @@ Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義
 - Skill 發現、註冊、驗證、呼叫與更新事件；
 - OpenAI-compatible model、模型設定、能力探測與 Provider catalog；
 - MCP Server 註冊、發現、呼叫與 OAuth lifecycle 控制；
+- 可選開啟的 Browser Runtime：`normalized`/`passthrough` 雙模式、四種宿主選擇的適配器、有界診斷/請求與憑據引用登入、自適應 `browser_inspect_batch` 批量巡檢；
 - 可替換的 Memory、Persistence、Event 和 Protocol Port；
 - JSON envelope、capabilities、有序事件、SSE 傳遞、穩定錯誤與重新啟動復原。
 
@@ -193,7 +212,7 @@ Nexum 讓這些關注點保持獨立、可理解且可替換。Core 負責語義
 | 分類 | 直達連結 |
 | --- | --- |
 | **快速入門** | [快速入門指南（英文）](QUICKSTART.md) · [組合範例目錄](docs/examples/README.zh-CN.md) · [全端聊天應用範例](docs/examples/full-stack-chat.zh-CN.md) |
-| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-TW.md) · [模型適配器與 Token 上限](docs/capabilities/model-adapters.zh-TW.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-TW.md) · [外部整合](docs/capabilities/integrations.zh-TW.md) |
+| **模型與工具** | [模型與執行時](docs/capabilities/model-runtime.zh-TW.md) · [模型適配器與 Token 上限](docs/capabilities/model-adapters.zh-TW.md) · [本地 JS 函式呼叫](docs/capabilities/local-functions.zh-TW.md) · [外部整合](docs/capabilities/integrations.zh-TW.md) · [Browser Runtime（簡體中文）](docs/capabilities/browser.zh-CN.md) |
 | **Agent 核心能力** | [Session 工作階段](docs/capabilities/session.zh-CN.md) · [事件、SSE 與任務進度](docs/capabilities/events.zh-TW.md) · [上下文與歷史](docs/capabilities/context-and-history.zh-CN.md) · [Skill 能力](docs/capabilities/skills.zh-CN.md) · [MCP 生命週期](docs/capabilities/mcp.zh-CN.md) |
 | **擴充與聯網** | [Plugin 接入指南](docs/capabilities/plugin-integration.zh-CN.md) · [Plugin 能力參考（英文）](docs/capabilities/plugins.md) · [可選聯網搜尋（英文）](QUICKSTART.md#optional-web-access) |
 | **UI 與互動協議** | [UI 互動協議](docs/ui/interaction-protocol.zh-CN.md) · [Permission 協議](docs/ui/permission.zh-CN.md) · [Question 協議](docs/ui/question.zh-CN.md) · [UI 狀態與可靠性](docs/ui/states.zh-CN.md) · [樣式與主題適配](docs/ui/theming.zh-CN.md) |
