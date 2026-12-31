@@ -8,6 +8,7 @@ import type {
   NexumSubagentResult,
   NexumSubagentStartInput,
   NexumOrchestrationWorkerDone,
+  RuntimeEvent,
 } from "@nexum/core"
 import { createNexumOrchestrationExecutor } from "../src/orchestration-executor.ts"
 import { createInMemoryExecutionJournalStore } from "@nexum/persistence-memory"
@@ -149,6 +150,32 @@ test("submits a valid plan and starts a root delegation without a model tool cal
   })
   expect(calls[0]?.text).toContain("实现后端模块")
   expect(calls[0]?.text).toContain("packages/backend")
+})
+
+test("publishes a parent Session task progress event after task state changes", async () => {
+  const events: RuntimeEvent[] = []
+  const executor = createNexumOrchestrationExecutor({
+    coordinator: createCoordinator([]),
+    events: {
+      publish: async (event) => {
+        events.push(event)
+      },
+      nextSequence: () => events.length + 1,
+    },
+  })
+
+  await executor.submit(plan)
+
+  const progress = events.find((event) => event.type === "orchestration.task.updated" && event.data?.task && (event.data.task as { status?: string }).status === "running")
+  expect(progress).toMatchObject({
+    sessionID: "session-1",
+    type: "orchestration.task.updated",
+    data: {
+      planID: "plan-1",
+      task: { id: "task-1", status: "running" },
+      progress: { planID: "plan-1", runningTasks: 1 },
+    },
+  })
 })
 
 test("accepts WorkerDone only for the active dispatch and deduplicates replay", async () => {

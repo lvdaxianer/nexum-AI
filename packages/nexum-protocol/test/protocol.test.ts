@@ -439,6 +439,7 @@ test("publishes typed reasoning events in the protocol contract", () => {
     "subagent.fallback.started",
     "subagent.close.requested",
     "subagent.closed",
+  "orchestration.task.updated",
     "work-item.created",
     "work-item.status.changed",
     "mission.created",

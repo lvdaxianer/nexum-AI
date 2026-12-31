@@ -16,7 +16,11 @@ import {
   type NexumWorkspaceStatus,
   type NexumSubagentCoordinator,
   type NexumSubagentResult,
+  type EventSink,
 } from "@nexum/core"
+import { randomUUID } from "node:crypto"
+import { toNexumTaskProgress } from "./task-progress.ts"
+import type { NexumOrchestrationTaskUpdatedEventData } from "@nexum/protocol"
 export type { NexumOrchestrationDelegationStatus, NexumOrchestrationExecution, NexumOrchestrationExecutionState } from "@nexum/core"
 
 /** 编排执行器的受控 Coordinator 端口。 */
@@ -27,6 +31,8 @@ export type NexumOrchestrationCoordinatorPort = Pick<NexumSubagentCoordinator, "
 /** 编排执行器的构造参数。 */
 export interface NexumOrchestrationExecutorOptions {
   readonly coordinator: NexumOrchestrationCoordinatorPort
+  /** 向父 Session 发布可恢复的任务进度事件。 */
+  readonly events?: EventSink
   /** 单个计划最多同时运行的 delegation 数量；默认与 Coordinator 的默认容量一致。 */
   readonly maxConcurrentChildren?: number
   /** 宿主侧编排授权策略；拒绝时不会创建 child 或 workspace。 */
@@ -741,12 +747,46 @@ export function createNexumOrchestrationExecutor(options: NexumOrchestrationExec
   }
 
   async function persistRecord(record: InternalExecution): Promise<void> {
-    if (!options.store) return
-    await options.store.update({
-      planID: record.execution.planID,
-      fingerprint: record.fingerprint,
-      execution: record.execution,
-    })
+    if (options.store) {
+      await options.store.update({
+        planID: record.execution.planID,
+        fingerprint: record.fingerprint,
+        execution: record.execution,
+      })
+    }
+    await publishTaskProgress(record)
+  }
+
+  async function publishTaskProgress(record: InternalExecution): Promise<void> {
+    if (!options.events) return
+    const progress = toNexumTaskProgress(record.execution)
+    const fingerprint = JSON.stringify({ state: progress.state, tasks: progress.tasks })
+    if (record.lastProgressFingerprint === fingerprint) return
+    const task = progress.tasks?.find((item) => item.status === "running") ?? progress.tasks?.[0]
+    const data: NexumOrchestrationTaskUpdatedEventData = {
+      planID: progress.planID,
+      task: task ?? {
+        id: "",
+        title: "",
+        status: "queued",
+        dependsOn: [],
+        updatedAt: progress.updatedAt,
+      },
+      progress,
+    }
+    const event = {
+      eventID: randomUUID(),
+      runID: record.execution.parentExecution.executionID,
+      executionID: record.execution.parentExecution.executionID,
+      sessionID: record.execution.parentExecution.sessionID,
+      type: "orchestration.task.updated",
+      occurredAt: progress.updatedAt,
+      data: data as Record<string, unknown>,
+    }
+    const published = options.events.append
+      ? await options.events.append(event).then(() => true, () => false)
+      : await options.events.publish({ ...event, sequence: options.events.nextSequence ? await options.events.nextSequence(event.sessionID) : 0 }).then(() => true, () => false)
+    if (published) record.lastProgressFingerprint = fingerprint
   }
 
   function applyJournalEntry(entry: NexumExecutionJournalEntry): void {
@@ -888,6 +928,7 @@ interface InternalExecution {
   readonly observing: Set<string>
   readonly observers: Set<Promise<void>>
   readonly observerControllers: Map<string, AbortController>
+  lastProgressFingerprint?: string
 }
 
 function normalizePlan(plan: NexumOrchestrationPlan): NexumOrchestrationPlan {

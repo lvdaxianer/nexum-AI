@@ -23,6 +23,17 @@ test("ChatSurface composer keeps actions usable in narrow containers", async () 
   expect(styles).not.toContain(":has(")
 })
 
+test("ChatSurface exposes a collapsed read-only task progress panel", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+  const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
+  expect(source).toContain('data-testid="task-progress-panel"')
+  expect(source).toContain('aria-expanded={taskProgressOpen()}')
+  expect(source).toContain("readTaskProgressEvent")
+  expect(source).toContain("mergeTaskProgressState")
+  expect(styles).toContain(".nexum-chat-task-progress")
+  expect(styles).toContain("@container (max-width: 480px)")
+})
+
 test("ChatSurface bubble theme exposes user/agent bubble and motion tokens", async () => {
   const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
   expect(styles).toContain("--nexum-chat-bubble-user-from")

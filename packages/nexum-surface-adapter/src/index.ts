@@ -39,6 +39,7 @@ export { NEXUM_DEFAULT_ATTACHMENT_LIMITS } from "@nexum/client"
 export type { NexumGoal } from "@nexum/client"
 export type { NexumSessionSkill } from "@nexum/client"
 export type { NexumLocale, NexumLocaleResponse } from "@nexum/client"
+export type { NexumOrchestrationState, NexumOrchestrationTaskState, NexumOrchestrationTaskStatus } from "@nexum/client"
 export { NEXUM_DEFAULT_LOCALE, NEXUM_SUPPORTED_LOCALES } from "@nexum/client"
 
 /** ChatSurface 支持的协议操作集合。 */

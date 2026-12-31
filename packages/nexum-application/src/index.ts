@@ -283,6 +283,7 @@ export type {
   NexumOrchestrationExecutorErrorCode,
   NexumOrchestrationExecutorOptions,
 } from "./orchestration-executor.ts"
+export { toNexumTaskProgress } from "./task-progress.ts"
 export {
   createNexumApplicationModelCatalog,
   createNexumApplicationModelDigest,
@@ -663,6 +664,7 @@ export function createEmbeddedRuntime(options: NexumRuntimeOptions = {}): NexumD
   })
   const orchestrationExecutor = options.orchestrationExecutor ?? createNexumOrchestrationExecutor({
     coordinator: subagentCoordinator,
+    events: pluginEvents,
     maxConcurrentChildren: options.maxSubagentConcurrentChildren,
     ...(options.orchestrationAuthorize ? { authorize: options.orchestrationAuthorize } : {}),
     journal: executionJournal,

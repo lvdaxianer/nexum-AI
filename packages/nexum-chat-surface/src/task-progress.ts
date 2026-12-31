@@ -1,0 +1,80 @@
+import type { NexumOrchestrationState, NexumOrchestrationTaskState, NexumOrchestrationTaskStatus } from "./index"
+
+const terminalTaskStatuses = new Set<NexumOrchestrationTaskStatus>(["completed", "blocked", "failed", "cancelled"])
+const terminalPlanStates = new Set<NexumOrchestrationState["state"]>(["blocked", "completed", "failed", "cancelled"])
+
+/**
+ * 合并一个编排计划的进度快照，同时保护已经落盘的任务终态。
+ *
+ * @param current - 当前页面已知的计划快照
+ * @param incoming - 新收到的计划快照
+ * @returns 合并后的计划快照列表
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export function mergeTaskProgressState(current: readonly NexumOrchestrationState[], incoming: NexumOrchestrationState): readonly NexumOrchestrationState[] {
+  const existing = current.find((item) => item.planID === incoming.planID)
+  if (!existing) return [...current, incoming]
+  if (Date.parse(incoming.updatedAt) < Date.parse(existing.updatedAt)) return current
+  const existingTasks = new Map((existing.tasks ?? []).map((task) => [task.id, task]))
+  const tasks = (incoming.tasks ?? []).map((task) => preserveTaskTerminal(existingTasks.get(task.id), task))
+  const completedTasks = tasks.filter((task) => task.status === "completed").length
+  const runningTasks = tasks.filter((task) => task.status === "running").length
+  const queuedTasks = tasks.filter((task) => task.status === "queued").length
+  const blockedTasks = tasks.filter((task) => task.status === "blocked").length
+  const failedTasks = tasks.filter((task) => task.status === "failed" || task.status === "cancelled").length
+  const allTasksTerminal = tasks.length > 0 && tasks.every((task) => terminalTaskStatuses.has(task.status))
+  const preserveExistingPlan = allTasksTerminal && terminalPlanStates.has(existing.state)
+  const next = {
+    ...incoming,
+    state: preserveExistingPlan ? existing.state : incoming.state,
+    totalTasks: tasks.length,
+    verifiedTasks: completedTasks,
+    completedTasks,
+    runningTasks,
+    queuedTasks,
+    blockedTasks,
+    failedTasks,
+    activeChildren: runningTasks,
+    queuedChildren: queuedTasks,
+    failedChildren: failedTasks,
+    updatedAt: preserveExistingPlan ? existing.updatedAt : incoming.updatedAt,
+    tasks,
+  }
+  return current.map((item) => item.planID === incoming.planID ? next : item)
+}
+
+function preserveTaskTerminal(existing: NexumOrchestrationTaskState | undefined, incoming: NexumOrchestrationTaskState): NexumOrchestrationTaskState {
+  if (!existing || !terminalTaskStatuses.has(existing.status) || terminalTaskStatuses.has(incoming.status)) return incoming
+  return existing
+}
+
+/**
+ * 在事件流边界读取任务进度，畸形事件只被忽略，不影响聊天主链路。
+ *
+ * @param value - 未信任的事件 data
+ * @returns 可渲染的编排进度快照
+ * @author lvdaxianer@yeah.net
+ * @date 2026-12-31
+ */
+export function readTaskProgressEvent(value: unknown): NexumOrchestrationState | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  const progress = (value as Record<string, unknown>).progress
+  if (!progress || typeof progress !== "object" || Array.isArray(progress)) return undefined
+  const candidate = progress as Record<string, unknown>
+  if (typeof candidate.planID !== "string" || typeof candidate.updatedAt !== "string" || !Array.isArray(candidate.tasks)) return undefined
+  if (!candidate.tasks.every(isTaskProgressItem)) return undefined
+  return progress as NexumOrchestrationState
+}
+
+function isTaskProgressItem(value: unknown): value is NexumOrchestrationTaskState {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  const task = value as Record<string, unknown>
+  return typeof task.id === "string"
+    && typeof task.title === "string"
+    && typeof task.updatedAt === "string"
+    && Array.isArray(task.dependsOn)
+    && task.dependsOn.every((dependency) => typeof dependency === "string")
+    && typeof task.status === "string"
+    && ["queued", "running", "completed", "blocked", "failed", "cancelled"].includes(task.status)
+}

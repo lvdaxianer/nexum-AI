@@ -227,10 +227,25 @@ test("exposes orchestration barrier state in the Session snapshot", async () => 
   servers.push(server)
 
   const response = await fetch(new URL(`/api/nexum/session/${session.sessionID}/state`, server.url))
-  const body = await response.json() as { data: { orchestrations?: readonly { planID: string; state: string; totalTasks: number; verifiedTasks: number; activeChildren: number; queuedChildren: number; failedChildren: number; updatedAt: string }[] } }
+  const body = await response.json() as { data: { orchestrations?: readonly { planID: string; state: string; totalTasks: number; verifiedTasks: number; completedTasks?: number; runningTasks?: number; queuedTasks?: number; blockedTasks?: number; failedTasks?: number; activeChildren: number; queuedChildren: number; failedChildren: number; updatedAt: string; tasks?: readonly { id: string; title: string; status: string; dependsOn: readonly string[]; updatedAt: string }[] }[] } }
 
   expect(response.status).toBe(200)
-  expect(body.data.orchestrations).toEqual([{ state: "waiting_children", totalTasks: 1, verifiedTasks: 0, activeChildren: 1, queuedChildren: 0, failedChildren: 0, planID: "plan-api-state", updatedAt: "2026-12-20T00:01:00.000Z" }])
+  expect(body.data.orchestrations).toEqual([{
+    state: "waiting_children",
+    totalTasks: 1,
+    verifiedTasks: 0,
+    completedTasks: 0,
+    runningTasks: 1,
+    queuedTasks: 0,
+    blockedTasks: 0,
+    failedTasks: 0,
+    activeChildren: 1,
+    queuedChildren: 0,
+    failedChildren: 0,
+    planID: "plan-api-state",
+    updatedAt: "2026-12-20T00:01:00.000Z",
+    tasks: [{ id: "task-api", title: "API contract", status: "running", dependsOn: [], updatedAt: "2026-12-20T00:01:00.000Z" }],
+  }])
 })
 
 test("maps persisted task timing into Session state and recovery without changing legacy fields", async () => {
