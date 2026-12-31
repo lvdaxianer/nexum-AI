@@ -34,6 +34,18 @@ test("ChatSurface exposes a collapsed read-only task progress panel", async () =
   expect(styles).toContain("@container (max-width: 480px)")
 })
 
+test("ChatSurface declares subagent signals before task progress memo", async () => {
+  const source = await Bun.file(`${import.meta.dir}/../src/chat-surface.tsx`).text()
+  const subagentsSignal = source.indexOf("const [subagents, setSubagents]")
+  const activitySignal = source.indexOf("const [subagentActivity, setSubagentActivity]")
+  const taskProgressMemo = source.indexOf("const currentTaskProgress = createMemo")
+  expect(subagentsSignal).toBeGreaterThanOrEqual(0)
+  expect(activitySignal).toBeGreaterThanOrEqual(0)
+  expect(taskProgressMemo).toBeGreaterThanOrEqual(0)
+  expect(subagentsSignal).toBeLessThan(taskProgressMemo)
+  expect(activitySignal).toBeLessThan(taskProgressMemo)
+})
+
 test("ChatSurface bubble theme exposes user/agent bubble and motion tokens", async () => {
   const styles = await Bun.file(`${import.meta.dir}/../src/styles.css`).text()
   expect(styles).toContain("--nexum-chat-bubble-user-from")
