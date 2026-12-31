@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB",sans-serif}
+#stage{width:1120px;padding:40px 44px 36px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:36px;color:#111827;margin:20px 0 10px}.sub{font-size:21px;color:#4b5563;margin-bottom:24px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.08);font-size:21px}
+th{background:#1e293b;color:#fff;text-align:left;padding:17px 18px;font-size:20px}td{padding:20px 18px;border-bottom:1px solid #e5e7eb;color:#1f2937;line-height:1.45}
+tr:last-child td{border-bottom:none}.good{color:#047857;font-weight:700}.warn{color:#b45309;font-weight:700}.bad{color:#b91c1c;font-weight:700}
+.mono{font-family:Menlo,monospace;font-size:19px}
+.takeaway{margin-top:22px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+</style></head><body><div id="stage"><span class="kicker">verifyNexumGoalTerminal · 验收分支</span>
+<h1>验收器返回值与 Goal 落库状态对照</h1><div class="sub">来源：packages/nexum-core/src/goal-verification.ts</div>
+<table><tr><th>verifier 返回 / 输入</th><th>Goal 落库状态</th><th>函数返回 / 行为</th><th>后续走向</th></tr>
+<tr><td>未配置 verifier</td><td class="bad">blocked（goal_verifier_missing）</td><td>抛 NexumGoalVerificationError</td><td>拒绝把模型自述当完成</td></tr>
+<tr><td class="mono">status: "passed"</td><td class="good">completed（写 completedAt）</td><td class="mono">"passed"</td><td>允许带 goalVerified 收尾</td></tr>
+<tr><td class="mono">status: "incomplete"</td><td class="warn">active（verification 记 failed）</td><td class="mono">{ defer: true, summary }</td><td>由 Supervisor 决定续跑</td></tr>
+<tr><td class="mono">status: "failed", recoverable: true</td><td class="warn">active</td><td class="mono">{ defer: true, summary }</td><td>保持目标可恢复</td></tr>
+<tr><td class="mono">status: "failed"（不可恢复）</td><td class="bad">blocked（goal_verification_failed）</td><td>抛 NexumGoalVerificationError</td><td>捕获后记失败 observation</td></tr>
+</table>
+<div class="takeaway">注意：Goal 仍是 active 时，库里的 verification.status 也可能显示 failed——那只是上次验收结论，不是目标已终结。</div>
+</div></body></html>

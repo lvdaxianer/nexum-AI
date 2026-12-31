@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "模型喊 completed，为什么停不住？",
+    "subtitle": "beforeTerminal 拦截一轮执行终态，把目标完成权交给验收器与确定性监督器",
+    "output": "04-checkpoint-sequence.html",
+    "viewBox": [
+      820,
+      940
+    ]
+  },
+  "participants": [
+    {
+      "id": "model",
+      "type": "external",
+      "label": "模型",
+      "sublabel": "生成回复"
+    },
+    {
+      "id": "loop",
+      "type": "backend",
+      "label": "主循环",
+      "sublabel": "Coding Loop"
+    },
+    {
+      "id": "verifier",
+      "type": "security",
+      "label": "验收器",
+      "sublabel": "GoalVerifier"
+    },
+    {
+      "id": "sup",
+      "type": "security",
+      "label": "监督器",
+      "sublabel": "Supervisor"
+    },
+    {
+      "id": "sched",
+      "type": "backend",
+      "label": "恢复器",
+      "sublabel": "恢复调度"
+    },
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "事件流",
+      "sublabel": "UI / 订阅方"
+    }
+  ],
+  "segments": [
+    {
+      "from": 145,
+      "to": 355,
+      "label": "第一轮"
+    },
+    {
+      "from": 370,
+      "to": 590,
+      "label": "拦截并续跑"
+    },
+    {
+      "from": 595,
+      "to": 818,
+      "label": "第二轮"
+    }
+  ],
+  "messages": [
+    {
+      "from": "model",
+      "to": "loop",
+      "y": 190,
+      "label": "completed",
+      "variant": "emphasis"
+    },
+    {
+      "from": "loop",
+      "to": "verifier",
+      "y": 230,
+      "label": "verify()",
+      "variant": "default"
+    },
+    {
+      "from": "verifier",
+      "to": "loop",
+      "y": 270,
+      "label": "incomplete",
+      "variant": "return"
+    },
+    {
+      "from": "loop",
+      "to": "sup",
+      "y": 305,
+      "label": "观察+指纹",
+      "variant": "default"
+    },
+    {
+      "from": "sup",
+      "to": "loop",
+      "y": 340,
+      "label": "continue",
+      "variant": "return"
+    },
+    {
+      "from": "loop",
+      "to": "sched",
+      "y": 420,
+      "label": "调度恢复",
+      "variant": "dashed"
+    },
+    {
+      "from": "sched",
+      "to": "loop",
+      "y": 465,
+      "label": "50ms 再启动",
+      "variant": "emphasis"
+    },
+    {
+      "from": "loop",
+      "to": "model",
+      "y": 510,
+      "label": "继续提示词",
+      "variant": "emphasis"
+    },
+    {
+      "from": "model",
+      "to": "loop",
+      "y": 645,
+      "label": "completed",
+      "variant": "emphasis"
+    },
+    {
+      "from": "loop",
+      "to": "verifier",
+      "y": 680,
+      "label": "verify()",
+      "variant": "default"
+    },
+    {
+      "from": "verifier",
+      "to": "loop",
+      "y": 715,
+      "label": "passed",
+      "variant": "return"
+    },
+    {
+      "from": "loop",
+      "to": "sup",
+      "y": 750,
+      "label": "证据+criteria",
+      "variant": "default"
+    },
+    {
+      "from": "sup",
+      "to": "loop",
+      "y": 780,
+      "label": "completed",
+      "variant": "return"
+    },
+    {
+      "from": "loop",
+      "to": "client",
+      "y": 810,
+      "label": "goalVerified",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "loop",
+      "from": 180,
+      "to": 815,
+      "type": "backend"
+    },
+    {
+      "participant": "verifier",
+      "from": 222,
+      "to": 278,
+      "type": "security"
+    },
+    {
+      "participant": "verifier",
+      "from": 672,
+      "to": 688,
+      "type": "security"
+    },
+    {
+      "participant": "sup",
+      "from": 297,
+      "to": 348,
+      "type": "security"
+    },
+    {
+      "participant": "sup",
+      "from": 742,
+      "to": 788,
+      "type": "security"
+    },
+    {
+      "participant": "sched",
+      "from": 412,
+      "to": 473,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "完成权不在模型手里",
+      "items": [
+        "模型返回 completed 只代表一轮 execution 结束",
+        "beforeTerminal 返回 true 时不发布 session.completed",
+        "只有 Supervisor 判 completed 才带 goalVerified=true"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "释放与续跑分离",
+      "items": [
+        "先结算为 recovery_waiting 并进入 idle 释放占用",
+        "定时器 50ms 后检查 Session 与 GoalRun 状态",
+        "继续时注入 continuationHint 而不是让用户重发"
+      ]
+    }
+  ]
+}

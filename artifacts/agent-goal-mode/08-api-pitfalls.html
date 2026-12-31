@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #eef3f8; font-family: "PingFang SC", "Hiragino Sans GB", sans-serif; }
+#stage { width: 1120px; padding: 40px 44px 36px; background: #f7f9fc; }
+.kicker { display: inline-block; background: #2563eb; color: #fff; font-size: 20px; font-weight: 700; padding: 8px 18px; border-radius: 999px; }
+h1 { font-size: 36px; color: #111827; margin: 20px 0 28px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.card { background: #fff; border-top: 8px solid #f59e0b; border-radius: 16px; padding: 24px 26px; box-shadow: 0 6px 24px rgba(15,23,42,.07); }
+.card h2 { font-size: 27px; color: #111827; margin-bottom: 14px; }
+.card p { font-size: 21px; line-height: 1.55; color: #374151; }
+code { font-family: Menlo, monospace; background: #f3f4f6; padding: 2px 6px; border-radius: 6px; font-size: 19px; color: #b91c1c; }
+.takeaway { margin-top: 24px; background: #1e293b; color: #f8fafc; padding: 20px 24px; border-radius: 14px; font-size: 23px; font-weight: 700; line-height: 1.45; }
+</style></head><body><div id="stage">
+<span class="kicker">接入实战 · 源码核对过的 4 个坑</span>
+<h1>想把目标模式接进自己的 Agent，先看这四条</h1>
+<div class="grid">
+<div class="card"><h2>1. goalMode ≠ 持久化 Goal</h2><p>它是 Session 上的执行策略开关，默认 <code>false</code>。创建 Goal 的 API 也不会顺手改 goalMode；两者独立。</p></div>
+<div class="card"><h2>2. Goal 路由不直接拉模型</h2><p><code>POST .../goals</code> 只写 goalStore；<code>/resume</code> 只更新状态并生成 executionID。要触发执行，仍需走 Session 的 prompt 准入。</p></div>
+<div class="card"><h2>3. /verify 可外部写 passed</h2><p>实验性 <code>/verify</code> 接收请求体里的 <code>passed: true</code> 直接置 completed，不调用 goalVerifier。别把它当自动验收证明。</p></div>
+<div class="card"><h2>4. criteria 是整批刷状态</h2><p>当前 beforeTerminal 按整体验收结果给所有 criterion 统一赋 passed / pending / failed；逐项判断要放进 verifier 内部。</p></div>
+</div>
+<div class="takeaway">最小可用闭环：goalMode: true + 显式 successCriteria + 自定义 goalVerifier（跑测试/查文件/读真实结果）+ 订阅 goalVerified 事件。</div>
+</div></body></html>

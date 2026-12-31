@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB",sans-serif}
+#stage{width:1120px;padding:40px 44px 36px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:36px;color:#111827;margin:20px 0 24px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.08);font-size:21px}
+th{background:#1e293b;color:#fff;text-align:left;padding:16px 18px;font-size:20px}td{padding:17px 18px;border-bottom:1px solid #e5e7eb;color:#1f2937;line-height:1.4}tr.last td{border-bottom:none}
+.num{font-weight:800;color:#2563eb;font-size:24px;width:50px}.name{font-weight:700;white-space:nowrap;width:235px}.cost{color:#92400e}
+.takeaway{margin-top:22px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:23px;font-weight:700;color:#78350f}
+</style></head><body><div id="stage"><span class="kicker">可复用架构 · 六层闭环</span><h1>“不完成不罢休”不是一层功能，是六层接力</h1>
+<table><tr><th>#</th><th>机制层</th><th>负责什么</th><th>必须付的代价 / 坑</th></tr><tr class=""><td class="num">1</td><td class="name">执行契约 Prompt</td><td>禁止把计划/阶段总结当完成，计划后直接干</td><td class="cost">只是软约束，模型仍可能违背</td></tr><tr class=""><td class="num">2</td><td class="name">GoalRun 准入与冻结</td><td>原始 prompt.text 与 criteria 落 journal，复用身份</td><td class="cost">无验收边界必须允许普通问答退出</td></tr><tr class=""><td class="num">3</td><td class="name">无人值守交互策略</td><td>Permission 自动放行 + Question 按推荐自动回答</td><td class="cost">Broker 会覆盖显式 deny；推荐靠子串</td></tr><tr class=""><td class="num">4</td><td class="name">终态拦截 + 外部验收</td><td>beforeTerminal + GoalVerifier 扣住 session.completed</td><td class="cost">verifier 成本转移给业务方</td></tr><tr class=""><td class="num">5</td><td class="name">续跑与子任务唤醒</td><td>idle / recovery_waiting 释放本轮，定时与 Outbox 唤醒</td><td class="cost">execution 与目标双层状态复杂度</td></tr><tr class="last"><td class="num">6</td><td class="name">熔断与恢复预算</td><td>fingerprint 无进展阈值 + recovery attempt 上限</td><td class="cost">verifier 输出不稳定会重置指纹</td></tr></table>
+<div class="takeaway">缺了 4 和 6，目标模式要么退化成 Prompt 鸡汤，要么变成无限烧钱的死循环。</div>
+</div></body></html>

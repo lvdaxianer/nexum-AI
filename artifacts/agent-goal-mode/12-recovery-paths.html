@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#eef3f8;font-family:"PingFang SC","Hiragino Sans GB",sans-serif}
+#stage{width:1120px;padding:40px 44px 36px;background:#f7f9fc}
+.kicker{display:inline-block;background:#2563eb;color:#fff;font-size:20px;font-weight:700;padding:8px 18px;border-radius:999px}
+h1{font-size:35px;color:#111827;margin:20px 0 24px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,.08);font-size:20px}
+th{background:#1e293b;color:#fff;text-align:left;padding:16px 14px;font-size:19px}td{padding:18px 14px;vertical-align:top;border-bottom:1px solid #e5e7eb;color:#1f2937;line-height:1.45}tr:last-child td{border-bottom:none}
+b{color:#1d4ed8}.takeaway{margin-top:22px;background:#fef3c7;border-left:8px solid #f59e0b;padding:18px 22px;border-radius:12px;font-size:22px;font-weight:700;color:#78350f;line-height:1.45}
+</style></head><body><div id="stage"><span class="kicker">三条恢复路径 · 别混为一谈</span><h1>定时续跑、异常恢复、进程重启各管什么</h1>
+<table><tr><th style="width:155px">路径</th><th>触发来源</th><th>持久化依据</th><th>停止条件 / 接管方</th></tr>
+<tr><td><b style="white-space:nowrap;display:block">监督器续跑</b></td><td>beforeTerminal 判 continue / recover</td><td>goal.decision + GoalRun state=active</td><td>needs_attention / blocked / 预算耗尽</td></tr>
+<tr><td><b style="white-space:nowrap;display:block">运行异常恢复</b></td><td>超时或网络类错误（goalRecovery）</td><td>session.recovery.pending + execution recovery_waiting</td><td>attempt 达到上限 / 子任务接管</td></tr>
+<tr><td><b style="white-space:nowrap;display:block">重启后恢复</b></td><td>recoverPendingExecutions</td><td>Execution Store 中 running / recovery_waiting 记录</td><td>attempt 超限 / canContinue 为假</td></tr>
+</table>
+<div class="takeaway">前两条靠 scheduleGoalRecovery 的 50ms 进程内定时器；重启恢复靠启动时扫 Execution Store，并检查末尾消息是否可继续。</div>
+</div></body></html>
