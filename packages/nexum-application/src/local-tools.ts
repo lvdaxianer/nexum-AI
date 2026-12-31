@@ -35,7 +35,7 @@ import type { NexumBrowserToolRuntime } from "./browser-tool-runtime.ts"
 import { loadNexumMcpToolCatalog, type NexumMcpServerSelection, type NexumMcpToolBinding, type NexumMcpToolSource } from "./mcp-tool-catalog.ts"
 
 /** POC 首期内置工具名称。 */
-export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot" | "browser_console_messages" | "browser_network_requests" | "browser_request" | "browser_login"
+export type NexumBuiltinToolName = "read" | "write" | "delete" | "list" | "search" | "edit" | "shell" | "skill_registry" | "mcp_registry" | "subagent" | "subagent_fork" | "subagent_collect" | "attachment_search" | "attachment_read" | "browser_snapshot" | "browser_inspect_batch" | "browser_navigate" | "browser_click" | "browser_fill" | "browser_press" | "browser_scroll" | "browser_wait" | "browser_screenshot" | "browser_console_messages" | "browser_network_requests" | "browser_request" | "browser_login"
 
 export type NexumToolSource =
   | { readonly kind: "builtin" }
