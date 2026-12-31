@@ -78,3 +78,22 @@ function isTaskProgressItem(value: unknown): value is NexumOrchestrationTaskStat
     && typeof task.status === "string"
     && ["queued", "running", "completed", "blocked", "failed", "cancelled"].includes(task.status)
 }
+
+export function summarizeTaskProgress(tasks: readonly NexumOrchestrationTaskState[]) {
+  const completed = tasks.filter((task) => task.status === "completed").length
+  return {
+    total: tasks.length,
+    completed,
+    running: tasks.filter((task) => task.status === "running").length,
+    queued: tasks.filter((task) => task.status === "queued").length,
+    blocked: tasks.filter((task) => task.status === "blocked").length,
+    failed: tasks.filter((task) => task.status === "failed").length,
+    cancelled: tasks.filter((task) => task.status === "cancelled").length,
+    percent: tasks.length > 0 ? Math.round((completed / tasks.length) * 100) : 0,
+  }
+}
+
+export function taskDependencyTitles(dependsOn: readonly string[], tasks: readonly NexumOrchestrationTaskState[]): string[] {
+  const titles = new Map(tasks.map((task) => [task.id, task.title]))
+  return dependsOn.map((id) => titles.get(id) ?? id)
+}

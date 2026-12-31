@@ -43,7 +43,7 @@ import { createTaskTimerController, formatTaskElapsed, isTaskTerminalEvent, merg
 import type { ChatTaskTiming, TaskTimingSummary } from "./task-timing"
 import { canOfferContinueForOutcome, chatRunOutcomeFromEvent, chatRunOutcomeFromState } from "./run-outcome"
 import type { ChatRunOutcome } from "./run-outcome"
-import { mergeTaskProgressState, readTaskProgressEvent } from "./task-progress"
+import { mergeTaskProgressState, readTaskProgressEvent, summarizeTaskProgress, taskDependencyTitles } from "./task-progress"
 export { buildChatMessageInput, composeChatPrompt, imageDataUrl, validateChatFile } from "./chat-message-input"
 export { shouldApplyChatStatusEvent } from "./chat-status"
 
@@ -802,24 +802,28 @@ export function ChatSurface(props: ChatSurfaceProps) {
     const plans = taskProgress().filter((item) => (item.tasks?.length ?? 0) > 0)
     return plans[plans.length - 1]
   })
-  const taskProgressStatusGlyph = (task: NexumOrchestrationTaskState) => task.status === "completed"
-    ? "✓"
-    : task.status === "running"
-      ? "●"
-      : task.status === "failed" || task.status === "blocked"
-        ? "!"
-        : task.status === "cancelled"
-          ? "×"
-          : "○"
-  const taskProgressStatusLabel = (task: NexumOrchestrationTaskState) => task.status === "completed"
-    ? copy("taskFinished")
-    : task.status === "running"
-      ? copy("taskRunning")
-      : task.status === "failed" || task.status === "blocked"
-        ? copy("taskNeedsAttention")
-        : task.status === "cancelled"
-          ? copy("cancel")
-          : copy("taskWaiting")
+  const taskProgressStatusLabel = (task: NexumOrchestrationTaskState) => {
+    switch (task.status) {
+      case "completed": return copy("taskFinished")
+      case "running": return copy("taskRunning")
+      case "failed": return copy("taskStatusFailed")
+      case "blocked": return copy("taskStatusBlocked")
+      case "cancelled": return copy("taskStatusCancelled")
+      case "queued": return copy("taskStatusQueued")
+    }
+  }
+  const taskProgressStatusIcon = (status: NexumOrchestrationTaskState["status"]) => (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class={status === "running" ? "is-spinning" : undefined} aria-hidden="true">
+      <Switch>
+        <Match when={status === "completed"}><path d="m3.5 8.2 3 3 6-6.4" /></Match>
+        <Match when={status === "running"}><circle cx="8" cy="8" r="4.5" stroke-dasharray="19 11" /></Match>
+        <Match when={status === "failed"}><path d="M8 4v4.5M8 11.5h.01" /></Match>
+        <Match when={status === "blocked"}><path d="M5.8 5.5v5M10.2 5.5v5" /></Match>
+        <Match when={status === "cancelled"}><path d="m5 5 6 6M11 5l-6 6" /></Match>
+        <Match when={status === "queued"}><circle cx="8" cy="8" r="4.5" stroke-dasharray="2 2.2" /></Match>
+      </Switch>
+    </svg>
+  )
 
   createEffect(() => {
     const task = taskTiming()
@@ -909,6 +913,15 @@ export function ChatSurface(props: ChatSurfaceProps) {
   })
 
   let conversationBody: HTMLDivElement | undefined
+  let taskProgressRoot: HTMLDivElement | undefined
+  createEffect(() => {
+    if (!taskProgressOpen()) return
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (taskProgressRoot && event.target instanceof Node && !taskProgressRoot.contains(event.target)) setTaskProgressOpen(false)
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePointer)
+    onCleanup(() => document.removeEventListener("pointerdown", closeOnOutsidePointer))
+  })
   /** 程序性滚动标记：程序化设置 scrollTop 触发的 scroll 事件不参与 followTail 判定，
       否则 content-visibility 的估算高度修正会把「距底距离」算大，误判为用户离开底部。 */
   let programmaticScroll = false
@@ -1202,6 +1215,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
     gapRecoveryAttempted = false
     connectionCoordinator.cancel()
     streamController?.abort()
+    setTaskProgressOpen(false)
     setHistoryLoading(true)
     try {
       const [state, history] = await Promise.all([adapter.loadState(id), adapter.loadHistory({ sessionID: id, limit: historyPageSize() })])
@@ -2876,45 +2890,6 @@ export function ChatSurface(props: ChatSurfaceProps) {
           </Show>
         </header>
       </Show>
-      <Show when={currentTaskProgress()}>
-        {(progress) => {
-          const completed = () => progress().completedTasks ?? progress().verifiedTasks
-          const tasks = () => progress().tasks ?? []
-          const current = () => tasks().find((task) => task.status === "running")
-          return (
-            <div class="nexum-chat-task-progress" data-testid="task-progress-panel">
-              <button
-                type="button"
-                class="nexum-chat-task-progress-trigger"
-                aria-expanded={taskProgressOpen()}
-                aria-controls="nexum-chat-task-progress-panel"
-                aria-label={copy("taskProgressPanel")}
-                onClick={() => setTaskProgressOpen((open) => !open)}
-              >
-                <span class="nexum-chat-task-progress-icon" aria-hidden="true">☷</span>
-                <span>{copy("taskProgressCount", { completed: completed(), total: progress().totalTasks })}</span>
-                <Show when={current()}>{(task) => <span class="nexum-chat-task-progress-current">{copy("taskProgressCurrent", { value: task().title })}</span>}</Show>
-                <span aria-hidden="true">{taskProgressOpen() ? "▴" : "▾"}</span>
-              </button>
-              <Show when={taskProgressOpen()}>
-                <section id="nexum-chat-task-progress-panel" class="nexum-chat-task-progress-panel" role="region" aria-label={copy("taskProgressPanel")}>
-                  <For each={tasks()}>{(task) => (
-                    <div class={`nexum-chat-task-progress-row is-${task.status}`} data-task-id={task.id}>
-                      <span class="nexum-chat-task-progress-status" aria-hidden="true">{taskProgressStatusGlyph(task)}</span>
-                      <div class="nexum-chat-task-progress-copy">
-                        <strong>{task.title}</strong>
-                        <Show when={task.activity}><small>{task.activity}</small></Show>
-                        <Show when={task.dependsOn.length > 0}><small>{copy("taskProgressCurrent", { value: task.dependsOn.join(", ") })}</small></Show>
-                      </div>
-                      <span class="nexum-chat-task-progress-label">{taskProgressStatusLabel(task)}</span>
-                    </div>
-                  )}</For>
-                </section>
-              </Show>
-            </div>
-          )
-        }}
-      </Show>
       <div class="nexum-chat-main">
       <div class="nexum-chat-column">
       <SubagentPanel
@@ -2998,7 +2973,101 @@ export function ChatSurface(props: ChatSurfaceProps) {
             </Show>
           </div>
         </div>
-        <Show when={!followTail()}>
+        <Show when={currentTaskProgress()}>
+          {(progress) => {
+            const tasks = () => progress().tasks ?? []
+            const summary = () => summarizeTaskProgress(tasks())
+            const subtitle = () => {
+              const runningTitle = tasks().find((task) => task.status === "running")?.title
+              if (runningTitle) return copy("taskProgressCurrent", { value: runningTitle })
+              return summary().completed >= summary().total ? copy("taskProgressAllDone") : copy("taskProgressIdle")
+            }
+            const segmentWidth = (count: number) => `${summary().total > 0 ? (count / summary().total) * 100 : 0}%`
+            const legendItems = () => [
+              { status: "completed", count: summary().completed, label: copy("taskFinished") },
+              { status: "running", count: summary().running, label: copy("taskRunning") },
+              { status: "failed", count: summary().failed, label: copy("taskStatusFailed") },
+              { status: "blocked", count: summary().blocked, label: copy("taskStatusBlocked") },
+              { status: "queued", count: summary().queued, label: copy("taskStatusQueued") },
+              { status: "cancelled", count: summary().cancelled, label: copy("taskStatusCancelled") },
+            ].filter((item) => item.count > 0)
+            return (
+              <div
+                ref={(element) => { taskProgressRoot = element }}
+                class={`nexum-chat-task-progress${taskProgressOpen() ? " is-open" : ""}`}
+                data-testid="task-progress-panel"
+              >
+                <button
+                  type="button"
+                  class="nexum-chat-task-progress-trigger"
+                  aria-expanded={taskProgressOpen()}
+                  aria-controls="nexum-chat-task-progress-panel"
+                  onClick={() => setTaskProgressOpen((open) => !open)}
+                >
+                  <span class="nexum-chat-task-progress-icon" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M5.8 4.2h7M5.8 8h7M5.8 11.8h4.5M2.2 4.2h.01M2.2 8h.01M2.2 11.8h.01" />
+                    </svg>
+                  </span>
+                  <span class="nexum-chat-task-progress-trigger-copy">
+                    <span class="nexum-chat-task-progress-heading">
+                      <strong>{copy("taskProgressPanel")}</strong>
+                      <span class="nexum-chat-task-progress-count" aria-live="polite">{copy("taskProgressCount", { completed: summary().completed, total: summary().total })}</span>
+                    </span>
+                    <span class="nexum-chat-task-progress-current" title={subtitle()}>{subtitle()}</span>
+                  </span>
+                  <svg class="nexum-chat-task-progress-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m4 6 4 4 4-4" />
+                  </svg>
+                </button>
+                <Show when={taskProgressOpen()}>
+                  <div class="nexum-chat-task-progress-summary">
+                    <div
+                      class="nexum-chat-task-progress-track"
+                      role="progressbar"
+                      aria-label={copy("taskProgressPanel")}
+                      aria-valuemin={0}
+                      aria-valuemax={summary().total}
+                      aria-valuenow={summary().completed}
+                    >
+                      <span class="is-completed" style={{ width: segmentWidth(summary().completed) }} />
+                      <span class="is-running" style={{ width: segmentWidth(summary().running) }} />
+                      <span class="is-blocked" style={{ width: segmentWidth(summary().blocked) }} />
+                      <span class="is-failed" style={{ width: segmentWidth(summary().failed) }} />
+                      <span class="is-cancelled" style={{ width: segmentWidth(summary().cancelled) }} />
+                    </div>
+                    <div class="nexum-chat-task-progress-legend">
+                      <For each={legendItems()}>{(item) => (
+                        <span class={`nexum-chat-task-progress-legend-item is-${item.status}`}><i aria-hidden="true" />{item.label} {item.count}</span>
+                      )}</For>
+                    </div>
+                  </div>
+                  <section id="nexum-chat-task-progress-panel" class="nexum-chat-task-progress-panel" role="region" aria-label={copy("taskProgressPanel")}>
+                    <ul class="nexum-chat-task-progress-list">
+                      <For each={tasks()}>{(task) => {
+                        const dependencies = () => taskDependencyTitles(task.dependsOn, tasks()).join(" · ")
+                        return (
+                          <li class={`nexum-chat-task-progress-row is-${task.status}`} data-task-id={task.id}>
+                            <span class={`nexum-chat-task-progress-status is-${task.status}`} aria-hidden="true">{taskProgressStatusIcon(task.status)}</span>
+                            <div class="nexum-chat-task-progress-copy">
+                              <strong title={task.title}>{task.title}</strong>
+                              <Show when={task.activity}>{(activity) => <small class="is-activity" title={activity()}>{activity()}</small>}</Show>
+                              <Show when={task.status !== "completed" && task.dependsOn.length > 0}>
+                                <small class="is-deps" title={copy("taskProgressDependsOn", { value: dependencies() })}>{copy("taskProgressDependsOn", { value: dependencies() })}</small>
+                              </Show>
+                            </div>
+                            <span class={`nexum-chat-task-progress-label is-${task.status}`}>{taskProgressStatusLabel(task)}</span>
+                          </li>
+                        )
+                      }}</For>
+                    </ul>
+                  </section>
+                </Show>
+              </div>
+            )
+          }}
+        </Show>
+        <Show when={!followTail() && !taskProgressOpen()}>
           <button type="button" class="nexum-chat-jump" onClick={jumpToBottom} aria-label={copy("jumpBottom")}>↓ {copy("jumpBottom")}</button>
         </Show>
       </div>
