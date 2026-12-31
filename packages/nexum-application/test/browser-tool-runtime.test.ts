@@ -62,10 +62,91 @@ test("Browser Tool Runtime 只暴露 Adapter 支持的能力", async () => {
     capabilities: ["browser.observe", "browser.navigate"],
   })
 
-  expect(tools.definitions.map((definition) => definition.name)).toEqual(["browser_snapshot", "browser_navigate"])
+  expect(tools.definitions.map((definition) => definition.name)).toEqual(["browser_snapshot", "browser_inspect_batch", "browser_navigate"])
+  const observeOnly = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local", capabilities: ["browser.observe"] })
+  const navigateOnly = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local", capabilities: ["browser.navigate"] })
+  expect(observeOnly.definitions.map((definition) => definition.name)).toEqual(["browser_snapshot"])
+  expect(navigateOnly.definitions.map((definition) => definition.name)).toEqual(["browser_navigate"])
   const session = await sessions.create({ directory: process.cwd() })
   const unsupported = await tools.execute(request(session.sessionID, "browser_click", {}))
   expect(unsupported).toMatchObject({ ok: false, errorCode: "browser_unsupported_capability", status: "failed" })
+})
+
+test("Browser Tool Runtime 按 URL 顺序执行 batch navigate 和 observe，并保留 observation", async () => {
+  const sessions = createSessions()
+  const actions: string[] = []
+  const backend = createFakeBackend({ actions })
+  const controller = createNexumBrowserController({ backend })
+  const tools = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local", capabilities: inspectCapabilities() })
+  const session = await sessions.create({ directory: process.cwd() })
+
+  const result = await tools.execute(request(session.sessionID, "browser_inspect_batch", {
+    urls: ["http://localhost:3000/one", "http://localhost:3000/two"],
+    includeDOM: true,
+  }))
+
+  expect(result.ok).toBe(true)
+  expect(actions).toEqual(["http://localhost:3000/one", "http://localhost:3000/two"])
+  const output = JSON.parse(result.output) as { readonly status: string; readonly items: readonly { readonly url: string; readonly observation?: BrowserObservation }[] }
+  expect(output.status).toBe("completed")
+  expect(output.items.map((item) => item.url)).toEqual(["http://localhost:3000/one", "http://localhost:3000/two"])
+  expect(output.items.map((item) => item.observation?.url)).toEqual(["http://localhost:3000/one", "http://localhost:3000/two"])
+})
+
+test("Browser Tool Runtime 对 batch 单项导航失败返回 partial 且保留其他结果", async () => {
+  const sessions = createSessions()
+  const actions: string[] = []
+  const backend = createFakeBackend({ actions, failNavigationURL: "http://localhost:3000/fail" })
+  const controller = createNexumBrowserController({ backend })
+  const tools = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local", capabilities: inspectCapabilities() })
+  const session = await sessions.create({ directory: process.cwd() })
+
+  const result = await tools.execute(request(session.sessionID, "browser_inspect_batch", {
+    urls: ["http://localhost:3000/ok", "http://localhost:3000/fail", "http://localhost:3000/after"],
+  }))
+
+  expect(result.ok).toBe(true)
+  const output = JSON.parse(result.output) as { readonly status: string; readonly items: readonly { readonly url: string; readonly status: string; readonly attempts: number; readonly observation?: BrowserObservation }[] }
+  expect(output.status).toBe("partial")
+  expect(output.items.map((item) => item.status)).toEqual(["completed", "failed", "completed"])
+  expect(output.items.map((item) => item.attempts)).toEqual([1, 1, 1])
+  expect(actions).toEqual(["http://localhost:3000/ok", "http://localhost:3000/fail", "http://localhost:3000/after"])
+  expect(output.items[0]?.observation?.pageID).toBeDefined()
+  expect(output.items[2]?.observation?.pageID).toBeDefined()
+})
+
+test("Browser Tool Runtime 限制 batch URL 数量并清除敏感 URL 片段", async () => {
+  const sessions = createSessions()
+  const backend = createFakeBackend()
+  const controller = createNexumBrowserController({ backend })
+  const tools = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local", capabilities: inspectCapabilities() })
+  const session = await sessions.create({ directory: process.cwd() })
+
+  const tooMany = await tools.execute(request(session.sessionID, "browser_inspect_batch", {
+    urls: Array.from({ length: 33 }, (_, index) => `http://localhost:3000/${index}`),
+  }))
+  expect(tooMany).toMatchObject({ ok: false, errorCode: "invalid_input", status: "failed" })
+
+  const sensitive = await tools.execute(request(session.sessionID, "browser_inspect_batch", {
+    urls: ["http://localhost:3000/callback?token=secret&keep=1#access_token=fragment-secret"],
+  }))
+  const output = JSON.parse(sensitive.output) as { readonly items: readonly { readonly url: string; readonly observation?: BrowserObservation }[] }
+  expect(output.items[0]?.url).toBe("http://localhost:3000/callback?keep=1")
+  expect(output.items[0]?.observation?.url).toBe("http://localhost:3000/callback?keep=1")
+})
+
+test("Browser Tool Runtime 不重试权限拒绝的 batch 导航", async () => {
+  const sessions = createSessions()
+  const controller = createNexumBrowserController({ backend: createFakeBackend(), permission: { authorize: () => false } })
+  const tools = createNexumBrowserToolRuntime({ controller, sessions, backend: "headless-local", capabilities: inspectCapabilities() })
+  const session = await sessions.create({ directory: process.cwd() })
+
+  const result = await tools.execute(request(session.sessionID, "browser_inspect_batch", {
+    urls: ["http://localhost:3000/denied"],
+  }))
+  const output = JSON.parse(result.output) as { readonly items: readonly { readonly attempts: number; readonly error?: string }[] }
+  expect(output.items[0]?.attempts).toBe(1)
+  expect(output.items[0]?.error).toBe("Browser Inspection 执行失败")
 })
 
 test("Browser Tool Runtime 映射诊断、请求和 credentialRef 登录工具", async () => {
@@ -123,6 +204,10 @@ function request(sessionID: string, toolName: string, input: Record<string, unkn
   return { sessionID, toolName, action: toolName, resource: toolName, input }
 }
 
+function inspectCapabilities() {
+  return ["browser.navigate", "browser.observe"] as const
+}
+
 function createSessions(): NexumSessionService {
   const sessions = new Map<string, Awaited<ReturnType<NexumSessionService["create"]>>>()
   return {
@@ -148,7 +233,7 @@ function createSessions(): NexumSessionService {
   }
 }
 
-function createFakeBackend(): NexumBrowserBackend {
+function createFakeBackend(options: { readonly actions?: string[]; readonly failNavigationURL?: string } = {}): NexumBrowserBackend {
   const descriptor: BrowserBackendDescriptor = {
     backend: "headless-local",
     status: "available",
@@ -166,6 +251,10 @@ function createFakeBackend(): NexumBrowserBackend {
       "browser.scroll",
       "browser.wait",
       "browser.screenshot",
+      "browser.console.read",
+      "browser.network.read",
+      "browser.request",
+      "browser.auth.login",
     ],
   }
   return {
@@ -180,7 +269,13 @@ function createFakeBackend(): NexumBrowserBackend {
       elementRefs: [{ ref: "@e1", role: "button", name: "Submit" }],
       occurredAt: new Date().toISOString(),
     }),
-    act: async (): Promise<Omit<BrowserActionResult, "actionID" | "pageID">> => ({ status: "completed", completedAt: new Date().toISOString() }),
+    act: async (_session, _page, action): Promise<Omit<BrowserActionResult, "actionID" | "pageID">> => {
+      if (action.type === "navigate") options.actions?.push(action.url)
+      if (action.type === "navigate" && action.url === options.failNavigationURL) {
+        return { status: "failed", completedAt: new Date().toISOString(), error: { code: "browser_upstream_failed", message: "navigation failed", retryable: false } }
+      }
+      return { status: "completed", completedAt: new Date().toISOString() }
+    },
   }
 }
 

@@ -86,6 +86,27 @@ test("旧 observation revision 被拒绝且不会调用 backend action", async (
   expect(backend.actions).toHaveLength(0)
 })
 
+test("导航成功后更新 Page URL、观察结果和 navigated 事件", async () => {
+  const events: string[] = []
+  const controller = createNexumBrowserController({
+    backend: createFakeBackend(),
+    events: { publish: async (event) => { events.push(event.type) } },
+  })
+  const session = await controller.createSession({ workspaceID: "workspace_001", backend: "headless-local" })
+  const page = await controller.createPage(session.id, { url: "about:blank" })
+
+  await expect(controller.act(page.id, {
+    type: "navigate",
+    actionID: "navigate_001",
+    pageID: page.id,
+    url: "http://localhost:3000/next",
+  })).resolves.toMatchObject({ status: "completed" })
+
+  const observation = await controller.observe(page.id)
+  expect(observation.url).toBe("http://localhost:3000/next")
+  expect(events).toContain("browser.page.navigated")
+})
+
 test("导航权限拒绝时不调用 backend，并返回稳定错误", async () => {
   const backend = createFakeBackend()
   const controller = createNexumBrowserController({
