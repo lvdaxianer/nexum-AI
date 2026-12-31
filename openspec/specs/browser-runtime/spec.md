@@ -61,6 +61,44 @@ Runtime MUST support navigation, click, fill, key press, scroll, wait and screen
 - **THEN** the Runtime returns the timeout result immediately
 - **AND** it never schedules `setTimeout` with a negative delay
 
+### Requirement: Browser inspection batching SHALL remain within configured work budgets
+
+Runtime SHALL execute independent browser inspection items in ordered batches bounded by maximum items, actions, and elapsed time. It SHALL start with the smallest batch and SHALL NOT start another item after the current batch has exhausted its admission budget.
+
+For admission purposes, an item's `actionCount` is charged once when that logical item is admitted. Retries are limited to that item and do not replay completed items or multiply the item's admission cost.
+
+#### Scenario: Fast items can expand a batch
+- **WHEN** the first inspection item completes well within the configured time budget and the item and action limits allow another item
+- **THEN** Runtime SHALL admit the next item into the same batch up to the configured maximum
+
+#### Scenario: Slow item closes the batch
+- **WHEN** one item consumes the remaining time budget
+- **THEN** Runtime SHALL finish that item, close the current batch, and defer remaining items to a later batch
+
+### Requirement: Browser inspection batching SHALL preserve per-item outcomes
+
+Runtime SHALL return an outcome for every submitted item, including status, elapsed time, attempt count, and a bounded error description when the item fails. A failed item SHALL NOT discard successful items or silently remove pending items.
+
+#### Scenario: One item fails while others succeed
+- **WHEN** an item fails after its allowed attempts and other items complete
+- **THEN** the result SHALL report a partial outcome with the failed item and successful items separately
+
+#### Scenario: Retry is limited to the failed item
+- **WHEN** an item fails and retry budget remains
+- **THEN** Runtime SHALL retry that item only and SHALL NOT replay already completed items
+
+### Requirement: Browser inspection batching SHALL be capability-gated
+
+The Application Browser Tool Runtime SHALL expose the independent inspection batch tool only when the selected Browser Adapter supports navigation and observation. Stateful actions SHALL remain available through the existing single-step tools and SHALL NOT be silently combined into a batch.
+
+#### Scenario: Browser capability is not configured
+- **WHEN** a Runtime is created without a Browser backend or without navigation and observation capabilities
+- **THEN** the batch tool SHALL not appear in the model tool definitions
+
+#### Scenario: Stateful action remains single-step
+- **WHEN** a task requires clicking, filling, pressing, logging in, or using a page element reference
+- **THEN** the model SHALL continue to use the existing single-step Browser Tool contract
+
 ### Requirement: Browser diagnostics SHALL be bounded and referential
 
 Runtime MUST collect supported Console, Network, DOM, Accessibility Tree, Screenshot and Trace diagnostics；大内容 MUST 通过 Artifact reference 传递，不得直接膨胀事件或模型消息。
