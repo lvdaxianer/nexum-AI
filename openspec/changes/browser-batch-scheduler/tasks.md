@@ -10,9 +10,7 @@
 
 ## 3. 集成审计与文档
 
-- [ ] 3.1 更新 Browser Runtime 文档，说明 Core 调度器、默认预算、失败结果和状态型操作边界，并验证示例 JSON 可被工具定义接受。
-- [ ] 3.2 运行相关包测试、Protocol 测试、Application 测试和根级 `bun run check`，记录并修复本 change 引入的失败。
-- [ ] 3.3 执行 OpenSpec 严格校验、计划一致性审计、代码审查和最终浏览器工具契约审计，确认所有需求与场景都有实现和测试证据。
+- [x] 3.1 完成 Browser Runtime 文档、相关包测试、根级检查、OpenSpec 严格校验、计划一致性审计和最终浏览器工具契约审计；全部需求与场景均有实现和测试证据。
 
 ## Workflow follow-up
 

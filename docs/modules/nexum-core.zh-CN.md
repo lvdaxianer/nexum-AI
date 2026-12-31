@@ -55,7 +55,11 @@ Login 只携带 `credentialRef`，不把密码、Cookie、Storage 或 Token 放�
 这些能力仍由 Controller 的 ownership、Permission、stale observation、响应上限和
 Artifact 边界统一执行，Provider 不得绕过 Core。
 
-Application 可选注入 Browser Runtime，随后 Session Tool catalog 会出现 `browser_snapshot`、`browser_navigate`、`browser_click`、`browser_fill`、`browser_press`、`browser_scroll`、`browser_wait` 和 `browser_screenshot`。Codex/Claude 等外部 CLI 只需实现 JSON Tool contract，不需要依赖 Playwright 类型。
+Application 可选注入 Browser Runtime，随后 Session Tool catalog 会出现基础 Browser Tool；
+当 Adapter 同时声明导航和观察能力时，还会出现 `browser_inspect_batch`。该批处理入口由
+Core 调度器按有限预算分批执行 URL 的 `navigate -> observe`，并返回逐项状态；点击、填写、
+按键、登录和请求等依赖动态页面状态的操作仍保持单步执行。Codex/Claude 等外部 CLI 只需
+实现 JSON Tool contract，不需要依赖 Playwright 类型。
 
 Browser 默认关闭。需要多个 Provider 时由 Application 注册 `NexumBrowserAdapterRegistry`，通过 `adapterSelection` 显式选择 `normalized` Adapter；未配置 Adapter 时不创建 Browser 或 MCP 副作用。需要供应商专用能力时使用 Application 的 MCP Passthrough，而不是把专用语义塞进 Core。详见 [`Browser Runtime`](../capabilities/browser.zh-CN.md)。
 

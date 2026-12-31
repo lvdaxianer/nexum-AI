@@ -4,7 +4,27 @@ Browser 是 Nexum 的可选能力模块。它由 Core 的 Browser Contract、App
 
 ## Normalized Mode
 
-`normalized` 模式把选中的 Provider 映射到统一 Browser Tool：`browser_snapshot`、`browser_navigate`、`browser_click`、`browser_fill`、`browser_press`、`browser_scroll`、`browser_wait`、`browser_screenshot`、`browser_console_messages`、`browser_network_requests`、`browser_request` 和 `browser_login`。Adapter 的 capability descriptor 决定实际出现在模型目录中的工具；未支持的能力不会假装可用，手动调用会返回 `browser_unsupported_capability`。
+`normalized` 模式把选中的 Provider 映射到统一 Browser Tool：`browser_snapshot`、`browser_inspect_batch`、`browser_navigate`、`browser_click`、`browser_fill`、`browser_press`、`browser_scroll`、`browser_wait`、`browser_screenshot`、`browser_console_messages`、`browser_network_requests`、`browser_request` 和 `browser_login`。Adapter 的 capability descriptor 决定实际出现在模型目录中的工具；未支持的能力不会假装可用，手动调用会返回 `browser_unsupported_capability`。
+
+### 独立页面巡检批处理
+
+`browser_inspect_batch` 是 Application 提供的高层入口，用于按 URL 顺序执行
+`navigate -> observe`。它只在 Runtime 显式配置的 Adapter 同时声明
+`browser.navigate` 和 `browser.observe` 时进入模型 Tool catalog；未显式配置能力时也不
+会自动暴露该批处理入口。
+
+批处理由 Core 调度器控制，默认边界为：每批最多 2 个逻辑项、6 秒时间预算、8 个
+admission cost、每个失败项最多额外重试 1 次。单个 URL 的 admission cost 为 2（一次
+导航和一次观察）；重试只作用于当前项，不重复计算 admission cost。一个工具调用可以
+跨多个批次继续处理全部 URL，但会限制最多 32 个 URL、每个 URL 最长 2048 字符。
+
+结果逐项返回 `completed`、`failed` 或 `pending`，并包含耗时、尝试次数和观察结果；
+单项失败不会丢弃其他成功项，整体状态会反映 `completed`、`partial` 或 `failed`。
+外部取消只保留尚未开始的项为 `pending`。URL 的用户名、密码、敏感查询参数和
+Fragment 不会进入结果。
+
+批处理不合并点击、填写、按键、登录或请求。依赖动态 observation 的状态型操作继续
+使用现有单步 Tool，并必须携带最新 `observationID` 和 `revision`。
 
 当前可选的标准化 Adapter 如下：
 

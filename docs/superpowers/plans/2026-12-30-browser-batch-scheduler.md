@@ -45,6 +45,6 @@
 - Modify: `docs/` 下的 Browser Runtime 文档
 - Modify: OpenSpec tasks/spec artifacts
 
-- [ ] 更新使用说明和默认预算示例。
-- [ ] 运行相关包测试和根级 `bun run check`。
-- [ ] 通过 OpenSpec、代码审查、per-task audit 和最终集成审计。
+- [x] 更新使用说明和默认预算示例。
+- [x] 运行相关包测试和根级 `bun run check`。
+- [x] 通过 OpenSpec、代码审查、per-task audit 和最终集成审计。

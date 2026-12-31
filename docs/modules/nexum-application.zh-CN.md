@@ -76,13 +76,21 @@ Runtime 创建后最常用的成员是 `sessionService`、`codingLoop`、`sessio
 `NexumBrowserAdapter` 放进 Registry，再用 `adapterSelection` 选择一个
 `normalized` Adapter；模型 Tool catalog 只包含该 Adapter 已声明的能力。标准工具
 包含基础导航/动作、`browser_console_messages`、`browser_network_requests`、受控的
-`browser_request` 和只接受 `credentialRef` 的 `browser_login`。
+`browser_request`、只接受 `credentialRef` 的 `browser_login`，以及受能力门控的
+`browser_inspect_batch`。后者按 URL 顺序执行 `navigate -> observe`，由 Core 批处理调度器
+控制每批 2 个逻辑项、6 秒时间预算、8 个 admission cost 和每项最多 1 次额外重试；它
+只在 Adapter 同时声明 `browser.navigate` 与 `browser.observe` 时进入 Tool catalog。
 
 Application 负责把 Browser Tool 接到当前 Session 的 ToolPort、Permission、取消和
 生命周期边界。删除 Session 或关闭 Runtime 会清理 owner Browser Session/Page；没有
 `browser` 配置时不会创建 Browser Backend 或 MCP 连接。未适配的 MCP 能力通过显式的
 `browser.passthrough` 进入原始 MCP Tool catalog，不会被 Application 自动猜测成统一
 Browser Tool，也不会在 Adapter 失败时自动切换 Provider。
+
+批处理结果逐项返回 `completed`、`failed` 或 `pending`，并保留耗时、尝试次数、观察结果
+和脱敏错误。单项失败不会丢弃其他项；外部取消只保留尚未开始的项。批处理不合并点击、
+填写、按键、登录或请求等状态型操作，这些操作仍使用携带最新 `observationID` 与 `revision`
+的单步 Tool。
 
 Passthrough 与 MCP-backed Normalized Adapter 共用 `NexumRuntimeOptions.mcp` 注入的同一个
 MCP Registry。Passthrough 直接复用原始 `mcp__<server>__<tool>` binding；Normalized
